@@ -3,24 +3,35 @@ package pdf
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"fmt"
 	"testing"
 
-	"github.com/gotenberg/litho/pkg/internal/core/document"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
-// TestReader_PrunedPagesListsTheKidsLeftOut pins the record of a page tree
-// walk that leaves kids out: a kid that is no dictionary and one naming an
-// object the file lacks are listed, by object number, while the page that
-// reads is the document's one page.
-func TestReader_PrunedPagesListsTheKidsLeftOut(t *testing.T) {
+// TestReader_UnreadablePagesListsTheKidsLeftOut pins the report of a page
+// tree whose walk leaves kids out: a kid that is no dictionary, one naming an
+// object the file lacks, one that is its own ancestor, and a branch nested
+// past the depth limit are listed in the order the tree lists them, each with
+// a stable reason, while the one page that reads is the document's page.
+func TestReader_UnreadablePagesListsTheKidsLeftOut(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	data := buildPDF([]string{
+	objs := []string{
 		"<< /Type /Catalog /Pages 2 0 R >>",
-		"<< /Type /Pages /Kids [3 0 R 4 0 R 9 0 R] /Count 3 >>",
+		"<< /Type /Pages /Kids [3 0 R 4 0 R 9999 0 R 5 0 R 6 0 R] /Count 4 >>",
 		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>",
 		"(not a page)",
-	})
+		"<< /Type /Pages /Parent 2 0 R /Kids [5 0 R] /Count 1 >>",
+	}
+	// Object 6 opens a chain of nodes of pages deeper than the limit.
+	const deep = 260
+	for i := range deep {
+		objs = append(objs, fmt.Sprintf("<< /Type /Pages /Kids [%d 0 R] /Count 1 >>", 7+i))
+	}
+	objs = append(objs, "<< /Type /Page /MediaBox [0 0 100 100] >>")
+	data := buildPDF(objs)
 	r, err := Open(ctx, bytes.NewReader(data), int64(len(data)))
 	if err != nil {
 		t.Fatalf("Open: %v", err)
@@ -29,39 +40,40 @@ func TestReader_PrunedPagesListsTheKidsLeftOut(t *testing.T) {
 	if n, err := r.PageCount(ctx); err != nil || n != 1 {
 		t.Fatalf("PageCount = %d, %v; want 1", n, err)
 	}
-	pruned, err := r.prunedPages(ctx)
+	got, err := r.UnreadablePages(ctx)
 	if err != nil {
-		t.Fatalf("prunedPages: %v", err)
+		t.Fatalf("UnreadablePages: %v", err)
 	}
-	if len(pruned) != 2 || pruned[0].Object != 4 || pruned[1].Object != 9 {
-		t.Fatalf("pruned %+v, want objects 4 and 9", pruned)
+	want := []models.UnreadablePage{
+		{ObjectNum: 4, Reason: "page tree kid is not a dictionary"},
+		{ObjectNum: 9999, Reason: "object not found in xref"},
+		{ObjectNum: 5, Reason: "page tree kid is its own ancestor"},
+		{ObjectNum: 6 + 256, Reason: "page tree nested deeper than 256 levels"},
 	}
-	for _, p := range pruned {
-		if p.Err == nil {
-			t.Errorf("object %d pruned without a reason", p.Object)
-		}
+	gotJSON, _ := json.Marshal(got)
+	wantJSON, _ := json.Marshal(want)
+	if !bytes.Equal(gotJSON, wantJSON) {
+		t.Errorf("UnreadablePages:\n got  %s\n want %s", gotJSON, wantJSON)
 	}
-	whole := buildPDF([]string{
+}
+
+// TestReader_UnreadablePagesEmptyForASoundTree pins that a page tree that
+// reads whole reports nothing left out, as an empty list.
+func TestReader_UnreadablePagesEmptyForASoundTree(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	data := buildPDF([]string{
 		"<< /Type /Catalog /Pages 2 0 R >>",
 		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
 		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>",
 	})
-	r2, err := Open(ctx, bytes.NewReader(whole), int64(len(whole)))
+	r, err := Open(ctx, bytes.NewReader(data), int64(len(data)))
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
-	defer r2.Close()
-	if pruned, err := r2.prunedPages(ctx); err != nil || len(pruned) != 0 {
-		t.Errorf("a sound tree: pruned %+v, %v; want none", pruned, err)
+	defer r.Close()
+	got, err := r.UnreadablePages(ctx)
+	if err != nil || got == nil || len(got) != 0 {
+		t.Errorf("UnreadablePages = %#v, %v; want an empty list", got, err)
 	}
-}
-
-// prunedPages returns the kids of the page tree the walk of
-// [Reader.resolvePages] left out, each with the pages below it, in the order
-// the walk met them. Safe for concurrent use.
-func (r *Reader) prunedPages(ctx context.Context) ([]document.PrunedPageKid, error) {
-	if _, err := r.resolvePages(ctx); err != nil {
-		return nil, err
-	}
-	return r.pages.Load().pruned, nil
 }

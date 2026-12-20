@@ -55,6 +55,11 @@ func TestModels_EmptySchema(t *testing.T) {
 			`{"placeholderGlyphs":0,"unreadableGlyphs":0,"synthesizedAnnotations":0,"annotationsWithoutAppearance":0,"staleAppearances":0,"transparencyOverBudget":0,"coarseMasks":0,"reducedImages":0,"skipped":0}`,
 		},
 		{
+			"UnreadablePage",
+			UnreadablePage{},
+			`{"objectNum":0,"reason":""}`,
+		},
+		{
 			"Line",
 			Line{},
 			`{"x1":0,"y1":0,"x2":0,"y2":0}`,

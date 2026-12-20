@@ -14,6 +14,20 @@ type StreamDiagnostic struct {
 	Filters   []string `json:"filters"`
 }
 
+// UnreadablePage is a kid of the page tree that
+// [github.com/gotenberg/litho/pkg/pdf.Reader.UnreadablePages] reports the
+// reader left out: the pages below it are missing from the page count and
+// from every split, merge or copy of the document. Concurrent reads of a
+// value are safe; a write needs synchronization.
+type UnreadablePage struct {
+	// ObjectNum is the object number of the kid, 0 for one written directly
+	// in its parent's /Kids array.
+	ObjectNum int `json:"objectNum"`
+	// Reason says, in a stable sentence, what kept the kid from reading:
+	// the damage, or the limit it passes.
+	Reason string `json:"reason"`
+}
+
 // ColorSpaceUse records a colour space a page's content paints in, reported by
 // [github.com/gotenberg/litho/pkg/pdf.Reader.ExtractColorSpaces].
 //

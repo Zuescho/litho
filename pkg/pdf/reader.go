@@ -765,7 +765,9 @@ func (r *Reader) derivesFromEncrypted() bool {
 	return r.doc.IsEncrypted || r.encryptedOrigin
 }
 
-// PageCount returns the total number of pages in the document.
+// PageCount returns the total number of pages in the document. A kid of the
+// page tree that does not read is left out with its pages:
+// [Reader.UnreadablePages] lists them.
 func (r *Reader) PageCount(ctx context.Context) (_ int, err error) {
 	defer recoverToError(r.logger(), "Reader.PageCount", &err)
 	pages, err := r.resolvePages(ctx)
@@ -2194,12 +2196,28 @@ func (r *Reader) SalvagedStreams(ctx context.Context) (_ []models.StreamDiagnost
 	return out, nil
 }
 
+// UnreadablePages reports the kids of the page tree the reader left out,
+// damaged or past the page tree depth limit, in the order the tree lists
+// them. The pages below them are missing from [Reader.PageCount], [Merge] and
+// [Split], and from every page-numbered read. Returns an empty slice when the
+// whole tree reads.
+//
+// The walk is the one every page read shares, run once. The slice is the
+// caller's. Safe for concurrent use.
+func (r *Reader) UnreadablePages(ctx context.Context) (_ []models.UnreadablePage, err error) {
+	defer recoverToError(r.logger(), "Reader.UnreadablePages", &err)
+	if _, err := r.resolvePages(ctx); err != nil {
+		return nil, err
+	}
+	return append([]models.UnreadablePage{}, r.pages.Load().pruned...), nil
+}
+
 // resolvedPages is what a walk of a document's page tree found: its pages,
 // the kids of the tree it pruned, whose pages the list lacks, or the error
 // that says the document has no page tree to walk.
 type resolvedPages struct {
 	pages  []*document.Page
-	pruned []document.PrunedPageKid
+	pruned []models.UnreadablePage
 	err    error
 }
 

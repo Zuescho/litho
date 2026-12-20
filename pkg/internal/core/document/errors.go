@@ -78,7 +78,26 @@ var (
 	ErrXRefSubsectionSpacing = fmt.Errorf("%w: subsection header spacing", ErrXRefFormat)
 )
 
-// errKidNotADictionary is why [ResolvePagesPruned] lists a page tree kid
-// that resolves to no dictionary: ISO 32000-1, 7.7.3 makes every node of the
-// page tree one.
-var errKidNotADictionary = fmt.Errorf("%w: page tree kid is not a dictionary", ErrMalformedPDF)
+// Why [ResolvePagesPruned] lists a page tree kid, each a reason of
+// [prunedKidReasons].
+var (
+	// errKidNotADictionary marks a page tree kid that resolves to no
+	// dictionary: ISO 32000-1, 7.7.3 makes every node of the page tree one.
+	errKidNotADictionary = fmt.Errorf("%w: page tree kid is not a dictionary", ErrMalformedPDF)
+
+	// errPageTreeTooDeep marks a kid past [maxPageTreeDepth].
+	errPageTreeTooDeep = fmt.Errorf("page tree nested deeper than %d levels", maxPageTreeDepth)
+
+	// errPageTreeCycle marks a kid that is its own ancestor: ISO 32000-1,
+	// 7.7.3.2 makes the page tree a strict tree.
+	errPageTreeCycle = errors.New("page tree kid is its own ancestor")
+
+	// errNotAPageTreeNode marks a kid that is neither a page nor a node of
+	// pages with a /Kids entry (ISO 32000-1, 7.7.3.2, Table 29 and 7.7.3.3,
+	// Table 30).
+	errNotAPageTreeNode = errors.New("page tree kid is neither a page nor a node of pages")
+
+	// errKidsDoNotRead marks a node of pages whose /Kids is no array of
+	// kids (ISO 32000-1, 7.7.3.2, Table 29).
+	errKidsDoNotRead = errors.New("page tree node's /Kids does not read")
+)

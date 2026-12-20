@@ -2,6 +2,7 @@ package document
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 // Catalog represents the root node of the PDF document.
@@ -412,14 +414,6 @@ func findPagesRoot(ctx context.Context, doc *Document) ast.PdfIndirectRef {
 	return ref
 }
 
-// PrunedPageKid is a kid of the page tree that [ResolvePages] left out, with
-// the pages below it: Object is its object number, 0 for a kid written
-// directly in its parent's /Kids, and Err why it did not read.
-type PrunedPageKid struct {
-	Object int
-	Err    error
-}
-
 // prunedKidsKey carries, in the context of one [ResolvePagesPruned] walk, the
 // list the walk appends each kid it prunes to.
 type prunedKidsKey struct{}
@@ -427,8 +421,8 @@ type prunedKidsKey struct{}
 // ResolvePagesPruned is [ResolvePages], which also returns the kids of the
 // page tree it pruned, in the order the walk met them: each one's pages are
 // missing from the list, and from every count and copy made of it.
-func ResolvePagesPruned(ctx context.Context, doc *Document, catalog *Catalog) ([]*Page, []PrunedPageKid, error) {
-	var pruned []PrunedPageKid
+func ResolvePagesPruned(ctx context.Context, doc *Document, catalog *Catalog) ([]*Page, []models.UnreadablePage, error) {
+	var pruned []models.UnreadablePage
 	pages, err := ResolvePages(context.WithValue(ctx, prunedKidsKey{}, &pruned), doc, catalog)
 	if err != nil {
 		return nil, nil, err
@@ -436,12 +430,43 @@ func ResolvePagesPruned(ctx context.Context, doc *Document, catalog *Catalog) ([
 	return pages, pruned, nil
 }
 
-// notePrunedKid records a pruned kid in the list ctx carries, if any. The
-// walk runs on one goroutine, so the list needs no lock.
+// notePrunedKid records a pruned kid in the list ctx carries, if any, with
+// the reason err stands for. The walk runs on one goroutine, so the list
+// needs no lock.
 func notePrunedKid(ctx context.Context, object int, err error) {
-	if list, ok := ctx.Value(prunedKidsKey{}).(*[]PrunedPageKid); ok {
-		*list = append(*list, PrunedPageKid{Object: object, Err: err})
+	if list, ok := ctx.Value(prunedKidsKey{}).(*[]models.UnreadablePage); ok {
+		*list = append(*list, models.UnreadablePage{ObjectNum: object, Reason: prunedKidReason(err)})
 	}
+}
+
+// prunedKidReasons maps the errors a pruned kid fails with to the stable
+// sentence [models.UnreadablePage.Reason] gives, the first that err matches
+// winning. An error's own text names object numbers and the chain of calls
+// that met it, which vary with the file and the walk.
+var prunedKidReasons = []struct {
+	err    error
+	reason string
+}{
+	{errPageTreeTooDeep, errPageTreeTooDeep.Error()},
+	{errPageTreeCycle, errPageTreeCycle.Error()},
+	{errKidsDoNotRead, errKidsDoNotRead.Error()},
+	{errNotAPageTreeNode, errNotAPageTreeNode.Error()},
+	{errKidNotADictionary, "page tree kid is not a dictionary"},
+	{ErrObjectTooLarge, ErrObjectTooLarge.Error()},
+	{ErrCircularRef, ErrCircularRef.Error()},
+	{ErrObjectNotFound, ErrObjectNotFound.Error()},
+}
+
+// prunedKidReason returns the reason a kid pruned with err is listed with:
+// that of the first sentinel of [prunedKidReasons] err matches, else that it
+// does not read.
+func prunedKidReason(err error) string {
+	for _, r := range prunedKidReasons {
+		if errors.Is(err, r.err) {
+			return r.reason
+		}
+	}
+	return "page tree kid does not read"
 }
 
 // ResolvePages extracts all [Page] entries from the [Catalog] by traversing the page tree.
@@ -589,13 +614,13 @@ func traversePageTree(ctx context.Context, doc *Document, node ast.PdfDict, node
 		return fmt.Errorf("page tree traversal canceled: %w", err)
 	}
 	if depth > maxPageTreeDepth {
-		return fmt.Errorf("page tree exceeds depth limit (%d)", maxPageTreeDepth)
+		return errPageTreeTooDeep
 	}
 	if nodeRef.ObjectNum != 0 {
 		// visited is the current ancestor path: a node reached while still on
 		// its own path is a genuine cycle (a /Kids chain looping back).
 		if visited[nodeRef.ObjectNum] {
-			return fmt.Errorf("page tree cycle at object %d", nodeRef.ObjectNum)
+			return fmt.Errorf("%w at object %d", errPageTreeCycle, nodeRef.ObjectNum)
 		}
 		// done is every node already fully traversed. A page tree is a strict
 		// tree (ISO 32000-1, 7.7.3.2), so a node reached again through a
@@ -679,14 +704,14 @@ func traversePageTree(ctx context.Context, doc *Document, node ast.PdfDict, node
 
 	typeStr := inferPageTreeNodeType(ctx, doc, node)
 	if typeStr == "" {
-		return fmt.Errorf("node missing /Type and shape is not recognisable")
+		return fmt.Errorf("%w: node missing /Type and shape is not recognisable", errNotAPageTreeNode)
 	}
 
 	switch typeStr {
 	case "Pages":
 		kidsObj, ok := node["Kids"]
 		if !ok {
-			return fmt.Errorf("pages node missing /Kids")
+			return fmt.Errorf("%w: pages node missing /Kids", errNotAPageTreeNode)
 		}
 
 		// Resolve once, then branch on what came back. Routing this through
@@ -698,7 +723,7 @@ func traversePageTree(ctx context.Context, doc *Document, node ast.PdfDict, node
 		// poppler.
 		resolved, err := ResolveObject(ctx, doc, kidsObj)
 		if err != nil {
-			return fmt.Errorf("resolving /Kids: %w", err)
+			return fmt.Errorf("%w: %w", errKidsDoNotRead, err)
 		}
 
 		var kidsArr ast.PdfArray
@@ -721,7 +746,7 @@ func traversePageTree(ctx context.Context, doc *Document, node ast.PdfDict, node
 			kidsArr = ast.PdfArray{kidsObj}
 		default:
 			if !isNullOrNil(resolved) {
-				return fmt.Errorf("/Kids is not an array (got %T)", resolved)
+				return fmt.Errorf("%w (got %T)", errKidsDoNotRead, resolved)
 			}
 			// Null resolves to no kids, which a damaged branch may well be.
 		}
@@ -1026,10 +1051,7 @@ func resolveKidDict(ctx context.Context, doc *Document, kidObj ast.PdfObject) (a
 	if stream, ok := resolved.(ast.PdfStream); ok && stream.Dict != nil {
 		return stream.Dict, nil
 	}
-	if err != nil {
-		return nil, err
-	}
-	return nil, fmt.Errorf("kid is not a dictionary (got %T)", resolved)
+	return nil, fmt.Errorf("%w (got %T)", errKidNotADictionary, resolved)
 }
 
 // inferPageTreeNodeType returns the logical type of a page-tree node
