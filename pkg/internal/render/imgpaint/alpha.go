@@ -107,14 +107,8 @@ func ColorKey(data []byte, width, height, components, bpc int, ranges []int, max
 	if width <= 0 || height <= 0 || int64(width) > maxPixels/int64(height) {
 		return nil, fmt.Errorf("%w: colour key over a %dx%d image", ErrBadMask, width, height)
 	}
-	if components <= 0 || components > maxColorKeyComponents || len(ranges) != 2*components {
-		return nil, fmt.Errorf("%w: %d colour-key ranges for %d components", ErrBadMask, len(ranges), components)
-	}
-	switch bpc {
-	case 1, 2, 4, 8, 16:
-	default:
-		// ISO 32000-1, 8.9.5.1, Table 89 permits these depths only.
-		return nil, fmt.Errorf("%w: colour key over %d bits per component", ErrBadMask, bpc)
+	if err := CheckColorKey(components, bpc, ranges); err != nil {
+		return nil, err
 	}
 	rowBytes64 := (int64(width)*int64(components)*int64(bpc) + 7) / 8
 	out := &Alpha{Width: width, Height: height, A: make([]uint8, width*height)}
@@ -123,31 +117,53 @@ func ColorKey(data []byte, width, height, components, bpc int, ranges []int, max
 	}
 	rows := min(int64(height), int64(len(data))/rowBytes64)
 	rowBytes := intconv.Clamp(rowBytes64)
-	mask := byte(1<<min(bpc, 8) - 1)
 	for y := range intconv.Clamp(rows) {
-		row := data[y*rowBytes : (y+1)*rowBytes]
-		for x := range width {
-			keyed := true
-			for c := range components {
-				s := x*components + c
-				var v int
-				switch bpc {
-				case 8:
-					v = int(row[s])
-				case 16:
-					v = int(row[2*s])<<8 | int(row[2*s+1])
-				default:
-					v = int(filter.BitSample(row, s, bpc, mask))
-				}
-				if v < ranges[2*c] || v > ranges[2*c+1] {
-					keyed = false
-					break
-				}
-			}
-			if keyed {
-				out.A[y*width+x] = 0
-			}
-		}
+		ColorKeyRow(out.A[y*width:(y+1)*width], data[y*rowBytes:(y+1)*rowBytes], components, bpc, ranges)
 	}
 	return out, nil
+}
+
+// CheckColorKey reports, wrapping [ErrBadMask], a colour key [ColorKey]
+// refuses for its ranges or its depth, whatever the image's size.
+func CheckColorKey(components, bpc int, ranges []int) error {
+	if components <= 0 || components > maxColorKeyComponents || len(ranges) != 2*components {
+		return fmt.Errorf("%w: %d colour-key ranges for %d components", ErrBadMask, len(ranges), components)
+	}
+	switch bpc {
+	case 1, 2, 4, 8, 16:
+	default:
+		// ISO 32000-1, 8.9.5.1, Table 89 permits these depths only.
+		return fmt.Errorf("%w: colour key over %d bits per component", ErrBadMask, bpc)
+	}
+	return nil
+}
+
+// ColorKeyRow sets to 0 the opacity in dst of each pixel of row that the
+// colour key masks out, as [ColorKey] does for one row, and leaves the
+// others. row holds len(dst) pixels of components samples of bpc bits;
+// the key is one [CheckColorKey] accepts.
+func ColorKeyRow(dst, row []byte, components, bpc int, ranges []int) {
+	mask := byte(1<<min(bpc, 8) - 1)
+	for x := range dst {
+		keyed := true
+		for c := range components {
+			s := x*components + c
+			var v int
+			switch bpc {
+			case 8:
+				v = int(row[s])
+			case 16:
+				v = int(row[2*s])<<8 | int(row[2*s+1])
+			default:
+				v = int(filter.BitSample(row, s, bpc, mask))
+			}
+			if v < ranges[2*c] || v > ranges[2*c+1] {
+				keyed = false
+				break
+			}
+		}
+		if keyed {
+			dst[x] = 0
+		}
+	}
 }
