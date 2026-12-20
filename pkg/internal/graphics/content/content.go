@@ -897,13 +897,14 @@ func ParsePageContent(ctx context.Context, doc *document.Document, node ast.PdfO
 		case ast.PdfArray:
 			for _, item := range c {
 				ref, _ := item.(ast.PdfIndirectRef)
-				stream, err := document.ResolveStream(ctx, doc, item)
+				resolved, err := document.ResolveObject(ctx, doc, item)
 				if err != nil {
 					// Tolerate missing or unresolvable content streams:
 					// skip the bad item and continue with the rest.
 					noteDroppedPart(ctx, ref.ObjectNum, err)
 					continue
 				}
+				stream, _ := resolved.(ast.PdfStream)
 				if stream.Dict == nil {
 					noteDroppedPart(ctx, ref.ObjectNum, errPartNotAStream)
 					continue

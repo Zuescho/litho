@@ -28,6 +28,22 @@ type UnreadablePage struct {
 	Reason string `json:"reason"`
 }
 
+// SkippedContent is a part of a page's content that
+// [github.com/gotenberg/litho/pkg/pdf.Reader.SkippedPageContent] reports the
+// page's reads leave out, as a viewer leaves it out: the text, images and
+// drawing it holds are missing from what those reads return. Concurrent
+// reads of a value are safe; a write needs synchronization.
+type SkippedContent struct {
+	// Page is the 1-based number of the page.
+	Page int `json:"page"`
+	// ObjectNum is the object number of the part, 0 for a stream written
+	// directly in the page's /Contents.
+	ObjectNum int `json:"objectNum"`
+	// Reason says, in a stable sentence, what kept the part from reading:
+	// the damage, or the limit it passes.
+	Reason string `json:"reason"`
+}
+
 // ColorSpaceUse records a colour space a page's content paints in, reported by
 // [github.com/gotenberg/litho/pkg/pdf.Reader.ExtractColorSpaces].
 //

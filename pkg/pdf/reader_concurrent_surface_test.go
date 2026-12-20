@@ -63,6 +63,7 @@ func TestConcurrentReaderSurface(t *testing.T) {
 		{"UndecodableStreams", func(c context.Context) { _, _ = r.UndecodableStreams(c) }},
 		{"SalvagedStreams", func(c context.Context) { _, _ = r.SalvagedStreams(c) }},
 		{"UnreadablePages", func(c context.Context) { _, _ = r.UnreadablePages(c) }},
+		{"SkippedPageContent", func(c context.Context) { _, _ = r.SkippedPageContent(c) }},
 		{"ValidateFacturX", func(c context.Context) { _, _ = r.ValidateFacturX(c) }},
 		{"ValidateFacturXReport", func(c context.Context) { _, _ = r.ValidateFacturXReport(c) }},
 		{"XMPMetadata", func(c context.Context) { _, _ = r.XMPMetadata(c) }},

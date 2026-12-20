@@ -2212,6 +2212,40 @@ func (r *Reader) UnreadablePages(ctx context.Context) (_ []models.UnreadablePage
 	return append([]models.UnreadablePage{}, r.pages.Load().pruned...), nil
 }
 
+// SkippedPageContent reports the parts of each page's content that
+// [Reader.ExtractText] and the other reads of a page's operations leave out,
+// as a viewer leaves them out: a /Contents element that does not resolve or
+// is no stream, and a stream whose data does not decode. They are listed in
+// page order, then in the order the page's /Contents lists them. A page whose
+// content does not read at all is not listed: its reads fail. Returns an empty
+// slice when every part reads.
+//
+// The call decodes the content of every page. The slice is the caller's.
+// Safe for concurrent use.
+func (r *Reader) SkippedPageContent(ctx context.Context) (_ []models.SkippedContent, err error) {
+	defer recoverToError(r.logger(), "Reader.SkippedPageContent", &err)
+	pages, err := r.resolvePages(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := []models.SkippedContent{}
+	for i, pg := range pages {
+		parts, err := content.DroppedParts(ctx, r.doc, pg.Dict, content.SplitGluedOperators())
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, ctxErr
+		}
+		if err != nil {
+			r.logger().Debug("skipped page content: page content does not read", slog.Int("page", i+1), slog.Any("err", err))
+			continue
+		}
+		for _, p := range parts {
+			p.Page = i + 1
+			out = append(out, p)
+		}
+	}
+	return out, nil
+}
+
 // resolvedPages is what a walk of a document's page tree found: its pages,
 // the kids of the tree it pruned, whose pages the list lacks, or the error
 // that says the document has no page tree to walk.
