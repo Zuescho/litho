@@ -189,10 +189,10 @@ func ExcelSubstitute(family string) string {
 	return "Arial"
 }
 
-// themeEastAsianFamily is the face Excel prints the East Asian characters
-// of a font of the theme's scheme in, whatever the theme's script fonts
-// (a:font script="Jpan", "Hans" and the others) and the font record's
-// name and charset say. Characters it lacks fall back further.
+// gothicEastAsianFamily is the face Excel prints the East Asian characters
+// of a font in, whatever the theme's script fonts (a:font script="Jpan",
+// "Hans" and the others) and the font record's charset say, unless its
+// face is one of [minchoFaces]. Characters it lacks fall back further.
 //
 // # Corpus evidence
 //
@@ -207,13 +207,83 @@ func ExcelSubstitute(family string) string {
 //     51519.xlsx (宋体, charset 128) and 50299.xlsx (ＭＳ Ｐゴシック,
 //     charset 128), all of the minor scheme under a theme whose Jpan face
 //     is ＭＳ Ｐゴシック, print their Japanese and Chinese in MS Gothic.
-const themeEastAsianFamily = "MS Gothic"
+//   - probe, xlsx: xlsx-cjk-theme prints the Japanese and the traditional
+//     Chinese of its Calibri and Calibri Light cells of the minor and the
+//     major scheme, charsets 0, 128, 134, 136 and 129 alike, in MS Gothic,
+//     under a theme whose Jpan, Hant, Hans and Hang faces are 游ゴシック,
+//     新細明體, 等线 and 맑은 고딕. xlsx-cjk-named prints those of its cells
+//     named Calibri (charsets 0, 128, 134, 136 and 129), Arial, Britannic
+//     Bold and No Such Face in MS Gothic, xlsx-cjk-faces those of Tahoma,
+//     Segoe UI, Verdana, Microsoft Sans Serif and Aptos, and
+//     xlsx-cjk-normal-simsun those of Calibri, Arial, Britannic Bold and No
+//     Such Face under a Normal font of 宋体.
+const gothicEastAsianFamily = "MS Gothic"
+
+// minchoEastAsianFamily is the face Excel prints the East Asian characters
+// of a font of one of [minchoFaces] in.
+const minchoEastAsianFamily = "MS Mincho"
+
+// minchoFaces are the faces, by their name in any case, whose East Asian
+// characters Excel prints in [minchoEastAsianFamily], in the theme's
+// scheme or outside it alike: the serif, monospaced and script faces
+// measured. A face not listed takes [gothicEastAsianFamily]. The split
+// follows no serif class of the face: Comic Sans MS, a sans-serif script
+// face, and Lucida Sans Typewriter, a sans-serif monospaced one, take MS
+// Mincho, so the list holds the faces measured and no others.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: xlsx-cjk-named prints the Japanese and the traditional
+//     Chinese of its cells named Times New Roman in MS Mincho;
+//     xlsx-cjk-faces those of Cambria, Georgia, Garamond, Book Antiqua,
+//     Century, Courier New and Consolas; xlsx-cjk-faces2 those of
+//     Constantia, Palatino Linotype, Bookman Old Style, Lucida Bright,
+//     Bodoni MT, Rockwell, Century Schoolbook, Lucida Console, Lucida Sans
+//     Typewriter and Comic Sans MS; xlsx-cjk-theme-tnr those of its cells
+//     of a minor scheme whose Latin face is Times New Roman. The same
+//     prints set those of Century Gothic, Franklin Gothic Medium, Gill Sans
+//     MT, Corbel, Candara, Trebuchet MS, Arial Narrow, Impact, Arial Black
+//     and Calibri Light in MS Gothic.
+var minchoFaces = []string{
+	"times new roman",
+	"cambria",
+	"georgia",
+	"garamond",
+	"book antiqua",
+	"century",
+	"courier new",
+	"consolas",
+	"constantia",
+	"palatino linotype",
+	"bookman old style",
+	"lucida bright",
+	"bodoni mt",
+	"rockwell",
+	"century schoolbook",
+	"lucida console",
+	"lucida sans typewriter",
+	"comic sans ms",
+}
+
+// excelEastAsianFamily returns the face Excel prints the East Asian
+// characters of f in: [minchoEastAsianFamily] for a face of
+// [minchoFaces], [gothicEastAsianFamily] otherwise.
+func (f font) excelEastAsianFamily() string {
+	name := strings.TrimSpace(f.families[0])
+	for _, m := range minchoFaces {
+		if strings.EqualFold(name, m) {
+			return minchoEastAsianFamily
+		}
+	}
+	return gothicEastAsianFamily
+}
 
 // cssFamilies returns f's family list with fontconfig's aliases resolved,
 // then the substitute of an unknown family: Excel's ([ExcelSubstitute])
 // when excel is set, LibreOffice's otherwise, the face the style names
 // ([Font.Substitute]) before [substituteFamily]. Under Excel's rules a
-// font of the theme's scheme then takes [themeEastAsianFamily].
+// font named in ASCII then takes the face of its East Asian characters
+// ([font.excelEastAsianFamily]).
 func (f font) cssFamilies(excel bool) []string {
 	out := make([]string, 0, len(f.families)+3)
 	for _, fam := range f.families {
@@ -224,11 +294,7 @@ func (f font) cssFamilies(excel bool) []string {
 	}
 	if excel && len(f.families) > 0 {
 		if sub := ExcelSubstitute(f.families[0]); sub != "" {
-			out = append(out, sub)
-			if f.theme {
-				out = append(out, themeEastAsianFamily)
-			}
-			return out
+			return append(out, sub, f.excelEastAsianFamily())
 		}
 	}
 	if f.substitute != "" {

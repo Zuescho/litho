@@ -84,7 +84,7 @@ func TestFont_Substitute(t *testing.T) {
 	}{
 		{[]string{"Aptos Narrow"}, false, []string{"Aptos Narrow", "Noto Sans"}},
 		{[]string{"Calibri", "sans"}, false, []string{"Calibri", "sans-serif", "Noto Sans"}},
-		{[]string{"FreeSans"}, true, []string{"FreeSans", "Arial"}},
+		{[]string{"FreeSans"}, true, []string{"FreeSans", "Arial", "MS Gothic"}},
 		{[]string{"돋움"}, true, []string{"돋움", "Noto Sans"}},
 		{[]string{"Dotum"}, true, []string{"Dotum", "Noto Sans"}},
 		{[]string{"Malgun Gothic"}, true, []string{"Malgun Gothic", "Noto Sans"}},
@@ -95,16 +95,21 @@ func TestFont_Substitute(t *testing.T) {
 			t.Errorf("%v: %v, want %v", tc.families, got, tc.want)
 		}
 	}
-	// Under Excel's rules a font of the theme's scheme sets its East Asian
-	// characters in MS Gothic, after the Latin faces; Calc's rules and a
-	// named font keep theirs.
+	// Under Excel's rules a font sets its East Asian characters in MS
+	// Gothic after the Latin faces, one of a serif or monospaced face
+	// measured in MS Mincho, in the theme's scheme or not; Calc's rules
+	// keep the fonts' own.
 	themed := []struct {
 		f     font
 		excel bool
 		want  []string
 	}{
 		{font{families: []string{"Calibri"}, theme: true}, true, []string{"Calibri", "Arial", "MS Gothic"}},
-		{font{families: []string{"Calibri"}}, true, []string{"Calibri", "Arial"}},
+		{font{families: []string{"Calibri"}}, true, []string{"Calibri", "Arial", "MS Gothic"}},
+		{font{families: []string{"Times New Roman"}}, true, []string{"Times New Roman", "Arial", "MS Mincho"}},
+		{font{families: []string{"Times New Roman"}, theme: true}, true, []string{"Times New Roman", "Arial", "MS Mincho"}},
+		{font{families: []string{"Consolas"}}, true, []string{"Consolas", "Arial", "MS Mincho"}},
+		{font{families: []string{"Tahoma"}}, true, []string{"Tahoma", "Arial", "MS Gothic"}},
 		{font{families: []string{"Calibri"}, theme: true}, false, []string{"Calibri", "Noto Sans"}},
 	}
 	for _, tc := range themed {
