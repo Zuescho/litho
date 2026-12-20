@@ -132,6 +132,13 @@ type PageReport struct {
 	// paints every colorant it holds, so their overprinting is lost on a
 	// device that overprints, unless [Options.Overprint] composites it in.
 	Overprinted int
+	// ReducedImages counts the images past models.Limits.MaxImagePixels the
+	// composite drew from a reduced reading ([page.Report.ReducedImages]),
+	// and SkippedParts the images, shadings, patterns and forms it left
+	// out, damaged or past a budget no reading reduces
+	// ([page.Skipped]). Both count over the whole page drawing, which the
+	// composites are cut from.
+	ReducedImages, SkippedParts int
 }
 
 // Report says what [Document] did.
@@ -376,11 +383,12 @@ func (f *flattener) page(ctx context.Context, pg *document.Page) (PageReport, bo
 		// The composite and the renderings that read what it covers draw
 		// the same page.
 		shared := page.NewShared(limits.WithDefaults(f.doc.Limits()).MaxRenderPixels)
-		res, g, dpi, coarse, err := f.render(ctx, pg, shared)
+		res, g, dpi, drawn, err := f.render(ctx, pg, shared)
 		if err != nil {
 			return pr, false, err
 		}
-		pr.Regions, pr.DPI, pr.CoarseMasks = len(a.Regions), dpi, coarse
+		pr.Regions, pr.DPI, pr.CoarseMasks = len(a.Regions), dpi, drawn.CoarseMasks
+		pr.ReducedImages, pr.SkippedParts = drawn.ReducedImages, drawn.Unsupported[page.Skipped]
 		if !f.overprint && res.Space != nil {
 			// The render reads the space a transparency group's /CS
 			// names, else the default the output intent gives.
@@ -551,16 +559,17 @@ func (f *flattener) subdict(ctx context.Context, resources ast.PdfDict, key ast.
 // render draws pg without its text and annotations over white paper, at the
 // run's resolution or, when the page's transparency does not fit the render
 // pixel budget there, at the highest of the halved resolutions down to
-// [minRetryDPI] it fits, with the count of soft masks it drew coarse
-// ([page.Report.CoarseMasks]): at the last resolution tried, a composite
-// whose soft masks alone did not fit is accepted with them coarse.
-func (f *flattener) render(ctx context.Context, pg *document.Page, shared *page.Shared) (*page.Result, page.Geometry, float64, int, error) {
+// [minRetryDPI] it fits, with the report of the drawing kept, whose
+// [page.Report.CoarseMasks] counts the soft masks it drew coarse: at the last
+// resolution tried, a composite whose soft masks alone did not fit is
+// accepted with them coarse.
+func (f *flattener) render(ctx context.Context, pg *document.Page, shared *page.Shared) (*page.Result, page.Geometry, float64, page.Report, error) {
 	dpi := f.dpi
 	budget := limits.WithDefaults(f.doc.Limits()).MaxRenderPixels
 	for {
 		g, err := page.WholePixelGeometry(pg, models.RenderCropBox, dpi)
 		if err != nil {
-			return nil, page.Geometry{}, 0, 0, fmt.Errorf("compositing at %v dpi: %w", dpi, err)
+			return nil, page.Geometry{}, 0, page.Report{}, fmt.Errorf("compositing at %v dpi: %w", dpi, err)
 		}
 		if px := int64(g.Width) * int64(g.Height); px > budget {
 			// Scale to the budget at once rather than halving towards it.
@@ -579,7 +588,7 @@ func (f *flattener) render(ctx context.Context, pg *document.Page, shared *page.
 			WholePixels:       true,
 		})
 		if err != nil {
-			return nil, page.Geometry{}, 0, 0, fmt.Errorf("compositing at %v dpi: %w", dpi, err)
+			return nil, page.Geometry{}, 0, page.Report{}, fmt.Errorf("compositing at %v dpi: %w", dpi, err)
 		}
 		last := dpi/2 < minRetryDPI
 		if report.Unsupported[page.TransparencyOverBudget] == 0 && (report.CoarseMasks == 0 || last) {
@@ -588,11 +597,11 @@ func (f *flattener) render(ctx context.Context, pg *document.Page, shared *page.
 			// only within a few pixels of where it changes, where the
 			// opaque normalization a refusal leads to would show what the
 			// mask hides everywhere (ISO 32000-1, 11.6.5.2).
-			return res, g, dpi, report.CoarseMasks, nil
+			return res, g, dpi, report, nil
 		}
 		res.Release(f.pool)
 		if last {
-			return nil, page.Geometry{}, 0, 0, fmt.Errorf("%w: the page's transparency does not fit the render pixel budget at %v dpi", ErrTooComplex, dpi)
+			return nil, page.Geometry{}, 0, page.Report{}, fmt.Errorf("%w: the page's transparency does not fit the render pixel budget at %v dpi", ErrTooComplex, dpi)
 		}
 		dpi /= 2
 	}
