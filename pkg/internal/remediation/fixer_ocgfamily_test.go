@@ -1,6 +1,7 @@
 package remediation
 
 import (
+	"bytes"
 	"context"
 	"strings"
 	"testing"
@@ -196,5 +197,26 @@ func TestDisambiguateOCGConfigName_KeepsTheStringsEncoding(t *testing.T) {
 	got := disambiguateOCGConfigName(base, map[string]bool{base: true})
 	if text := document.DecodePdfString(ast.PdfString(got)); text != "Écran 中 (2)" {
 		t.Errorf("renamed %q to %q, want %q", document.DecodePdfString(ast.PdfString(base)), text, "Écran 中 (2)")
+	}
+}
+
+// TestCompleteOCGOrders_WritesANameObjectsTextAsATextString pins that an OCG
+// whose /Name is a name object gets a text string holding the name's text.
+// The name's bytes are UTF-8 (ISO 32000-1, 7.3.5); written as they are, a
+// conforming reader reads them as PDFDocEncoding and shows "EbÃ¼ne".
+func TestCompleteOCGOrders_WritesANameObjectsTextAsATextString(t *testing.T) {
+	doc, alloc := newTestDoc(t, minimalCatalogPDF(""))
+	alloc.AllocAt(3, ast.PdfDict{"Type": ast.PdfName("OCG"), "Name": ast.PdfName("Ebüne")})
+	ocp := ast.PdfDict{
+		"OCGs": ast.PdfArray{ast.PdfIndirectRef{ObjectNum: 3}},
+		"D":    ast.PdfDict{"Name": ast.PdfString("Default"), "Order": ast.PdfArray{ast.PdfIndirectRef{ObjectNum: 3}}},
+	}
+	completeOCGOrders(context.Background(), alloc, doc, ocp)
+	name, ok := pendingDict(t, alloc, 3)["Name"].(ast.PdfString)
+	if !ok {
+		t.Fatalf("/Name: got %T, want ast.PdfString", pendingDict(t, alloc, 3)["Name"])
+	}
+	if !bytes.Equal([]byte(name), []byte(document.EncodePdfString("Ebüne"))) {
+		t.Errorf("/Name = % x, want the text string of %q", []byte(name), "Ebüne")
 	}
 }

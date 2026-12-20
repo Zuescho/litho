@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"unicode/utf8"
 
 	"github.com/gotenberg/litho/pkg/internal/compliance"
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
@@ -560,20 +561,25 @@ func completeOCGOrders(ctx context.Context, alloc *writer.ObjAllocator, doc *doc
 		if ocg == nil {
 			continue
 		}
-		label := fmt.Sprintf("Layer %d", ref.ObjectNum)
+		label := document.EncodePdfString(fmt.Sprintf("Layer %d", ref.ObjectNum))
 		if nameObj, ok := ocg["Name"]; ok {
 			if _, err := document.ResolveString(ctx, doc, nameObj); err == nil {
 				continue
 			}
 			// A name object written where Table 98 wants a text string keeps
-			// its text.
+			// its text. A name's bytes are UTF-8 when they form it (ISO
+			// 32000-1, 7.3.5), so they are encoded as text; other bytes are
+			// kept as written.
 			if name, err := document.ResolveName(ctx, doc, nameObj); err == nil && name != "" {
-				label = string(name)
+				label = ast.PdfString(name)
+				if utf8.ValidString(string(name)) {
+					label = document.EncodePdfString(string(name))
+				}
 			}
 		}
 		newOCG := make(ast.PdfDict, len(ocg)+1)
 		maps.Copy(newOCG, ocg)
-		newOCG["Name"] = ast.PdfString(label)
+		newOCG["Name"] = label
 		if alloc.AllocAt(ref.ObjectNum, newOCG) {
 			fixes = append(fixes, fmt.Sprintf("added /Name to OCG object %d", ref.ObjectNum))
 		}
