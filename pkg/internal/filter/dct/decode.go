@@ -93,6 +93,12 @@ type decoder struct {
 	// [Check].
 	checkOnly     bool
 	firstScanData int
+	// dcOnly keeps each block's DC coefficient alone, one a block in
+	// coeffs, and skips the AC scans of a progressive frame: see
+	// [DecodeDC].
+	dcOnly bool
+	// dcBlock is the block a DC-only decode reads one block into.
+	dcBlock [64]int16
 }
 
 // Decode decodes a JPEG, baseline or progressive Huffman-coded (ITU-T T.81),
@@ -292,7 +298,7 @@ func (d *decoder) frame(b []byte, progressive bool) error {
 	if d.width == 0 || d.height == 0 {
 		return fmt.Errorf("%w: %dx%d image", ErrMalformed, d.width, d.height)
 	}
-	if int64(d.width)*int64(d.height) > d.maxSamples/int64(n) {
+	if !d.dcOnly && int64(d.width)*int64(d.height) > d.maxSamples/int64(n) {
 		return fmt.Errorf("%w: %dx%d image of %d components", ErrLimit, d.width, d.height, n)
 	}
 	d.hmax, d.vmax = 1, 1
@@ -310,6 +316,11 @@ func (d *decoder) frame(b []byte, progressive bool) error {
 		c.width = ceilDiv(d.width*c.h, d.hmax)
 		c.height = ceilDiv(d.height*c.v, d.vmax)
 		c.bw, c.bh = d.mcusX*c.h, d.mcusY*c.v
+	}
+	if d.dcOnly {
+		return d.dcFrame()
+	}
+	for _, c := range d.comps {
 		if !d.checkOnly {
 			c.coeffs = make([]int16, c.bw*c.bh*64)
 		}
@@ -446,11 +457,18 @@ func (d *decoder) scan(ctx context.Context, b []byte, dataStart int) (int, error
 	ss, se, ah, al := h.ss, h.se, h.ah, h.al
 	d.sawScan = true
 	r := &bitReader{data: d.data, start: dataStart, pos: dataStart}
+	if d.dcOnly && ss > 0 {
+		// An AC band changes no block's mean.
+		return r.nextMarker(), nil
+	}
 	for _, c := range d.comps {
 		c.pred = 0
 	}
 	d.eobrun = 0
 	block := func(s scanComp, bx, by int) error {
+		if d.dcOnly {
+			return d.dcOnlyBlock(r, s, bx, by, ah, al)
+		}
 		coef := s.c.coeffs[(by*s.c.bw+bx)*64 : (by*s.c.bw+bx+1)*64]
 		switch {
 		case !d.progressive:
@@ -743,24 +761,31 @@ func (d *decoder) pixels(colorTransform int) []byte {
 				sx, sy := x*c.h/d.hmax, y*c.v/d.vmax
 				sample[ci] = planes[ci][sy*c.bw*8+sx]
 			}
-			o := (y*d.width + x) * n
-			switch {
-			case n >= 3 && transform:
-				rr, gg, bb := ycc(sample[0], sample[1], sample[2])
-				if n == 3 {
-					out[o], out[o+1], out[o+2] = rr, gg, bb
-				} else {
-					// YCCK: CMY are the complements of the RGB the YCC
-					// components give, and K passes through (Adobe
-					// Technical Note #5116, which ISO 32000-1, 7.4.8 follows).
-					out[o], out[o+1], out[o+2], out[o+3] = 255-rr, 255-gg, 255-bb, sample[3]
-				}
-			default:
-				copy(out[o:o+n], sample)
-			}
+			putPixel(out[(y*d.width+x)*n:], sample, transform)
 		}
 	}
 	return out
+}
+
+// putPixel writes the n samples of one pixel, its components' samples
+// sample, at the start of out, converted from YCbCr or YCCK when transform
+// says so.
+func putPixel(out, sample []byte, transform bool) {
+	n := len(sample)
+	switch {
+	case n >= 3 && transform:
+		rr, gg, bb := ycc(sample[0], sample[1], sample[2])
+		if n == 3 {
+			out[0], out[1], out[2] = rr, gg, bb
+		} else {
+			// YCCK: CMY are the complements of the RGB the YCC
+			// components give, and K passes through (Adobe
+			// Technical Note #5116, which ISO 32000-1, 7.4.8 follows).
+			out[0], out[1], out[2], out[3] = 255-rr, 255-gg, 255-bb, sample[3]
+		}
+	default:
+		copy(out[:n], sample)
+	}
 }
 
 // transform reports whether the colour components are YCbCr or YCCK: as an
