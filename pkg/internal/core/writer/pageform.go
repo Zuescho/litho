@@ -8,6 +8,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
+	"github.com/gotenberg/litho/pkg/internal/filter"
 	"github.com/gotenberg/litho/pkg/internal/limits"
 )
 
@@ -195,12 +196,21 @@ func PageContents(ctx context.Context, alloc *ObjAllocator, doc *document.Docume
 	if err != nil || len(parts) == 0 {
 		return nil, err
 	}
-	return joinContents(ctx, alloc, doc, parts, bounded, limits.MaxPageContentBytes(doc.Limits()), nil)
+	return joinContents(ctx, alloc, doc, parts, bounded, limits.MaxPageContentBytes(doc.Limits()), nil, false)
 }
 
 // PageFormContent returns the stream of a form XObject with dict whose content
 // is the decoded /Contents of pageDict of doc, read from doc alone, as
 // [PageContents] joins them: a form that draws the page.
+//
+// It reads the page as rendering and text extraction read it, which
+// [PageContents], whose callers edit the page, does not: an element of a
+// /Contents array that does not resolve or is no stream, and a stream whose
+// data does not decode, draw nothing and are left out, as a viewer leaves
+// them out (reported by the public Reader.SkippedPageContent). A stream that
+// decodes from salvaged data is carried as decoded. Its bytes are the form's
+// data, with no filter: the damaged bytes never reach the output under the
+// filter they fail. A document that refuses salvaged data still fails here.
 //
 // A page within [limits.MaxPageContentBytes] gets a stream that holds its
 // content, as [PageContents] returns it. A larger page, which every reading
@@ -218,18 +228,18 @@ func PageFormContent(ctx context.Context, doc *document.Document, pageDict, dict
 	if err != nil || len(parts) == 0 {
 		return ast.NewStream(dict, nil), err
 	}
-	data, err := joinContents(ctx, nil, doc, parts, bounded, limits.MaxPageContentBytes(doc.Limits()), nil)
+	data, err := joinContents(ctx, nil, doc, parts, bounded, limits.MaxPageContentBytes(doc.Limits()), nil, true)
 	if err == nil || !errors.Is(err, limits.ErrPageContentTooLarge) {
 		return ast.NewStream(dict, data), err
 	}
 	// Past the page budget: measure, holding one decoded stream at a time.
 	formLimit := limits.WithDefaults(doc.Limits()).MaxStreamBytes
 	var size int64
-	if _, err := joinContents(ctx, nil, doc, parts, true, formLimit, &size); err != nil {
+	if _, err := joinContents(ctx, nil, doc, parts, true, formLimit, &size, true); err != nil {
 		return ast.PdfStream{}, err
 	}
 	return ast.NewLazyStreamSized(dict, size, func(ctx context.Context) ([]byte, error) {
-		return joinContents(ctx, nil, doc, parts, true, formLimit, nil)
+		return joinContents(ctx, nil, doc, parts, true, formLimit, nil, true)
 	}), nil
 }
 
@@ -273,11 +283,13 @@ func pageContentParts(ctx context.Context, alloc *ObjAllocator, doc *document.Do
 }
 
 // joinContents decodes the streams parts names, each read alloc-first, and
-// joins them with newlines. When bounded, for a page whose /Contents is an
+// joins them with newlines. asViewed leaves out, as a viewer does, a part that
+// does not resolve, is no stream or does not decode (see [PageFormContent]);
+// otherwise such a part fails the call. When bounded, for a page whose /Contents is an
 // array, it fails once the bytes joined pass limit. With size non-nil it
 // keeps no byte: it decodes one stream at a time and sets *size to the
 // length the join would have.
-func joinContents(ctx context.Context, alloc *ObjAllocator, doc *document.Document, parts ast.PdfArray, bounded bool, limit int64, size *int64) ([]byte, error) {
+func joinContents(ctx context.Context, alloc *ObjAllocator, doc *document.Document, parts ast.PdfArray, bounded bool, limit int64, size *int64, asViewed bool) ([]byte, error) {
 	var (
 		buf bytes.Buffer
 		n   int64
@@ -287,10 +299,13 @@ func joinContents(ctx context.Context, alloc *ObjAllocator, doc *document.Docume
 		switch e := elem.(type) {
 		case ast.PdfIndirectRef:
 			item, err := ResolvePending(ctx, alloc, doc, e)
-			if err != nil {
+			if err != nil && (!asViewed || ctx.Err() != nil) {
 				return nil, err
 			}
 			s, ok := item.(ast.PdfStream)
+			if !ok && asViewed {
+				continue
+			}
 			if !ok {
 				return nil, fmt.Errorf("/Contents element %d %d R is %T, not a stream", e.ObjectNum, e.GenNum, item)
 			}
@@ -307,6 +322,9 @@ func joinContents(ctx context.Context, alloc *ObjAllocator, doc *document.Docume
 			continue
 		}
 		data, err := doc.DecodeStream(ctx, stream)
+		if err != nil && asViewed && ctx.Err() == nil && !errors.Is(err, filter.ErrSalvagedStream) {
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
