@@ -3,6 +3,7 @@ package mutations
 import (
 	"context"
 	"log/slog"
+	"maps"
 	"slices"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
@@ -148,6 +149,11 @@ func (w *pageDrawWalk) contentArray(obj ast.PdfObject) {
 // resources walks the streams a resource dictionary names that draw content
 // when painted: form XObjects (ISO 32000-1, 8.10), tiling patterns (8.7.3.1)
 // and Type 3 glyph descriptions (9.6.5). depth counts the forms above it.
+//
+// Names are walked in byte order. A stream is walked once, from the first
+// route that reaches it, so when the depth budget cuts one route and not
+// another, the order decides whether the walk is truncated; map order made
+// that differ between runs.
 func (w *pageDrawWalk) resources(ctx context.Context, obj ast.PdfObject, depth int) {
 	if document.VisitedBefore(obj, w.seen) {
 		return
@@ -157,11 +163,14 @@ func (w *pageDrawWalk) resources(ctx context.Context, obj ast.PdfObject, depth i
 		return
 	}
 	for _, key := range []ast.PdfName{"XObject", "Pattern"} {
-		for _, entry := range w.subDict(ctx, res[key]) {
-			w.drawnStream(ctx, entry, depth, isContentStreamDict)
+		sub := w.subDict(ctx, res[key])
+		for _, name := range slices.Sorted(maps.Keys(sub)) {
+			w.drawnStream(ctx, sub[name], depth, isContentStreamDict)
 		}
 	}
-	for _, entry := range w.subDict(ctx, res["Font"]) {
+	fonts := w.subDict(ctx, res["Font"])
+	for _, name := range slices.Sorted(maps.Keys(fonts)) {
+		entry := fonts[name]
 		if document.VisitedBefore(entry, w.seen) {
 			continue
 		}
@@ -217,8 +226,9 @@ func (w *pageDrawWalk) annotations(ctx context.Context, pageDict ast.PdfDict) {
 					continue
 				}
 			}
-			for _, state := range w.subDict(ctx, appearance) {
-				w.drawnStream(ctx, state, 0, func(ast.PdfDict) bool { return true })
+			states := w.subDict(ctx, appearance)
+			for _, name := range slices.Sorted(maps.Keys(states)) {
+				w.drawnStream(ctx, states[name], 0, func(ast.PdfDict) bool { return true })
 			}
 		}
 	}
