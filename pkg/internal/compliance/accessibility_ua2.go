@@ -2,6 +2,8 @@ package compliance
 
 import (
 	"context"
+	"maps"
+	"slices"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
@@ -408,15 +410,16 @@ func pageActionObjects(ctx context.Context, doc *document.Document, page ast.Pdf
 
 // actionObjects collects a dictionary's /A action plus every value of its /AA
 // additional-actions dictionary. Used for annotations, whose /AA triggers are
-// all valid actions.
+// all valid actions. The triggers come in byte order: the violations follow
+// it, and the per-rule cap keeps the first.
 func actionObjects(ctx context.Context, doc *document.Document, dict ast.PdfDict) []ast.PdfObject {
 	var out []ast.PdfObject
 	if a, ok := dict["A"]; ok {
 		out = append(out, a)
 	}
 	if aa, err := document.ResolveDict(ctx, doc, dict["AA"]); err == nil && aa != nil {
-		for _, v := range aa {
-			out = append(out, v)
+		for _, key := range slices.Sorted(maps.Keys(aa)) {
+			out = append(out, aa[key])
 		}
 	}
 	return out
