@@ -865,6 +865,9 @@ func (vp *violationPlacer) finish() []FormatViolation {
 // their sum. opts choose how it reads the streams, as for [ParseStreamData].
 func ParsePageContent(ctx context.Context, doc *document.Document, node ast.PdfObject, opts ...Option) ([]Operation, error) {
 	var streams []ast.PdfStream
+	// objects holds the object number of each of streams, 0 for one
+	// written directly.
+	var objects []int
 
 	switch v := node.(type) {
 	case ast.PdfDict:
@@ -889,19 +892,23 @@ func ParsePageContent(ctx context.Context, doc *document.Document, node ast.PdfO
 		case ast.PdfNull:
 			return nil, nil
 		case ast.PdfStream:
-			streams = append(streams, c)
+			ref, _ := contentsObj.(ast.PdfIndirectRef)
+			streams, objects = append(streams, c), append(objects, ref.ObjectNum)
 		case ast.PdfArray:
 			for _, item := range c {
+				ref, _ := item.(ast.PdfIndirectRef)
 				stream, err := document.ResolveStream(ctx, doc, item)
 				if err != nil {
 					// Tolerate missing or unresolvable content streams:
 					// skip the bad item and continue with the rest.
+					noteDroppedPart(ctx, ref.ObjectNum, err)
 					continue
 				}
 				if stream.Dict == nil {
+					noteDroppedPart(ctx, ref.ObjectNum, errPartNotAStream)
 					continue
 				}
-				streams = append(streams, stream)
+				streams, objects = append(streams, stream), append(objects, ref.ObjectNum)
 			}
 		default:
 			// ISO 32000-1, 7.7.3.3, Table 30: /Contents is a stream or an
@@ -909,7 +916,7 @@ func ParsePageContent(ctx context.Context, doc *document.Document, node ast.PdfO
 			return nil, fmt.Errorf("%w: invalid /Contents type: %T", document.ErrMalformedPDF, contentsResolved)
 		}
 	case ast.PdfStream:
-		streams = append(streams, v)
+		streams, objects = append(streams, v), append(objects, 0)
 	default:
 		return nil, fmt.Errorf("invalid node type for ParsePageContent: %T", node)
 	}
@@ -917,7 +924,7 @@ func ParsePageContent(ctx context.Context, doc *document.Document, node ast.PdfO
 	o := optionsOf(ctx, opts)
 	limit := limits.MaxPageContentBytes(doc.Limits())
 	var allData []byte
-	for _, s := range streams {
+	for i, s := range streams {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
@@ -925,6 +932,7 @@ func ParsePageContent(ctx context.Context, doc *document.Document, node ast.PdfO
 		if err == nil && o.viewerChains && report.SkippedMidChain {
 			doc.Logger.Debug("content stream decodes past a filter litho cannot decode; skipping",
 				slog.Any("skipped", report.Skipped))
+			noteDroppedPart(ctx, objects[i], errPartPastUndecodableFilter)
 			continue
 		}
 		if errors.Is(err, filter.ErrSalvagedStream) {
@@ -941,6 +949,7 @@ func ParsePageContent(ctx context.Context, doc *document.Document, node ast.PdfO
 			// remaining streams rather than dropping the whole page.
 			doc.Logger.Debug("content stream decode failed; skipping",
 				slog.Any("err", err))
+			noteDroppedPart(ctx, objects[i], err)
 			continue
 		}
 		allData = append(allData, data...)
