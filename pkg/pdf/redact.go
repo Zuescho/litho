@@ -669,7 +669,7 @@ func (w *Writer) bakeRedactedAnnotations(ctx context.Context, regions []models.R
 	if err != nil {
 		return 0, noop, err
 	}
-	alloc := writer.NewObjAllocator(doc.HighestObjectNumber(ctx))
+	alloc := writer.NewDocumentAllocator(ctx, doc)
 	if err := ctx.Err(); err != nil {
 		return 0, noop, err
 	}
@@ -748,7 +748,7 @@ func (w *Writer) redact(ctx context.Context, regions []models.RedactRegion, o re
 		return nil, err
 	}
 
-	alloc := writer.NewObjAllocator(doc.HighestObjectNumber(ctx))
+	alloc := writer.NewDocumentAllocator(ctx, doc)
 	// A done ctx can stop the raw-byte augmentation short, and the allocator
 	// then starts below objects the file defines.
 	if err := ctx.Err(); err != nil {
@@ -1239,7 +1239,7 @@ func (w *Writer) enforceRedactions(ctx context.Context, overrides map[int]ast.Pd
 		return overrides, nil
 	}
 	doc := w.reader.doc
-	alloc := writer.NewObjAllocator(doc.HighestObjectNumber(ctx))
+	alloc := writer.NewDocumentAllocator(ctx, doc)
 	// A done ctx can stop the raw-byte augmentation short, and the allocator
 	// then starts below objects the file defines.
 	if err := ctx.Err(); err != nil {

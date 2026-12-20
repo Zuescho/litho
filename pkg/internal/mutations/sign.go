@@ -159,7 +159,7 @@ type MutationFunc func(ctx context.Context, alloc *writer.ObjAllocator, doc *doc
 //     PDF/A-2b and signed, poppler's pdfsig reported a digest mismatch on all
 //     58 signed while the ByteRange was filled in after the digest.
 func WriteWithSignature(ctx context.Context, dst io.Writer, doc *document.Document, signer Signer, info SignatureInfo, overrides map[int]ast.PdfObject, mutations []MutationFunc, xrefStream bool, media *document.MediaBoxDefault) error {
-	alloc := writer.NewObjAllocator(doc.HighestObjectNumber(ctx))
+	alloc := writer.NewDocumentAllocator(ctx, doc)
 	// A done ctx can stop the raw-byte augmentation short, and the allocator
 	// then starts below objects the file defines.
 	if err := ctx.Err(); err != nil {

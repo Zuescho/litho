@@ -1,16 +1,23 @@
 package writer
 
 import (
+	"context"
 	"maps"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
+	"github.com/gotenberg/litho/pkg/internal/core/document"
 )
 
 // ObjAllocator assigns object numbers for new and modified objects and
 // maintains a registry of pending objects to be written.
 type ObjAllocator struct {
 	nextObjNum int
-	pending    map[int]ast.PdfObject
+	// floor is the number up to which [ObjAllocator.Alloc] hands out none, set
+	// by [ObjAllocator.ReserveOnAlloc] at the first Alloc. Restore leaves it.
+	floor int
+	// reserve computes floor; nil once it ran or when none was given.
+	reserve func() int
+	pending map[int]ast.PdfObject
 	// writes counts the objects queued, see [ObjAllocator.Writes].
 	writes int
 	// keptCopyBytes counts the data of the streams [Copier] copied into the
@@ -32,11 +39,31 @@ func NewObjAllocator(maxExisting int) *ObjAllocator {
 
 // Alloc reserves a new object number and registers the object.
 func (a *ObjAllocator) Alloc(obj ast.PdfObject) ast.PdfIndirectRef {
+	if a.reserve != nil {
+		a.floor = a.reserve()
+		a.reserve = nil
+	}
+	if a.nextObjNum <= a.floor {
+		a.nextObjNum = a.floor + 1
+	}
 	num := a.nextObjNum
 	a.nextObjNum++
 	a.pending[num] = obj
 	a.writes++
 	return ast.PdfIndirectRef{ObjectNum: num, GenNum: 0}
+}
+
+// NewDocumentAllocator creates an allocator that adds objects to doc's own
+// numbering: it starts after [document.Document.HighestObjectNumber], and its
+// first [ObjAllocator.Alloc] moves past
+// [document.Document.HighestReferencedObjectNumber] too, so a new object
+// never takes a number a reference to an undefined object names. Replacing
+// objects at their own numbers walks nothing. The caller checks ctx.Err()
+// after allocating, as after HighestObjectNumber.
+func NewDocumentAllocator(ctx context.Context, doc *document.Document) *ObjAllocator {
+	a := NewObjAllocator(doc.HighestObjectNumber(ctx))
+	a.ReserveOnAlloc(func() int { return doc.HighestReferencedObjectNumber(ctx) })
+	return a
 }
 
 // AllocAt registers an object at a specific number. Use this to replace
@@ -77,6 +104,16 @@ func (a *ObjAllocator) Reserve(maxExisting int) {
 	if maxExisting >= a.nextObjNum {
 		a.nextObjNum = maxExisting + 1
 	}
+}
+
+// ReserveOnAlloc defers a [ObjAllocator.Reserve] to the first
+// [ObjAllocator.Alloc]: highest runs then, once, and no number up to what it
+// returns is handed out, a [ObjAllocator.Restore] to an earlier state
+// included. An allocator that only replaces objects at their own numbers
+// never runs it, so a bound costly to compute costs nothing to an edit that
+// adds no object.
+func (a *ObjAllocator) ReserveOnAlloc(highest func() int) {
+	a.reserve = highest
 }
 
 // Pending returns all registered objects as a map from object number to object.

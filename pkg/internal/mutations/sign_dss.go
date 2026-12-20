@@ -53,7 +53,7 @@ func VRIKey(contents []byte) string {
 // The update holds validation data alone, which ISO 32000-2, 12.8.2.2, Table
 // 257 exempts from every signature's modification detection.
 func WriteDSS(ctx context.Context, dst io.Writer, doc *document.Document, data DSSData, xrefStream bool) error {
-	alloc := writer.NewObjAllocator(doc.HighestObjectNumber(ctx))
+	alloc := writer.NewDocumentAllocator(ctx, doc)
 	if err := ctx.Err(); err != nil {
 		return fmt.Errorf("numbering the security store's objects: %w", err)
 	}

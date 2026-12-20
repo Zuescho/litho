@@ -86,7 +86,7 @@ func newStructSource(ctx context.Context, doc *document.Document, overrides map[
 	if !ok {
 		return nil, overrides, nil
 	}
-	view := writer.NewObjAllocator(doc.HighestObjectNumber(ctx))
+	view := writer.NewDocumentAllocator(ctx, doc)
 	// A done ctx can stop the raw-byte augmentation short, and the allocator
 	// then starts below objects the file defines.
 	if err := ctx.Err(); err != nil {

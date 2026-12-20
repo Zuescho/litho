@@ -93,21 +93,15 @@ func (d *Document) PromoteDirectKids(ctx context.Context) error {
 		d.promotedDone.Store(true)
 		return nil
 	}
-	next := d.HighestObjectNumber(ctx) + 1
-	if err := ctx.Err(); err != nil {
-		return fmt.Errorf("promoting the page tree's direct kids: %w", err)
-	}
-	p := &kidPromoter{doc: d, next: next, staged: make(map[int]ast.PdfObject), done: make(map[int]bool)}
+	p := &kidPromoter{doc: d, staged: make(map[int]ast.PdfObject), done: make(map[int]bool)}
 	if directCatalog {
-		catalogRef = ast.PdfIndirectRef{ObjectNum: p.next}
-		p.next++
+		catalogRef = ast.PdfIndirectRef{ObjectNum: p.number(ctx)}
 	}
 
 	stagedCatalog := catalog.Dict
 	switch {
 	case rootIsDict:
-		rootRef := ast.PdfIndirectRef{ObjectNum: p.next}
-		p.next++
+		rootRef := ast.PdfIndirectRef{ObjectNum: p.number(ctx)}
 		// Staged before its kids are walked, as a kid is (see
 		// [kidPromoter.kids]), so a kid written directly in it takes the next
 		// number after it.
@@ -129,10 +123,13 @@ func (d *Document) PromoteDirectKids(ctx context.Context) error {
 	if directCatalog || rootIsDict {
 		p.staged[catalogRef.ObjectNum] = stagedCatalog
 	}
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("promoting the page tree's direct kids: %w", err)
+	}
 	if len(p.staged) > 0 {
 		d.Logger.Debug("promoted the page tree's direct kids",
 			slog.Int("objects", len(p.staged)),
-			slog.Int("first", next),
+			slog.Int("first", p.first),
 		)
 		d.promoted.Store(&p.staged)
 	}
@@ -191,7 +188,8 @@ func (d *Document) highestPromoted() int {
 }
 
 // kidPromoter walks a page tree for [Document.PromoteDirectKids]. staged holds
-// what it stages, next the number the next promoted kid takes, and done the
+// what it stages, next the number the next promoted kid takes (see
+// [kidPromoter.number]), first the first it took, and done the
 // indirect nodes, and the /Kids arrays written as objects of their own, already
 // walked: a page tree is a strict tree (ISO 32000-1, 7.7.3.2), so a node or an
 // array reached again, through a cycle or a second parent, is walked once, as
@@ -199,8 +197,24 @@ func (d *Document) highestPromoted() int {
 type kidPromoter struct {
 	doc    *Document
 	next   int
+	first  int
 	staged map[int]ast.PdfObject
 	done   map[int]bool
+}
+
+// number returns the number the next promoted node takes. The first call
+// starts above every number the document defines or names in a reference
+// ([Document.HighestReferencedObjectNumber]), so a promoted node never takes
+// a number a reference to an undefined object names; a tree with nothing to
+// promote never walks the document for it.
+func (p *kidPromoter) number(ctx context.Context) int {
+	if p.next == 0 {
+		p.next = p.doc.HighestReferencedObjectNumber(ctx) + 1
+		p.first = p.next
+	}
+	n := p.next
+	p.next++
+	return n
 }
 
 // node walks the node at ref, and stages it when a kid of its /Kids moved.
@@ -280,8 +294,7 @@ func (p *kidPromoter) kids(ctx context.Context, dict ast.PdfDict, self ast.PdfIn
 				}
 			}
 		case ast.PdfDict:
-			ref := ast.PdfIndirectRef{ObjectNum: p.next}
-			p.next++
+			ref := ast.PdfIndirectRef{ObjectNum: p.number(ctx)}
 			// Staged before its own kids are walked, so a kid written
 			// directly in it takes the next number after it.
 			p.staged[ref.ObjectNum] = k

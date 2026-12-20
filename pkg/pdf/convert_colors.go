@@ -403,7 +403,7 @@ func (w *Writer) ConvertColors(ctx context.Context, target ColorTarget, opts ...
 		return nil, fmt.Errorf("resolving pages: %w", err)
 	}
 
-	alloc := writer.NewObjAllocator(doc.HighestObjectNumber(ctx))
+	alloc := writer.NewDocumentAllocator(ctx, doc)
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

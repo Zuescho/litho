@@ -170,7 +170,7 @@ func BakeSignaturesForRewrite(ctx context.Context, doc *document.Document, overr
 		return probe.Pending(), nil
 	}
 
-	alloc := writer.NewObjAllocator(doc.HighestObjectNumber(ctx))
+	alloc := writer.NewDocumentAllocator(ctx, doc)
 	// A done ctx can stop the raw-byte augmentation short, and the allocator
 	// then starts below objects the file defines.
 	if err := ctx.Err(); err != nil {

@@ -366,7 +366,7 @@ func (w *Writer) bakeAnnotations(ctx context.Context, o flattenOpts) (bakedAnnot
 		// The flattening refuses a page tree that does not read.
 		return bakedAnnotations{}, noop, nil
 	}
-	alloc := writer.NewObjAllocator(doc.HighestObjectNumber(ctx))
+	alloc := writer.NewDocumentAllocator(ctx, doc)
 	if err := ctx.Err(); err != nil {
 		return bakedAnnotations{}, noop, err
 	}
@@ -430,7 +430,7 @@ func (w *Writer) flattenTransparency(ctx context.Context, o flattenOpts, reads m
 		// A page tree that does not read leaves no page to flatten.
 		return nil, false, fmt.Errorf("%w: resolving pages: %w", ErrTransparencyFlatteningRefused, err)
 	}
-	alloc := writer.NewObjAllocator(doc.HighestObjectNumber(ctx))
+	alloc := writer.NewDocumentAllocator(ctx, doc)
 	if err := ctx.Err(); err != nil {
 		return nil, false, err
 	}

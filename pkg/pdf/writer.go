@@ -3691,7 +3691,7 @@ func (w *Writer) remediate(
 		return nil, err
 	}
 	doc := w.reader.doc
-	alloc := writer.NewObjAllocator(doc.HighestObjectNumber(ctx))
+	alloc := writer.NewDocumentAllocator(ctx, doc)
 	// A done ctx can stop the raw-byte augmentation short, and the allocator
 	// then starts below objects the file defines.
 	if err := ctx.Err(); err != nil {
@@ -4228,7 +4228,7 @@ func (w *Writer) remediationRound(
 		logger.Debug("remediate: numbering the round's pages written in /Kids failed", slog.Any("err", err))
 		return roundResult{}, false, nil
 	}
-	alloc := writer.NewObjAllocator(r2.doc.HighestObjectNumber(ctx))
+	alloc := writer.NewDocumentAllocator(ctx, r2.doc)
 	// A done ctx can stop the raw-byte augmentation short, and the allocator
 	// then starts below objects the file defines. The round ends as one that
 	// fixed nothing, and the caller reports the cancellation after the loop.
@@ -5116,7 +5116,7 @@ func (w *Writer) writeToInternal(ctx context.Context, dst io.Writer, step *signi
 		// had renumbered into that slot).
 		overrides := w.rewriteOverrides
 		if pending := w.unfoldedMutations(); len(pending) > 0 {
-			mutAlloc := writer.NewObjAllocator(w.reader.doc.HighestObjectNumber(ctx))
+			mutAlloc := writer.NewDocumentAllocator(ctx, w.reader.doc)
 			// A done ctx can stop the raw-byte augmentation short, and the allocator
 			// then starts below objects the file defines.
 			if err := ctx.Err(); err != nil {
@@ -5176,7 +5176,7 @@ func (w *Writer) writeToInternal(ctx context.Context, dst io.Writer, step *signi
 
 	doc := w.reader.doc
 
-	alloc := writer.NewObjAllocator(doc.HighestObjectNumber(ctx))
+	alloc := writer.NewDocumentAllocator(ctx, doc)
 	// A done ctx can stop the raw-byte augmentation short, and the allocator
 	// then starts below objects the file defines.
 	if err := ctx.Err(); err != nil {

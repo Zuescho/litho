@@ -244,6 +244,10 @@ type Document struct {
 	// promotedDone records that [Document.PromoteDirectKids] ran to the end,
 	// so a later call returns at once.
 	promotedDone atomic.Bool
+
+	// highestReferenced caches [Document.HighestReferencedObjectNumber]
+	// once a walk ran to the end; zero until then.
+	highestReferenced atomic.Int64
 }
 
 // ComplianceMode reports whether parser-level format violation
