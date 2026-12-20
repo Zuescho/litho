@@ -231,14 +231,23 @@ func excelBuddhist(calendar uint64) bool {
 // buddhistEra is what the Thai Buddhist calendar adds to a Gregorian year.
 const buddhistEra = 543
 
-// date formats the serial number x by a date or time section. A time
-// that shows whole seconds is cut to the second, one that shows fractions
-// of a second or no seconds is rounded.
+// date formats the serial number x by a date or time section. In Calc a
+// time of day that shows no fractions of a second reads the clock
+// ([clockSeconds]), whether it shows seconds or not; an elapsed time that
+// shows whole seconds is cut to the second, and one that shows fractions
+// of a second or no seconds is rounded. Excel rounds.
 //
 // # Corpus evidence
 //
 //   - libreoffice/ods: sc/tdf125099.ods, 03:23:59.999999665 in [HH]:MM:SS
-//     prints 03:23:59, and 11:23:59.999999665 in HH:MM prints 11:24.
+//     prints 03:23:59, and 43573 days 11:23:59.999999665 in HH:MM prints
+//     11:24.
+//   - libreoffice/ods: sc/tdf125580.ods, 45252.625 plus 5/60/24 at each
+//     row, in MM/DD/YY HH:MM AM/PM, prints 04:25 PM at 59099.99999525
+//     seconds and 04:29 PM at 59399.99999497.
+//   - probe, ods: LibreOffice prints 11:24 less 3.35e-7 seconds in HH:MM
+//     as 11:23 for a time alone and at days 1, 10 and 100, 11:24 at days
+//     1000 and 43573, and in [HH]:MM as 11:24, 35:24 and 24011:24.
 func (s *section) date(x float64, first bool) Result {
 	r := Result{Numeric: true}
 	hasDate, elapsed, ampm, seconds := false, false, false, false
@@ -285,10 +294,10 @@ func (s *section) date(x float64, first bool) Result {
 		return r
 	}
 	scale := detmath.Pow(10, float64(frac))
-	// A time that shows whole seconds is cut to the second, as a clock
-	// reads, the value first rounded to 15 significant digits; one that
-	// shows fractions of a second, or no seconds, is rounded to the
-	// precision it keeps (SvNumberformat::ImpGetTimeOutput).
+	// An elapsed time that shows whole seconds is cut to the second, the
+	// value first rounded to 15 significant digits; one that shows
+	// fractions of a second, or no seconds, is rounded to the precision it
+	// keeps.
 	whole := func(v float64) float64 {
 		if seconds && frac == 0 && !s.excel {
 			return approxFloor(v)
@@ -304,7 +313,7 @@ func (s *section) date(x float64, first bool) Result {
 	} else {
 		d := math.Floor(x)
 		var t float64
-		if seconds && frac == 0 && !s.excel {
+		if frac == 0 && !s.excel {
 			t = clockSeconds(x, float64((x-d)*86400))
 		} else {
 			t = whole(float64((x-d)*86400*scale)) / scale
