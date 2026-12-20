@@ -328,8 +328,19 @@ func (p *pageWriter) currentAlpha() alphaState {
 	return p.alpha[len(p.alpha)-1]
 }
 
+// operator writes the operator op after its operands, each as [num]
+// formats it, in place: a page of cells writes several for each cell.
+func (p *pageWriter) operator(op string, operands ...float64) {
+	b := p.buf.AvailableBuffer()
+	for _, f := range operands {
+		b = append(appendNum(b, f), ' ')
+	}
+	b = append(b, op...)
+	p.buf.Write(append(b, '\n'))
+}
+
 func (p *pageWriter) color(c Color, op string) {
-	fmt.Fprintf(&p.buf, "%s %s %s %s\n", num(c.R), num(c.G), num(c.B), op)
+	p.operator(op, c.R, c.G, c.B)
 }
 
 // text writes a run as one text object (ISO 32000-1, 9.4). The font is
@@ -809,12 +820,11 @@ func (p *pageWriter) ops(ctx context.Context, ops []PathOp) error {
 		}
 		switch op.Kind {
 		case MoveTo:
-			fmt.Fprintf(&p.buf, "%s %s m\n", num(op.P[0].X+ox), num(op.P[0].Y+oy))
+			p.operator("m", op.P[0].X+ox, op.P[0].Y+oy)
 		case LineTo:
-			fmt.Fprintf(&p.buf, "%s %s l\n", num(op.P[0].X+ox), num(op.P[0].Y+oy))
+			p.operator("l", op.P[0].X+ox, op.P[0].Y+oy)
 		case CurveTo:
-			fmt.Fprintf(&p.buf, "%s %s %s %s %s %s c\n",
-				num(op.P[0].X+ox), num(op.P[0].Y+oy), num(op.P[1].X+ox), num(op.P[1].Y+oy), num(op.P[2].X+ox), num(op.P[2].Y+oy))
+			p.operator("c", op.P[0].X+ox, op.P[0].Y+oy, op.P[1].X+ox, op.P[1].Y+oy, op.P[2].X+ox, op.P[2].Y+oy)
 		case ClosePath:
 			p.buf.WriteString("h\n")
 		}
@@ -878,12 +888,12 @@ func (p *pageWriter) group(ctx context.Context, g *Group, opacity float64) error
 		// linear part alone, and the translation, mapped back through
 		// its inverse, folds into the content, which writes the numbers
 		// it still cannot hold under a scale of their own.
-		fmt.Fprintf(&p.buf, "%s %s %s %s 0 0 cm\n", num(m.A), num(m.B), num(m.C), num(m.D))
+		p.operator("cm", m.A, m.B, m.C, m.D, 0, 0)
 		p.off = Point{X: (float64(m.D*e) - float64(m.C*f)) / det, Y: (float64(m.A*f) - float64(m.B*e)) / det}
 		p.ctm = multiply(Matrix{A: round(m.A), B: round(m.B), C: round(m.C), D: round(m.D)}, p.ctm)
 		p.local = multiply(Matrix{A: round(m.A), B: round(m.B), C: round(m.C), D: round(m.D)}, p.local)
 	default:
-		fmt.Fprintf(&p.buf, "%s %s %s %s %s %s cm\n", num(m.A), num(m.B), num(m.C), num(m.D), num(e), num(f))
+		p.operator("cm", m.A, m.B, m.C, m.D, e, f)
 		p.off = Point{}
 		p.ctm = multiply(Matrix{A: round(m.A), B: round(m.B), C: round(m.C), D: round(m.D), E: round(e), F: round(f)}, p.ctm)
 		p.local = multiply(Matrix{A: round(m.A), B: round(m.B), C: round(m.C), D: round(m.D), E: round(e), F: round(f)}, p.local)
