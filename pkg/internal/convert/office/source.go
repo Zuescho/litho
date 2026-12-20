@@ -82,12 +82,14 @@ func ReadSource(ctx context.Context, src io.Reader, o SourceOptions) (_ *Source,
 		hold = min(o.Hold, maxBytes)
 	}
 	in := io.LimitReader(src, maxBytes+1)
-	var buf bytes.Buffer
-	if _, err := io.Copy(&chargingWriter{w: &buf, s: s}, io.LimitReader(in, hold+1)); err != nil {
+	// One growing buffer, as [ReadAll] reads: a copy through a second
+	// buffer would allocate the source twice.
+	head, err := io.ReadAll(&chargingReader{r: io.LimitReader(in, hold+1), s: s})
+	if err != nil {
 		return nil, readError(err)
 	}
-	if int64(buf.Len()) <= hold || hold == maxBytes {
-		s.data, s.size = buf.Bytes(), int64(buf.Len())
+	if int64(len(head)) <= hold || hold == maxBytes {
+		s.data, s.size = head, int64(len(head))
 		s.at = bytes.NewReader(s.data)
 		return s, s.checkSize(maxBytes)
 	}
@@ -98,11 +100,11 @@ func ReadSource(ctx context.Context, src io.Reader, o SourceOptions) (_ *Source,
 		return nil, fmt.Errorf("creating the source's temp file: %w", err)
 	}
 	s.file, s.at = f, f
-	n, err := f.Write(buf.Bytes())
+	n, err := f.Write(head)
 	if err != nil {
 		return nil, fmt.Errorf("writing the source's temp file: %w", err)
 	}
-	buf = bytes.Buffer{}
+	head = nil
 	s.mem.Release(s.charged)
 	s.charged = 0
 	m, err := io.Copy(f, ctxReader{ctx: ctx, r: in})
@@ -137,18 +139,21 @@ func readError(err error) error {
 	return fmt.Errorf("%w: %w", errSourceRead, err)
 }
 
-// chargingWriter writes to w, charging s's budget for each byte first.
-type chargingWriter struct {
-	w io.Writer
+// chargingReader reads r, charging s's budget for each byte read.
+type chargingReader struct {
+	r io.Reader
 	s *Source
 }
 
-func (c *chargingWriter) Write(p []byte) (int, error) {
-	if err := c.s.mem.ChargeUnits(int64(len(p)), sourceByteCost, "the source"); err != nil {
-		return 0, err
+func (c *chargingReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	if n > 0 {
+		if cerr := c.s.mem.ChargeUnits(int64(n), sourceByteCost, "the source"); cerr != nil {
+			return 0, cerr
+		}
+		c.s.charged += int64(n) * sourceByteCost
 	}
-	c.s.charged += int64(len(p)) * sourceByteCost
-	return c.w.Write(p)
+	return n, err
 }
 
 // ctxReader reads r until ctx ends, marking r's errors with
