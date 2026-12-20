@@ -137,7 +137,8 @@ func (in *Interpreter) toPropertyKey(ctx context.Context, v value) (string, erro
 	if _, ok := v.(float64); ok {
 		return key, in.chargeString(len(key))
 	}
-	return key, nil
+	// A key is hashed whole to find its property.
+	return key, in.scan(len(key))
 }
 
 // evalArgs evaluates the arguments of a call.
@@ -526,9 +527,10 @@ func (in *Interpreter) binary(ctx context.Context, op token.Token, a, b value) (
 		eq, err := in.looseEquals(ctx, a, b)
 		return eq == (op == token.EQUAL), err
 	case token.STRICT_EQUAL:
-		return strictEquals(a, b), nil
+		return in.strictEquals(a, b)
 	case token.STRICT_NOT_EQUAL:
-		return !strictEquals(a, b), nil
+		eq, err := in.strictEquals(a, b)
+		return !eq, err
 	case token.LESS, token.GREATER, token.LESS_OR_EQUAL, token.GREATER_OR_EQUAL:
 		return in.compare(ctx, op, a, b)
 	case token.IN:
@@ -567,6 +569,9 @@ func (in *Interpreter) compare(ctx context.Context, op token.Token, a, b value) 
 	sa, aText := pa.(string)
 	sb, bText := pb.(string)
 	if aText && bText {
+		if err := in.scan(min(len(sa), len(sb))); err != nil {
+			return nil, err
+		}
 		c := compareStrings(sa, sb)
 		switch op { //nolint:exhaustive // An operator this expression does not take falls through to the code after.
 		case token.LESS:

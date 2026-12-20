@@ -30,10 +30,10 @@ func FuzzRun(f *testing.F) {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, script string) {
-		const budget = 20 * time.Millisecond
+		const budget = MaxSteps / 50
 		values := maps.Clone(testFields)
 		values["row.a"], values["row.b"], values["row.sub.c"] = "1", "2,5", "x"
-		in := New(time.Now().Add(budget), NewForm(nil, values))
+		in := New(budget, NewForm(nil, values))
 		start := time.Now()
 		err := in.SetEvent()
 		if err == nil {
@@ -45,8 +45,8 @@ func FuzzRun(f *testing.F) {
 		if err == nil {
 			_, err = in.EventValue(context.Background())
 		}
-		if d := time.Since(start); d > budget+500*time.Millisecond {
-			t.Errorf("returned %v after its start, %v past its deadline", d, d-budget)
+		if d := time.Since(start); d > time.Second {
+			t.Errorf("returned %v after its start, for a budget of %d steps", d, budget)
 		}
 		if in.Spent() > MaxMemory {
 			t.Errorf("charged %d, past %d", in.Spent(), MaxMemory)

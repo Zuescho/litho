@@ -600,8 +600,8 @@ func TestFormWalksStayInTheirBudget(t *testing.T) {
 			case !tc.tooLarge && res.Err != "":
 				t.Errorf("%s: %s", tc.call, res.Err)
 			}
-			if !raceEnabled && res.Wall > calculationWallBound {
-				t.Errorf("%s returned after %v, past %v", tc.call, res.Wall, calculationWallBound)
+			if !raceEnabled && res.Wall > calculationWallBound() {
+				t.Errorf("%s returned after %v, past %v", tc.call, res.Wall, calculationWallBound())
 			}
 			if res.PeakTotal > calculationMemoryBound {
 				t.Errorf("the process mapped %d MiB more while %s ran, past %d MiB", res.PeakTotal>>20, tc.call, calculationMemoryBound>>20)

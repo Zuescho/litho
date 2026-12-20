@@ -1320,12 +1320,16 @@ func (r *Reader) FormData(ctx context.Context) (_ map[string]string, err error) 
 // global it missed.
 //
 // The scripts run in the calling goroutine, under ctx and a budget a document
-// of one second and of 32 MiB of the values they create and read. A ctx done
-// while they run returns its error. A budget spent leaves every field with the
-// value the document stores, and every field whose calculation was due reports
-// the budget as its reason, whichever script was running: a script that never
-// ends, or that allocates without end, costs a second or 32 MiB, not the call,
-// and nothing it started runs after the call returns.
+// of 50,000,000 steps of work and of 32 MiB of the values they create and
+// read. A step is an expression evaluated or a statement run, and reading a
+// text counts a step for every 8 bytes of it; the budget is about a second on
+// a current machine. It counts work, not time, so whether a form's values
+// compute depends on the form alone, never on the machine or its load. A ctx
+// done while they run returns its error. A budget spent leaves every field
+// with the value the document stores, and every field whose calculation was
+// due reports the budget as its reason, whichever script was running: a
+// script that never ends, or that allocates without end, costs its budget,
+// not the call, and nothing it started runs after the call returns.
 //
 // # Large forms
 //

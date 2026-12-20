@@ -14,7 +14,7 @@ import (
 // returns String(event.value).
 func runOnForm(t *testing.T, form *Form, target, script string) (string, error) {
 	t.Helper()
-	in := New(time.Now().Add(time.Second), form)
+	in := New(MaxSteps, form)
 	if err := in.SetEvent(); err != nil {
 		t.Fatal(err)
 	}
@@ -179,7 +179,7 @@ func TestFormFunctionsStayInTheirBudget(t *testing.T) {
 		{`while (true) { getField("p").getArray(); }`, false, ""},
 	}
 	for _, tc := range tests {
-		in := New(time.Now().Add(time.Second), NewForm(terminals, maps.Clone(values)))
+		in := New(MaxSteps, NewForm(terminals, maps.Clone(values)))
 		if err := in.SetEvent(); err != nil {
 			t.Fatal(err)
 		}

@@ -223,8 +223,8 @@ func TestFormFieldsHostileFormsStayInTheirBudget(t *testing.T) {
 			case !res.Returned:
 				t.Fatalf("FormFields had not returned after %v", res.Wall)
 			}
-			if res.Wall > quiet.Wall+calculationWallBound {
-				t.Errorf("FormFields returned after %v, %v without scripts, past %v more", res.Wall, quiet.Wall, calculationWallBound)
+			if res.Wall > quiet.Wall+calculationWallBound() {
+				t.Errorf("FormFields returned after %v, %v without scripts, past %v more", res.Wall, quiet.Wall, calculationWallBound())
 			}
 			if res.PeakTotal > quiet.PeakTotal+calculationMemoryBound {
 				t.Errorf("the process mapped %d MiB more while FormFields ran, %d MiB without scripts, past %d MiB more",

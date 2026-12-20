@@ -18,8 +18,8 @@ var testFields = map[string]string{
 }
 
 // runScript runs script as a calculation and returns String(event.value).
-func runScript(ctx context.Context, script string, budget time.Duration) (string, error) {
-	in := New(time.Now().Add(budget), NewForm(nil, maps.Clone(testFields)))
+func runScript(ctx context.Context, script string, budget uint64) (string, error) {
+	in := New(budget, NewForm(nil, maps.Clone(testFields)))
 	if err := in.SetEvent(); err != nil {
 		return "", err
 	}
@@ -260,7 +260,7 @@ var honestScripts = []string{
 func TestRun_AnswersAsACompleteEngine(t *testing.T) {
 	t.Parallel()
 	for _, script := range honestScripts {
-		got, gotErr := runScript(context.Background(), script, time.Second)
+		got, gotErr := runScript(context.Background(), script, MaxSteps)
 		want, wantErr := runReference(t, script)
 		if (gotErr != nil) != (wantErr != nil) {
 			t.Errorf("%s\n  error %v, reference error %v", script, gotErr, wantErr)
@@ -291,7 +291,7 @@ func TestRun_RefusesWhatItDoesNotRun(t *testing.T) {
 		"event.value = " + strings.Repeat("[", maxNestingDepth) + strings.Repeat("]", maxNestingDepth) + ";",
 		"event.value = " + strings.Repeat("[", 20000) + strings.Repeat("]", 20000) + ";",
 	} {
-		_, err := runScript(context.Background(), script, time.Second)
+		_, err := runScript(context.Background(), script, MaxSteps)
 		if !errors.Is(err, ErrUnsupported) {
 			t.Errorf("%.60s: error %v, want ErrUnsupported", script, err)
 		}
@@ -315,7 +315,7 @@ func TestRun_FailsAsAScriptOnWhatItDoesNotDefine(t *testing.T) {
 		`event.value = new ArrayBuffer(8);`,
 		`event.value = String.fromCharCode(65);`,
 	} {
-		_, err := runScript(context.Background(), script, time.Second)
+		_, err := runScript(context.Background(), script, MaxSteps)
 		var thrown *ScriptError
 		if !errors.As(err, &thrown) {
 			t.Errorf("%s: error %v, want a script error", script, err)
@@ -348,7 +348,7 @@ func TestRun_StopsAtItsMemoryBudget(t *testing.T) {
 	} {
 		t.Run(script, func(t *testing.T) {
 			t.Parallel()
-			in := New(time.Now().Add(time.Minute), nil)
+			in := New(MaxSteps, nil)
 			if err := in.SetEvent(); err != nil {
 				t.Fatal(err)
 			}
@@ -363,11 +363,15 @@ func TestRun_StopsAtItsMemoryBudget(t *testing.T) {
 	}
 }
 
-// TestRun_StopsAtItsDeadline pins that a script that never ends stops with
-// ErrBudget at the deadline, in a loop, in a conversion it triggers and in a
-// call chain that keeps catching what it throws.
-func TestRun_StopsAtItsDeadline(t *testing.T) {
+// TestRun_StopsAtItsStepBudget pins that a script that never ends stops with
+// ErrBudget once it has taken its steps, in a loop, in a conversion it
+// triggers, in a call chain that keeps catching what it throws, and in a loop
+// of native calls each reading a long text, which counts the text it reads.
+// The stop is at the same step whatever the machine: a run takes one step
+// more than its budget, then fails.
+func TestRun_StopsAtItsStepBudget(t *testing.T) {
 	t.Parallel()
+	const budget = MaxSteps / 10
 	for _, script := range []string{
 		`while (true) {}`,
 		`for (;;) {}`,
@@ -375,15 +379,58 @@ func TestRun_StopsAtItsDeadline(t *testing.T) {
 		`function f() { try { f(); } catch (e) { f(); } } f();`,
 		`var a = [1, 2, 3]; while (true) { a.join(); a.indexOf(4); }`,
 		`var s = "é".repeat(1 << 18); while (true) { s.charAt(250000); s.charCodeAt(250000); s.indexOf("x", 100000); s < s + "a"; }`,
+		`var s = "x".repeat(1 << 24); while (true) { s.indexOf("y"); }`,
+		`var s = "x".repeat(1 << 24); while (true) { s.length; s[5]; }`,
+		`var s = "x".repeat(1 << 23), t = s.slice(1) + "x"; while (true) { s === t; s == t; s < t; }`,
+		`var s = "x".repeat(1 << 23), o = {}; while (true) { o[s]; s in o; }`,
+		`var s = "1".repeat(1 << 23); while (true) { s * 1; }`,
+		`var s = "x".repeat(1 << 23), a = []; for (var i = 0; i < 100000; i++) { a.push(i); } while (true) { a.indexOf(s); }`,
 	} {
+		in := New(budget, NewForm(nil, maps.Clone(testFields)))
+		if err := in.SetEvent(); err != nil {
+			t.Fatal(err)
+		}
 		start := time.Now()
-		_, err := runScript(context.Background(), script, 100*time.Millisecond)
+		err := in.Run(context.Background(), script)
+		if err == nil {
+			_, err = in.EventValue(context.Background())
+		}
 		if !errors.Is(err, ErrBudget) {
 			t.Errorf("%.60s: error %v, want ErrBudget", script, err)
+		}
+		if errors.Is(err, errSteps) && in.Steps() != budget+1 {
+			t.Errorf("%.60s: stopped after %d steps, want %d", script, in.Steps(), budget+1)
 		}
 		if d := time.Since(start); d > time.Second {
 			t.Errorf("%.60s: stopped after %v", script, d)
 		}
+	}
+}
+
+// TestRun_StopsAtTheSameStep pins that where a run stops depends on the
+// script alone: a script that ends in S steps ends under a budget of S steps,
+// and fails with ErrBudget under a budget of S - 1, on every machine and under
+// any load, so a form's values never depend on how fast it ran.
+func TestRun_StopsAtTheSameStep(t *testing.T) {
+	t.Parallel()
+	const script = `var s = "é".repeat(4096), n = 0; for (var i = 0; i < 1000; i++) { n += s.indexOf("x") + s.length; } event.value = n;`
+	run := func(budget uint64) (uint64, error) {
+		in := New(budget, NewForm(nil, maps.Clone(testFields)))
+		if err := in.SetEvent(); err != nil {
+			return 0, err
+		}
+		err := in.Run(context.Background(), script)
+		return in.Steps(), err
+	}
+	steps, err := run(MaxSteps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := run(steps); err != nil || got != steps {
+		t.Errorf("under a budget of %d steps: %d steps, %v; want %d steps, no error", steps, got, err, steps)
+	}
+	if _, err := run(steps - 1); !errors.Is(err, ErrBudget) {
+		t.Errorf("under a budget of %d steps: %v, want ErrBudget", steps-1, err)
 	}
 }
 
@@ -393,7 +440,7 @@ func TestRun_StopsWithTheContext(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
-	_, err := runScript(ctx, `while (true) { try { while (true) {} } catch (e) {} }`, time.Minute)
+	_, err := runScript(ctx, `while (true) { try { while (true) {} } catch (e) {} }`, MaxSteps)
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("error %v, want context.DeadlineExceeded", err)
 	}
@@ -404,7 +451,7 @@ func TestRun_StopsWithTheContext(t *testing.T) {
 func TestRun_BoundsItsCallDepth(t *testing.T) {
 	t.Parallel()
 	got, err := runScript(context.Background(),
-		`var n = 0; function f() { n++; f(); } try { f(); } catch (e) { event.value = e.name + n; }`, time.Second)
+		`var n = 0; function f() { n++; f(); } try { f(); } catch (e) { event.value = e.name + n; }`, MaxSteps)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -418,7 +465,7 @@ func TestRun_BoundsItsCallDepth(t *testing.T) {
 func TestRun_RefusesALongScript(t *testing.T) {
 	t.Parallel()
 	script := "event.value = 1;" + strings.Repeat(" ", MaxScriptLength)
-	if _, err := runScript(context.Background(), script, time.Second); !errors.Is(err, ErrUnsupported) {
+	if _, err := runScript(context.Background(), script, MaxSteps); !errors.Is(err, ErrUnsupported) {
 		t.Errorf("error %v, want ErrUnsupported", err)
 	}
 }
@@ -427,7 +474,7 @@ func TestRun_RefusesALongScript(t *testing.T) {
 // serves the scripts after it, as document-level scripts serve calculations.
 func TestRun_KeepsGlobalsAcrossScripts(t *testing.T) {
 	t.Parallel()
-	in := New(time.Now().Add(time.Second), nil)
+	in := New(MaxSteps, nil)
 	if err := in.Run(context.Background(), `function twice(x) { return 2 * x; } var base = 20;`); err != nil {
 		t.Fatal(err)
 	}

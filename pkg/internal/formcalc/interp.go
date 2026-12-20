@@ -6,13 +6,13 @@ import (
 	"fmt"
 	"math"
 	"strings"
-	"time"
 
 	"github.com/dop251/goja/ast"
 	"github.com/dop251/goja/parser"
 	"github.com/dop251/goja/token"
 
 	"github.com/gotenberg/litho/pkg/internal/detmath"
+	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
@@ -51,11 +51,30 @@ const maxNestingDepth = 128
 // script of nothing but syntax errors, and 70 on valid text.
 const parseCost = 128
 
+// MaxSteps is the work the scripts of one run may do, counted in steps: one
+// for each expression evaluated and each statement run, one for each element
+// a native function visits, and one for each [scanBytes] bytes of text a
+// native function, a comparison, an equality, a property key or a conversion
+// to a number reads. It is an anti-DoS guard, not spec-mandated: a script is
+// a program, and `while(true){}` runs until something stops it. The count
+// depends on the script and the form alone, so where a run stops is the same
+// on every machine and under any load. A real calculation reads a few fields
+// and writes one number in a few hundred steps; 50,000,000 steps take about a
+// second on a current machine for the slowest steps a script repeats.
+const MaxSteps = 50_000_000
+
+// scanBytes is how many bytes of text count as one step. Reading 8 bytes of
+// text the slowest way the interpreter reads it, counting the UTF-16 code
+// units of a text that is not ASCII, costs about what one step of a script
+// costs, so a script that repeats a native call on a long text stops after
+// the work its steps stand for.
+const scanBytes = 8
+
 // pollEvery is how many steps the interpreter takes between two looks at the
-// context and the deadline.
+// context.
 const pollEvery = 256
 
-// ErrBudget reports that a run spent its time or its memory budget.
+// ErrBudget reports that a run spent its step or its memory budget.
 var ErrBudget = errors.New("form calculation budget spent")
 
 // ErrUnsupported reports a script that uses what the interpreter does not run,
@@ -63,7 +82,7 @@ var ErrBudget = errors.New("form calculation budget spent")
 var ErrUnsupported = errors.New("form calculation script uses an unsupported construct")
 
 var (
-	errTime   = fmt.Errorf("%w: time", ErrBudget)
+	errSteps  = fmt.Errorf("%w: steps", ErrBudget)
 	errMemory = fmt.Errorf("%w: memory", ErrBudget)
 )
 
@@ -110,11 +129,11 @@ func (t *ScriptError) Error() string {
 // scope, so a function a document-level script declares serves the
 // calculations after it. It is not safe for concurrent use.
 type Interpreter struct {
-	deadline time.Time
-	spent    int64
-	steps    uint
-	depth    int
-	global   *object
+	// maxSteps is the step budget of the run, steps the steps counted.
+	maxSteps, steps uint64
+	spent           int64
+	depth           int
+	global          *object
 	// joining holds the arrays whose conversion to text is under way, which
 	// a cyclic array turns into an empty text, as ECMA-262 implementations do.
 	joining map[*object]bool
@@ -128,13 +147,14 @@ type Interpreter struct {
 	stringMethods, numberMethods, booleanMethods, arrayMethods, objectMethods, fieldMethods map[string]*object
 }
 
-// New returns an interpreter whose scripts stop at deadline and read and
-// write the fields of form. A nil form has no field.
-func New(deadline time.Time, form *Form) *Interpreter {
+// New returns an interpreter whose scripts stop once they have taken
+// maxSteps steps (see [MaxSteps]), and read and write the fields of form. A
+// nil form has no field.
+func New(maxSteps uint64, form *Form) *Interpreter {
 	if form == nil {
 		form = NewForm(nil, map[string]string{})
 	}
-	in := &Interpreter{deadline: deadline, joining: map[*object]bool{}, form: form}
+	in := &Interpreter{maxSteps: maxSteps, joining: map[*object]bool{}, form: form}
 	in.global = &object{props: map[string]value{}}
 	in.installLibrary()
 	return in
@@ -143,6 +163,11 @@ func New(deadline time.Time, form *Form) *Interpreter {
 // Spent returns the memory the scripts of in have been charged, in bytes.
 func (in *Interpreter) Spent() int64 {
 	return in.spent
+}
+
+// Steps returns the steps the scripts of in have taken.
+func (in *Interpreter) Steps() uint64 {
+	return in.steps
 }
 
 // SetEvent gives the scripts a fresh event object, whose value is empty.
@@ -204,8 +229,8 @@ func (in *Interpreter) EventValue(ctx context.Context) (string, error) {
 }
 
 // Run parses and runs one script. It returns nil when the script ends, an
-// error wrapping ctx's when ctx is done, [ErrBudget] when the deadline passed
-// or the memory budget is spent, and any other error when the script failed:
+// error wrapping ctx's when ctx is done, [ErrBudget] when the step or the
+// memory budget is spent, and any other error when the script failed:
 // it threw, or uses what the interpreter does not run.
 func (in *Interpreter) Run(ctx context.Context, src string) error {
 	in.missing = ""
@@ -248,35 +273,60 @@ func (in *Interpreter) run(ctx context.Context, src string) error {
 	return err
 }
 
-// poll returns the error that stops the run once ctx is done or the deadline
-// has passed.
+// poll returns the error that stops the run once ctx is done.
 func (in *Interpreter) poll(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return fmt.Errorf("running form calculations: %w", err)
 	}
-	if !time.Now().Before(in.deadline) {
-		return errTime
+	return nil
+}
+
+// count counts n steps, and fails with [ErrBudget] once the steps of the run
+// pass its budget. It reads no clock: a run stops at the same step on every
+// machine.
+func (in *Interpreter) count(n int) error {
+	if n <= 0 {
+		return nil
+	}
+	in.steps += uint64(n) // n is positive, checked above, and steps stays at most maxSteps plus one int.
+	if in.steps > in.maxSteps {
+		in.steps = in.maxSteps + 1
+		return errSteps
 	}
 	return nil
 }
 
-// step counts one step of a script, and polls every pollEvery steps.
+// scan counts the steps of reading n bytes of text, one for each [scanBytes].
+func (in *Interpreter) scan(n int) error {
+	return in.count(n / scanBytes)
+}
+
+// scanLong is [Interpreter.scan] for a count of bytes that may pass an int.
+func (in *Interpreter) scanLong(n int64) error {
+	return in.count(intconv.Clamp(n / scanBytes))
+}
+
+// step counts one step of a script, and looks at ctx every pollEvery steps.
 func (in *Interpreter) step(ctx context.Context) error {
-	in.steps++
+	if err := in.count(1); err != nil {
+		return err
+	}
 	if in.steps%pollEvery == 0 {
 		return in.poll(ctx)
 	}
 	return nil
 }
 
-// stepN counts n steps of a native function at once, and polls when they
-// cross a multiple of pollEvery.
+// stepN counts n steps of a native function at once, and looks at ctx when
+// they cross a multiple of pollEvery.
 func (in *Interpreter) stepN(ctx context.Context, n int) error {
 	if n <= 0 {
 		return nil
 	}
 	before := in.steps / pollEvery
-	in.steps += uint(n)
+	if err := in.count(n); err != nil {
+		return err
+	}
 	if in.steps/pollEvery != before {
 		return in.poll(ctx)
 	}
@@ -442,9 +492,12 @@ func (in *Interpreter) getProperty(base value, key string) (value, error) {
 		return nil, in.throwError("TypeError", fmt.Sprintf("Cannot read property %q of %s", shorten(key), propertyKey(b)))
 	case string:
 		if key == "length" {
-			return float64(utf16Length(b)), nil
+			return float64(utf16Length(b)), in.scan(len(b))
 		}
 		if i, ok := arrayIndex(key); ok {
+			if err := in.scan(len(b)); err != nil {
+				return nil, err
+			}
 			if i >= utf16Length(b) {
 				return undefined, nil
 			}
@@ -642,6 +695,12 @@ func (in *Interpreter) call(ctx context.Context, fn value, this value, args []va
 	in.depth++
 	defer func() { in.depth-- }()
 	if o.native != nil {
+		// A native function reads the texts it is given, as a whole at most
+		// (an indexOf, a trim, a parse of a number), and counts nothing
+		// else of that reading.
+		if err := in.scanTexts(this, args); err != nil {
+			return nil, err
+		}
 		return o.native(ctx, in, this, args)
 	}
 	c := o.fn
@@ -699,6 +758,23 @@ func (in *Interpreter) call(ctx context.Context, fn value, this value, args []va
 		}
 	}
 	return undefined, nil
+}
+
+// scanTexts counts the steps of reading this and args where they are texts.
+func (in *Interpreter) scanTexts(this value, args []value) error {
+	var n int64
+	if s, ok := this.(string); ok {
+		n = int64(len(s))
+	}
+	// One text may be passed many times, so the sum is not bounded by the
+	// memory budget; an int64 holds it, as the arguments are at most the
+	// script's length in number.
+	for _, a := range args {
+		if s, ok := a.(string); ok {
+			n += int64(len(s))
+		}
+	}
+	return in.scanLong(n)
 }
 
 // construct runs new fn(args).
@@ -782,7 +858,7 @@ func (in *Interpreter) toNumber(ctx context.Context, v value) (float64, error) {
 	case float64:
 		return p, nil
 	case string:
-		return stringToNumber(p), nil
+		return stringToNumber(p), in.scan(len(p))
 	case bool:
 		if p {
 			return 1, nil
@@ -798,7 +874,8 @@ func (in *Interpreter) toNumber(ctx context.Context, v value) (float64, error) {
 func (in *Interpreter) looseEquals(ctx context.Context, a, b value) (bool, error) {
 	for range 4 {
 		if typeOf(a) == typeOf(b) && !isNullish(a) || isNullish(a) && isNullish(b) {
-			return strictEquals(a, b) || isNullish(a) && isNullish(b), nil
+			eq, err := in.strictEquals(a, b)
+			return eq || isNullish(a) && isNullish(b), err
 		}
 		if isNullish(a) || isNullish(b) {
 			return false, nil
@@ -806,11 +883,11 @@ func (in *Interpreter) looseEquals(ctx context.Context, a, b value) (bool, error
 		switch av := a.(type) {
 		case float64:
 			if bs, ok := b.(string); ok {
-				return av == stringToNumber(bs), nil
+				return av == stringToNumber(bs), in.scan(len(bs))
 			}
 		case string:
 			if bf, ok := b.(float64); ok {
-				return stringToNumber(av) == bf, nil
+				return stringToNumber(av) == bf, in.scan(len(av))
 			}
 		}
 		if ab, ok := a.(bool); ok {
@@ -837,6 +914,19 @@ func (in *Interpreter) looseEquals(ctx context.Context, a, b value) (bool, error
 		}
 	}
 	return false, nil
+}
+
+// strictEquals compares a and b as === does, counting the steps of reading
+// two texts of one length, which the comparison reads to their end at worst.
+func (in *Interpreter) strictEquals(a, b value) (bool, error) {
+	if sa, ok := a.(string); ok {
+		if sb, ok := b.(string); ok && len(sa) == len(sb) {
+			if err := in.scan(len(sa)); err != nil {
+				return false, err
+			}
+		}
+	}
+	return strictEquals(a, b), nil
 }
 
 // isNullish reports whether v is undefined or null.

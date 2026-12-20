@@ -15,10 +15,12 @@
 // label, destructuring, eval) does not run: it fails as a script that throws
 // does.
 //
-// Every step polls the caller's context and the deadline, and every value the
-// scripts create is charged, before it is made, to one memory budget for the
-// whole run. No call of the interpreter runs work it does not count, so its
-// cost has a bound whatever the script: the deadline in time, the budget in
-// memory, and its call and nesting limits in stack. The interpreter starts no
-// goroutine.
+// Every step is counted against one step budget for the whole run, the text a
+// step reads counted by its length, and the caller's context is polled every
+// few hundred steps; every value the scripts create is charged, before it is
+// made, to one memory budget for the whole run. No call of the interpreter
+// runs work it does not count, so its cost has a bound whatever the script:
+// the step budget in work, the memory budget in memory, and its call and
+// nesting limits in stack. Neither budget reads a clock: a script stops at the
+// same step on every machine. The interpreter starts no goroutine.
 package formcalc

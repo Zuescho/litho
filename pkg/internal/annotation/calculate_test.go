@@ -88,7 +88,7 @@ func TestCalculationStopsWithTheContext(t *testing.T) {
 
 			start := time.Now()
 			_, err := fieldValue(t, ctx, doc, "b")
-			if elapsed := time.Since(start); elapsed > deadline+maxCalculationTime/2 {
+			if elapsed := time.Since(start); elapsed > deadline+500*time.Millisecond {
 				t.Errorf("returned %v after start, past the %v deadline", elapsed, deadline)
 			}
 			if !errors.Is(err, context.DeadlineExceeded) {
@@ -99,8 +99,9 @@ func TestCalculationStopsWithTheContext(t *testing.T) {
 }
 
 // TestCalculationStopsWithinItsBudget pins that a calculation script that never
-// ends, under a context that never ends, stops at maxCalculationTime, and that
-// the field keeps the value the document stores.
+// ends, under a context that never ends, stops once it has taken
+// maxCalculationSteps steps, that the field keeps the value the document
+// stores, and that its reason is the budget's.
 func TestCalculationStopsWithinItsBudget(t *testing.T) {
 	t.Parallel()
 
@@ -109,17 +110,23 @@ func TestCalculationStopsWithinItsBudget(t *testing.T) {
 			t.Parallel()
 
 			doc := calculationPDF(t, script)
-			start := time.Now()
-			got, err := fieldValue(t, context.Background(), doc, "b")
-			if elapsed := time.Since(start); elapsed > 3*maxCalculationTime {
-				t.Errorf("returned %v after start, past the %v budget", elapsed, maxCalculationTime)
-			}
+			fields, err := ExtractFormFields(context.Background(), doc)
 			if err != nil {
 				t.Fatalf("ExtractFormFields: %v", err)
 			}
-			if got != "kept" {
-				t.Errorf("b = %q, want the stored %q", got, "kept")
+			for _, f := range fields {
+				if f.Name != "b" {
+					continue
+				}
+				if f.Value != "kept" {
+					t.Errorf("b = %q, want the stored %q", f.Value, "kept")
+				}
+				if f.CalculationError != reasonBudget {
+					t.Errorf("b's reason = %q, want %q", f.CalculationError, reasonBudget)
+				}
+				return
 			}
+			t.Fatalf("no field b among %v", fields)
 		})
 	}
 }
@@ -154,17 +161,13 @@ func TestCalculationOrderIsTheDocuments(t *testing.T) {
 }
 
 // TestCalculationStopsAtItsMemoryBudget pins that a calculation script that
-// allocates without end stops at formcalc.MaxMemory, well within the time
+// allocates without end stops at formcalc.MaxMemory, well within the step
 // budget, and that the field keeps the value the document stores.
 func TestCalculationStopsAtItsMemoryBudget(t *testing.T) {
 	t.Parallel()
 
 	doc := calculationPDF(t, `var s = "ab"; while \(true\) { s = s + s; }`)
-	start := time.Now()
 	got, err := fieldValue(t, context.Background(), doc, "b")
-	if elapsed := time.Since(start); elapsed > maxCalculationTime {
-		t.Errorf("returned %v after start, past the %v budget", elapsed, maxCalculationTime)
-	}
 	if err != nil {
 		t.Fatalf("ExtractFormFields: %v", err)
 	}

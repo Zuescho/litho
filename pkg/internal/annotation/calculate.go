@@ -8,7 +8,6 @@ import (
 	"maps"
 	"slices"
 	"strings"
-	"time"
 	"unicode"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
@@ -17,14 +16,22 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
-// maxCalculationTime bounds the time the calculation scripts of one document
-// run, its document-level scripts included. It is an anti-DoS guard, not
-// spec-mandated: a script is a program, and `while(true){}` in a field's
-// calculate action (ISO 32000-1, 12.6.3, Table 196) ran until the process
-// ended, whatever the caller's context said. A real calculation is arithmetic
-// over a few fields that runs in well under a millisecond, so one second is
-// far above any form's.
-const maxCalculationTime = time.Second
+// maxCalculationSteps bounds the work the calculation scripts of one document
+// do, its document-level scripts included, in the steps of [formcalc]'s
+// interpreter. It is an anti-DoS guard, not spec-mandated: a script is a
+// program, and `while(true){}` in a field's calculate action (ISO 32000-1,
+// 12.6.3, Table 196) ran until the process ended, whatever the caller's
+// context said. A step count, not a clock, so whether a form's values compute
+// depends on the form alone, never on the machine or its load. A real
+// calculation is arithmetic over a few fields in a few hundred steps, so
+// [formcalc.MaxSteps], about a second of the slowest steps, is far above any
+// form's.
+//
+// # Corpus evidence
+//
+//   - pdfjs: 15 documents run calculations; the most steps one takes is
+//     3,092 (issue18801.pdf), and the next 863 (issue13132.pdf).
+const maxCalculationSteps = formcalc.MaxSteps
 
 // maxCalculationErrorText bounds the bytes of the reasons one
 // [runCalculations] reports, the text of every field's reason summed. It is a
@@ -38,8 +45,9 @@ const maxCalculationErrorText = 1 << 20
 
 // reasonBudget is the reason of every field whose calculation was due when
 // the calculations of the form spent their budget. It names no script: which
-// one was running when the time ran out depends on the machine's speed.
-const reasonBudget = "the form's calculations spent their budget of one second and 32 MiB, and no computed value is kept"
+// one was running when the budget ran out is no help to the reader, who
+// learns that the form's scripts as a whole do too much.
+const reasonBudget = "the form's calculations spent their budget of 50,000,000 steps and 32 MiB, and no computed value is kept"
 
 // reasonLeftOut is the reason of a field whose calculation failed once the
 // reasons of the form hold [maxCalculationErrorText] bytes.
@@ -67,24 +75,24 @@ const reasonLeftOut = "the calculation failed; its reason is left out, as the re
 // keeps the stored value too, and is no failure. A document-level script that
 // fails is skipped and reported nowhere: a field script that needed what it
 // declares fails on its own and says so. The scripts run under the caller's
-// context, [maxCalculationTime] and the memory budget:
+// context, [maxCalculationSteps] and the memory budget:
 //
 //   - A done context returns its error, as every other walk of the document
 //     does: the caller asked to stop.
-//   - A spent budget, of time or of memory, discards every computed value,
+//   - A spent budget, of steps or of memory, discards every computed value,
 //     gives every field run lists [reasonBudget] and returns no error. The
 //     values the document stores are still the form's, and a script that
 //     runs too long must not deny the caller the fields themselves, which is
 //     what listing a form is for. Keeping the values computed before the
 //     budget ran out, or the reasons of the scripts that failed before it,
-//     would make the answer depend on how fast the machine ran them.
+//     would hand the caller half a calculation.
 func runCalculations(ctx context.Context, doc *document.Document, scripts map[string]string, run, terminals []string, formData map[string]string) (map[string]string, error) {
 	if len(scripts) == 0 {
 		return nil, nil
 	}
 
 	values := maps.Clone(formData)
-	in := formcalc.New(time.Now().Add(maxCalculationTime), formcalc.NewForm(terminals, values))
+	in := formcalc.New(maxCalculationSteps, formcalc.NewForm(terminals, values))
 	reasons := calculationReasons{byName: map[string]string{}}
 
 	// stopped reports whether err ends the run, and the reasons and the error
@@ -98,7 +106,7 @@ func runCalculations(ctx context.Context, doc *document.Document, scripts map[st
 			return true, nil, fmt.Errorf("running form calculations: %w", ctx.Err())
 		case errors.Is(err, formcalc.ErrBudget):
 			doc.Logger.Debug("form calculations spent their budget; keeping the stored values",
-				slog.Duration("time", maxCalculationTime), slog.Int("memory", formcalc.MaxMemory), slog.Any("err", err))
+				slog.Uint64("steps", maxCalculationSteps), slog.Int("memory", formcalc.MaxMemory), slog.Any("err", err))
 			spent := make(map[string]string, len(run))
 			for _, name := range run {
 				if _, ok := scripts[name]; ok {

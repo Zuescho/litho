@@ -231,8 +231,15 @@ func TestFormFieldsCalculationChild(t *testing.T) {
 }
 
 // calculationWallBound is the longest a FormFields call on a hostile form may
-// take: the one-second budget of the scripts and the parse around it.
-const calculationWallBound = 3 * time.Second
+// take: the step budget of the scripts, about a second, and the parse around
+// it. The race detector runs the interpreter's steps about ten times slower,
+// and the budget counts steps, not time.
+func calculationWallBound() time.Duration {
+	if raceEnabled {
+		return 10 * time.Second
+	}
+	return 3 * time.Second
+}
 
 // calculationMemoryBound is the most memory, above what the process mapped
 // before, a FormFields call on a hostile form may make the process map.
@@ -289,8 +296,8 @@ func TestFormFieldsCalculationsStayInTheirBudget(t *testing.T) {
 			case !res.Returned:
 				t.Fatalf("FormFields had not returned after %v", res.Wall)
 			}
-			if res.Wall > calculationWallBound {
-				t.Errorf("FormFields returned after %v, past %v", res.Wall, calculationWallBound)
+			if bound := calculationWallBound(); res.Wall > bound {
+				t.Errorf("FormFields returned after %v, past %v", res.Wall, bound)
 			}
 			if res.Lingering > 0 {
 				t.Errorf("%d goroutines still run script code after FormFields returned", res.Lingering)

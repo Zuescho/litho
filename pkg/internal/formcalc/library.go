@@ -755,10 +755,17 @@ func (in *Interpreter) arrayLibrary() map[string]*object {
 	method("toString", func(ctx context.Context, in *Interpreter, a *object, _ []value) (value, error) {
 		return in.joinArray(ctx, a, ",")
 	})
-	method("indexOf", func(_ context.Context, _ *Interpreter, a *object, args []value) (value, error) {
+	method("indexOf", func(ctx context.Context, in *Interpreter, a *object, args []value) (value, error) {
 		want := arg(args, 0)
 		for i, v := range a.elems {
-			if strictEquals(v, want) {
+			if err := in.step(ctx); err != nil {
+				return nil, err
+			}
+			eq, err := in.strictEquals(v, want)
+			if err != nil {
+				return nil, err
+			}
+			if eq {
 				return float64(i), nil
 			}
 		}

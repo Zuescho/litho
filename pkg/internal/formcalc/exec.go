@@ -379,7 +379,11 @@ func (in *Interpreter) execSwitch(ctx context.Context, e env, s *ast.SwitchState
 		if err != nil {
 			return ctlNormal, nil, err
 		}
-		if strictEquals(d, t) {
+		eq, err := in.strictEquals(d, t)
+		if err != nil {
+			return ctlNormal, nil, err
+		}
+		if eq {
 			start = i
 			break
 		}

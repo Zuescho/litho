@@ -5,7 +5,6 @@ import (
 	"errors"
 	"strings"
 	"testing"
-	"time"
 )
 
 // TestScriptErrorSaysWhat pins the text of the error of a script that fails:
@@ -32,7 +31,7 @@ func TestScriptErrorSaysWhat(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			in := New(time.Now().Add(time.Second), NewForm([]string{"a"}, map[string]string{"a": "1"}))
+			in := New(MaxSteps, NewForm([]string{"a"}, map[string]string{"a": "1"}))
 			if err := in.SetEvent(); err != nil {
 				t.Fatal(err)
 			}
@@ -53,7 +52,7 @@ func TestScriptErrorSaysWhat(t *testing.T) {
 func TestScriptErrorNamesNoFieldAScriptFound(t *testing.T) {
 	t.Parallel()
 
-	in := New(time.Now().Add(time.Second), NewForm([]string{"a"}, map[string]string{"a": "1"}))
+	in := New(MaxSteps, NewForm([]string{"a"}, map[string]string{"a": "1"}))
 	if err := in.Run(context.Background(), `var f = getField("nope"); if (f == null) { f = getField("a"); }`); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
@@ -80,7 +79,7 @@ func TestScriptErrorIsCut(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			in := New(time.Now().Add(time.Second), nil)
+			in := New(MaxSteps, nil)
 			err := in.Run(context.Background(), src)
 			if err == nil {
 				t.Fatal("Run: no error")
