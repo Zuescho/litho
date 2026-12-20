@@ -36,6 +36,21 @@ func resampleArea(ctx context.Context, samples []byte, w, h, c, w2, h2 int) ([]b
 		return nil, fmt.Errorf("%w: %dx%d of %d components to %dx%d from %d bytes", errResampleInput, w, h, c, w2, h2, len(samples))
 	}
 	rowBytes := w * c // fits int: at most len(samples), checked above
+	i := 0
+	return resampleRows(ctx, w, h, c, w2, h2, func() ([]byte, error) {
+		row := samples[i*rowBytes : (i+1)*rowBytes]
+		i++
+		return row, nil
+	})
+}
+
+// resampleRows is [resampleArea] over rows that next returns in order, h
+// of them, each w x c samples long; an error of next ends it. It holds one
+// row of sums and the output, never the source.
+func resampleRows(ctx context.Context, w, h, c, w2, h2 int, next func() ([]byte, error)) ([]byte, error) {
+	if w < 1 || h < 1 || c < 1 || w2 < 1 || h2 < 1 || w2 > w || h2 > h || int64(w)*int64(h) > 1<<31 {
+		return nil, fmt.Errorf("%w: %dx%d of %d components to %dx%d", errResampleInput, w, h, c, w2, h2)
+	}
 	out := make([]byte, 0, w2*h2*c)
 	hsum := make([]uint64, w2*c)
 	acc := make([]uint64, w2*c)
@@ -51,7 +66,11 @@ func resampleArea(ctx context.Context, samples []byte, w, h, c, w2, h2 int) ([]b
 				return nil, fmt.Errorf("resampling: %w", err)
 			}
 		}
-		resampleRow(samples[i*rowBytes:(i+1)*rowBytes], w, c, w2, hsum)
+		row, err := next()
+		if err != nil {
+			return nil, fmt.Errorf("resampling row %d: %w", i, err)
+		}
+		resampleRow(row, w, c, w2, hsum)
 		lo, hi := int64(i)*int64(h2), int64(i+1)*int64(h2)
 		for lo < hi {
 			bound := (y + 1) * int64(h)

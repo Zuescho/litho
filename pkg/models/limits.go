@@ -113,7 +113,9 @@ type Limits struct {
 	// held to the same budget whatever its dictionary declares. JBIG2Decode,
 	// one bit a pixel, is held to its bytes: a bitmap may take a byte for each
 	// pixel of the budget, so a mask past it, which is read reduced to the
-	// size it is drawn at, still decodes. A
+	// size it is drawn at, still decodes.
+	// [github.com/gotenberg/litho/pkg/pdf.WithMaxImageDPI] downsamples an
+	// image past it to within it a row at a time. A
 	// [github.com/gotenberg/litho/pkg/pdf.Conversion] holds each picture of
 	// its source to it as well. A larger PNG that is not interlaced, or a
 	// larger baseline or progressive JPEG, is drawn reduced: averaged over

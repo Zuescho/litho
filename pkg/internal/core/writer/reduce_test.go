@@ -2,6 +2,7 @@ package writer
 
 import (
 	"bytes"
+	"compress/zlib"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -434,6 +435,56 @@ func TestReduceImages_EncoderStaysInTheStreamBudget(t *testing.T) {
 		}
 		if stats.JPEG != tc.jpeg || (tc.jpeg == 0 && stats.Kept[keptBudget] != 1) {
 			t.Errorf("stream budget %d: stats = %+v", tc.budget, stats)
+		}
+	}
+}
+
+// TestReduceImages_PastTheImageBudgetIsReadByRows: an image past
+// MaxImagePixels that [WithMaxImageDPI] downsamples to within it is read a
+// row at a time and written as the image within the budget is, to the
+// byte; one that it does not downsample, or not to within the budget, is
+// left as it is.
+func TestReduceImages_PastTheImageBudgetIsReadByRows(t *testing.T) {
+	t.Parallel()
+	var flate bytes.Buffer
+	zw := zlib.NewWriter(&flate)
+	if _, err := zw.Write(noisyPhoto(300, 300, 3)); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	d := imageDict(300, 300, ast.PdfDict{"Filter": ast.PdfName("FlateDecode")})
+	d["ColorSpace"] = ast.PdfName("DeviceRGB")
+	img := ast.NewStream(d, flate.Bytes())
+	run := func(lim models.Limits, dpi float64) (ast.PdfStream, ReduceStats) {
+		alloc, trailer := reduceDoc("q 72 0 0 72 0 0 cm /Im10 Do Q", xobjects(map[string]int{"Im10": 10}), map[int]ast.PdfObject{10: img})
+		stats, err := ReduceImages(context.Background(), alloc, trailer, ImageReduction{MaxDPI: dpi, Limits: lim})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return streamAt(t, alloc, 10), stats
+	}
+	whole, _ := run(models.Limits{}, 100)
+	rows, stats := run(models.Limits{MaxImagePixels: 100 * 100}, 100)
+	if stats.Kept[keptBudget] != 0 || rows.Dict["Width"] != ast.PdfInt(100) {
+		t.Fatalf("past the budget: %+v, %v", stats, rows.Dict)
+	}
+	a, err := whole.Bytes(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := rows.Bytes(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(a, b) {
+		t.Error("the image read by rows is not written as the image read whole")
+	}
+	for _, dpi := range []float64{0, 101} {
+		kept, stats := run(models.Limits{MaxImagePixels: 100 * 100}, dpi)
+		if kept.Dict["Width"] != ast.PdfInt(300) || dpi > 0 && stats.Kept[keptBudget] != 1 {
+			t.Errorf("at %v dpi: %+v, %v", dpi, stats, kept.Dict)
 		}
 	}
 }

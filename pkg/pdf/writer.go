@@ -468,6 +468,11 @@ func WithImageQuality(q int) WriteOption {
 // pixels, and an image whose soft mask has a /Matte, which ISO 32000-1,
 // 11.6.5.3 needs the same size as the image.
 //
+// An image past the MaxImagePixels of the reader's [WithLimits] is read a
+// row at a time, never held whole, when it is downsampled to within it, and
+// is written as it would be under a larger budget. One that is not, or
+// whose decoded samples pass MaxStreamBytes, keeps its pixels.
+//
 // dpi must be positive and finite. Zero, a negative value, NaN and infinity
 // ask for no maximum, and the option then changes nothing. Without the
 // option no image is downsampled.

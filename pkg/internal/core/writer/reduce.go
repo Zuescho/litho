@@ -3,6 +3,7 @@ package writer
 import (
 	"context"
 	"fmt"
+	"io"
 	"log/slog"
 	"maps"
 	"math"
@@ -24,9 +25,10 @@ type ImageReduction struct {
 	// mark the images left alone. A nil Decoder decodes with the built-in
 	// filters under the default budgets.
 	Decoder *filter.Decoder
-	// Limits bounds the pass: an image past MaxImagePixels, or whose samples
-	// pass MaxStreamBytes, is left as it is, and MaxStreamBytes bounds the
-	// re-encoded bytes the pass keeps in memory.
+	// Limits bounds the pass: an image whose samples pass MaxStreamBytes is
+	// left as it is. One past MaxImagePixels is read a row at a time when it
+	// is downsampled to within MaxImagePixels, and left as it is otherwise.
+	// MaxStreamBytes bounds the re-encoded bytes the pass keeps in memory.
 	Limits models.Limits
 	// Quality is the JPEG quality, 1 to 100, continuous-tone images are
 	// re-encoded at, as [dct.EncodeOptions.Quality] reads it; 0 re-encodes
@@ -288,6 +290,9 @@ type reducePlan struct {
 	jpeg                      bool
 	quality                   int
 	layout                    *predictorLayout
+	// streamed is set for an image past the image budget, whose samples
+	// are read a row at a time and never held whole.
+	streamed bool
 }
 
 // downsampled reports whether the plan writes fewer pixels than the source.
@@ -389,8 +394,7 @@ func planReduction(ctx context.Context, in reduceInput) (reducePlan, string, err
 	}
 	width, okW := pendingInt(pending, s.Dict["Width"])
 	height, okH := pendingInt(pending, s.Dict["Height"])
-	if !okW || !okH || width < 1 || height < 1 || width > in.lim.MaxImagePixels/height ||
-		width*height > in.lim.MaxStreamBytes/int64(space.comps) {
+	if !okW || !okH || width < 1 || height < 1 || width > in.lim.MaxStreamBytes/height/int64(space.comps) {
 		return reducePlan{}, keptBudget, nil
 	}
 	// width x height x comps is at most MaxStreamBytes, checked above, which
@@ -398,6 +402,13 @@ func planReduction(ctx context.Context, in reduceInput) (reducePlan, string, err
 	w, h := intconv.Clamp(width), intconv.Clamp(height)
 
 	tw, th, reason := in.target(w, h)
+	// An image past MaxImagePixels is never held decoded: it is read a row
+	// at a time into the sums of its downsampled rows, which must fit the
+	// budget themselves. One that is not downsampled is left as it is.
+	streamed := width > in.lim.MaxImagePixels/height
+	if streamed && (tw == w && th == h || int64(tw)*int64(th) > in.lim.MaxImagePixels) {
+		return reducePlan{}, keptBudget, nil
+	}
 	jpegOK := space.jpeg && !in.softMask
 	downsample := tw < w || th < h
 	if !downsample {
@@ -449,7 +460,7 @@ func planReduction(ctx context.Context, in reduceInput) (reducePlan, string, err
 
 	plan := reducePlan{
 		source: source, width: w, height: h, comps: space.comps,
-		targetWidth: tw, targetHeight: th,
+		targetWidth: tw, targetHeight: th, streamed: streamed,
 	}
 	samples, ok, err := plan.samples(ctx, s.Bytes, in.cfg.Decoder)
 	if err != nil || !ok {
@@ -598,6 +609,9 @@ func pluginClaims(f ast.PdfObject, dec *filter.Decoder) bool {
 // samples its dictionary declares. Data past the declared samples is
 // dropped, as readers ignore it (ISO 32000-1, 8.9.5.1).
 func (p reducePlan) samples(ctx context.Context, raw func(context.Context) ([]byte, error), dec *filter.Decoder) ([]byte, bool, error) {
+	if p.streamed {
+		return p.streamSamples(ctx, raw, dec)
+	}
 	decoded, ok, err := DecodeWhole(ctx, dec, ast.NewLazyStream(p.source, raw))
 	if err != nil || !ok {
 		return nil, false, err
@@ -616,6 +630,40 @@ func (p reducePlan) samples(ctx context.Context, raw func(context.Context) ([]by
 			return nil, false, ctxErr
 		}
 		return nil, false, nil //nolint:nilerr // Dimensions the pass checked never fail; an image that does is left as it is.
+	}
+	return out, true, nil
+}
+
+// streamSamples is [reducePlan.samples] for a streamed plan: it reads the
+// decoded rows through the stream budget of dec one at a time into
+// [resampleRows], so the image is never held decoded. A single Flate, LZW
+// or Brotli filter without a predictor streams; other chains decode under
+// the stream budget first. A stream that ends short or fails to decode
+// leaves the image as it is. Unlike [DecodeWhole] it cannot tell salvaged
+// data from whole data that ends where the rows end, since only an eager
+// decode reports it.
+func (p reducePlan) streamSamples(ctx context.Context, raw func(context.Context) ([]byte, error), dec *filter.Decoder) ([]byte, bool, error) {
+	if dec == nil {
+		dec = filter.NewDecoder(nil, models.Limits{})
+	}
+	rc, err := dec.NewStreamReaderChecked(ctx, ast.NewLazyStream(p.source, raw))
+	if err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, false, ctxErr
+		}
+		return nil, false, nil //nolint:nilerr // A stream that does not decode is left as it is, which is not a failed write.
+	}
+	defer rc.Close()                     //nolint:errcheck // A reader of decoded bytes holds nothing to flush.
+	row := make([]byte, p.width*p.comps) // at most MaxStreamBytes, checked by the plan
+	out, err := resampleRows(ctx, p.width, p.height, p.comps, p.targetWidth, p.targetHeight, func() ([]byte, error) {
+		_, err := io.ReadFull(rc, row)
+		return row, err
+	})
+	if err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, false, ctxErr
+		}
+		return nil, false, nil //nolint:nilerr // Short or damaged data is left as it is, as DecodeWhole leaves it.
 	}
 	return out, true, nil
 }

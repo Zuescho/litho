@@ -163,3 +163,27 @@ func TestWriter_ImageOptionsApplyToEncryptedOutput(t *testing.T) {
 		t.Fatalf("image is %dx%d, want 150x150", b.Dx(), b.Dy())
 	}
 }
+
+// TestWriter_WithMaxImageDPI_ReducesAnImagePastTheImageBudget: an image
+// past the MaxImagePixels of the reader's limits, which the pass leaves as
+// it is when it cannot hold it, is read a row at a time and downsampled to
+// a size within them, the same bytes it writes under the default limits.
+func TestWriter_WithMaxImageDPI_ReducesAnImagePastTheImageBudget(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	data := grainyPhotoPDF()
+	var out bytes.Buffer
+	if err := NewWriter(openRecompressSource(t, data, WithLimits(models.Limits{MaxImagePixels: 150 * 150}))).WriteTo(ctx, &out, WithFullRewrite(), WithMaxImageDPI(150)); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(out.Bytes(), rewriteWithImageOptions(t, data, WithMaxImageDPI(150))) {
+		t.Fatal("the image past the budget is not written as the one within it")
+	}
+	img, err := openRecompressSource(t, out.Bytes()).DecodeImage(ctx, 1, "Im0")
+	if err != nil {
+		t.Fatalf("DecodeImage: %v", err)
+	}
+	if b := img.Bounds(); b.Dx() != 150 || b.Dy() != 150 {
+		t.Fatalf("image is %dx%d, want 150x150", b.Dx(), b.Dy())
+	}
+}
