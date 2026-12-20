@@ -401,6 +401,14 @@ func predictorParms(width, colors, bpc int) ast.PdfDict {
 	}
 }
 
+// UnfilterPNG is [unfilter] for a reader of a PNG file's scanlines outside
+// this package: it inflates the zlib stream z of rows PNG-filtered
+// scanlines of stride bytes and hands each, filters undone, to use, which
+// may not keep it.
+func UnfilterPNG(z io.Reader, rows, stride, bpp int, use func(y int, row []byte) error) error {
+	return unfilter(z, rows, stride, bpp, use)
+}
+
 // unfilter inflates the zlib stream z of rows PNG-filtered scanlines of
 // stride bytes, bpp bytes a pixel for the filters (PNG 3rd edition, 9.2 to
 // 9.4), and hands each row, filters undone, to use, in two rows of its own:

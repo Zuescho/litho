@@ -101,6 +101,27 @@ func (b *Budget) CheckPicture(w, h int) error {
 	return nil
 }
 
+// ReducedPicturePixels returns the most pixels a picture read reduced
+// keeps: [models.Limits.MaxImagePixels], and no more than half of
+// [models.Limits.MaxConvertMemoryBytes] at [DecodedPixelCost] a pixel, so
+// that the reduced picture leaves the conversion room for the rest of the
+// document. A function of b's limits alone, never of what b holds.
+func (b *Budget) ReducedPicturePixels() int64 {
+	l := b.Limits()
+	return max(min(l.MaxImagePixels, l.MaxConvertMemoryBytes/2/DecodedPixelCost), 1)
+}
+
+// PictureDecodeFits reports whether a picture whose decode charges cost
+// bytes, its pixels and what its decoder holds beside them, fits
+// [models.Limits.MaxConvertMemoryBytes] by itself. One that does not would
+// fail the conversion whatever else it holds, so a converter reads it
+// reduced instead; one that fits is decoded whole, as the budget may hold
+// it. A function of b's limits alone, never of what b holds, so the same
+// file gives the same bytes whatever is decoded beside it.
+func (b *Budget) PictureDecodeFits(cost int64) bool {
+	return cost >= 0 && cost <= b.Limits().MaxConvertMemoryBytes
+}
+
 // ChargePicture checks a picture of w by h pixels of colour model m, the model
 // its header names, against [models.Limits.MaxImagePixels], failing with an
 // error wrapping [ErrPictureTooLarge] past it or for a side that is not
