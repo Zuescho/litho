@@ -412,6 +412,38 @@ func findPagesRoot(ctx context.Context, doc *Document) ast.PdfIndirectRef {
 	return ref
 }
 
+// PrunedPageKid is a kid of the page tree that [ResolvePages] left out, with
+// the pages below it: Object is its object number, 0 for a kid written
+// directly in its parent's /Kids, and Err why it did not read.
+type PrunedPageKid struct {
+	Object int
+	Err    error
+}
+
+// prunedKidsKey carries, in the context of one [ResolvePagesPruned] walk, the
+// list the walk appends each kid it prunes to.
+type prunedKidsKey struct{}
+
+// ResolvePagesPruned is [ResolvePages], which also returns the kids of the
+// page tree it pruned, in the order the walk met them: each one's pages are
+// missing from the list, and from every count and copy made of it.
+func ResolvePagesPruned(ctx context.Context, doc *Document, catalog *Catalog) ([]*Page, []PrunedPageKid, error) {
+	var pruned []PrunedPageKid
+	pages, err := ResolvePages(context.WithValue(ctx, prunedKidsKey{}, &pruned), doc, catalog)
+	if err != nil {
+		return nil, nil, err
+	}
+	return pages, pruned, nil
+}
+
+// notePrunedKid records a pruned kid in the list ctx carries, if any. The
+// walk runs on one goroutine, so the list needs no lock.
+func notePrunedKid(ctx context.Context, object int, err error) {
+	if list, ok := ctx.Value(prunedKidsKey{}).(*[]PrunedPageKid); ok {
+		*list = append(*list, PrunedPageKid{Object: object, Err: err})
+	}
+}
+
 // ResolvePages extracts all [Page] entries from the [Catalog] by traversing the page tree.
 //
 // It returns the context's error when ctx ends before the walk does, and
@@ -714,6 +746,10 @@ func traversePageTree(ctx context.Context, doc *Document, node ast.PdfDict, node
 					slog.Int("object", kidRef.ObjectNum),
 					slog.Any("err", err),
 				)
+				if err == nil {
+					err = errKidNotADictionary
+				}
+				notePrunedKid(ctx, kidRef.ObjectNum, err)
 				continue
 			}
 
@@ -726,6 +762,7 @@ func traversePageTree(ctx context.Context, doc *Document, node ast.PdfDict, node
 					slog.Int("object", kidRef.ObjectNum),
 					slog.Any("err", err),
 				)
+				notePrunedKid(ctx, kidRef.ObjectNum, err)
 				continue
 			}
 		}

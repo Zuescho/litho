@@ -77,3 +77,8 @@ var (
 	// 6.1.4 t1 states the requirement, and later parts dropped it.
 	ErrXRefSubsectionSpacing = fmt.Errorf("%w: subsection header spacing", ErrXRefFormat)
 )
+
+// errKidNotADictionary is why [ResolvePagesPruned] lists a page tree kid
+// that resolves to no dictionary: ISO 32000-1, 7.7.3 makes every node of the
+// page tree one.
+var errKidNotADictionary = fmt.Errorf("%w: page tree kid is not a dictionary", ErrMalformedPDF)

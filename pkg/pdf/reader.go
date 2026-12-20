@@ -2195,10 +2195,12 @@ func (r *Reader) SalvagedStreams(ctx context.Context) (_ []models.StreamDiagnost
 }
 
 // resolvedPages is what a walk of a document's page tree found: its pages,
-// or the error that says the document has no page tree to walk.
+// the kids of the tree it pruned, whose pages the list lacks, or the error
+// that says the document has no page tree to walk.
 type resolvedPages struct {
-	pages []*document.Page
-	err   error
+	pages  []*document.Page
+	pruned []document.PrunedPageKid
+	err    error
 }
 
 // resolvePages retrieves the catalog and resolves all pages. The result of
@@ -2221,7 +2223,7 @@ func (r *Reader) resolvePages(ctx context.Context) ([]*document.Page, error) {
 	if err != nil {
 		found.err = err
 	} else {
-		found.pages, found.err = document.ResolvePages(ctx, r.doc, catalog)
+		found.pages, found.pruned, found.err = document.ResolvePagesPruned(ctx, r.doc, catalog)
 	}
 	if found.err != nil && ctx.Err() != nil {
 		return nil, found.err
