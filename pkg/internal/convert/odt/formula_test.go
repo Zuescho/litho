@@ -48,8 +48,8 @@ func TestFormula_DrawsAnAsCharacterFormula(t *testing.T) {
 		if r.Parent.Alt != "Euler" {
 			t.Errorf("formula's alternate description %q, want the frame's title", r.Parent.Alt)
 		}
-		for _, g := range r.Glyphs {
-			b.WriteString(g.Text)
+		for gi := range r.Glyphs {
+			b.WriteString(r.GlyphText(gi))
 		}
 	}
 	if got := b.String(); got != "eiπ+1=0" {
@@ -115,8 +115,8 @@ func TestFormula_LaysAnObjectOutOnce(t *testing.T) {
 			formulaRuns(pg.Content, &fr)
 			for _, r := range fr {
 				fmt.Fprintf(&b, "%.2f,%.2f:", r.Origin.X, r.Origin.Y)
-				for _, g := range r.Glyphs {
-					b.WriteString(g.Text)
+				for gi := range r.Glyphs {
+					b.WriteString(r.GlyphText(gi))
 				}
 			}
 		}

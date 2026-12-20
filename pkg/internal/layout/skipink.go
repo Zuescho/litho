@@ -49,11 +49,11 @@ func (p *painter) inkGaps(runs []*lineItem, l *lineBox, dx, dy, top, bottom floa
 		k := t.Size / float64(f.Upem())
 		hs := hscale(t)
 		x0, y0 := l.x+t.Origin.X+dx, l.y+t.Origin.Y+dy
-		for _, g := range t.Glyphs {
-			if mode == css.SkipInkAuto && ideographic(g.Text) {
+		for i, g := range t.Glyphs {
+			if mode == css.SkipInkAuto && ideographic(t.GlyphText(i)) {
 				continue
 			}
-			ops = appendGlyph(ops[:0], f, g.GID, x0+float64(g.X*hs), y0+g.Y, k, hs, t.Skew)
+			ops = appendGlyph(ops[:0], f, g.GID, x0+float64(g.X*hs), y0+t.GlyphY(i), k, hs, t.Skew)
 			if lo, hi, ok := crossing(ops, top, bottom); ok {
 				gaps = append(gaps, [2]float64{lo - widen, hi + widen})
 			}

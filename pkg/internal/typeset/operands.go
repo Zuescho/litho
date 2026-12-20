@@ -82,8 +82,8 @@ func textExtent(t *Text, off Point) float64 {
 	if t.Outline != nil {
 		m = max(m, t.Outline.Width)
 	}
-	for _, g := range t.Glyphs {
-		m = max(m, math.Abs(t.Origin.X+float64(g.X*hs)+off.X), math.Abs(t.Origin.Y+g.Y+off.Y))
+	for i, g := range t.Glyphs {
+		m = max(m, math.Abs(t.Origin.X+float64(g.X*hs)+off.X), math.Abs(t.Origin.Y+t.GlyphY(i)+off.Y))
 	}
 	return m
 }
@@ -103,8 +103,13 @@ func scaledText(t *Text, off Point, k float64) *Text {
 	c.Glyphs = make([]Glyph, len(t.Glyphs))
 	for i, g := range t.Glyphs {
 		g.X /= k
-		g.Y /= k
 		c.Glyphs[i] = g
+	}
+	if t.ys != nil {
+		c.ys = make([]float64, len(t.ys))
+		for i, y := range t.ys {
+			c.ys[i] = y / k
+		}
 	}
 	return &c
 }

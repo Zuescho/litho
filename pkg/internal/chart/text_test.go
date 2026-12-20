@@ -73,8 +73,8 @@ func TestRender_StackedAxisTitle(t *testing.T) {
 	frags := Render(context.Background(), ahem(t), c, chartRect)
 	at := map[string]typeset.Point{}
 	walk(frags, 0, func(f typeset.Fragment, _ int) {
-		if tx, ok := f.(*typeset.Text); ok && len(tx.Glyphs) == 1 && tx.Glyphs[0].Text >= "A" && tx.Glyphs[0].Text <= "L" {
-			at[tx.Glyphs[0].Text] = tx.Origin
+		if tx, ok := f.(*typeset.Text); ok && len(tx.Glyphs) == 1 && tx.GlyphText(0) >= "A" && tx.GlyphText(0) <= "L" {
+			at[tx.GlyphText(0)] = tx.Origin
 		}
 	})
 	if len(at) != 12 {

@@ -90,14 +90,14 @@ func runs(pg *typeset.Page) []run {
 			switch v := f.(type) {
 			case *typeset.Text:
 				var b strings.Builder
-				for _, g := range v.Glyphs {
-					b.WriteString(g.Text)
+				for gi := range v.Glyphs {
+					b.WriteString(v.GlyphText(gi))
 				}
 				w := 0.0
 				if len(v.Glyphs) > 0 && fixtureFonts != nil {
 					last := v.Glyphs[len(v.Glyphs)-1]
 					m := newMeasurer(context.Background(), fixtureFonts, "")
-					w = last.X + m.width(font{families: []string{"Liberation Sans"}, size: v.Size}, last.Text)
+					w = last.X + m.width(font{families: []string{"Liberation Sans"}, size: v.Size}, v.GlyphText(len(v.Glyphs)-1))
 				}
 				x := m.A*v.Origin.X + m.C*v.Origin.Y + m.E
 				y := m.B*v.Origin.X + m.D*v.Origin.Y + m.F

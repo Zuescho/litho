@@ -526,9 +526,9 @@ func TestText_NumberLabelFaces(t *testing.T) {
 			for _, f := range frags {
 				switch v := f.(type) {
 				case *typeset.Text:
-					for _, g := range v.Glyphs {
-						if g.Text != "" && v.Face != nil {
-							faces[g.Text] = v.Face.Key
+					for gi := range v.Glyphs {
+						if v.GlyphText(gi) != "" && v.Face != nil {
+							faces[v.GlyphText(gi)] = v.Face.Key
 						}
 					}
 				case *typeset.Group:
@@ -565,9 +565,9 @@ func TestText_ComplexScriptLabelFaces(t *testing.T) {
 			for _, f := range frags {
 				switch v := f.(type) {
 				case *typeset.Text:
-					for _, g := range v.Glyphs {
-						if g.Text != "" && v.Face != nil {
-							faces[g.Text] = v.Face.Key
+					for gi := range v.Glyphs {
+						if v.GlyphText(gi) != "" && v.Face != nil {
+							faces[v.GlyphText(gi)] = v.Face.Key
 						}
 					}
 				case *typeset.Group:

@@ -91,8 +91,8 @@ func TestRead_FormControls(t *testing.T) {
 					}
 				case *typeset.Text:
 					var b strings.Builder
-					for _, g := range v.Glyphs {
-						b.WriteString(g.Text)
+					for gi := range v.Glyphs {
+						b.WriteString(v.GlyphText(gi))
 					}
 					x, y := apply(m, v.Origin.X, v.Origin.Y)
 					texts = append(texts, textAt{b.String(), x, y, v.Size, clipped})
@@ -303,8 +303,8 @@ func textsOf(frags []typeset.Fragment) string {
 		case *typeset.Group:
 			b.WriteString(textsOf(v.Content))
 		case *typeset.Text:
-			for _, g := range v.Glyphs {
-				b.WriteString(g.Text)
+			for gi := range v.Glyphs {
+				b.WriteString(v.GlyphText(gi))
 			}
 		}
 	}

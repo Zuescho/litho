@@ -88,7 +88,7 @@ func randomDoc(t *testing.T, rng *rand.Rand, font *embed.Font) *typeset.Document
 				for range rng.Intn(20) {
 					r := rune(0x20 + rng.Intn(95))
 					gid, _ := font.GID(r)
-					txt.Glyphs = append(txt.Glyphs, typeset.Glyph{GID: gid, X: x, Y: float64(rng.Intn(3)), Text: string(r)})
+					txt.AddGlyph(gid, x, float64(rng.Intn(3)), string(r))
 					x += rng.Float64() * 15
 				}
 				out = append(out, txt)

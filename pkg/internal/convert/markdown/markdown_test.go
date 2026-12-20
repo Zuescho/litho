@@ -175,8 +175,8 @@ func pageText(doc *typeset.Document) string {
 		for _, f := range fs {
 			switch f := f.(type) {
 			case *typeset.Text:
-				for _, g := range f.Glyphs {
-					b.WriteString(g.Text)
+				for gi := range f.Glyphs {
+					b.WriteString(f.GlyphText(gi))
 				}
 				b.WriteByte(' ')
 			case *typeset.Group:

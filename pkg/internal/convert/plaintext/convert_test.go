@@ -168,8 +168,8 @@ func TestConvert_ExpandsTabsToTabStops(t *testing.T) {
 	// The last glyph sits at its column: 8 characters of 6 points.
 	doc := convert(t, f, "A\tB", opts())
 	run := doc.Pages[0].Content[0].(*typeset.Text)
-	if g := run.Glyphs[len(run.Glyphs)-1]; math.Abs(g.X-48) > 1e-3 || g.Text != "B" {
-		t.Errorf("B at %v (%q), want 48", g.X, g.Text)
+	if g := run.Glyphs[len(run.Glyphs)-1]; math.Abs(g.X-48) > 1e-3 || run.GlyphText(len(run.Glyphs)-1) != "B" {
+		t.Errorf("B at %v (%q), want 48", g.X, run.GlyphText(len(run.Glyphs)-1))
 	}
 }
 
@@ -190,8 +190,8 @@ func glyphXs(p *typeset.Page, y float64) map[string]float64 {
 		if !ok || run.Origin.Y != y {
 			continue
 		}
-		for _, g := range run.Glyphs {
-			if g.Text == " " {
+		for gi, g := range run.Glyphs {
+			if run.GlyphText(gi) == " " {
 				flush()
 				prevSpace = true
 				continue
@@ -200,7 +200,7 @@ func glyphXs(p *typeset.Page, y float64) map[string]float64 {
 				flush()
 				at = run.Origin.X + g.X - plaintext.DefaultMargin
 			}
-			word += g.Text
+			word += run.GlyphText(gi)
 			prevSpace = false
 		}
 	}

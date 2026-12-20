@@ -96,7 +96,8 @@ func TestScene_ProjectKeepsTextAsText(t *testing.T) {
 	t.Parallel()
 	box := typeset.Rect{Width: 200, Height: 100}
 	s := Scene{Camera: "perspectiveHeroicExtremeLeftFacing"}
-	run := &typeset.Text{Size: 12, Color: typeset.Black, Origin: typeset.Point{X: 20, Y: 50}, Glyphs: []typeset.Glyph{{GID: 1, Text: "A"}}}
+	run := &typeset.Text{Size: 12, Color: typeset.Black, Origin: typeset.Point{X: 20, Y: 50}}
+	run.AddGlyph(1, 0, 0, "A")
 	square := func(ops []typeset.PathOp, t *typeset.Text) []typeset.PathOp {
 		o := t.Origin
 		return append(ops, typeset.PathOp{Kind: typeset.MoveTo, P: [3]typeset.Point{o}}, typeset.PathOp{Kind: typeset.LineTo, P: [3]typeset.Point{{X: o.X + 8, Y: o.Y}}}, typeset.PathOp{Kind: typeset.LineTo, P: [3]typeset.Point{{X: o.X + 8, Y: o.Y - 8}}}, typeset.PathOp{Kind: typeset.ClosePath})
@@ -112,7 +113,7 @@ func TestScene_ProjectKeepsTextAsText(t *testing.T) {
 	if p, ok := out[0].(*typeset.Path); !ok || p.Fill == nil || p.Fill.Color != typeset.Black {
 		t.Errorf("first fragment %T, want the glyphs filled in the run's colour", out[0])
 	}
-	if g, ok := out[1].(*typeset.Group); !ok || len(g.Content) != 1 || !g.Content[0].(*typeset.Text).Invisible || g.Content[0].(*typeset.Text).Glyphs[0].Text != "A" {
+	if g, ok := out[1].(*typeset.Group); !ok || len(g.Content) != 1 || !g.Content[0].(*typeset.Text).Invisible || g.Content[0].(*typeset.Text).GlyphText(0) != "A" {
 		t.Errorf("second fragment %T, want the run, invisible, under the affine map", out[1])
 	}
 	pic, ok := out[2].(*typeset.Group)

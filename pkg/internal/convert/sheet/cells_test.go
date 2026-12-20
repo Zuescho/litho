@@ -322,8 +322,8 @@ func TestConvert_RotatedKeptWhole(t *testing.T) {
 		for _, f := range fs {
 			switch v := f.(type) {
 			case *typeset.Text:
-				for _, g := range v.Glyphs {
-					got.WriteString(g.Text)
+				for gi := range v.Glyphs {
+					got.WriteString(v.GlyphText(gi))
 				}
 			case *typeset.Group:
 				walk(v.Content)

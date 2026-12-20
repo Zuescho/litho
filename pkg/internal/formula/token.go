@@ -97,14 +97,15 @@ func (l *layouter) textBox(s string, st *Style) *box {
 			continue
 		}
 		k := run.Size / float64(g.Upem())
-		for _, gl := range run.Glyphs {
+		for i, gl := range run.Glyphs {
 			ext, ok := g.GlyphExtents(gofont.GID(gl.GID))
 			if !ok || ext.Height == 0 {
 				continue
 			}
 			top := float64(float64(ext.YBearing) * k)
 			bottom := float64(float64(ext.YBearing+ext.Height) * k)
-			asc, desc := top-gl.Y, gl.Y-bottom
+			y := run.GlyphY(i)
+			asc, desc := top-y, y-bottom
 			if first {
 				b.inkAsc, b.inkDesc, first = asc, desc, false
 				continue
@@ -148,13 +149,7 @@ func (l *layouter) shape(s string, st *Style) ([]text.Line, text.Report, error) 
 	lines, rep, err := l.s.fonts.Layout(l.ctx, []text.Run{{Text: rlm + s, Style: textStyle(st)}}, maxLineWidth, text.Options{})
 	for _, line := range lines {
 		for _, run := range line.Runs {
-			kept := run.Glyphs[:0]
-			for _, g := range run.Glyphs {
-				if g.Text != rlm {
-					kept = append(kept, g)
-				}
-			}
-			run.Glyphs = kept
+			run.KeepGlyphs(func(i int) bool { return run.GlyphText(i) != rlm })
 		}
 	}
 	return lines, rep, err

@@ -50,7 +50,7 @@ func textRun(t testing.TB, size, x, y float64, s string, c typeset.Color) *types
 			t.Fatalf("face lacks %q", r)
 		}
 		w, _ := f.Width(gid)
-		run.Glyphs = append(run.Glyphs, typeset.Glyph{GID: gid, X: gx, Text: string(r)})
+		run.AddGlyph(gid, gx, 0, string(r))
 		gx += float64(float64(w)*size) / upem
 	}
 	return run

@@ -226,9 +226,10 @@ func mergeRuns(runs []*typeset.Text) []*typeset.Text {
 			// The positions are written unscaled: the run's HScale scales
 			// them back.
 			dx := (r.Origin.X - a.Origin.X) / hs
-			for _, g := range r.Glyphs {
-				g.X += dx
-				a.Glyphs = append(a.Glyphs, g)
+			at := len(a.Glyphs)
+			a.AppendGlyphs(r, 0, len(r.Glyphs))
+			for k := at; k < len(a.Glyphs); k++ {
+				a.Glyphs[k].X += dx
 			}
 			continue
 		}
@@ -262,13 +263,14 @@ func (l *layouter) tabSpaces(x, w float64) (*typeset.Text, error) {
 	}
 	g := *l.space.glyph
 	g.Origin = typeset.Point{X: x}
-	g.Glyphs = make([]typeset.Glyph, n)
+	g.DropGlyphs()
+	g.Glyphs = make([]typeset.Glyph, 0, n)
 	hs := g.HScale
 	if hs == 0 {
 		hs = 1
 	}
-	for i := range g.Glyphs {
-		g.Glyphs[i] = l.space.glyph.Glyphs[0]
+	for i := range n {
+		g.AppendGlyphs(l.space.glyph, 0, 1)
 		// The positions are written unscaled: the run's HScale scales
 		// them back.
 		g.Glyphs[i].X = float64(i) * l.space.advance / hs

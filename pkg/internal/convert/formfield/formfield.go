@@ -411,7 +411,7 @@ func locate(ctx context.Context, pages []*typeset.Page, forms []*formElem, owner
 					parent, at = v.Parent, v.Origin
 					if len(v.Glyphs) > 0 {
 						at.X += v.Glyphs[0].X
-						at.Y += v.Glyphs[0].Y
+						at.Y += v.GlyphY(0)
 					}
 				case *typeset.Image:
 					parent, at = v.Parent, typeset.Point{X: v.Rect.X, Y: v.Rect.Y}

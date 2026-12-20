@@ -284,8 +284,8 @@ func (e *engine) letterInk(f *box) (ink, bool) {
 			k := t.Size / float64(face.Upem())
 			hs := hscale(t)
 			x0, y0 := l.x+t.Origin.X, l.y+t.Origin.Y
-			for _, g := range t.Glyphs {
-				ops = appendGlyph(ops[:0], face, g.GID, x0+float64(g.X*hs), y0+g.Y, k, hs, t.Skew)
+			for i, g := range t.Glyphs {
+				ops = appendGlyph(ops[:0], face, g.GID, x0+float64(g.X*hs), y0+t.GlyphY(i), k, hs, t.Skew)
 				for _, op := range ops {
 					n := 1
 					if op.Kind == typeset.CurveTo {

@@ -1579,7 +1579,7 @@ func TestParseChart_PieLabelsInFrame(t *testing.T) {
 						}
 						y0, y1 := f.Origin.Y-f.Size, f.Origin.Y+0.25*f.Size
 						if x0 < frame.X-0.01 || x1 > frame.X+frame.Width+0.01 || y0 < frame.Y-0.01 || y1 > frame.Y+frame.Height+0.01 {
-							t.Errorf("text %q spans %.1f,%.1f to %.1f,%.1f, out of the frame %.1f by %.1f", f.Glyphs[0].Text, x0, y0, x1, y1, frame.Width, frame.Height)
+							t.Errorf("text %q spans %.1f,%.1f to %.1f,%.1f, out of the frame %.1f by %.1f", f.GlyphText(0), x0, y0, x1, y1, frame.Width, frame.Height)
 						}
 					}
 				}

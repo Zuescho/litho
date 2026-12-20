@@ -32,9 +32,9 @@ func runFaces(lines []Line) map[string]string {
 	out := map[string]string{}
 	for _, l := range lines {
 		for _, r := range l.Runs {
-			for _, g := range r.Glyphs {
-				if g.Text != "" && g.Text != " " {
-					out[g.Text] = r.Face.Key
+			for gi := range r.Glyphs {
+				if r.GlyphText(gi) != "" && r.GlyphText(gi) != " " {
+					out[r.GlyphText(gi)] = r.Face.Key
 				}
 			}
 		}

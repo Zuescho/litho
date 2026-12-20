@@ -23,8 +23,8 @@ func colorOf(t *testing.T, doc *typeset.Document, s string) typeset.Color {
 	t.Helper()
 	for _, tx := range texts(doc) {
 		var b strings.Builder
-		for _, g := range tx.Glyphs {
-			b.WriteString(g.Text)
+		for gi := range tx.Glyphs {
+			b.WriteString(tx.GlyphText(gi))
 		}
 		if strings.Contains(b.String(), s) {
 			return tx.Color

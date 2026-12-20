@@ -134,18 +134,20 @@ type Face struct {
 	Key string
 }
 
-// Glyph is one positioned glyph of a [Text] run.
+// Glyph is one positioned glyph of a [Text] run. Its vertical offset and
+// the characters it stands for live in its run ([Text.GlyphY],
+// [Text.GlyphText]): a glyph holds no pointer, in 16 bytes.
 type Glyph struct {
 	// GID is the glyph index in the run's face.
 	GID uint16
-	// X and Y place the glyph origin relative to the run's origin, in
-	// points, y downward. The converter has already applied advances,
+	// n and off locate the glyph's characters in its run's text
+	// ([Text.GlyphText]).
+	n   uint16
+	off uint32
+	// X places the glyph origin along the run, relative to the run's
+	// origin, in points. The converter has already applied advances,
 	// kerning and positioning offsets.
-	X, Y float64
-	// Text is the characters this glyph stands for, for text extraction
-	// and search: a cluster's characters on its first glyph, "" on a glyph
-	// that continues the cluster or stands for nothing.
-	Text string
+	X float64
 }
 
 // Text is a run of glyphs from one face at one size and colour.
@@ -157,7 +159,10 @@ type Text struct {
 	Color Color
 	// Origin is the baseline origin of the run on the page.
 	Origin Point
-	// Glyphs are the run's glyphs in paint order.
+	// Glyphs are the run's glyphs in paint order. A glyph's characters
+	// and vertical offset are the run's ([Text.GlyphText], [Text.GlyphY]):
+	// a run gets its glyphs from [Text.AddGlyph], [Text.AppendGlyphs] or a
+	// [RunText], never as a glyph or a slice of another run's.
 	Glyphs []Glyph
 	// Parent is the structure element the run belongs to, nil for an
 	// artifact or an untagged document.
@@ -239,6 +244,12 @@ type Text struct {
 	// index lies past the slice is drawn in Color, as the face's text
 	// colour entry is. A face without layered glyphs ignores it.
 	Palette []Color
+
+	// text holds the characters of the glyphs ([Text.GlyphText]), and ys
+	// the vertical offsets of the first len(ys) glyphs, nil while every
+	// offset is zero ([Text.GlyphY]).
+	text string
+	ys   []float64
 }
 
 // MaxOutlineWidth bounds the line width of a [Text.Outline], in points.

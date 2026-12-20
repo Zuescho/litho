@@ -20,8 +20,8 @@ func pageText(pg *typeset.Page) string {
 			case *typeset.Group:
 				walk(v.Content)
 			case *typeset.Text:
-				for _, g := range v.Glyphs {
-					b.WriteString(g.Text)
+				for gi := range v.Glyphs {
+					b.WriteString(v.GlyphText(gi))
 				}
 				b.WriteByte(' ')
 			}
@@ -33,7 +33,9 @@ func pageText(pg *typeset.Page) string {
 
 func TestCullPage_DropsWhatClipsHide(t *testing.T) {
 	run := func(x, y float64) *typeset.Text {
-		return &typeset.Text{Size: 10, Color: typeset.Black, Origin: typeset.Point{X: x, Y: y}, Glyphs: []typeset.Glyph{{GID: 1, Text: "a"}}}
+		t := &typeset.Text{Size: 10, Color: typeset.Black, Origin: typeset.Point{X: x, Y: y}}
+		t.AddGlyph(1, 0, 0, "a")
+		return t
 	}
 	clipTo := func(x, y, w, h float64, kids ...typeset.Fragment) *typeset.Group {
 		return &typeset.Group{Clip: &typeset.Path{Ops: rectPath(typeset.Rect{X: x, Y: y, Width: w, Height: h})}, Opacity: 1, Content: kids}

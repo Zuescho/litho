@@ -21,8 +21,8 @@ func textColor(t *testing.T, pg *typeset.Page, s string) typeset.Color {
 				walk(v.Content)
 			case *typeset.Text:
 				var b strings.Builder
-				for _, g := range v.Glyphs {
-					b.WriteString(g.Text)
+				for gi := range v.Glyphs {
+					b.WriteString(v.GlyphText(gi))
 				}
 				if found == nil && strings.Contains(b.String(), s) {
 					found = v

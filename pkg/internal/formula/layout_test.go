@@ -113,8 +113,8 @@ func TestStretchy_Assembly(t *testing.T) {
 		text, glyphs := "", 0
 		for _, f := range b.Draw(0, 0) {
 			if r, ok := f.(*typeset.Text); ok {
-				for _, g := range r.Glyphs {
-					text += g.Text
+				for gi := range r.Glyphs {
+					text += r.GlyphText(gi)
 					glyphs++
 				}
 			}
@@ -660,12 +660,12 @@ func TestRTL_MirroredGlyphs(t *testing.T) {
 		root := el("math", tok("mo", "("), el("mfrac", tok("mi", "a"), tok("mi", "b")), tok("mo", "≤"), tok("mn", "12"))
 		out := map[string]uint16{}
 		for _, tx := range texts(lay(t, s, root, st)) {
-			for _, g := range tx.Glyphs {
-				if g.Text == "‏" {
+			for gi, g := range tx.Glyphs {
+				if tx.GlyphText(gi) == "‏" {
 					t.Fatal("the right-to-left mark is drawn")
 				}
-				if g.Text != "" {
-					out[g.Text] = g.GID
+				if tx.GlyphText(gi) != "" {
+					out[tx.GlyphText(gi)] = g.GID
 				}
 			}
 		}

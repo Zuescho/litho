@@ -31,8 +31,8 @@ func TestAutoColor(t *testing.T) {
 			switch v := f.(type) {
 			case *typeset.Text:
 				var sb strings.Builder
-				for _, g := range v.Glyphs {
-					sb.WriteString(g.Text)
+				for gi := range v.Glyphs {
+					sb.WriteString(v.GlyphText(gi))
 				}
 				got[strings.TrimSpace(sb.String())] = v.Color
 			case *typeset.Group:

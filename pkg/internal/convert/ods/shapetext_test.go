@@ -67,8 +67,8 @@ func TestRead_ShapeTextAndTextBoxes(t *testing.T) {
 				switch v := f.(type) {
 				case *typeset.Text:
 					var b strings.Builder
-					for _, g := range v.Glyphs {
-						b.WriteString(g.Text)
+					for gi := range v.Glyphs {
+						b.WriteString(v.GlyphText(gi))
 					}
 					got = append(got, b.String())
 					y, size = v.Origin.Y, v.Size

@@ -219,8 +219,9 @@ func (v *validator) text(t *Text) error {
 		return fmt.Errorf("%w: %d glyphs in a run, at most %d", ErrLimitExceeded, len(t.Glyphs), maxGlyphsPerRun)
 	}
 	for i, g := range t.Glyphs {
-		if !numeric.Finite(g.X) || !numeric.Finite(g.Y) || !numeric.Finite(t.Origin.X+g.X) || !numeric.Finite(t.Origin.Y+g.Y) {
-			return fmt.Errorf("%w: glyph %d at (%v, %v)", ErrInvalidText, i, g.X, g.Y)
+		y := t.GlyphY(i)
+		if !numeric.Finite(g.X) || !numeric.Finite(y) || !numeric.Finite(t.Origin.X+g.X) || !numeric.Finite(t.Origin.Y+y) {
+			return fmt.Errorf("%w: glyph %d at (%v, %v)", ErrInvalidText, i, g.X, y)
 		}
 	}
 	fill := t.Color

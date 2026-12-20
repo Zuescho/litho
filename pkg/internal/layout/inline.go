@@ -2281,7 +2281,7 @@ func (s *inlineState) buildLine(p *ifcPara, start, end int, left, right float64)
 				continue
 			}
 			t := *hs.Text
-			t.Glyphs = slices.Clone(t.Glyphs)
+			t.CloneGlyphs()
 			ascent, descent, gap := hs.Ascent, hs.Descent, hs.LineGap
 			if e.opts.PixelFontMetrics {
 				ascent, descent, gap = pixelMetrics(ascent, descent, gap)
@@ -2926,10 +2926,9 @@ func quirkyEdges(b *box) bool {
 // dy down its space; t is shared with the paragraph's lines.
 func shiftedRun(t *typeset.Text, dy float64) *typeset.Text {
 	c := *t
-	c.Glyphs = make([]typeset.Glyph, len(t.Glyphs))
-	for i, g := range t.Glyphs {
-		g.Y += dy
-		c.Glyphs[i] = g
+	c.CloneGlyphs()
+	for i := range c.Glyphs {
+		c.SetGlyphY(i, c.GlyphY(i)+dy)
 	}
 	return &c
 }

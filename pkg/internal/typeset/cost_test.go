@@ -54,12 +54,15 @@ func TestContentCostCoversTheContent(t *testing.T) {
 			return rectPath(Rect{X: float64(i), Width: 10, Height: 10}, &Fill{Shading: sh})
 		},
 		"runs of a word": func(i int) Fragment {
-			g := make([]Glyph, 5)
-			for k := range g {
-				g[k] = Glyph{GID: uint16(k), X: float64(k)}
+			t := &Text{Face: face, Size: 10, Color: red, Origin: Point{X: float64(i)}, Glyphs: make([]Glyph, 0, 5)}
+			for k := range 5 {
+				text := ""
+				if k == 0 {
+					text = "alpha"
+				}
+				t.AddGlyph(uint16(k), float64(k), 0, text)
 			}
-			g[0].Text = "alpha"
-			return &Text{Face: face, Size: 10, Color: red, Origin: Point{X: float64(i)}, Glyphs: g}
+			return t
 		},
 		"images": func(i int) Fragment {
 			return &Image{Rect: Rect{X: float64(i), Width: 10, Height: 10}}

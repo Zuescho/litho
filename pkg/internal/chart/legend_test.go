@@ -66,8 +66,8 @@ func TestRender_OfficeSizedLegendCentredOnWidest(t *testing.T) {
 		walk(frags, 0, func(fr typeset.Fragment, _ int) {
 			if tx, ok := fr.(*typeset.Text); ok && tx.Origin.X > 130 {
 				s := ""
-				for _, g := range tx.Glyphs {
-					s += g.Text
+				for gi := range tx.Glyphs {
+					s += tx.GlyphText(gi)
 				}
 				lines = append(lines, s)
 				x = min(x, tx.Origin.X)
@@ -173,8 +173,8 @@ func TestRender_OfficeSizedLegendColumns(t *testing.T) {
 		walk(frags, 0, func(fr typeset.Fragment, _ int) {
 			if tx, ok := fr.(*typeset.Text); ok && tx.Origin.X > 110 && tx.Origin.Y < 100 {
 				s := ""
-				for _, g := range tx.Glyphs {
-					s += g.Text
+				for gi := range tx.Glyphs {
+					s += tx.GlyphText(gi)
 				}
 				words = append(words, word{s, tx.Origin.X, tx.Origin.Y})
 			}

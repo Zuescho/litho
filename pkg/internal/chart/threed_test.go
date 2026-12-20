@@ -542,7 +542,7 @@ func TestRender_PowerPointPlacedBoxKeepsLabelsInside(t *testing.T) {
 		x := math.Inf(1)
 		walk(Render(context.Background(), ahem(t), c, typeset.Rect{Width: 400, Height: 300}), 0, func(fr typeset.Fragment, _ int) {
 			// The value labels stand left of the numbered categories.
-			if tx, ok := fr.(*typeset.Text); ok && len(tx.Glyphs) > 0 && tx.Glyphs[0].Text >= "0" && tx.Glyphs[0].Text <= "9" {
+			if tx, ok := fr.(*typeset.Text); ok && len(tx.Glyphs) > 0 && tx.GlyphText(0) >= "0" && tx.GlyphText(0) <= "9" {
 				x = math.Min(x, tx.Origin.X)
 			}
 		})
@@ -587,7 +587,7 @@ func TestRender_PowerPointPlacedBoxLabels(t *testing.T) {
 			if !ok || len(tx.Glyphs) == 0 {
 				return
 			}
-			switch tx.Glyphs[0].Text {
+			switch tx.GlyphText(0) {
 			case "A":
 				base = tx.Origin.Y
 			case "0":
@@ -981,7 +981,7 @@ func TestRender_TurnedSeriesAxisTitleFrame(t *testing.T) {
 	b := bounds(boxes[0])
 	found := false
 	walk(frags, 0, func(fr typeset.Fragment, _ int) {
-		if tx, ok := fr.(*typeset.Text); ok && len(tx.Glyphs) > 0 && tx.Glyphs[0].Text == "D" {
+		if tx, ok := fr.(*typeset.Text); ok && len(tx.Glyphs) > 0 && tx.GlyphText(0) == "D" {
 			found = true
 			if tx.Origin.X < b.X || tx.Origin.X > b.X+b.Width {
 				t.Errorf("title at x %.2f, outside its box %v", tx.Origin.X, b)

@@ -739,7 +739,7 @@ func TestRenderPart_CountsTheSpacesALineEndsWith(t *testing.T) {
 	c.Title = &Title{Text: first + " BBBBB", Style: TextStyle{Size: 14, Color: typeset.Black}}
 	end := math.NaN()
 	walk(Render(context.Background(), ahem(t), c, chartRect), 0, func(fr typeset.Fragment, _ int) {
-		if tx, ok := fr.(*typeset.Text); ok && len(tx.Glyphs) > 0 && tx.Glyphs[0].Text == "A" {
+		if tx, ok := fr.(*typeset.Text); ok && len(tx.Glyphs) > 0 && tx.GlyphText(0) == "A" {
 			end = tx.Origin.X + 20*14
 		}
 	})
@@ -772,7 +772,7 @@ func TestRenderPart_WritesALegendEntryItsPaddingReaches(t *testing.T) {
 	c.Legend = &Legend{Position: LegendRight, Style: TextStyle{Size: 10, Color: typeset.Black}}
 	start := math.NaN()
 	walk(Render(context.Background(), ahem(t), c, chartRect), 0, func(fr typeset.Fragment, _ int) {
-		if tx, ok := fr.(*typeset.Text); ok && len(tx.Glyphs) == 1 && tx.Glyphs[0].Text == "S" {
+		if tx, ok := fr.(*typeset.Text); ok && len(tx.Glyphs) == 1 && tx.GlyphText(0) == "S" {
 			start = tx.Origin.X
 		}
 	})

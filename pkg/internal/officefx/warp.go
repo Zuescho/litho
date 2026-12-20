@@ -483,7 +483,7 @@ func (wp *warper) textOnPath(r *warpRun, lt *laneText) []typeset.Fragment {
 			continue
 		}
 		one := *r.t
-		one.Glyphs = r.t.Glyphs[gi : gi+1 : gi+1]
+		one.SliceGlyphs(gi, gi+1)
 		out = append(out, &typeset.Group{Transform: mul(c.m, r.m), Opacity: 1, Content: []typeset.Fragment{&one}})
 	}
 	return out

@@ -152,11 +152,11 @@ func (e *engine) markRuns(it *lineItem) []typeset.Text {
 	gs := t.Glyphs
 	for i := 0; i < len(gs); {
 		j := i + 1
-		for j < len(gs) && gs[j].Text == "" {
+		for j < len(gs) && !gs[j].HasText() {
 			j++
 		}
-		r, _ := utf8.DecodeRuneInString(gs[i].Text)
-		if gs[i].Text != "" && (takesMark(r) || m.word != nil && unicode.IsPunct(r)) {
+		r, _ := utf8.DecodeRuneInString(t.GlyphText(i))
+		if gs[i].HasText() && (takesMark(r) || m.word != nil && unicode.IsPunct(r)) {
 			x0, x1 := float64(gs[i].X*hs)-vo, it.w
 			if j < len(gs) {
 				x1 = float64(gs[j].X*hs) - vo
@@ -174,11 +174,13 @@ func (e *engine) markRuns(it *lineItem) []typeset.Text {
 			continue
 		}
 		c := *sp.Text
+		c.DropGlyphs()
 		c.Glyphs = make([]typeset.Glyph, 0, len(centres)*len(sp.Text.Glyphs))
 		for _, x := range centres {
-			for _, g := range sp.Text.Glyphs {
-				g.X += x - float64(m.width/2) + sp.X
-				c.Glyphs = append(c.Glyphs, g)
+			at := len(c.Glyphs)
+			c.AppendGlyphs(sp.Text, 0, len(sp.Text.Glyphs))
+			for k := at; k < len(c.Glyphs); k++ {
+				c.Glyphs[k].X += x - float64(m.width/2) + sp.X
 			}
 		}
 		c.Origin = typeset.Point{X: t.Origin.X, Y: base}

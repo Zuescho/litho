@@ -248,7 +248,10 @@ func swapGlyph(frags []typeset.Fragment, r rune, m *typeset.Measurer) []typeset.
 					return nil
 				}
 				t := *v
-				t.Glyphs = append([]typeset.Glyph{{GID: gid, X: v.Glyphs[0].X, Y: v.Glyphs[0].Y, Text: string(r)}}, v.Glyphs[1:]...)
+				t.DropGlyphs()
+				t.Glyphs = make([]typeset.Glyph, 0, len(v.Glyphs))
+				t.AddGlyph(gid, v.Glyphs[0].X, v.GlyphY(0), string(r))
+				t.AppendGlyphs(v, 1, len(v.Glyphs))
 				out = append(out, &t)
 				done = true
 				continue

@@ -303,8 +303,8 @@ func (p *player) drawText(ref pt, t textRun, opts uint32, rect *box) {
 		var b strings.Builder
 		for _, sp := range line.Spans {
 			if sp.Text != nil {
-				for _, g := range sp.Text.Glyphs {
-					b.WriteString(g.Text)
+				for i := range sp.Text.Glyphs {
+					b.WriteString(sp.Text.GlyphText(i))
 				}
 			}
 		}
@@ -337,20 +337,20 @@ func (p *player) drawText(ref pt, t textRun, opts uint32, rect *box) {
 			continue
 		}
 		run := *sp.Text
-		run.Glyphs = append([]typeset.Glyph(nil), sp.Text.Glyphs...)
+		run.CloneGlyphs()
 		run.Origin = pt{X: x0 + run.Origin.X, Y: y0 + run.Origin.Y}
 		if xsOf != nil && dxOK {
 			var clusterAt, shapedAt float64
 			for gi := range run.Glyphs {
 				g := &run.Glyphs[gi]
-				if g.Text != "" {
+				if text := run.GlyphText(gi); text != "" {
 					shapedAt = g.X
 					if t.dx == nil {
 						clusterAt = g.X + xsOf(ci)
 					} else {
 						clusterAt = xsOf(ci) - sp.Text.Origin.X
 					}
-					ci += utf8.RuneCountInString(g.Text)
+					ci += utf8.RuneCountInString(text)
 				}
 				g.X = clusterAt + (g.X - shapedAt)
 			}

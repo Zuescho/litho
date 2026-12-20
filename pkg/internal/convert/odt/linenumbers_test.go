@@ -22,8 +22,8 @@ func marginNumbers(pg *typeset.Page, left float64) ([]string, bool) {
 					continue
 				}
 				var b strings.Builder
-				for _, g := range v.Glyphs {
-					b.WriteString(g.Text)
+				for gi := range v.Glyphs {
+					b.WriteString(v.GlyphText(gi))
 				}
 				out = append(out, b.String())
 				artifact = artifact && v.Parent == nil

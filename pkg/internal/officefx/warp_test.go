@@ -27,7 +27,9 @@ func lanesOf(box typeset.Rect, ys ...string) []shape.WarpLane {
 // the baseline y 100.
 func twoGlyphs(size float64) *typeset.Text {
 	t := blockRun(size)
-	t.Glyphs = []typeset.Glyph{{GID: 1, Text: "a"}, {GID: 1, X: 0.6 * size, Text: "a"}}
+	t.DropGlyphs()
+	t.AddGlyph(1, 0, 0, "a")
+	t.AddGlyph(1, 0.6*size, 0, "a")
 	return t
 }
 
@@ -76,7 +78,7 @@ func TestWarpText_StretchesTheInkBetweenTwoPaths(t *testing.T) {
 			}
 		}
 	}
-	if hidden == nil || !hidden.Invisible || len(hidden.Glyphs) != 2 || hidden.Glyphs[1].Text != "a" {
+	if hidden == nil || !hidden.Invisible || len(hidden.Glyphs) != 2 || hidden.GlyphText(1) != "a" {
 		t.Errorf("the run is not kept as invisible text: %+v", hidden)
 	}
 	if run.Invisible {
@@ -94,8 +96,10 @@ func TestWarpText_StretchesATrailingSpaceWithTheInk(t *testing.T) {
 	prog := fontbuild.TrueType{Glyphs: []fontbuild.Glyph{{Name: "a", Unicode: 'a', Advance: 600}, {Name: "space", Unicode: ' ', Advance: 600, Empty: true}}}.Build()
 	run := &typeset.Text{
 		Face: &typeset.Face{Program: prog, Key: "spaced"}, Size: 10, Color: typeset.Color{A: 1},
-		Origin: typeset.Point{X: 10, Y: 100}, Glyphs: []typeset.Glyph{{GID: 1, Text: "a"}, {GID: 2, X: 6, Text: " "}},
+		Origin: typeset.Point{X: 10, Y: 100},
 	}
+	run.AddGlyph(1, 0, 0, "a")
+	run.AddGlyph(2, 6, 0, " ")
 	out, _, err := WarpText(context.Background(), []typeset.Fragment{run}, typeset.Identity, w, &text.Outlines{})
 	if err != nil {
 		t.Fatal(err)

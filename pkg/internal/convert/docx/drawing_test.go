@@ -758,8 +758,8 @@ func TestDrawings_BreakClear(t *testing.T) {
 			found := false
 			for _, r := range textRuns(doc) {
 				var s strings.Builder
-				for _, g := range r.Glyphs {
-					s.WriteString(g.Text)
+				for gi := range r.Glyphs {
+					s.WriteString(r.GlyphText(gi))
 				}
 				if strings.Contains(s.String(), "After") {
 					y, found = r.Origin.Y, true

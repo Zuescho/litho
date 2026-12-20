@@ -2034,7 +2034,7 @@ func (p *painter) text(it *lineItem, l *lineBox, page int) {
 	if it.word != nil {
 		// The grid of Word's leaders starts at the sheet's left edge.
 		pb := p.e.box(page)
-		c.Glyphs = it.word.glyphs(c.Origin.X+pb.Bleed+pb.Margin[css.Left], it.w, hscale(t))
+		it.word.setGlyphs(&c, c.Origin.X+pb.Bleed+pb.Margin[css.Left], it.w, hscale(t))
 	}
 	c.Parent = it.box.elem
 	p.own(&c, it.box)

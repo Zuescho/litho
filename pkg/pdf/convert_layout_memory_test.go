@@ -49,3 +49,31 @@ func TestConvert_DroppedTableSpacesLeaveTheBudget(t *testing.T) {
 		t.Errorf("under %d bytes: %d bytes of PDF, not the %d the default budget writes", limit, len(got), len(want))
 	}
 }
+
+// TestConvert_GlyphsCostWhatTheyHold pins that a laid-out glyph costs the
+// budget what it holds: a document of 1,000 paragraphs of 1,080 Latin
+// characters converts under a budget that charging each glyph its old 48
+// bytes would pass, to the bytes the default budget writes.
+func TestConvert_GlyphsCostWhatTheyHold(t *testing.T) {
+	if raceEnabled {
+		t.Skip("measures the memory account, not races: the account is the same without the detector")
+	}
+	t.Parallel()
+	dir := convertFontDir(t)
+	src := []byte(strings.Repeat("<p>"+strings.Repeat("lorem ipsum dolor sit amet ", 40)+"</p>\n", 1000))
+	want, full, err := convertPeak(t, formatHTML, src, WithConvertFontDirs(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// At 48 bytes a glyph, the document peaks at 73.3 MB; at what a glyph
+	// holds, at 57 MB.
+	const limit = 64 << 20
+	got, low, err := convertPeak(t, formatHTML, src, WithConvertFontDirs(dir), WithConvertLimits(models.Limits{MaxConvertMemoryBytes: limit}))
+	t.Logf("peak %d bytes under the default budget, %d under %d: %v", full, low, limit, err)
+	if err != nil {
+		t.Fatalf("under %d bytes: %v", limit, err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Errorf("under %d bytes: %d bytes of PDF, not the %d the default budget writes", limit, len(got), len(want))
+	}
+}

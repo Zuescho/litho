@@ -36,9 +36,9 @@ func FuzzLayout(f *testing.F) {
 				}
 			}
 			for _, r := range l.Runs {
-				for _, g := range r.Glyphs {
-					if math.IsNaN(g.X) || math.IsInf(g.X, 0) || math.IsNaN(g.Y) || math.IsInf(g.Y, 0) || math.IsNaN(r.Origin.X) {
-						t.Fatalf("glyph at %v, %v", g.X, g.Y)
+				for gi, g := range r.Glyphs {
+					if math.IsNaN(g.X) || math.IsInf(g.X, 0) || math.IsNaN(r.GlyphY(gi)) || math.IsInf(r.GlyphY(gi), 0) || math.IsNaN(r.Origin.X) {
+						t.Fatalf("glyph at %v, %v", g.X, r.GlyphY(gi))
 					}
 				}
 			}

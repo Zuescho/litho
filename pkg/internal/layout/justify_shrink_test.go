@@ -57,8 +57,8 @@ func TestJustifyShrink(t *testing.T) {
 			}
 			runs := texts(res, 1)
 			var xs []float64
-			for _, g := range runs[0].run.Glyphs {
-				if g.Text != " " {
+			for gi, g := range runs[0].run.Glyphs {
+				if runs[0].run.GlyphText(gi) != " " {
 					xs = append(xs, (runs[0].x+g.X)/css.Pt)
 				}
 			}

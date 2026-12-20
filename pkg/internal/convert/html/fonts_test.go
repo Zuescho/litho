@@ -66,8 +66,8 @@ func texts(doc *typeset.Document) []*typeset.Text {
 // runText returns the characters a run stands for.
 func runText(r *typeset.Text) string {
 	var b strings.Builder
-	for _, g := range r.Glyphs {
-		b.WriteString(g.Text)
+	for gi := range r.Glyphs {
+		b.WriteString(r.GlyphText(gi))
 	}
 	return b.String()
 }

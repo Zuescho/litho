@@ -20,8 +20,8 @@ func TestInlineSVG_StyleElementStylesTheDocument(t *testing.T) {
 	doc := convertDoc(t, `<!doctype html><p class="out">Outside</p><svg width="10" height="10"><style>.out { color: rgb(255, 0, 0) }</style></svg>`, Options{})
 	for _, tx := range texts(doc) {
 		var b strings.Builder
-		for _, g := range tx.Glyphs {
-			b.WriteString(g.Text)
+		for gi := range tx.Glyphs {
+			b.WriteString(tx.GlyphText(gi))
 		}
 		if strings.Contains(b.String(), "Outside") && (tx.Color.R != 1 || tx.Color.G != 0) {
 			t.Errorf("the paragraph is %+v, want red", tx.Color)

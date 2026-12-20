@@ -578,8 +578,8 @@ func toneLine(l *lineBox) bool {
 		if it.text == nil || it.blank {
 			continue
 		}
-		for _, g := range it.text.Glyphs {
-			switch g.Text {
+		for i := range it.text.Glyphs {
+			switch it.text.GlyphText(i) {
 			case "\u02ca", "\u02c7", "\u02cb":
 				tone = true
 			case "":

@@ -101,7 +101,7 @@ func TestEmbeddedFontDrawsTheRun(t *testing.T) {
 			}
 			var hi *typeset.Text
 			for _, r := range textRuns(doc) {
-				if len(r.Glyphs) > 0 && r.Glyphs[0].Text == "H" {
+				if len(r.Glyphs) > 0 && r.GlyphText(0) == "H" {
 					hi = r
 				}
 			}

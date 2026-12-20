@@ -20,8 +20,8 @@ type glyphPlace struct {
 func glyphPlaces(texts []placedText) []glyphPlace {
 	var out []glyphPlace
 	for _, pt := range texts {
-		for _, g := range pt.text.Glyphs {
-			out = append(out, glyphPlace{x: pt.text.Origin.X + g.X, y: pt.y + g.Y, text: g.Text})
+		for gi, g := range pt.text.Glyphs {
+			out = append(out, glyphPlace{x: pt.text.Origin.X + g.X, y: pt.y + pt.text.GlyphY(gi), text: pt.text.GlyphText(gi)})
 		}
 	}
 	return out

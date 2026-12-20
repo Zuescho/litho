@@ -1072,7 +1072,7 @@ func TestRender_PowerPointPlacedCategoryLabels(t *testing.T) {
 		b, frags := plotBounds(t, c, r)
 		base := math.NaN()
 		walk(frags, 0, func(fr typeset.Fragment, _ int) {
-			if tx, ok := fr.(*typeset.Text); ok && len(tx.Glyphs) > 0 && tx.Glyphs[0].Text == "A" {
+			if tx, ok := fr.(*typeset.Text); ok && len(tx.Glyphs) > 0 && tx.GlyphText(0) == "A" {
 				base = tx.Origin.Y
 			}
 		})
@@ -1101,7 +1101,7 @@ func TestRender_PowerPointPlacedValueLabels(t *testing.T) {
 		b, frags := plotBounds(t, c, r)
 		right := math.NaN()
 		walk(frags, 0, func(fr typeset.Fragment, _ int) {
-			if tx, ok := fr.(*typeset.Text); ok && len(tx.Glyphs) == 1 && tx.Glyphs[0].Text == "0" {
+			if tx, ok := fr.(*typeset.Text); ok && len(tx.Glyphs) == 1 && tx.GlyphText(0) == "0" {
 				right = tx.Origin.X + 18
 			}
 		})
@@ -1161,7 +1161,7 @@ func TestRender_PowerPointLabelLine(t *testing.T) {
 		b := bounds(ps[0])
 		base := math.NaN()
 		walk(frags, 0, func(fr typeset.Fragment, _ int) {
-			if tx, ok := fr.(*typeset.Text); ok && len(tx.Glyphs) > 0 && tx.Glyphs[0].Text == "A" {
+			if tx, ok := fr.(*typeset.Text); ok && len(tx.Glyphs) > 0 && tx.GlyphText(0) == "A" {
 				base = tx.Origin.Y
 			}
 		})
@@ -1602,8 +1602,8 @@ func TestRender_PowerPointSizedLegendCount(t *testing.T) {
 		walk(frags, 0, func(fr typeset.Fragment, _ int) {
 			if tx, ok := fr.(*typeset.Text); ok && tx.Origin.X > 150 {
 				s := ""
-				for _, g := range tx.Glyphs {
-					s += g.Text
+				for gi := range tx.Glyphs {
+					s += tx.GlyphText(gi)
 				}
 				lines = append(lines, s)
 			}
@@ -1641,8 +1641,8 @@ func TestRender_OfficeSizedLegendCentredOnTallest(t *testing.T) {
 	walk(frags, 0, func(fr typeset.Fragment, _ int) {
 		if tx, ok := fr.(*typeset.Text); ok && tx.Origin.X > 150 {
 			s := ""
-			for _, g := range tx.Glyphs {
-				s += g.Text
+			for gi := range tx.Glyphs {
+				s += tx.GlyphText(gi)
 			}
 			lines = append(lines, s)
 			ys = append(ys, tx.Origin.Y)
@@ -1731,8 +1731,8 @@ func TestRender_OfficeSizedLegend(t *testing.T) {
 		walk(frags, 0, func(fr typeset.Fragment, _ int) {
 			if tx, ok := fr.(*typeset.Text); ok && tx.Origin.X > 150 {
 				s := ""
-				for _, g := range tx.Glyphs {
-					s += g.Text
+				for gi := range tx.Glyphs {
+					s += tx.GlyphText(gi)
 				}
 				lines = append(lines, s)
 				xs = append(xs, tx.Origin.X)

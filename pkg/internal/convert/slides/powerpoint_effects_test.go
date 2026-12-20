@@ -490,8 +490,8 @@ func TestText_RunInnerShadow(t *testing.T) {
 // textOf returns the text the glyphs of t stand for.
 func textOf(t *typeset.Text) string {
 	var b strings.Builder
-	for _, g := range t.Glyphs {
-		b.WriteString(g.Text)
+	for gi := range t.Glyphs {
+		b.WriteString(t.GlyphText(gi))
 	}
 	return b.String()
 }

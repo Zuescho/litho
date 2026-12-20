@@ -61,7 +61,7 @@ func TestWordMark_SpaceAfterParagraph(t *testing.T) {
 	}
 	for i, r := range word {
 		gs := r.run.Glyphs
-		if len(gs) == 0 || gs[len(gs)-1].Text != " " {
+		if len(gs) == 0 || r.run.GlyphText(len(gs)-1) != " " {
 			t.Fatalf("run %q ends with no mark", r.text)
 		}
 		if got := strings.TrimSuffix(r.text, " "); got != css0[i].text || !near(r.x, css0[i].x) {

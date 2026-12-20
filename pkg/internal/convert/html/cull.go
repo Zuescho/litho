@@ -156,9 +156,10 @@ func textArea(t *typeset.Text, m typeset.Matrix) (area, bool) {
 	}
 	x0, x1 := math.Inf(1), math.Inf(-1)
 	y0, y1 := math.Inf(1), math.Inf(-1)
-	for _, g := range t.Glyphs {
+	for i, g := range t.Glyphs {
+		y := t.GlyphY(i)
 		x0, x1 = min(x0, g.X), max(x1, g.X)
-		y0, y1 = min(y0, g.Y), max(y1, g.Y)
+		y0, y1 = min(y0, y), max(y1, y)
 	}
 	em := 2*t.Size + t.Stroke
 	ox, oy := t.Origin.X, t.Origin.Y

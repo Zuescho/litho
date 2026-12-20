@@ -788,15 +788,16 @@ func (p *shapePara) underlines(l *text.Line, x, y float64, cursor *int) []typese
 				})
 			}
 		}
-		for _, g := range t.Glyphs {
-			if g.Text == "" {
+		for gi, g := range t.Glyphs {
+			text := t.GlyphText(gi)
+			if text == "" {
 				continue
 			}
 			at := t.Origin.X + g.X
 			u := under
-			if i := strings.Index(src[*cursor:], g.Text); i >= 0 {
+			if i := strings.Index(src[*cursor:], text); i >= 0 {
 				pos := *cursor + i
-				*cursor = pos + len(g.Text)
+				*cursor = pos + len(text)
 				u = p.underAt(pos)
 			}
 			if u != under {

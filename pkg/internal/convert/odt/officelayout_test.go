@@ -367,8 +367,8 @@ func TestConvert_ShapeText(t *testing.T) {
 				}
 			case *typeset.Text:
 				var sb strings.Builder
-				for _, g := range v.Glyphs {
-					sb.WriteString(g.Text)
+				for gi := range v.Glyphs {
+					sb.WriteString(v.GlyphText(gi))
 				}
 				order = append(order, sb.String())
 				if sb.String() == "Mid" && !near(v.Origin.Y+dy, 131.5, 1.5) {

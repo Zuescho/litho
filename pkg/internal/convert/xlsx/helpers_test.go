@@ -155,8 +155,8 @@ func printedTexts(t testing.TB, data []byte) []string {
 			switch v := f.(type) {
 			case *typeset.Text:
 				var b strings.Builder
-				for _, g := range v.Glyphs {
-					b.WriteString(g.Text)
+				for gi := range v.Glyphs {
+					b.WriteString(v.GlyphText(gi))
 				}
 				texts = append(texts, b.String())
 			case *typeset.Group:

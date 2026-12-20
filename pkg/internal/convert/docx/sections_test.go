@@ -189,8 +189,8 @@ func TestHeadersFooters_Fields(t *testing.T) {
 // glyphText returns the text of a run.
 func glyphText(tx *typeset.Text) string {
 	var b strings.Builder
-	for _, g := range tx.Glyphs {
-		b.WriteString(g.Text)
+	for gi := range tx.Glyphs {
+		b.WriteString(tx.GlyphText(gi))
 	}
 	return b.String()
 }
@@ -812,9 +812,9 @@ func TestSections_VerticalTextDirection(t *testing.T) {
 			for _, f := range frags {
 				switch v := f.(type) {
 				case *typeset.Text:
-					for _, g := range v.Glyphs {
-						x, y := v.Origin.X+g.X, v.Origin.Y+g.Y
-						at[g.Text] = glyph{m.A*x + m.C*y + m.E, m.B*x + m.D*y + m.F, v.Upright}
+					for gi, g := range v.Glyphs {
+						x, y := v.Origin.X+g.X, v.Origin.Y+v.GlyphY(gi)
+						at[v.GlyphText(gi)] = glyph{m.A*x + m.C*y + m.E, m.B*x + m.D*y + m.F, v.Upright}
 					}
 				case *typeset.Group:
 					tm := v.Transform
@@ -894,9 +894,9 @@ func TestSections_SidewaysTextDirection(t *testing.T) {
 		for _, f := range frags {
 			switch v := f.(type) {
 			case *typeset.Text:
-				for _, g := range v.Glyphs {
-					x, y := v.Origin.X+g.X, v.Origin.Y+g.Y
-					at[g.Text] = glyph{m.A*x + m.C*y + m.E, m.B*x + m.D*y + m.F, v.Upright}
+				for gi, g := range v.Glyphs {
+					x, y := v.Origin.X+g.X, v.Origin.Y+v.GlyphY(gi)
+					at[v.GlyphText(gi)] = glyph{m.A*x + m.C*y + m.E, m.B*x + m.D*y + m.F, v.Upright}
 				}
 			case *typeset.Group:
 				tm := v.Transform

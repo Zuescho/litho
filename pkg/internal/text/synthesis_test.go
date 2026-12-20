@@ -79,9 +79,9 @@ func TestLayout_MissingEmojiDrawBlank(t *testing.T) {
 	}
 	gid := map[string]uint16{}
 	for _, r := range lines[0].Runs {
-		for _, g := range r.Glyphs {
-			if g.Text != "" {
-				gid[g.Text] = g.GID
+		for gi, g := range r.Glyphs {
+			if r.GlyphText(gi) != "" {
+				gid[r.GlyphText(gi)] = g.GID
 			}
 		}
 	}

@@ -677,7 +677,7 @@ func (b *builder) widestLine(frags []typeset.Fragment) float64 {
 					hs = v.HScale
 				}
 				for i, g := range v.Glyphs {
-					if strings.TrimSpace(g.Text) == "" {
+					if strings.TrimSpace(v.GlyphText(i)) == "" {
 						continue
 					}
 					x := v.Origin.X + float64(g.X*hs) + b.outlines.Advance(v, i)
@@ -1546,16 +1546,15 @@ func (b *builder) reflectRuns(frags []typeset.Fragment) {
 		case *typeset.Group:
 			b.reflectRuns(v.Content)
 		case *typeset.Text:
-			glyphs := make([]typeset.Glyph, len(v.Glyphs))
-			for i, g := range v.Glyphs {
+			v.CloneGlyphs()
+			for i := range v.Glyphs {
 				if v.Upright {
-					g.Y -= b.outlines.Advance(v, i)
+					v.SetGlyphY(i, v.GlyphY(i)-b.outlines.Advance(v, i))
 				} else {
-					g.Y = -g.Y
+					v.SetGlyphY(i, -v.GlyphY(i))
 				}
-				glyphs[i] = g
 			}
-			v.Glyphs, v.Mirror = glyphs, true
+			v.Mirror = true
 		}
 	}
 }

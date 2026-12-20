@@ -376,7 +376,7 @@ func TestFittedFormula_LaysOutByLibreOfficeDistances(t *testing.T) {
 	var sum, a, two *typeset.Text
 	for _, r := range runs {
 		tx := r[0].(*typeset.Text)
-		switch tx.Glyphs[0].Text {
+		switch tx.GlyphText(0) {
 		case "∑":
 			sum = tx
 		case "a":

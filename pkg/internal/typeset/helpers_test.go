@@ -48,17 +48,17 @@ func run(t *testing.T, face *typeset.Face, size float64, origin typeset.Point, t
 	}
 	upem := float64(f.UnitsPerEm())
 	x := 0.0
-	glyphs := make([]typeset.Glyph, 0, len(text))
+	out := &typeset.Text{Face: face, Size: size, Color: typeset.Black, Origin: origin, Glyphs: make([]typeset.Glyph, 0, len(text))}
 	for _, r := range text {
 		gid, ok := f.GID(r)
 		if !ok {
 			t.Fatalf("face %s lacks %q", face.Key, r)
 		}
 		w, _ := f.Width(gid)
-		glyphs = append(glyphs, typeset.Glyph{GID: gid, X: x, Text: string(r)})
+		out.AddGlyph(gid, x, 0, string(r))
 		x += float64(w) * size / upem
 	}
-	return &typeset.Text{Face: face, Size: size, Color: typeset.Black, Origin: origin, Glyphs: glyphs}
+	return out
 }
 
 func letter(content ...typeset.Fragment) *typeset.Page {

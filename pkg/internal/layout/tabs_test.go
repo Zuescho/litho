@@ -22,8 +22,8 @@ func glyphsOf(res *Result, n int) []placedGlyph {
 	var out []placedGlyph
 	for _, r := range texts(res, n) {
 		hs := hscale(r.run)
-		for _, g := range r.run.Glyphs {
-			out = append(out, placedGlyph{text: g.Text, x: (r.x + g.X*hs) / css.Pt, y: (r.y + g.Y) / css.Pt})
+		for gi, g := range r.run.Glyphs {
+			out = append(out, placedGlyph{text: r.run.GlyphText(gi), x: (r.x + g.X*hs) / css.Pt, y: (r.y + r.run.GlyphY(gi)) / css.Pt})
 		}
 	}
 	return out

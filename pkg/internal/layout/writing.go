@@ -671,12 +671,11 @@ func centreUpright(ascent, descent, emAscent, emDescent float64) float64 {
 // (CSS Writing Modes 4, 4.2). The glyph slice is copied: the run is shared
 // with the line.
 func mirrorRun(t *typeset.Text) {
-	glyphs := make([]typeset.Glyph, len(t.Glyphs))
-	for i, g := range t.Glyphs {
-		g.Y = -g.Y
-		glyphs[i] = g
+	t.CloneGlyphs()
+	for i := range t.Glyphs {
+		t.SetGlyphY(i, -t.GlyphY(i))
 	}
-	t.Glyphs, t.Mirror = glyphs, true
+	t.Mirror = true
 }
 
 // litSide reports whether the side s of the box b, a side of the flow b is

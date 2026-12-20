@@ -49,8 +49,8 @@ func cellText(pg *typeset.Page, el *typeset.StructElem) string {
 				walk(v.Content)
 			case *typeset.Text:
 				if in[v.Parent] {
-					for _, g := range v.Glyphs {
-						sb.WriteString(g.Text)
+					for gi := range v.Glyphs {
+						sb.WriteString(v.GlyphText(gi))
 					}
 				}
 			}

@@ -662,11 +662,12 @@ func lineClusters(l *lineBox) []jcluster {
 		gs := it.text.Glyphs
 		for gi := 0; gi < len(gs); gi++ {
 			start := gi
-			for gi+1 < len(gs) && gs[gi+1].Text == "" {
+			for gi+1 < len(gs) && !gs[gi+1].HasText() {
 				gi++
 			}
-			r, _ := utf8.DecodeRuneInString(gs[start].Text)
-			out = append(out, jcluster{it: it, g0: start, g1: gi, r: r, sep: gs[start].Text == " " || gs[start].Text == "\u00a0"})
+			text := it.text.GlyphText(start)
+			r, _ := utf8.DecodeRuneInString(text)
+			out = append(out, jcluster{it: it, g0: start, g1: gi, r: r, sep: text == " " || text == "\u00a0"})
 		}
 		// The spaces that hang are the logically last separators: the
 		// visually first ones of a right-to-left run.

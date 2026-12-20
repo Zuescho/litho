@@ -82,8 +82,8 @@ func faceOf(t *testing.T, lines []Line, r rune) string {
 	t.Helper()
 	for _, l := range lines {
 		for _, run := range l.Runs {
-			for _, g := range run.Glyphs {
-				if strings.HasPrefix(g.Text, string(r)) {
+			for gi := range run.Glyphs {
+				if strings.HasPrefix(run.GlyphText(gi), string(r)) {
 					return run.Face.Key
 				}
 			}

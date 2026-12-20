@@ -108,8 +108,8 @@ func TestRender_BoxWhiskerLabels(t *testing.T) {
 	walk(frags, 0, func(f typeset.Fragment, _ int) {
 		if tx, ok := f.(*typeset.Text); ok {
 			s := ""
-			for _, g := range tx.Glyphs {
-				s += g.Text
+			for gi := range tx.Glyphs {
+				s += tx.GlyphText(gi)
 			}
 			count[s]++
 			right = math.Max(right, tx.Origin.X)

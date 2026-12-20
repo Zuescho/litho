@@ -95,8 +95,8 @@ func TestNotes_AsThePageSetupAsks(t *testing.T) {
 		walk = func(fs []typeset.Fragment) {
 			for _, f := range fs {
 				if tx, ok := f.(*typeset.Text); ok {
-					for _, g := range tx.Glyphs {
-						texts = append(texts, g.Text)
+					for gi := range tx.Glyphs {
+						texts = append(texts, tx.GlyphText(gi))
 					}
 				}
 			}

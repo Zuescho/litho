@@ -37,7 +37,7 @@ type actualSpan struct {
 
 // clusterTexts spreads the text of each cluster of glyphs over the glyphs
 // that draw it. A cluster is a glyph carrying text and the glyphs after it
-// carrying none ([Glyph.Text]).
+// carrying none ([Text.GlyphText]).
 //
 // Each glyph of a cluster of more than one takes the characters of the
 // cluster the font's cmap maps to it, so a base letter maps to the letter
@@ -72,14 +72,15 @@ type actualSpan struct {
 // glyph, as the model gives it, inside such a span. Glyphs that start a
 // run without text stand for no character of the model and take what
 // they draw, with no span.
-func clusterTexts(f *embed.Font, glyphs []Glyph) glyphTexts {
+func clusterTexts(f *embed.Font, t *Text) glyphTexts {
+	glyphs := t.Glyphs
 	out := glyphTexts{texts: make([]string, len(glyphs))}
 	for start := 0; start < len(glyphs); {
 		end := start + 1
-		for end < len(glyphs) && glyphs[end].Text == "" {
+		for end < len(glyphs) && glyphs[end].n == 0 {
 			end++
 		}
-		text := glyphs[start].Text
+		text := t.GlyphText(start)
 		switch {
 		case text == "":
 			for i := start; i < end; i++ {

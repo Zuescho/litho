@@ -265,12 +265,12 @@ func (e *engine) tabLeader(p *ifcPara, it *lineItem, word bool) *typeset.Text {
 	step := it.w / k
 	src := pl.Spans[0].Text
 	t := *src
+	t.DropGlyphs()
 	t.Glyphs = make([]typeset.Glyph, 0, int(k)) // fits int: at most maxLeaderCopies
 	hs := hscale(src)
 	for c := range int(k) { // fits int: at most maxLeaderCopies
-		g := src.Glyphs[0]
-		g.X = float64(c) * step / hs
-		t.Glyphs = append(t.Glyphs, g)
+		t.AppendGlyphs(src, 0, 1)
+		t.Glyphs[c].X = float64(c) * step / hs
 	}
 	if word && !it.rtl {
 		it.word = e.wordLeader(&t, it, cw, wordLeaderPitch(cw))
@@ -335,7 +335,11 @@ func wordLeaderPitch(adv float64) float64 {
 //     it alone, the page number standing over the closing space.
 type wordLeader struct {
 	pitch, adv float64
-	copy, sp   typeset.Glyph
+	// copy is the leader run's first glyph, copyY its vertical offset,
+	// space the glyph of the space each side.
+	copy  typeset.Glyph
+	copyY float64
+	space uint16
 }
 
 // wordLeader returns how Word sets the copies of t, the leader run of the
@@ -356,33 +360,34 @@ func (e *engine) wordLeader(t *typeset.Text, it *lineItem, adv, pitch float64) *
 	}
 	c := t.Glyphs[0]
 	c.X = 0
-	return &wordLeader{pitch: pitch, adv: adv, copy: c, sp: typeset.Glyph{GID: pl.Spans[0].Text.Glyphs[0].GID, Text: " "}}
+	return &wordLeader{pitch: pitch, adv: adv, copy: c, copyY: t.GlyphY(0), space: pl.Spans[0].Text.Glyphs[0].GID}
 }
 
-// glyphs returns the glyphs of a leader set by w over a tab of width w
-// points whose start is x points from the page's left edge, in a run
-// scaled horizontally by hs: the opening space, the copies, the closing
-// space.
-func (wl *wordLeader) glyphs(x, w, hs float64) []typeset.Glyph {
+// setGlyphs gives c, a copy of the leader run, the glyphs of a leader set
+// by w over a tab of width w points whose start is x points from the
+// page's left edge, in a run scaled horizontally by hs: the opening space,
+// the copies, the closing space.
+func (wl *wordLeader) setGlyphs(c *typeset.Text, x, w, hs float64) {
 	first := math.Ceil(float64(x/wl.pitch) - 1e-6)
 	last := math.Floor(float64((x+w)/wl.pitch)+1e-6) - 1
 	n := min(max(last-first+1, 0), maxLeaderCopies)
-	gs := make([]typeset.Glyph, 0, int(n)+2) // fits int: at most maxLeaderCopies
-	gs = append(gs, wl.sp)
+	c.DropGlyphs()
+	c.Glyphs = make([]typeset.Glyph, 0, int(n)+2) // fits int: at most maxLeaderCopies
+	c.AddGlyph(wl.space, 0, 0, " ")
 	end := 0.0
-	for c := range int(n) { // fits int: at most maxLeaderCopies
+	for k := range int(n) { // fits int: at most maxLeaderCopies
 		g := wl.copy
-		at := float64((first+float64(c))*wl.pitch) - x
+		at := float64((first+float64(k))*wl.pitch) - x
 		g.X = at / hs
-		gs = append(gs, g)
+		// The copy is a glyph of the run c copies: its characters are
+		// c's.
+		c.Glyphs = append(c.Glyphs, g)
+		c.SetGlyphY(len(c.Glyphs)-1, wl.copyY)
 		end = at + wl.adv
 	}
 	if n > 0 {
-		sp := wl.sp
-		sp.X = end / hs
-		gs = append(gs, sp)
+		c.AddGlyph(wl.space, end/hs, 0, " ")
 	}
-	return gs
 }
 
 // barRules returns the line-relative positions of the bar stops of the

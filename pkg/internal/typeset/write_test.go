@@ -108,7 +108,7 @@ func TestWriteKerningKeepsPositions(t *testing.T) {
 			txt.Glyphs[i].X -= 2.25
 		}
 		if i >= 7 {
-			txt.Glyphs[i].Y = 30
+			txt.SetGlyphY(i, 30)
 		}
 	}
 	page := &typeset.Page{Width: 600, Height: 300, Content: []typeset.Fragment{txt}}
@@ -123,7 +123,7 @@ func TestWriteKerningKeepsPositions(t *testing.T) {
 			t.Fatalf("more text extracted than drawn: %+v", elems)
 		}
 		g := txt.Glyphs[next]
-		wantX, wantY := txt.Origin.X+g.X, page.Height-(txt.Origin.Y+g.Y)
+		wantX, wantY := txt.Origin.X+g.X, page.Height-(txt.Origin.Y+txt.GlyphY(next))
 		if math.Abs(e.X-wantX) > 0.5 || math.Abs(e.Y-wantY) > 0.5 {
 			t.Errorf("element %q at (%.3f, %.3f), want (%.3f, %.3f)", e.Text, e.X, e.Y, wantX, wantY)
 		}
@@ -138,17 +138,17 @@ func TestWriteKerningKeepsPositions(t *testing.T) {
 		w, _ := f.Width(g.GID)
 		x0 := txt.Origin.X + g.X
 		x1 := x0 + float64(w)*size/1000
-		base := txt.Origin.Y + g.Y
+		base := txt.Origin.Y + txt.GlyphY(i)
 		// Rectangles reach 500 units up: 10 points at this size.
 		inner := inkIn(img, int(math.Ceil(x0))+1, int(base-10)+1, int(math.Floor(x1))-1, int(base)-1)
 		area := (int(math.Floor(x1)) - 1 - int(math.Ceil(x0)) - 1) * 8
 		if inner < area*9/10 {
-			t.Errorf("glyph %d %q: %d of %d pixels inked inside its box", i, g.Text, inner, area)
+			t.Errorf("glyph %d %q: %d of %d pixels inked inside its box", i, txt.GlyphText(i), inner, area)
 		}
-		if i+1 < len(txt.Glyphs) && txt.Glyphs[i+1].Y == g.Y {
+		if i+1 < len(txt.Glyphs) && txt.GlyphY(i+1) == txt.GlyphY(i) {
 			gap := int(math.Round((x1 + txt.Origin.X + txt.Glyphs[i+1].X) / 2))
 			if n := inkIn(img, gap, int(base-10)+1, gap+1, int(base)-1); n != 0 {
-				t.Errorf("glyph %d %q: %d pixels inked in the gap after it", i, g.Text, n)
+				t.Errorf("glyph %d %q: %d pixels inked in the gap after it", i, txt.GlyphText(i), n)
 			}
 		}
 	}
@@ -649,7 +649,8 @@ func TestWriteUprightRun(t *testing.T) {
 	t.Parallel()
 	column := func(combined bool) ([]byte, []byte) {
 		txt := run(t, sans, 40, typeset.Point{X: 100, Y: 100}, "HH")
-		txt.Glyphs[1].X, txt.Glyphs[1].Y = 40, 0
+		txt.Glyphs[1].X = 40
+		txt.SetGlyphY(1, 0)
 		txt.Upright, txt.Combined = true, combined
 		page := &typeset.Page{Width: 200, Height: 200, Content: []typeset.Fragment{txt}}
 		out := write(t, &typeset.Document{Pages: []*typeset.Page{page}})
@@ -695,11 +696,12 @@ func TestWriteColumnReadsAsLine(t *testing.T) {
 	// The glyphs are 0.5, 0.55, 0.6 and 0.65 em wide: each is set half its
 	// width across from the column's axis, as a shaper centres it.
 	for i := range txt.Glyphs {
-		txt.Glyphs[i].X, txt.Glyphs[i].Y = float64(i*20), 5+float64(i)/2
+		txt.Glyphs[i].X = float64(i * 20)
+		txt.SetGlyphY(i, 5+float64(i)/2)
 	}
 	txt.Glyphs[2].X++
 	txt.Glyphs[3].X++
-	txt.Glyphs[3].Y++
+	txt.SetGlyphY(3, txt.GlyphY(3)+1)
 	txt.Upright = true
 	turned := &typeset.Group{Transform: typeset.Matrix{A: 0, B: 1, C: -1, D: 0, E: 200, F: 0}, Content: []typeset.Fragment{txt}}
 	out := write(t, &typeset.Document{Pages: []*typeset.Page{{Width: 200, Height: 200, Content: []typeset.Fragment{turned}}}})
@@ -721,7 +723,8 @@ func TestWriteStackedColumn(t *testing.T) {
 	t.Parallel()
 	txt := run(t, sans, 20, typeset.Point{X: 10, Y: 100}, "ABAB")
 	for i := range txt.Glyphs {
-		txt.Glyphs[i].X, txt.Glyphs[i].Y = float64(i)*28.4, 5+float64(i%2)/2
+		txt.Glyphs[i].X = float64(i) * 28.4
+		txt.SetGlyphY(i, 5+float64(i%2)/2)
 	}
 	txt.Upright = true
 	turned := &typeset.Group{Transform: typeset.Matrix{A: 0, B: 1, C: -1, D: 0, E: 200, F: 0}, Content: []typeset.Fragment{txt}}
@@ -757,7 +760,8 @@ func TestWriteColumnsShareAdvances(t *testing.T) {
 	column := func(x, step float64) *typeset.Text {
 		txt := run(t, sans, 20, typeset.Point{X: x, Y: 100}, "AB")
 		for i := range txt.Glyphs {
-			txt.Glyphs[i].X, txt.Glyphs[i].Y = float64(i)*step, 5+float64(i)/2
+			txt.Glyphs[i].X = float64(i) * step
+			txt.SetGlyphY(i, 5+float64(i)/2)
 		}
 		txt.Upright = true
 		return txt

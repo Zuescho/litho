@@ -201,11 +201,14 @@ func (l *layouter) glyphBox(g *glyphs, r rune, st *Style, delta float64) *box {
 	if st.Hidden || len(g.parts) == 0 {
 		return b
 	}
-	run := &typeset.Text{Face: g.face.ts, Size: g.size, Color: st.Color, HScale: g.hscale, Glyphs: make([]typeset.Glyph, len(g.parts))}
+	run := &typeset.Text{Face: g.face.ts, Size: g.size, Color: st.Color, HScale: g.hscale, Glyphs: make([]typeset.Glyph, 0, len(g.parts))}
 	for i, p := range g.parts {
-		run.Glyphs[i] = typeset.Glyph{GID: p.gid, X: p.x, Y: float64(p.y + delta)}
+		text := ""
+		if i == 0 {
+			text = string(r)
+		}
+		run.AddGlyph(p.gid, p.x, float64(p.y+delta), text)
 	}
-	run.Glyphs[0].Text = string(r)
 	b.items = append(b.items, item{run: run})
 	return b
 }

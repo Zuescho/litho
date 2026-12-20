@@ -203,7 +203,7 @@ func (r *renderer) runOutline(t *typeset.Text) []typeset.PathOp {
 		return nil
 	}
 	var out []typeset.PathOp
-	for _, g := range t.Glyphs {
+	for i, g := range t.Glyphs {
 		if r.glyphsOutlined >= maxOutlineGlyphs {
 			r.d.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("the outlines of more than %d glyphs are not drawn", maxOutlineGlyphs))
 			return out
@@ -215,7 +215,7 @@ func (r *renderer) runOutline(t *typeset.Text) []typeset.PathOp {
 		}
 		// Text space is y upward at one unit per em; the run's space is y
 		// downward in points (ISO 32000-1, 9.4.2).
-		place := geom.Matrix{t.Size, 0, t.Skew * t.Size, -t.Size, t.Origin.X + g.X, t.Origin.Y + g.Y}
+		place := geom.Matrix{t.Size, 0, t.Skew * t.Size, -t.Size, t.Origin.X + g.X, t.Origin.Y + t.GlyphY(i)}
 		out = append(out, fromGeom(p, fm.Mul(place))...)
 	}
 	return out

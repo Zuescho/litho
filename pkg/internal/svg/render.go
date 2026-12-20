@@ -596,11 +596,10 @@ func transformLeaf(f typeset.Fragment, m typeset.Matrix) (typeset.Fragment, bool
 		t.Size *= k
 		t.Stroke *= k
 		t.Origin = apply(m, v.Origin)
-		t.Glyphs = make([]typeset.Glyph, len(v.Glyphs))
-		for i, g := range v.Glyphs {
-			g.X *= k
-			g.Y *= k
-			t.Glyphs[i] = g
+		t.CloneGlyphs()
+		for i := range t.Glyphs {
+			t.Glyphs[i].X *= k
+			t.SetGlyphY(i, t.GlyphY(i)*k)
 		}
 		return &t, true
 	}

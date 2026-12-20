@@ -21,29 +21,35 @@ import "image/color"
 const XMLElementCost = 256
 
 // GlyphCost is what one glyph of a laid-out line costs: its typeset.Glyph,
-// 40 bytes on a 64-bit platform, and the characters of its cluster. The
-// run that holds it costs [RunCost] beside its glyphs ([TextCost]).
+// 16 bytes on a 64-bit platform, the characters of its cluster when they
+// are not one ASCII character, and its vertical offset, 8 bytes, in a run
+// where a glyph sits off the baseline. The run that holds it costs
+// [RunCost] beside its glyphs ([TextCost]).
 //
 // # Corpus evidence
 //
-//   - probe, text: 1 MiB of Latin text lays out into about 1.05 million
-//     glyphs whose runs hold 45 MiB of live heap, 43 bytes a glyph.
-const GlyphCost = 48
+//   - probe, text: 1 MiB of Latin text lays out into about 1.04 million
+//     glyphs whose pages hold 22.6 MB of live heap, 18 bytes a glyph beside
+//     its run.
+//   - probe, text: 200 KB of vowelled Arabic in DejaVu Sans, whose marks
+//     sit off the baseline, lays out into 98,000 glyphs that hold 34 bytes
+//     a glyph with their runs and lines.
+const GlyphCost = 32
 
 // RunCost is what one laid-out run of glyphs costs beside its glyphs: its
-// typeset.Text, 168 bytes on a 64-bit platform in an allocation of 176. A
-// line of one short word is a run of a few glyphs, which holds more in its
-// run than in its glyphs.
+// typeset.Text, 208 bytes on a 64-bit platform. A line of one short word
+// is a run of a few glyphs, which holds more in its run than in its
+// glyphs.
 //
 // # Corpus evidence
 //
-//   - probe, html: 461,000 one-word lines of a column 3pt wide hold
-//     81.5 MB of runs, 176 bytes a run, beside 45 MB of glyphs.
+//   - probe, text: 500,000 one-letter lines of a column 3pt wide hold
+//     156 MB, 313 bytes a line with its run and its glyph.
 //   - probe, xlsx: a chart of 2,000 categories of 2,000 characters, broken
 //     into one-word lines, is refused at the default budget holding 1.29
 //     times the budget in live heap when only its glyphs are charged, 0.95
 //     times with its runs.
-const RunCost = 176
+const RunCost = 208
 
 // TextCost returns what laid-out runs cost, glyphs being the glyphs they
 // hold in all: the text stack charges a run as it lays a line out, and a

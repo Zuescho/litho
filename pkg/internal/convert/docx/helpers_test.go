@@ -231,8 +231,8 @@ func pageText(pg *typeset.Page) string {
 			switch v := f.(type) {
 			case *typeset.Text:
 				var s strings.Builder
-				for _, g := range v.Glyphs {
-					s.WriteString(g.Text)
+				for gi := range v.Glyphs {
+					s.WriteString(v.GlyphText(gi))
 				}
 				if lastY >= 0 && v.Origin.Y > lastY+1 {
 					b.WriteString("\n")

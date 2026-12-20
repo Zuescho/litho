@@ -354,6 +354,9 @@ func TestTags_BodyRowsBesideAHeader(t *testing.T) {
 // time to set it. A tagged line of one word makes 12.3 allocations; a
 // second copy of its run would make 13.3.
 func TestTags_RunCopiedOnce(t *testing.T) {
+	if raceEnabled {
+		t.Skip("the race detector drops pooled objects, which the count weighs")
+	}
 	fonts := ahem(t)
 	layout := func(lines int) float64 {
 		words := strings.TrimSpace(strings.Repeat("aa ", lines))

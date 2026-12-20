@@ -112,9 +112,9 @@ func pageGlyphs(pg *typeset.Page) []pageGlyph {
 		for _, f := range frags {
 			switch v := f.(type) {
 			case *typeset.Text:
-				for _, g := range v.Glyphs {
-					x, y := v.Origin.X+g.X, v.Origin.Y+g.Y
-					out = append(out, pageGlyph{text: g.Text, x: m.A*x + m.C*y + m.E, y: m.B*x + m.D*y + m.F, upright: v.Upright})
+				for gi, g := range v.Glyphs {
+					x, y := v.Origin.X+g.X, v.Origin.Y+v.GlyphY(gi)
+					out = append(out, pageGlyph{text: v.GlyphText(gi), x: m.A*x + m.C*y + m.E, y: m.B*x + m.D*y + m.F, upright: v.Upright})
 				}
 			case *typeset.Group:
 				t := v.Transform

@@ -175,11 +175,12 @@ func pathGlyphs(p *piece) []pathGlyph {
 		if !ok {
 			continue
 		}
-		gl := g.run.Glyphs[g.i]
 		run := *g.run
-		run.Origin = typeset.Point{X: -half, Y: gl.Y + g.run.Origin.Y}
-		gl.X, gl.Y = 0, 0
-		run.Glyphs = []typeset.Glyph{gl}
+		run.Origin = typeset.Point{X: -half, Y: g.run.GlyphY(g.i) + g.run.Origin.Y}
+		run.DropGlyphs()
+		run.AppendGlyphs(g.run, g.i, g.i+1)
+		run.Glyphs[0].X = 0
+		run.SetGlyphY(0, 0)
 		cos, sin := detmath.Cos(angle), detmath.Sin(angle)
 		m := mul(mul(translate(pt.X, pt.Y), typeset.Matrix{A: cos, B: sin, C: -sin, D: cos}), translate(0, p.y))
 		out = append(out, pathGlyph{run: &run, m: m})

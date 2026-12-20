@@ -34,8 +34,8 @@ func labelAt(frags []typeset.Fragment, text string) (typeset.Point, bool) {
 	walk(frags, 0, func(fr typeset.Fragment, _ int) {
 		if t, ok := fr.(*typeset.Text); ok && !found {
 			s := ""
-			for _, g := range t.Glyphs {
-				s += g.Text
+			for gi := range t.Glyphs {
+				s += t.GlyphText(gi)
 			}
 			if s == text {
 				at, found = t.Origin, true

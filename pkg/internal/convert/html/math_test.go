@@ -97,8 +97,8 @@ func TestMath_DrawsAFormulaTagged(t *testing.T) {
 			switch v := f.(type) {
 			case *typeset.Text:
 				if v.Parent == formula {
-					for _, g := range v.Glyphs {
-						b.WriteString(g.Text)
+					for gi := range v.Glyphs {
+						b.WriteString(v.GlyphText(gi))
 					}
 				}
 			case *typeset.Group:

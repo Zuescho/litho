@@ -52,7 +52,7 @@ func (o *Outlines) Glyph(ops []typeset.PathOp, t *typeset.Text, i int) []typeset
 	g := t.Glyphs[i]
 	hs := hScale(t)
 	k := t.Size / float64(f.Upem())
-	return AppendGlyphOutline(ops, f, g.GID, t.Origin.X+float64(g.X*hs), t.Origin.Y+g.Y, k, hs, t.Skew)
+	return AppendGlyphOutline(ops, f, g.GID, t.Origin.X+float64(g.X*hs), t.Origin.Y+t.GlyphY(i), k, hs, t.Skew)
 }
 
 // Run appends to ops the outlines of every glyph of t, as [Outlines.Glyph]

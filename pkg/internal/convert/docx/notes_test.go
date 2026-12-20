@@ -292,10 +292,10 @@ func TestSymbol_StandIn(t *testing.T) {
 			case *typeset.Group:
 				walk(tx.Content)
 			case *typeset.Text:
-				for _, g := range tx.Glyphs {
-					got.WriteString(g.Text)
-					x[g.Text] = tx.Origin.X + float64(g.X*cmp.Or(tx.HScale, 1))
-					if g.Text == "\uf045" {
+				for gi, g := range tx.Glyphs {
+					got.WriteString(tx.GlyphText(gi))
+					x[tx.GlyphText(gi)] = tx.Origin.X + float64(g.X*cmp.Or(tx.HScale, 1))
+					if tx.GlyphText(gi) == "\uf045" {
 						stand = tx
 					}
 				}

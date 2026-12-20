@@ -38,7 +38,7 @@ func TestLayout_PositionsGlyphsByAdvance(t *testing.T) {
 	}
 	wantX := []float64{0, 5, 11}
 	for i, g := range run.Glyphs {
-		if !near(g.X, wantX[i]) || g.Y != 0 || g.GID != uint16(i+2) || g.Text != string("ABC"[i]) {
+		if !near(g.X, wantX[i]) || run.GlyphY(i) != 0 || g.GID != uint16(i+2) || run.GlyphText(i) != string("ABC"[i]) {
 			t.Errorf("glyph %d = %+v, want X %v, GID %d", i, g, wantX[i], i+2)
 		}
 	}
@@ -124,7 +124,7 @@ func TestLayout_CollapseVersusPreserve(t *testing.T) {
 	if got := collect(lines); !slices.Equal(got, []string{"  AB    ", "  BA  "}) {
 		t.Fatalf("preserve: %q", got)
 	}
-	if first := lines[1].Runs[0].Glyphs[2]; !near(first.X, 5) || first.Text != "B" {
+	if first := lines[1].Runs[0].Glyphs[2]; !near(first.X, 5) || lines[1].Runs[0].GlyphText(2) != "B" {
 		t.Errorf("preserve keeps leading spaces: B at %+v, want X 5", first)
 	}
 	if !near(lines[1].Width, 16) {
@@ -232,7 +232,7 @@ func TestLayout_ReportsMissingGlyphs(t *testing.T) {
 		t.Fatalf("runs %+v", lines[0].Runs)
 	}
 	g := lines[0].Runs[0].Glyphs[1]
-	if g.GID != 0 || g.Text != "Q" {
+	if g.GID != 0 || lines[0].Runs[0].GlyphText(1) != "Q" {
 		t.Errorf("Q draws %+v, want .notdef", g)
 	}
 }
@@ -252,7 +252,7 @@ func TestLayout_RightToLeft(t *testing.T) {
 		t.Errorf("visual order %q, second run face %s at %v", lineText(lines[0]), runs[1].Face.Key, runs[1].Origin.X)
 	}
 	heb := runs[1].Glyphs
-	if len(heb) != 3 || heb[0].Text != " " || heb[1].Text != "ב" || heb[2].Text != "א" || !near(heb[2].X, 7) {
+	if len(heb) != 3 || runs[1].GlyphText(0) != " " || runs[1].GlyphText(1) != "ב" || runs[1].GlyphText(2) != "א" || !near(heb[2].X, 7) {
 		t.Errorf("hebrew glyphs %+v", heb)
 	}
 	if !near(lines[0].Width, 11+2.5+8.5) {

@@ -48,7 +48,7 @@ func TestDistances_LargeOperatorsAndLimits(t *testing.T) {
 	b := lay(t, s, el("math", el("munder", tok("mo", "∑"), tok("mi", "i"))), st)
 	var sum *typeset.Text
 	for _, tx := range texts(b) {
-		if tx.Glyphs[0].Text == "∑" {
+		if tx.GlyphText(0) == "∑" {
 			sum = tx
 		}
 	}

@@ -43,8 +43,8 @@ func TestLayout_SuffixConnectorShapesWithItsSuffix(t *testing.T) {
 	}
 	faceOf := map[string]*typeset.Face{}
 	for _, r := range lines[0].Runs {
-		for _, g := range r.Glyphs {
-			for _, c := range g.Text {
+		for gi := range r.Glyphs {
+			for _, c := range r.GlyphText(gi) {
 				faceOf[string(c)] = r.Face
 			}
 		}

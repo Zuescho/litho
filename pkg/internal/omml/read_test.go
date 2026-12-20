@@ -323,8 +323,8 @@ func glyphX(b *formula.Box, s string) []float64 {
 	var out []float64
 	for _, f := range b.Draw(0, 0) {
 		if t, ok := f.(*typeset.Text); ok {
-			for _, g := range t.Glyphs {
-				if g.Text == s {
+			for gi, g := range t.Glyphs {
+				if t.GlyphText(gi) == s {
 					out = append(out, float64(t.Origin.X+g.X))
 				}
 			}

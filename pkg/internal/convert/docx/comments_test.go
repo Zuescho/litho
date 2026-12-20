@@ -235,8 +235,8 @@ func fragmentTexts(frags []typeset.Fragment) []string {
 			out = append(out, fragmentTexts(v.Content)...)
 		case *typeset.Text:
 			var b strings.Builder
-			for _, g := range v.Glyphs {
-				b.WriteString(g.Text)
+			for gi := range v.Glyphs {
+				b.WriteString(v.GlyphText(gi))
 			}
 			out = append(out, b.String())
 		}

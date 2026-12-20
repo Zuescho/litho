@@ -370,18 +370,26 @@ func (b *builder) recodeLabels(frags []typeset.Fragment, recode map[string]recod
 				break
 			}
 			scale := 0.0
-			for i := range v.Glyphs {
-				if r, ok := recode[v.Glyphs[i].Text]; ok {
+			for i, g := range v.Glyphs {
+				if !g.HasText() {
+					continue
+				}
+				if r, ok := recode[v.GlyphText(i)]; ok {
 					if v.Parent.ActualText == "" {
-						v.Parent.ActualText = readable(v.Glyphs[i].Text)
+						v.Parent.ActualText = readable(v.GlyphText(i))
 						if readable(r.text) == r.text {
 							v.Parent.ActualText = r.text
 						}
 					}
-					v.Glyphs[i].Text = r.text
 					scale = r.scale
 				}
 			}
+			v.MapGlyphTexts(func(s string) string {
+				if r, ok := recode[s]; ok {
+					return r.text
+				}
+				return s
+			})
 			if shown := b.officeGlyph(v, scale); shown != nil {
 				if out == nil {
 					out = append(make([]typeset.Fragment, 0, len(frags)+1), frags[:k]...)

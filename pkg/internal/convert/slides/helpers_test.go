@@ -86,12 +86,12 @@ func runs(pg *typeset.Page) []run {
 			switch v := f.(type) {
 			case *typeset.Text:
 				var b strings.Builder
-				for _, g := range v.Glyphs {
-					b.WriteString(g.Text)
+				for gi := range v.Glyphs {
+					b.WriteString(v.GlyphText(gi))
 				}
 				x, y := apply(m, v.Origin.X, v.Origin.Y)
 				if len(v.Glyphs) > 0 {
-					x, y = apply(m, v.Origin.X+v.Glyphs[0].X, v.Origin.Y+v.Glyphs[0].Y)
+					x, y = apply(m, v.Origin.X+v.Glyphs[0].X, v.Origin.Y+v.GlyphY(0))
 				}
 				out = append(out, run{text: b.String(), x: x, y: y, size: v.Size * m.D})
 			case *typeset.Group:

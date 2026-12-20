@@ -215,7 +215,7 @@ func (rd *renderer) hangingAdvance(l text.Line, ts text.Style) float64 {
 		gs := l.Runs[i].Glyphs
 		j := len(gs) - 1
 		for ; j >= 0; j-- {
-			t := gs[j].Text
+			t := l.Runs[i].GlyphText(j)
 			if t == "" {
 				continue
 			}

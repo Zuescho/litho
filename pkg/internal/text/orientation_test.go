@@ -51,13 +51,13 @@ func TestShape_VerticalOrientation(t *testing.T) {
 	if math.Abs(ideograph.Width-20) > 1e-6 {
 		t.Errorf("upright ideograph advances %v, want its vertical advance, 20", ideograph.Width)
 	}
-	g := ideograph.Text.Glyphs[0]
+	gy := ideograph.Text.GlyphY(0)
 	// The em box of Noto Sans JP spans 880 units above the baseline and
 	// 120 below: the central baseline lies 7.6 points above the
 	// alphabetic one at 20 points, and the glyph's horizontal origin
 	// half its 20-point advance below it, across the line.
-	if math.Abs(g.Y-(-7.6+10)) > 1e-6 {
-		t.Errorf("upright ideograph across the line at %v, want 2.4", g.Y)
+	if math.Abs(gy-(-7.6+10)) > 1e-6 {
+		t.Errorf("upright ideograph across the line at %v, want 2.4", gy)
 	}
 	if hg, mg := line(OrientNone, "、").Spans[0].Text.Glyphs[0].GID, comma.Text.Glyphs[0].GID; hg == mg {
 		t.Errorf("upright 、 drawn as glyph %d, its horizontal form", mg)
@@ -123,7 +123,7 @@ func TestShape_CombineUpright(t *testing.T) {
 				t.Errorf("%s: a break before character %d", s, i)
 			}
 		}
-		g := l.Spans[0].Text.Glyphs
+		lt := l.Spans[0].Text
 		up := st
 		up.Orientation = OrientUpright
 		u := shape(t, f, []ParagraphRun{{Text: s, Style: up}}, ParagraphOptions{}).Line(0, p.Len(), false)
@@ -132,7 +132,7 @@ func TestShape_CombineUpright(t *testing.T) {
 		}
 		// Across the line the first glyph sits nearer the far side of
 		// the central baseline, and the glyphs span at most the em.
-		if first, last := g[0].Y, g[len(g)-1].Y; first <= last || first-last > 20 {
+		if first, last := lt.GlyphY(0), lt.GlyphY(len(lt.Glyphs)-1); first <= last || first-last > 20 {
 			t.Errorf("%s: glyphs across the line from %v to %v", s, first, last)
 		}
 	}
@@ -170,7 +170,7 @@ func TestShape_WordCombine(t *testing.T) {
 			t.Errorf("%s: glyphs scaled by %v, want their width", s, h)
 		}
 		g := sp.Text.Glyphs
-		width := g[0].Y - g[len(g)-1].Y
+		width := sp.Text.GlyphY(0) - sp.Text.GlyphY(len(g)-1)
 		if len(s) == 4 && width <= st.Size {
 			t.Errorf("%s: glyphs across %v, want wider than the em", s, width)
 		}

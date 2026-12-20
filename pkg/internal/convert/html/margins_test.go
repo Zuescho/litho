@@ -39,8 +39,8 @@ func pageTexts(pg *typeset.Page) []placed {
 				walkFrags(v.Content, dx+m.E, dy+m.F)
 			case *typeset.Text:
 				var b strings.Builder
-				for _, g := range v.Glyphs {
-					b.WriteString(g.Text)
+				for gi := range v.Glyphs {
+					b.WriteString(v.GlyphText(gi))
 				}
 				out = append(out, placed{text: b.String(), x: dx + v.Origin.X, y: dy + v.Origin.Y, size: v.Size})
 			}

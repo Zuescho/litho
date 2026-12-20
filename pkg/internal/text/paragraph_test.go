@@ -31,8 +31,8 @@ func spanText(l ParagraphLine) string {
 			b.WriteString("[obj]")
 			continue
 		}
-		for _, g := range sp.Text.Glyphs {
-			b.WriteString(g.Text)
+		for gi := range sp.Text.Glyphs {
+			b.WriteString(sp.Text.GlyphText(gi))
 		}
 	}
 	return b.String()
@@ -390,7 +390,7 @@ func TestClusterText_MatchesItsCharacters(t *testing.T) {
 		{[]rune{'A', 0x01}, "A"},
 		{nil, ""},
 	} {
-		if got := clusterText(tc.in); got != tc.want {
+		if got := string(clusterText(nil, tc.in)); got != tc.want {
 			t.Errorf("clusterText(%q) = %q, want %q", string(tc.in), got, tc.want)
 		}
 	}

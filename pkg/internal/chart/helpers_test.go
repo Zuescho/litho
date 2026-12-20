@@ -123,8 +123,8 @@ func texts(frags []typeset.Fragment) []string {
 	walk(frags, 0, func(fr typeset.Fragment, _ int) {
 		if t, ok := fr.(*typeset.Text); ok {
 			s := ""
-			for _, g := range t.Glyphs {
-				s += g.Text
+			for gi := range t.Glyphs {
+				s += t.GlyphText(gi)
 			}
 			out = append(out, s)
 		}

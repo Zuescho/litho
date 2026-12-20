@@ -282,9 +282,9 @@ func TestRuby_Align(t *testing.T) {
 		for _, f := range frags {
 			switch v := f.(type) {
 			case *typeset.Text:
-				for _, g := range v.Glyphs {
+				for gi, g := range v.Glyphs {
 					at := glyph{v.Origin.X + dx + g.X, v.Origin.Y + dy}
-					switch g.Text {
+					switch v.GlyphText(gi) {
 					case "x":
 						xs = append(xs, at)
 					case "y":
@@ -391,12 +391,12 @@ func TestRuby_InterCharacter(t *testing.T) {
 		for _, f := range frags {
 			switch v := f.(type) {
 			case *typeset.Text:
-				for _, g := range v.Glyphs {
+				for gi, g := range v.Glyphs {
 					at := glyph{v.Origin.X + dx + g.X, v.Origin.Y + dy}
 					switch {
-					case g.Text == "x":
+					case v.GlyphText(gi) == "x":
 						xs = append(xs, at)
-					case g.Text == "y":
+					case v.GlyphText(gi) == "y":
 						ys = append(ys, at)
 					case v.Size == rubySize:
 						stars = append(stars, at)

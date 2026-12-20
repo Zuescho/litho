@@ -219,8 +219,8 @@ func texts(res *Result, n int) []placedText {
 			switch v := f.(type) {
 			case *typeset.Text:
 				var b strings.Builder
-				for _, g := range v.Glyphs {
-					b.WriteString(g.Text)
+				for gi := range v.Glyphs {
+					b.WriteString(v.GlyphText(gi))
 				}
 				out = append(out, placedText{text: b.String(), x: m.E + v.Origin.X, y: m.F + v.Origin.Y, run: v})
 			case *typeset.Group:

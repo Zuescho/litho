@@ -758,8 +758,8 @@ func TestText_EastAsianVerticalUpright(t *testing.T) {
 			for _, f := range frags {
 				switch v := f.(type) {
 				case *typeset.Text:
-					for _, g := range v.Glyphs {
-						got[g.Text] = v.Upright
+					for gi := range v.Glyphs {
+						got[v.GlyphText(gi)] = v.Upright
 					}
 				case *typeset.Group:
 					walk(v.Content)
@@ -818,8 +818,8 @@ func TestText_Stacked(t *testing.T) {
 			for _, f := range frags {
 				switch v := f.(type) {
 				case *typeset.Text:
-					if !v.Upright && strings.TrimSpace(v.Glyphs[0].Text) != "" {
-						t.Errorf("%v: %q not upright", mode, v.Glyphs[0].Text)
+					if !v.Upright && strings.TrimSpace(v.GlyphText(0)) != "" {
+						t.Errorf("%v: %q not upright", mode, v.GlyphText(0))
 					}
 				case *typeset.Group:
 					walk(v.Content)

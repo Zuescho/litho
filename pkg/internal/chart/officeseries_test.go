@@ -152,7 +152,7 @@ func TestRender_OfficeBubbleSizeLabels(t *testing.T) {
 	bubble := bounds(paths(frags, red)[0])
 	var label *typeset.Text
 	walk(frags, 0, func(f typeset.Fragment, _ int) {
-		if tx, ok := f.(*typeset.Text); ok && len(tx.Glyphs) == 1 && tx.Glyphs[0].Text == "7" {
+		if tx, ok := f.(*typeset.Text); ok && len(tx.Glyphs) == 1 && tx.GlyphText(0) == "7" {
 			label = tx
 		}
 	})
@@ -555,7 +555,7 @@ func TestRender_OfficePieLabelNearRim(t *testing.T) {
 		r, cx := pie.Width/2, pie.X+pie.Width/2
 		right := math.Inf(-1)
 		walk(frags, 0, func(fr typeset.Fragment, _ int) {
-			if tx, ok := fr.(*typeset.Text); ok && len(tx.Glyphs) == 1 && tx.Glyphs[0].Text == "1" {
+			if tx, ok := fr.(*typeset.Text); ok && len(tx.Glyphs) == 1 && tx.GlyphText(0) == "1" {
 				right = math.Max(right, tx.Origin.X+10)
 			}
 		})
@@ -585,8 +585,8 @@ func officePieGeometry(frags []typeset.Fragment, size float64) (cx, cy, r float6
 	walk(frags, 0, func(fr typeset.Fragment, _ int) {
 		if tx, ok := fr.(*typeset.Text); ok {
 			s := ""
-			for _, g := range tx.Glyphs {
-				s += g.Text
+			for gi := range tx.Glyphs {
+				s += tx.GlyphText(gi)
 			}
 			w := float64(len(tx.Glyphs)) * size
 			labels[s] = [2]float64{tx.Origin.X + w/2, tx.Origin.Y - 0.3*size}
@@ -831,7 +831,7 @@ func TestRender_OfficeLabelLayout(t *testing.T) {
 		frags := Render(context.Background(), ahem(t), c, r)
 		var got *typeset.Text
 		walk(frags, 0, func(fr typeset.Fragment, _ int) {
-			if tx, ok := fr.(*typeset.Text); ok && got == nil && len(tx.Glyphs) > 0 && tx.Glyphs[0].Text == "1" {
+			if tx, ok := fr.(*typeset.Text); ok && got == nil && len(tx.Glyphs) > 0 && tx.GlyphText(0) == "1" {
 				got = tx
 			}
 		})
@@ -910,7 +910,7 @@ func TestRender_OfficeLineLabels(t *testing.T) {
 		frags := Render(context.Background(), ahem(t), c, chartRect)
 		var got *typeset.Text
 		walk(frags, 0, func(fr typeset.Fragment, _ int) {
-			if tx, ok := fr.(*typeset.Text); ok && got == nil && len(tx.Glyphs) == 1 && tx.Glyphs[0].Text == "1" {
+			if tx, ok := fr.(*typeset.Text); ok && got == nil && len(tx.Glyphs) == 1 && tx.GlyphText(0) == "1" {
 				got = tx
 			}
 		})
@@ -1012,8 +1012,8 @@ func TestRender_PowerPointBestFitOutside(t *testing.T) {
 	walk(frags, 0, func(f typeset.Fragment, _ int) {
 		if tx, ok := f.(*typeset.Text); ok {
 			n := ""
-			for _, g := range tx.Glyphs {
-				n += g.Text
+			for gi := range tx.Glyphs {
+				n += tx.GlyphText(gi)
 			}
 			at[n] = typeset.Rect{X: tx.Origin.X, Y: tx.Origin.Y}
 		}

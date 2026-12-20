@@ -468,10 +468,11 @@ func runShows(t *typeset.Text, m typeset.Matrix, shown typeset.Rect) bool {
 		return false
 	}
 	x0, x1 := t.Glyphs[0].X, t.Glyphs[0].X
-	y0, y1 := t.Glyphs[0].Y, t.Glyphs[0].Y
-	for _, g := range t.Glyphs[1:] {
+	y0, y1 := t.GlyphY(0), t.GlyphY(0)
+	for i, g := range t.Glyphs[1:] {
+		y := t.GlyphY(i + 1)
 		x0, x1 = min(x0, g.X), max(x1, g.X)
-		y0, y1 = min(y0, g.Y), max(y1, g.Y)
+		y0, y1 = min(y0, y), max(y1, y)
 	}
 	em := math.Abs(t.Size)
 	box := [4]float64{t.Origin.X + x0 - em, t.Origin.Y + y0 - em, t.Origin.X + x1 + em, t.Origin.Y + y1 + em/5}

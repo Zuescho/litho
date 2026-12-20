@@ -326,10 +326,10 @@ func (m *Measurer) text(b *bounds, v *Text, t Matrix) {
 	}
 	ascent := float64(float64(f.Ascent()) / upem * v.Size)
 	descent := float64(-float64(f.Descent()) / upem * v.Size)
-	for _, g := range v.Glyphs {
+	for i, g := range v.Glyphs {
 		w, _ := f.Width(g.GID)
 		x := v.Origin.X + float64(g.X*hs)
-		y := v.Origin.Y + g.Y
+		y := v.Origin.Y + v.GlyphY(i)
 		b.box(t, x, y-ascent, x+float64(float64(w)/upem*v.Size*hs), y+descent)
 	}
 }

@@ -134,8 +134,8 @@ func TestComments_Margin(t *testing.T) {
 					walk(v.Content)
 				case *typeset.Text:
 					var b strings.Builder
-					for _, g := range v.Glyphs {
-						b.WriteString(g.Text)
+					for gi := range v.Glyphs {
+						b.WriteString(v.GlyphText(gi))
 					}
 					texts = append(texts, b.String())
 				}

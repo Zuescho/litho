@@ -205,8 +205,8 @@ func runs(pg *typeset.Page) []run {
 			switch v := f.(type) {
 			case *typeset.Text:
 				var sb strings.Builder
-				for _, g := range v.Glyphs {
-					sb.WriteString(g.Text)
+				for gi := range v.Glyphs {
+					sb.WriteString(v.GlyphText(gi))
 				}
 				x := v.Origin.X + dx
 				if len(v.Glyphs) > 0 {

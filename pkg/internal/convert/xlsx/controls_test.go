@@ -67,8 +67,8 @@ func TestControls_PrintedAsExcelPrintsThem(t *testing.T) {
 			case *typeset.Group:
 				walk(f.Content)
 			case *typeset.Text:
-				for _, g := range f.Glyphs {
-					texts = append(texts, g.Text)
+				for gi := range f.Glyphs {
+					texts = append(texts, f.GlyphText(gi))
 				}
 			case *typeset.Path:
 				paths++

@@ -381,8 +381,8 @@ func (p *pageWriter) textBounds(ctx context.Context, b *bounds, v *Text, t Matri
 		// A mirrored run reflects y about each glyph's origin.
 		gy0, gy1 = -gy1, -gy0
 	}
-	for _, g := range v.Glyphs {
-		x, y := v.Origin.X+float64(g.X*hs), v.Origin.Y+g.Y
+	for i, g := range v.Glyphs {
+		x, y := v.Origin.X+float64(g.X*hs), v.Origin.Y+v.GlyphY(i)
 		if v.Upright {
 			x = v.Origin.X + g.X
 		}

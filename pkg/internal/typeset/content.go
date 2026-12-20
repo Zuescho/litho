@@ -437,7 +437,7 @@ func (p *pageWriter) text(ctx context.Context, t *Text, opacity float64) error {
 	var penX, baseline float64
 	vadvance := 1.0
 	curFont, curMode := "", 0
-	gt := clusterTexts(fe.font, t.Glyphs)
+	gt := clusterTexts(fe.font, t)
 	spans := gt.spans
 	for i, g := range t.Glyphs {
 		if err := p.step(ctx); err != nil {
@@ -491,7 +491,7 @@ func (p *pageWriter) text(ctx context.Context, t *Text, opacity float64) error {
 			tj.end()
 			writeActualText(&p.buf, spans[0].text)
 		}
-		x, y := t.Origin.X+float64(g.X*hs), t.Origin.Y+g.Y
+		x, y := t.Origin.X+float64(g.X*hs), t.Origin.Y+t.GlyphY(i)
 		inColumn := column && !colour
 		if inColumn {
 			// The glyph's vertical origin, the text position of the

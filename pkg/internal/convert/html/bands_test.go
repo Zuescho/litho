@@ -63,8 +63,8 @@ func hasStructured(pg *typeset.Page, s string) bool {
 				}
 			case *typeset.Text:
 				var b strings.Builder
-				for _, g := range v.Glyphs {
-					b.WriteString(g.Text)
+				for gi := range v.Glyphs {
+					b.WriteString(v.GlyphText(gi))
 				}
 				if v.Parent != nil && strings.Contains(b.String(), s) {
 					return true
@@ -441,8 +441,8 @@ func turnedText(frags []typeset.Fragment, s string, turned bool) (bool, bool) {
 			}
 		case *typeset.Text:
 			var b strings.Builder
-			for _, g := range v.Glyphs {
-				b.WriteString(g.Text)
+			for gi := range v.Glyphs {
+				b.WriteString(v.GlyphText(gi))
 			}
 			if strings.Contains(b.String(), s) {
 				return turned, true

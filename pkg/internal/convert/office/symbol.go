@@ -70,14 +70,14 @@ func (c *SymbolCodes) restore(frags []typeset.Fragment) {
 			if !c.actual[v.Parent.ActualText] {
 				continue
 			}
-			for i := range v.Glyphs {
-				v.Glyphs[i].Text = strings.Map(func(r rune) rune {
+			v.MapGlyphTexts(func(s string) string {
+				return strings.Map(func(r rune) rune {
 					if src, ok := c.codes[r]; ok {
 						return src
 					}
 					return r
-				}, v.Glyphs[i].Text)
-			}
+				}, s)
+			})
 		case *typeset.Group:
 			c.restore(v.Content)
 		}
@@ -90,14 +90,14 @@ func (c *SymbolCodes) name(t *typeset.Text) {
 	if len(c.names) == 0 {
 		return
 	}
-	for i := range t.Glyphs {
-		t.Glyphs[i].Text = strings.Map(func(r rune) rune {
+	t.MapGlyphTexts(func(s string) string {
+		return strings.Map(func(r rune) rune {
 			if n, ok := c.names[r]; ok {
 				return n
 			}
 			return r
-		}, t.Glyphs[i].Text)
-	}
+		}, s)
+	})
 }
 
 // record notes that draw, the text of a run whose ActualText is actual,

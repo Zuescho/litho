@@ -221,7 +221,7 @@ func TestRender_TrendlineEquation(t *testing.T) {
 	walk(frags, 0, func(f typeset.Fragment, _ int) {
 		if tx, ok := f.(*typeset.Text); ok && len(tx.Glyphs) > 0 {
 			switch {
-			case tx.Glyphs[0].Text == "x" || strings.HasPrefix(textOf(tx), "x"):
+			case tx.GlyphText(0) == "x" || strings.HasPrefix(textOf(tx), "x"):
 				base = tx
 			case textOf(tx) == "2" && base != nil && sup == nil:
 				sup = tx
@@ -315,8 +315,8 @@ func TestRender_OfficeTrendRange(t *testing.T) {
 
 func textOf(tx *typeset.Text) string {
 	s := ""
-	for _, g := range tx.Glyphs {
-		s += g.Text
+	for gi := range tx.Glyphs {
+		s += tx.GlyphText(gi)
 	}
 	return s
 }

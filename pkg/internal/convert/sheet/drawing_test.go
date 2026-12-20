@@ -164,7 +164,7 @@ func TestConvert_ShapeTextOnThePagesItShows(t *testing.T) {
 	run := func(s string, x, y float64) *typeset.Text {
 		tx := &typeset.Text{Size: 12, Color: typeset.Black, Origin: typeset.Point{X: x, Y: y}}
 		for i, r := range s {
-			tx.Glyphs = append(tx.Glyphs, typeset.Glyph{GID: 1, X: float64(i) * 6, Text: string(r)})
+			tx.AddGlyph(1, float64(i)*6, 0, string(r))
 		}
 		return tx
 	}

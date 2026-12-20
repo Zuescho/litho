@@ -48,7 +48,7 @@ func markFace(t *testing.T) (*typeset.Face, map[string]uint16) {
 }
 
 // shaped is one glyph of a hand-shaped run: its glyph name in markFace,
-// its advance in points at size 10, and its Glyph.Text.
+// its advance in points at size 10, and its characters.
 type shaped struct {
 	glyph   string
 	advance float64
@@ -59,7 +59,7 @@ func shapedRun(face *typeset.Face, gids map[string]uint16, gs []shaped) *typeset
 	out := &typeset.Text{Face: face, Size: 10, Color: typeset.Black, Origin: typeset.Point{X: 20, Y: 40}}
 	x := 0.0
 	for _, g := range gs {
-		out.Glyphs = append(out.Glyphs, typeset.Glyph{GID: gids[g.glyph], X: x, Text: g.text})
+		out.AddGlyph(gids[g.glyph], x, 0, g.text)
 		x += g.advance
 	}
 	return out

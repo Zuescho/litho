@@ -159,8 +159,8 @@ func style() Style {
 func lineText(l Line) string {
 	var b strings.Builder
 	for _, r := range l.Runs {
-		for _, g := range r.Glyphs {
-			b.WriteString(g.Text)
+		for gi := range r.Glyphs {
+			b.WriteString(r.GlyphText(gi))
 		}
 	}
 	return b.String()

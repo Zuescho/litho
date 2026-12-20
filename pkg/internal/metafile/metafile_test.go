@@ -183,8 +183,8 @@ func TestParse_TextStaysText(t *testing.T) {
 	}
 	r := ts[0]
 	var s strings.Builder
-	for _, g := range r.Glyphs {
-		s.WriteString(g.Text)
+	for gi := range r.Glyphs {
+		s.WriteString(r.GlyphText(gi))
 	}
 	if s.String() != "AB" || r.Color != (typeset.Color{G: 1, A: 1}) || !near(r.Size, 20) {
 		t.Errorf("run %q, colour %+v, size %v; want AB, green, 20", s.String(), r.Color, r.Size)

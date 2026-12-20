@@ -143,8 +143,8 @@ func pageLines(p *typeset.Page) []string {
 			continue
 		}
 		var b strings.Builder
-		for _, g := range run.Glyphs {
-			b.WriteString(g.Text)
+		for gi := range run.Glyphs {
+			b.WriteString(run.GlyphText(gi))
 		}
 		if run.Origin.Y != last || len(lines) == 0 {
 			lines = append(lines, b.String())

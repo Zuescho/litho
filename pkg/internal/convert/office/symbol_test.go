@@ -94,13 +94,15 @@ func TestSymbolCodes_RestoreGivesTheGlyphsTheirCodes(t *testing.T) {
 	codes := NewSymbolCodes()
 	tn := &layout.Node{Kind: layout.Text, Style: &css.Style{FontFamilies: []string{"Symbol"}}, Text: ""}
 	SymbolNode(tn, f, symbolfont.RuleWord, codes)
-	symbol := &typeset.Text{Parent: &typeset.StructElem{ActualText: tn.ActualText}, Glyphs: []typeset.Glyph{{Text: tn.Text}}}
-	other := &typeset.Text{Parent: &typeset.StructElem{ActualText: "x"}, Glyphs: []typeset.Glyph{{Text: "a"}}}
+	symbol := &typeset.Text{Parent: &typeset.StructElem{ActualText: tn.ActualText}}
+	symbol.AddGlyph(0, 0, 0, tn.Text)
+	other := &typeset.Text{Parent: &typeset.StructElem{ActualText: "x"}}
+	other.AddGlyph(0, 0, 0, "a")
 	codes.Restore(&typeset.Page{Content: []typeset.Fragment{&typeset.Group{Content: []typeset.Fragment{symbol}}, other}})
-	if got := symbol.Glyphs[0].Text; got != "" {
+	if got := symbol.GlyphText(0); got != "" {
 		t.Errorf("symbol glyph stands for %q, want U+F061", got)
 	}
-	if got := other.Glyphs[0].Text; got != "a" {
+	if got := other.GlyphText(0); got != "a" {
 		t.Errorf("other glyph stands for %q, want a", got)
 	}
 }
@@ -114,11 +116,14 @@ func TestSymbolCodes_RestoreNamesTheGlyphsOfArtifacts(t *testing.T) {
 	t.Parallel()
 	codes := NewSymbolCodes()
 	codes.record("�✓", "", "")
-	footer := &typeset.Text{Glyphs: []typeset.Glyph{{Text: ""}, {Text: ""}, {Text: "2"}}}
+	footer := &typeset.Text{}
+	for _, s := range []string{"", "", "2"} {
+		footer.AddGlyph(0, 0, 0, s)
+	}
 	codes.Restore(&typeset.Page{Content: []typeset.Fragment{footer}})
 	var got []string
-	for _, g := range footer.Glyphs {
-		got = append(got, g.Text)
+	for gi := range footer.Glyphs {
+		got = append(got, footer.GlyphText(gi))
 	}
 	if want := []string{"�", "✓", "2"}; !slices.Equal(got, want) {
 		t.Errorf("artifact glyphs stand for %q, want %q", got, want)

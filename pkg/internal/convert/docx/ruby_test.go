@@ -355,8 +355,8 @@ func TestRuby_RightVertical(t *testing.T) {
 			for _, f := range frags {
 				switch v := f.(type) {
 				case *typeset.Text:
-					for _, g := range v.Glyphs {
-						at[g.Text] = append(at[g.Text], glyph{v.Origin.X + dx + g.X, v.Origin.Y + dy})
+					for gi, g := range v.Glyphs {
+						at[v.GlyphText(gi)] = append(at[v.GlyphText(gi)], glyph{v.Origin.X + dx + g.X, v.Origin.Y + dy})
 					}
 				case *typeset.Group:
 					walk(v.Content, dx+v.Transform.E, dy+v.Transform.F)

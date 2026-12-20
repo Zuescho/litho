@@ -433,8 +433,8 @@ func runX(t *testing.T, res *Result, s string) float64 {
 	t.Helper()
 	for _, p := range texts(res, 1) {
 		x := p.x
-		for _, g := range p.run.Glyphs {
-			if g.Text == s {
+		for gi, g := range p.run.Glyphs {
+			if p.run.GlyphText(gi) == s {
 				return float64(x+g.X) / css.Pt
 			}
 		}

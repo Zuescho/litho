@@ -64,7 +64,8 @@ func (e *engine) markSpace(b *box) *typeset.Text {
 					// The run is drawn from its origin; every mark of the
 					// style shares its one glyph.
 					t := *sp.Text
-					t.Glyphs = []typeset.Glyph{{GID: sp.Text.Glyphs[0].GID, Text: " "}}
+					t.DropGlyphs()
+					t.AddGlyph(sp.Text.Glyphs[0].GID, 0, 0, " ")
 					mark = &t
 					break
 				}
@@ -136,9 +137,10 @@ func (e *engine) markJoins(it *lineItem) bool {
 // positions are unscaled, its advance as laid out.
 func markedItem(it *lineItem, mark *typeset.Text) *lineItem {
 	t := *it.text
-	t.Glyphs = make([]typeset.Glyph, len(it.text.Glyphs), len(it.text.Glyphs)+1)
-	copy(t.Glyphs, it.text.Glyphs)
-	t.Glyphs = append(t.Glyphs, typeset.Glyph{GID: mark.Glyphs[0].GID, X: float64(it.w / hscale(it.text)), Text: " "})
+	t.DropGlyphs()
+	t.Glyphs = make([]typeset.Glyph, 0, len(it.text.Glyphs)+1)
+	t.AppendGlyphs(it.text, 0, len(it.text.Glyphs))
+	t.AddGlyph(mark.Glyphs[0].GID, float64(it.w/hscale(it.text)), 0, " ")
 	c := *it
 	c.text = &t
 	return &c

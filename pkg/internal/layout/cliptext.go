@@ -44,7 +44,7 @@ func (p *painter) textClip(b *box) *typeset.Path {
 			return
 		}
 		k := t.Size / upem
-		for _, g := range t.Glyphs {
+		for i, g := range t.Glyphs {
 			if glyphs == maxClipGlyphs {
 				cut = true
 				p.e.warnOnce(warn.LimitReached, warn.Omitted, fmt.Sprintf("a background clipped to more than %d glyphs was clipped to the first", maxClipGlyphs), y)
@@ -52,7 +52,7 @@ func (p *painter) textClip(b *box) *typeset.Path {
 			}
 			glyphs++
 			hs := hscale(t)
-			ox, oy := x+float64(g.X*hs), y+g.Y
+			ox, oy := x+float64(g.X*hs), y+t.GlyphY(i)
 			ops = appendGlyph(ops, f, g.GID, ox, oy, k, hs, t.Skew)
 		}
 	}

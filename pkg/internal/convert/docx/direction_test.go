@@ -21,9 +21,9 @@ func visualLine(runs []*typeset.Text) string {
 	}
 	var gs []glyph
 	for _, r := range runs {
-		for _, g := range r.Glyphs {
-			if g.Text != "" {
-				gs = append(gs, glyph{r.Origin.X + g.X, g.Text})
+		for gi, g := range r.Glyphs {
+			if r.GlyphText(gi) != "" {
+				gs = append(gs, glyph{r.Origin.X + g.X, r.GlyphText(gi)})
 			}
 		}
 	}

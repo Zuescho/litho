@@ -359,6 +359,8 @@ type layoutState struct {
 	// default instance against the text's request to why.
 	defaultInstances map[string]DefaultInstance
 	emoji            map[rune]struct{}
+	// runText builds the text of each run [layoutState.line] makes.
+	runText typeset.RunText
 
 	wrapper shaping.LineWrapper
 	lineSeg segmenter.Segmenter
@@ -1338,23 +1340,22 @@ func (st *layoutState) line(ctx context.Context, runs shaping.Line, para []rune,
 		pen := 0.0
 		cluster := -1
 		for k, g := range out.Glyphs {
-			cg := typeset.Glyph{
-				GID: glyphID(g.GlyphID),
-				X:   pen + st.toPoints(g.XOffset),
-				Y:   st.toPoints(-g.YOffset),
+			gid := glyphID(g.GlyphID)
+			if gid == 0 {
+				start, end := clusterRange(g, len(para))
+				gid = blankEmoji(out.Face, para[start:end])
 			}
+			var text []rune
 			if c := g.TextIndex(); c != cluster {
 				cluster = c
 				start, end := clusterRange(g, len(para))
-				cg.Text = string(para[start:end])
+				text = para[start:end]
 			}
-			if cg.GID == 0 {
-				start, end := clusterRange(g, len(para))
-				cg.GID = blankEmoji(out.Face, para[start:end])
-			}
-			t.Glyphs[k] = cg
+			t.Glyphs[k] = st.runText.GlyphRunes(gid, pen+st.toPoints(g.XOffset), text)
+			t.SetGlyphY(k, st.toPoints(-g.YOffset))
 			pen += st.toPoints(g.Advance)
 		}
+		st.runText.Finish(t)
 		line.Runs = append(line.Runs, t)
 		x += pen
 	}

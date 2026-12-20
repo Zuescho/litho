@@ -70,8 +70,8 @@ func TestMarginNotes_PageAsWriterPrintsIt(t *testing.T) {
 			case *typeset.Group:
 				walk(v.Content)
 			case *typeset.Text:
-				for _, g := range v.Glyphs {
-					texts[v.Parent] += g.Text
+				for gi := range v.Glyphs {
+					texts[v.Parent] += v.GlyphText(gi)
 				}
 				texts[v.Parent] += " "
 			case *typeset.Path:
@@ -176,8 +176,8 @@ func TestMarginNotes_LongCommentCut(t *testing.T) {
 			case *typeset.Group:
 				walk(v.Content)
 			case *typeset.Text:
-				for _, g := range v.Glyphs {
-					b.WriteString(g.Text)
+				for gi := range v.Glyphs {
+					b.WriteString(v.GlyphText(gi))
 				}
 			}
 		}

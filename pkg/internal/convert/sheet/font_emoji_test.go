@@ -38,8 +38,8 @@ func TestConvert_ExcelPrintsEmojiAsText(t *testing.T) {
 				case *typeset.Group:
 					walk(v.Content)
 				case *typeset.Text:
-					for _, g := range v.Glyphs {
-						if g.Text == "\U0001F600" && v.Face != nil {
+					for gi := range v.Glyphs {
+						if v.GlyphText(gi) == "\U0001F600" && v.Face != nil {
 							key = v.Face.Key
 						}
 					}

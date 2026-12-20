@@ -36,13 +36,13 @@ func glyphOrigins(pg *typeset.Page) []glyphOrigin {
 					E: m.A*t.E + m.C*t.F + m.E, F: m.B*t.E + m.D*t.F + m.F,
 				})
 			case *typeset.Text:
-				for _, g := range v.Glyphs {
-					if g.Text == "" {
+				for gi, g := range v.Glyphs {
+					if v.GlyphText(gi) == "" {
 						continue
 					}
-					x, y := v.Origin.X+g.X, v.Origin.Y+g.Y
+					x, y := v.Origin.X+g.X, v.Origin.Y+v.GlyphY(gi)
 					k := 4.0 / 3
-					out = append(out, glyphOrigin{g.Text, (m.A*x + m.C*y + m.E) * k, (m.B*x + m.D*y + m.F) * k})
+					out = append(out, glyphOrigin{v.GlyphText(gi), (m.A*x + m.C*y + m.E) * k, (m.B*x + m.D*y + m.F) * k})
 				}
 			}
 		}

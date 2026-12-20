@@ -425,8 +425,8 @@ func TestDirection_RTLOrders(t *testing.T) {
 	res = run(t, doc(el(sty(), el(ov, txt(ov, "abc")))), page(100, 50))
 	r := texts(res, 1)[0]
 	var b strings.Builder
-	for _, g := range r.run.Glyphs {
-		b.WriteString(g.Text)
+	for gi := range r.run.Glyphs {
+		b.WriteString(r.run.GlyphText(gi))
 	}
 	if b.String() != "cba" {
 		t.Errorf("override drew %q, want cba", b.String())
