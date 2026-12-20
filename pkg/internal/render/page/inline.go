@@ -59,6 +59,7 @@ func (r *renderer) inlineImage(s *scope, op content.Operation) error {
 	dict, err := r.inlineDict(s, inline)
 	if err != nil {
 		r.skip("inline image", err)
+		r.report.SkippedImages++
 		return nil
 	}
 	return r.image(s, inlineImageName, ast.NewStream(dict, []byte(data)))

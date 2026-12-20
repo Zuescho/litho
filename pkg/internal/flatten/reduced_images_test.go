@@ -35,8 +35,8 @@ func TestFlattenCountsTheImagesItDrawsReduced(t *testing.T) {
 			if len(report.Pages) != 1 || report.Pages[0].Regions == 0 {
 				t.Fatalf("report %+v, want the page composited", report.Pages)
 			}
-			if p := report.Pages[0]; p.ReducedImages != tc.reduced || p.SkippedParts != tc.skipped {
-				t.Errorf("reduced %d, skipped %d; want %d and %d", p.ReducedImages, p.SkippedParts, tc.reduced, tc.skipped)
+			if p := report.Pages[0]; p.ReducedImages != tc.reduced || p.SkippedImages != tc.skipped {
+				t.Errorf("reduced %d, skipped %d; want %d and %d", p.ReducedImages, p.SkippedImages, tc.reduced, tc.skipped)
 			}
 		})
 	}

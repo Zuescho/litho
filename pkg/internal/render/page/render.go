@@ -249,6 +249,10 @@ type Report struct {
 	// them, as their masks are. An image the reading cannot reduce
 	// is counted in [Skipped].
 	ReducedImages int
+	// SkippedImages counts the images, inline ones included, among those
+	// [Skipped] counts: left out because they or their masks do not decode,
+	// or past the image budget with no reduced reading.
+	SkippedImages int
 	// Synthesized counts the annotations drawn from an appearance litho
 	// built from the dictionary, the file holding none (ISO 32000-1, 12.5.5
 	// leaves the look of such an annotation to the viewer, so another viewer

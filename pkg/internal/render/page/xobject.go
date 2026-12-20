@@ -427,6 +427,7 @@ func (r *renderer) imageFailed(err error) error {
 		return err
 	}
 	r.skip("image", err)
+	r.report.SkippedImages++
 	return nil
 }
 

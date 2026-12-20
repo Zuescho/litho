@@ -134,11 +134,10 @@ type PageReport struct {
 	Overprinted int
 	// ReducedImages counts the images past models.Limits.MaxImagePixels the
 	// composite drew from a reduced reading ([page.Report.ReducedImages]),
-	// and SkippedParts the images, shadings, patterns and forms it left
-	// out, damaged or past a budget no reading reduces
-	// ([page.Skipped]). Both count over the whole page drawing, which the
-	// composites are cut from.
-	ReducedImages, SkippedParts int
+	// and SkippedImages the images it left out, damaged or past the budget
+	// with no reduced reading ([page.Report.SkippedImages]). Both count over
+	// the whole page drawing, which the composites are cut from.
+	ReducedImages, SkippedImages int
 }
 
 // Report says what [Document] did.
@@ -388,7 +387,7 @@ func (f *flattener) page(ctx context.Context, pg *document.Page) (PageReport, bo
 			return pr, false, err
 		}
 		pr.Regions, pr.DPI, pr.CoarseMasks = len(a.Regions), dpi, drawn.CoarseMasks
-		pr.ReducedImages, pr.SkippedParts = drawn.ReducedImages, drawn.Unsupported[page.Skipped]
+		pr.ReducedImages, pr.SkippedImages = drawn.ReducedImages, drawn.SkippedImages
 		if !f.overprint && res.Space != nil {
 			// The render reads the space a transparency group's /CS
 			// names, else the default the output intent gives.

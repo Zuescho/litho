@@ -469,6 +469,8 @@ func (w *Writer) flattenTransparency(ctx context.Context, o flattenOpts, reads m
 			GroupSpaceUnconverted: spaces.unconverted[p.Page],
 			JPEGImages:            p.JPEG,
 			Overprinted:           p.Overprinted,
+			ReducedImages:         p.ReducedImages,
+			SkippedImages:         p.SkippedImages,
 		})
 	}
 	if alloc.Writes() == staged {
