@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/core/document"
+	"github.com/gotenberg/litho/pkg/internal/core/writer"
 )
 
 // stampSourcePDF builds a one-page document that draws a single word, with its
@@ -72,9 +73,9 @@ func collectedStampContents(t *testing.T, compress bool) []byte {
 	if err != nil || len(pages) == 0 {
 		t.Fatalf("ResolvePages: %v (%d pages)", err, len(pages))
 	}
-	got, err := collectPageContents(ctx, doc, pages[0])
+	got, err := writer.PageContents(ctx, nil, doc, pages[0].Dict)
 	if err != nil {
-		t.Fatalf("collectPageContents: %v", err)
+		t.Fatalf("PageContents: %v", err)
 	}
 	return got
 }

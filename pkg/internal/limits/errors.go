@@ -15,8 +15,9 @@ var (
 	// ErrPageContentTooLarge is returned, wrapped in an error naming the
 	// bound, when the decoded content of one page or form XObject, summed
 	// across its /Contents array, passes [MaxPageContentBytes]. Every
-	// reader of page content refuses such a page with it. pkg/pdf re-exports
-	// it as pdf.ErrPageContentTooLarge.
+	// reader of page content's operators refuses such a page with it, and
+	// the form XObject that draws a page past MaxStreamBytes. pkg/pdf
+	// re-exports it as pdf.ErrPageContentTooLarge.
 	ErrPageContentTooLarge = errors.New("page content exceeds the page content limit")
 
 	// ErrInputTooLarge is returned, wrapped in an error naming the cap, by

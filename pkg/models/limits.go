@@ -60,14 +60,19 @@ type Limits struct {
 	//
 	// Seven further bounds move with it. The content of one page, summed across
 	// the streams of its /Contents array, may take a quarter of it, 64 MiB by
-	// default: text extraction, validation, remediation, auto-tagging,
-	// stamping and redaction refuse a page with more, as they refuse a damaged
-	// one, and a call that fails on it returns
+	// default: text extraction, validation, remediation, auto-tagging and
+	// redaction refuse a page with more, as they refuse a damaged one, and a
+	// call that fails on it returns
 	// [github.com/gotenberg/litho/pkg/pdf.ErrPageContentTooLarge]. The
 	// redaction scan reads no more than that from any one stream. A quarter
 	// and not the whole, because the operators parsed from a page hold several
 	// times its bytes: about three and a half on a very large page, up to ten
-	// on a page of short operators. The decoded object streams the
+	// on a page of short operators.
+	// [github.com/gotenberg/litho/pkg/pdf.Writer.StampPDF] and
+	// [github.com/gotenberg/litho/pkg/pdf.Compose] parse none: they draw a
+	// source page as one form XObject, which may take the whole of
+	// MaxStreamBytes, and a form past a quarter of it is read from the source
+	// while the output is written rather than held until then. The decoded object streams the
 	// [github.com/gotenberg/litho/pkg/pdf.Reader] keeps cached may take the
 	// whole of it, and the decoded font programs and the colour transforms
 	// built from ICC profiles it keeps cached a quarter each, 64 MiB by

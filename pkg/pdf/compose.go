@@ -89,6 +89,13 @@ type Placement struct {
 //
 // # Errors
 //
+// A source page becomes one form XObject whose content is the page's,
+// decoded, and none of its operators is parsed. Its content may take
+// [github.com/gotenberg/litho/pkg/models.Limits.MaxStreamBytes] of its
+// source's limits, and past a quarter of it is read while the output is
+// written rather than held until then; past the whole of it Compose fails
+// with [ErrPageContentTooLarge].
+//
 // Compose fails with [ErrInvalidPlacement], naming the placement by its index
 // in placements, when placements is empty, a Source is nil, a Page lies
 // outside its source, a TargetPage or a Scale is negative, a TargetPage lies

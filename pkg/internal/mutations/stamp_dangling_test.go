@@ -87,9 +87,9 @@ func TestAppendPageContents_DanglingString(t *testing.T) {
 			if err != nil || len(pages) == 0 {
 				t.Fatalf("ResolvePages: %v (%d pages)", err, len(pages))
 			}
-			before, err := collectPageContents(ctx, doc, pages[0])
+			before, err := writer.PageContents(ctx, nil, doc, pages[0].Dict)
 			if err != nil {
-				t.Fatalf("collectPageContents: %v", err)
+				t.Fatalf("PageContents: %v", err)
 			}
 			wantPainted, err := content.ParseStreamData(ctx, before)
 			if err != nil {

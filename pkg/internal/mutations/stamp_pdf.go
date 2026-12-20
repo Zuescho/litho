@@ -119,7 +119,9 @@ func StampPDF(
 // pageToFormXObject converts a PDF page into a Form XObject stream in the
 // allocator's namespace, drawn as a viewer shows the page
 // ([writer.PageFormDict]), its content the concatenated decoded bytes of the
-// source page's content stream(s), written unfiltered.
+// source page's content stream(s), written unfiltered
+// ([writer.PageFormContent]). The content of a page past the page budget is
+// read from the source when the form is written, not held until then.
 func pageToFormXObject(
 	ctx context.Context,
 	srcDoc *document.Document,
@@ -131,24 +133,20 @@ func pageToFormXObject(
 	if err != nil {
 		return ast.PdfIndirectRef{}, err
 	}
-	contents, err := collectPageContents(ctx, srcDoc, srcPage)
+	// The form declares no /Filter, so its content is the page's decoded:
+	// [ast.PdfStream.Bytes] returns the body before filter decoding, and
+	// handing a FlateDecode page's compressed bytes to an unfiltered stream
+	// made the stamp draw nothing.
+	form, err := writer.PageFormContent(ctx, srcDoc, srcPage.Dict, formDict)
 	if err != nil {
 		return ast.PdfIndirectRef{}, fmt.Errorf("reading source page contents: %w", err)
 	}
-	return alloc.Alloc(ast.NewStream(formDict, contents)), nil
+	return alloc.Alloc(form), nil
 }
 
-// collectPageContents returns the decoded bytes of a page's content stream,
-// concatenating multiple streams with a newline separator as ISO 32000-1, 7.8.2
-// allows. The caller writes the result into a form XObject that declares no
-// /Filter, so the content has to be decoded here: [ast.PdfStream.Bytes] returns
-// the body before filter decoding, and handing a FlateDecode page's compressed
-// bytes to an unfiltered stream made the stamp draw nothing.
-func collectPageContents(ctx context.Context, doc *document.Document, page *document.Page) ([]byte, error) {
-	return writer.PageContents(ctx, nil, doc, page.Dict)
-}
-
-// collectLatestPageContents is [collectPageContents] for the page as earlier
+// collectLatestPageContents returns the decoded bytes of a page's content
+// stream, concatenating multiple streams with a newline separator as ISO
+// 32000-1, 7.8.2 allows ([writer.PageContents]), for the page as earlier
 // stages staged it: the page dict and every content stream resolve through
 // alloc first. A stage that rewrites /Contents queues a new stream object the
 // source document has never seen, so reading the source here would edit the

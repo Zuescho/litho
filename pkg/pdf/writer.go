@@ -2232,6 +2232,14 @@ func (w *Writer) StampImage(stamp ImageStamp, pages ...int) error {
 // The stamp is marked as an /Artifact, so it does not cost a tagged document
 // its ISO 14289-1, 7.1 conformance, and any text it carries is omitted from
 // [Reader.ExtractText] unless [WithArtifacts] is passed.
+//
+// The source page becomes one form XObject whose content is the page's,
+// decoded, and none of its operators is parsed. Its content may take
+// [github.com/gotenberg/litho/pkg/models.Limits.MaxStreamBytes] of the
+// source's limits; past a quarter of it, the content is read from the source
+// while [Writer.WriteTo] writes the output rather than held until then, and
+// past the whole of it [Writer.WriteTo] fails with
+// [ErrPageContentTooLarge].
 func (w *Writer) StampPDF(stamp PDFStamp, pages ...int) error {
 	if err := w.refuseAfterRemediation("StampPDF"); err != nil {
 		return err

@@ -433,10 +433,13 @@ const pageContentShare = 4
 // streams, and MaxStreamBytes bounds each part but not their sum: a page can
 // name thousands of stream objects, and without this bound the accumulated
 // buffer grows with the file's object count rather than with anything the page
-// could draw. Every reader of page content applies this one bound (text
-// extraction, compliance, remediation, auto-tagging, stamping and redaction),
-// and the redaction scan applies it to each stream it reads, so no reader
-// refuses a page another reads.
+// could draw. Every reader of page content's operators applies this one bound
+// (text extraction, compliance, remediation, auto-tagging and redaction), and
+// the redaction scan applies it to each stream it reads, so no reader refuses
+// a page another reads. A page drawn as a form XObject, by stamping and
+// composing, parses no operator: past this bound its form is read from the
+// source when it is written, and only MaxStreamBytes, the bound of the one
+// stream the form is, refuses it.
 //
 // It moves with MaxStreamBytes: a caller that raises the stream budget to read
 // a heavy page reads it whole, and one that lowers the budget bounds pages too.

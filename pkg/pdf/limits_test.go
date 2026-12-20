@@ -324,25 +324,27 @@ func TestLimits_PageContentFollowsTheStreamBudget(t *testing.T) {
 // TestLimits_PageContentTooLargeReachesTheWriter pins that a Writer operation
 // refusing a page past the page content bound says so with
 // [ErrPageContentTooLarge]: [Writer.Redact], alongside
-// [ErrRedactionRefused], and [Writer.WriteTo] for a [Writer.StampPDF] whose
-// source page is the heavy one. The control stamps and redacts under the
-// default budget.
+// [ErrRedactionRefused], past a quarter of the stream budget, and
+// [Writer.WriteTo] for a [Writer.StampPDF] whose source page is the heavy
+// one, past the whole of it: the stamp parses none of the page's operators.
+// The control stamps and redacts under the default budget.
 func TestLimits_PageContentTooLargeReachesTheWriter(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 
 	for _, tc := range []struct {
-		name    string
-		l       models.Limits
-		refused bool
+		name                     string
+		l                        models.Limits
+		redactRefused, stampFail bool
 	}{
-		{"default", models.Limits{}, false},
-		{"64 KiB", models.Limits{MaxStreamBytes: 64 << 10}, true},
+		{"default", models.Limits{}, false, false},
+		{"64 KiB", models.Limits{MaxStreamBytes: 64 << 10}, true, false},
+		{"32 KiB", models.Limits{MaxStreamBytes: 32 << 10}, true, true},
 	} {
 		heavy := openLimited(t, heavyPagePDF(), tc.l)
 		_, err := NewWriter(heavy).Redact(ctx, []models.RedactRegion{{Page: 1, Rect: [4]float64{70, 690, 200, 720}}})
-		if tc.refused != errors.Is(err, ErrPageContentTooLarge) || (tc.refused && !errors.Is(err, ErrRedactionRefused)) || (!tc.refused && err != nil) {
-			t.Errorf("%s: Redact error = %v, want the page refused %v", tc.name, err, tc.refused)
+		if tc.redactRefused != errors.Is(err, ErrPageContentTooLarge) || (tc.redactRefused && !errors.Is(err, ErrRedactionRefused)) || (!tc.redactRefused && err != nil) {
+			t.Errorf("%s: Redact error = %v, want the page refused %v", tc.name, err, tc.redactRefused)
 		}
 
 		w := NewWriter(openLimited(t, minimalPDF(), tc.l))
@@ -350,8 +352,8 @@ func TestLimits_PageContentTooLargeReachesTheWriter(t *testing.T) {
 			t.Fatalf("%s: StampPDF: %v", tc.name, err)
 		}
 		err = w.WriteTo(ctx, io.Discard)
-		if tc.refused != errors.Is(err, ErrPageContentTooLarge) || (!tc.refused && err != nil) {
-			t.Errorf("%s: WriteTo of a heavy stamp = %v, want the page refused %v", tc.name, err, tc.refused)
+		if tc.stampFail != errors.Is(err, ErrPageContentTooLarge) || (!tc.stampFail && err != nil) {
+			t.Errorf("%s: WriteTo of a heavy stamp = %v, want the page refused %v", tc.name, err, tc.stampFail)
 		}
 	}
 }

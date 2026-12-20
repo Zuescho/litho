@@ -3,6 +3,7 @@ package writer
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
@@ -190,9 +191,56 @@ func ResolvePending(ctx context.Context, alloc *ObjAllocator, doc *document.Docu
 //     an array, which redaction, excision and stamping all refused until the
 //     reference was resolved before the switch.
 func PageContents(ctx context.Context, alloc *ObjAllocator, doc *document.Document, pageDict ast.PdfDict) ([]byte, error) {
+	parts, bounded, err := pageContentParts(ctx, alloc, doc, pageDict)
+	if err != nil || len(parts) == 0 {
+		return nil, err
+	}
+	return joinContents(ctx, alloc, doc, parts, bounded, limits.MaxPageContentBytes(doc.Limits()), nil)
+}
+
+// PageFormContent returns the stream of a form XObject with dict whose content
+// is the decoded /Contents of pageDict of doc, read from doc alone, as
+// [PageContents] joins them: a form that draws the page.
+//
+// A page within [limits.MaxPageContentBytes] gets a stream that holds its
+// content, as [PageContents] returns it. A larger page, which every reading
+// that parses its operators refuses, gets a stream that decodes and joins
+// the page's streams each time its bytes are asked for, and holds nothing
+// until then: making a form parses no operator, and the form's content is
+// one stream of the output, which the serializer holds whole while it
+// writes it, so the bound that remains is that of one decoded stream,
+// MaxStreamBytes. Each of the page's streams is decoded once here, one at a
+// time, so a stream that does not decode fails the call as it fails
+// [PageContents]. The bytes are the same either way. A page past
+// MaxStreamBytes fails with [limits.ErrPageContentTooLarge].
+func PageFormContent(ctx context.Context, doc *document.Document, pageDict, dict ast.PdfDict) (ast.PdfStream, error) {
+	parts, bounded, err := pageContentParts(ctx, nil, doc, pageDict)
+	if err != nil || len(parts) == 0 {
+		return ast.NewStream(dict, nil), err
+	}
+	data, err := joinContents(ctx, nil, doc, parts, bounded, limits.MaxPageContentBytes(doc.Limits()), nil)
+	if err == nil || !errors.Is(err, limits.ErrPageContentTooLarge) {
+		return ast.NewStream(dict, data), err
+	}
+	// Past the page budget: measure, holding one decoded stream at a time.
+	formLimit := limits.WithDefaults(doc.Limits()).MaxStreamBytes
+	var size int64
+	if _, err := joinContents(ctx, nil, doc, parts, true, formLimit, &size); err != nil {
+		return ast.PdfStream{}, err
+	}
+	return ast.NewLazyStreamSized(dict, size, func(ctx context.Context) ([]byte, error) {
+		return joinContents(ctx, nil, doc, parts, true, formLimit, nil)
+	}), nil
+}
+
+// pageContentParts resolves the /Contents of pageDict, alloc-first
+// ([ResolvePending]), to the parts [joinContents] joins: the stream, or the
+// elements of the array, and reports whether it is an array, whose sum
+// joinContents bounds. A page without /Contents has none.
+func pageContentParts(ctx context.Context, alloc *ObjAllocator, doc *document.Document, pageDict ast.PdfDict) (ast.PdfArray, bool, error) {
 	obj, ok := pageDict["Contents"]
 	if !ok {
-		return nil, nil
+		return nil, false, nil
 	}
 
 	// Resolved BEFORE the switch, not inside it. Per ISO 32000-1, 7.7.3.3
@@ -203,61 +251,78 @@ func PageContents(ctx context.Context, alloc *ObjAllocator, doc *document.Docume
 	// redaction, excision and stamping all refused a legal page.
 	resolved, err := ResolvePending(ctx, alloc, doc, obj)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 
-	var buf bytes.Buffer
 	switch v := resolved.(type) {
 	case ast.PdfStream:
-		data, err := doc.DecodeStream(ctx, v)
-		if err != nil {
-			return nil, err
-		}
-		buf.Write(data)
+		return ast.PdfArray{v}, false, nil
 	case ast.PdfArray:
-		for _, elem := range v {
-			var stream ast.PdfStream
-			switch e := elem.(type) {
-			case ast.PdfIndirectRef:
-				item, err := ResolvePending(ctx, alloc, doc, e)
-				if err != nil {
-					return nil, err
-				}
-				s, ok := item.(ast.PdfStream)
-				if !ok {
-					return nil, fmt.Errorf("/Contents element %d %d R is %T, not a stream", e.ObjectNum, e.GenNum, item)
-				}
-				stream = s
-			case ast.PdfStream:
-				// Deliberate leniency: ISO 32000-1, 7.3.8.1 makes every stream
-				// an indirect object, but the parser reads one written inline
-				// and viewers draw it. Skipping it left what it draws out of
-				// the page as a redaction reads it: a region over that content
-				// reported success and removed nothing.
-				stream = e
-			default:
-				// A null or any other non-stream draws nothing.
-				continue
-			}
-			data, err := doc.DecodeStream(ctx, stream)
+		return v, true, nil
+	default:
+		return nil, false, fmt.Errorf("unsupported /Contents type %T", obj)
+	}
+}
+
+// joinContents decodes the streams parts names, each read alloc-first, and
+// joins them with newlines. When bounded, for a page whose /Contents is an
+// array, it fails once the bytes joined pass limit. With size non-nil it
+// keeps no byte: it decodes one stream at a time and sets *size to the
+// length the join would have.
+func joinContents(ctx context.Context, alloc *ObjAllocator, doc *document.Document, parts ast.PdfArray, bounded bool, limit int64, size *int64) ([]byte, error) {
+	var (
+		buf bytes.Buffer
+		n   int64
+	)
+	for _, elem := range parts {
+		var stream ast.PdfStream
+		switch e := elem.(type) {
+		case ast.PdfIndirectRef:
+			item, err := ResolvePending(ctx, alloc, doc, e)
 			if err != nil {
 				return nil, err
 			}
-			if buf.Len() > 0 {
+			s, ok := item.(ast.PdfStream)
+			if !ok {
+				return nil, fmt.Errorf("/Contents element %d %d R is %T, not a stream", e.ObjectNum, e.GenNum, item)
+			}
+			stream = s
+		case ast.PdfStream:
+			// Deliberate leniency: ISO 32000-1, 7.3.8.1 makes every stream
+			// an indirect object, but the parser reads one written inline
+			// and viewers draw it. Skipping it left what it draws out of
+			// the page as a redaction reads it: a region over that content
+			// reported success and removed nothing.
+			stream = e
+		default:
+			// A null or any other non-stream draws nothing.
+			continue
+		}
+		data, err := doc.DecodeStream(ctx, stream)
+		if err != nil {
+			return nil, err
+		}
+		if n > 0 {
+			n++
+			if size == nil {
 				buf.WriteByte('\n')
 			}
-			buf.Write(data)
-
-			// Bounded for the reason given on limits.MaxPageContentBytes:
-			// the per-stream budget says nothing about their sum, so a page
-			// naming thousands of streams grows this buffer with the file's
-			// object count rather than with anything the page could draw.
-			if limit := limits.MaxPageContentBytes(doc.Limits()); int64(buf.Len()) > limit {
-				return nil, fmt.Errorf("%w of %d bytes", limits.ErrPageContentTooLarge, limit)
-			}
 		}
-	default:
-		return nil, fmt.Errorf("unsupported /Contents type %T", obj)
+		n += int64(len(data))
+		if size == nil {
+			buf.Write(data)
+		}
+
+		// Bounded for the reason given on limits.MaxPageContentBytes: the
+		// per-stream budget says nothing about their sum, so a page naming
+		// thousands of streams grows this buffer with the file's object
+		// count rather than with anything the page could draw.
+		if bounded && n > limit {
+			return nil, fmt.Errorf("%w of %d bytes", limits.ErrPageContentTooLarge, limit)
+		}
+	}
+	if size != nil {
+		*size = n
 	}
 	return buf.Bytes(), nil
 }

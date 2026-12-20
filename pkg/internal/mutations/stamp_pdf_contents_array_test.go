@@ -7,13 +7,14 @@ import (
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/core/document"
+	"github.com/gotenberg/litho/pkg/internal/core/writer"
 )
 
 // contentsRefToArrayPDF builds a one-page document whose /Contents is an
 // INDIRECT REFERENCE naming an ARRAY of two streams.
 //
 // That is the spelling stampSourcePDF cannot express: it writes /Contents as a
-// reference to a single stream, and the array case in [collectPageContents] was
+// reference to a single stream, and the array case in [writer.PageContents] was
 // only ever reached by a DIRECT array. ISO 32000-1, 7.7.3.3 allows /Contents to
 // be a stream or an array of streams, and 7.3.10 allows any object to be
 // written indirectly, so `/Contents 4 0 R` naming an array is ordinary.
@@ -53,7 +54,7 @@ func contentsRefToArrayPDF(t *testing.T) []byte {
 // TestCollectPageContents_ContentsRefNamingAnArray pins the construct that
 // refused a legal page.
 //
-// [collectPageContents] switched on the UNRESOLVED /Contents value, so every
+// [writer.PageContents] switched on the UNRESOLVED /Contents value, so every
 // `/Contents N 0 R` took the stream branch and a reference naming an array died
 // in ResolveStream as "expected PdfStream, got ast.PdfArray". Because all three
 // callers share this function, redaction, [ExcisePageSpans] and stamp-pdf each
@@ -67,7 +68,7 @@ func contentsRefToArrayPDF(t *testing.T) []byte {
 //
 //   - govdocs/pdf: 26 of 1091 documents carry a /Contents reference naming an
 //     array, every one of them a file litho otherwise reads.
-func TestCollectPageContents_ContentsRefNamingAnArray(t *testing.T) {
+func TestPageContents_ContentsRefNamingAnArray(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
@@ -86,9 +87,9 @@ func TestCollectPageContents_ContentsRefNamingAnArray(t *testing.T) {
 		t.Fatalf("ResolvePages: %v (%d pages)", err, len(pages))
 	}
 
-	got, err := collectPageContents(ctx, doc, pages[0])
+	got, err := writer.PageContents(ctx, nil, doc, pages[0].Dict)
 	if err != nil {
-		t.Fatalf("collectPageContents refused a /Contents reference naming an array: %v", err)
+		t.Fatalf("PageContents refused a /Contents reference naming an array: %v", err)
 	}
 
 	if !bytes.Contains(got, []byte("(FIRSTHALF) Tj")) {

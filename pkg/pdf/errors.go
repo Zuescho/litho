@@ -963,10 +963,11 @@ var (
 	// than a quarter of
 	// [github.com/gotenberg/litho/pkg/models.Limits.MaxStreamBytes]: by
 	// [Reader.ExtractText] and the other calls that read a page's operators,
-	// by [Writer.Redact] alongside [ErrRedactionRefused], and by
-	// [Writer.WriteTo] for a [Writer.StampPDF] whose source page is that
-	// heavy. Validation and remediation read such a page as they read a
-	// damaged one instead.
+	// and by [Writer.Redact] alongside [ErrRedactionRefused]. Validation and
+	// remediation read such a page as they read a damaged one instead.
+	// [Writer.WriteTo] for a [Writer.StampPDF], and [Compose], return it for
+	// a source page whose content takes more than the whole of MaxStreamBytes:
+	// they draw the page as one stream and parse none of its operators.
 	ErrPageContentTooLarge = limits.ErrPageContentTooLarge
 
 	// ErrObjectTooLarge is returned, wrapped, when the parse of one object
