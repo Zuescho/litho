@@ -1015,26 +1015,72 @@ func (r *Reader) textExtraction(page *document.Page, o extractTextOpts) (*graphi
 // [Reader.ExtractText] for the common "give me all the text" use case.
 func (r *Reader) ExtractAllText(ctx context.Context, opts ...ExtractTextOption) (_ string, err error) {
 	defer recoverToError(r.logger(), "Reader.ExtractAllText", &err)
-	pages, err := r.resolvePages(ctx)
+	pages, err := r.extractAllPages(ctx, nil, opts...)
 	if err != nil {
 		return "", err
 	}
+	return joinPageTexts(pages), nil
+}
 
-	var sb strings.Builder
+// pageReading is the text of one page as [Reader.extractAllPages] reads it, or
+// the error of a page whose text does not read.
+type pageReading struct {
+	text string
+	err  error
+}
+
+// extractAllPages reads the text of every page in order, as
+// [Reader.ExtractText] reads each. A page that fails with an error keep
+// accepts is kept, with an empty text and its error, and the pages after it
+// are read; any other error ends the call at that page. A nil keep accepts
+// none, so the first page that fails ends the call, as [Reader.ExtractAllText]
+// does. A done ctx ends the call whatever keep says.
+func (r *Reader) extractAllPages(ctx context.Context, keep func(error) bool, opts ...ExtractTextOption) ([]pageReading, error) {
+	pages, err := r.resolvePages(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]pageReading, 0, len(pages))
 	for i := range pages {
 		if err := ctx.Err(); err != nil {
-			return "", err
+			return nil, err
 		}
 		text, err := r.ExtractText(ctx, i+1, opts...)
 		if err != nil {
-			return "", err
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return nil, ctxErr
+			}
+			if keep == nil || !keep(err) {
+				return nil, err
+			}
+			out = append(out, pageReading{err: err})
+			continue
 		}
+		out = append(out, pageReading{text: text})
+	}
+	return out, nil
+}
+
+// pageFailureKept reports whether err fails one page and not the reading of
+// the document: what the page's own bytes cause ([IsInvalidInput]), a scan
+// with no OCR engine, a page past [ErrPageContentTooLarge], a font that does
+// not read, and what the OCR engine answers for that page ([ErrOCRFailed]).
+// A litho bug and a host failure end the reading.
+func pageFailureKept(err error) bool { //nolint:unused // the keep of the per-page reading a public variant of ExtractAllText is to call; tested meanwhile
+	return IsInvalidInput(err) || errors.Is(err, ErrOCRFailed)
+}
+
+// joinPageTexts joins the texts of pages, one line break between two pages,
+// a page that failed read as empty.
+func joinPageTexts(pages []pageReading) string {
+	var sb strings.Builder
+	for i, p := range pages {
 		if i > 0 {
 			sb.WriteString("\n")
 		}
-		sb.WriteString(text)
+		sb.WriteString(p.text)
 	}
-	return sb.String(), nil
+	return sb.String()
 }
 
 // Permissions returns the document's permission flags. For unencrypted
