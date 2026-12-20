@@ -159,11 +159,17 @@ type Limits struct {
 	// MaxConvertInputBytes bounds the source bytes one
 	// [github.com/gotenberg/litho/pkg/pdf.Conversion] reads. A larger source
 	// fails with [github.com/gotenberg/litho/pkg/pdf.ErrConvertInputTooLarge]
-	// and is never truncated. The HTML, Markdown, Office and CSV converters
-	// hold the source whole, and a text source a piece at a time, within
-	// MaxConvertMemoryBytes, which says what the document laid out from it
-	// costs. Default 16 MiB, more than 3,000 A4 pages of plain text at 12
-	// points, at most 1 GiB.
+	// and is never truncated. The HTML, Markdown and CSV converters hold
+	// the source whole, a text source a piece at a time, and a DOCX, XLSX,
+	// PPTX, ODT, ODS or ODP package whole up to a sixty-fourth of
+	// MaxConvertMemoryBytes, 16 MiB by default: a larger package lies in a
+	// temporary file
+	// ([github.com/gotenberg/litho/pkg/pdf.WithConvertTempDir]) while it is
+	// converted, and its parts are read from there as they are needed, so
+	// it costs the budget what the conversion parses of it, not its
+	// pictures. Each within MaxConvertMemoryBytes, which says what the
+	// document laid out from it costs. Default 16 MiB, more than 3,000 A4
+	// pages of plain text at 12 points, at most 1 GiB.
 	MaxConvertInputBytes int64 `json:"maxConvertInputBytes"`
 
 	// MaxConvertPages bounds the pages one
@@ -237,7 +243,8 @@ type Limits struct {
 	// copied to the destination, and a refusal then leaves the destination
 	// holding a part of it, less than the bound. The intermediate files of
 	// a conversion ([github.com/gotenberg/litho/pkg/pdf.WithConvertTempDir])
-	// hold no more than the bound together.
+	// hold no more than the bound together, beside the copy of a package
+	// source, which MaxConvertInputBytes bounds.
 	//
 	// A document's file mostly holds its pictures as the file stores them,
 	// a JPEG as it is and a PNG's pixels compressed again, a fifth to a

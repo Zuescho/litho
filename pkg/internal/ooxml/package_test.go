@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 )
 
 func TestOpen_Errors(t *testing.T) {
@@ -158,5 +159,25 @@ func TestOpen_RefusesAPartNamedTwice(t *testing.T) {
 	}
 	if _, err := Open(t.Context(), buildZip(t, minimalPackage())); err != nil {
 		t.Fatalf("each part once: %v", err)
+	}
+}
+
+// TestOpenSource_CapsTheParsedParts pins the cap on the compressed bytes
+// of the parts a conversion parses: a picture of any size is left out of
+// it, the XML parts are not.
+func TestOpenSource_CapsTheParsedParts(t *testing.T) {
+	t.Parallel()
+	parts := minimalPackage()
+	parts["word/media/a.png"] = strings.Repeat("\x89PNG pixels ", 50_000)
+	data := buildZip(t, parts)
+	src := office.NewSource(data)
+	if _, err := OpenSource(t.Context(), src, "", 64<<10); err != nil {
+		t.Errorf("under 64 KiB of parsed parts: %v", err)
+	}
+	if _, err := OpenSource(t.Context(), src, "", 64); !errors.Is(err, limits.ErrInputTooLarge) {
+		t.Errorf("under 64 bytes of parsed parts: %v, want ErrInputTooLarge", err)
+	}
+	if _, err := OpenSource(t.Context(), src, "", 0); err != nil {
+		t.Errorf("without a cap: %v", err)
 	}
 }

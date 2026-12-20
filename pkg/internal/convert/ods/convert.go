@@ -42,11 +42,12 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 	// The readers add the SVG pictures they parse to the collector; laying
 	// the pages out draws them, which may add warnings the reader never saw.
 	ctx, drawings := svg.WithCollector(ctx)
-	data, err := office.ReadAll(ctx, src, opts.MaxInputBytes)
+	in, err := office.ReadSource(ctx, src, opts.Source())
 	if err != nil {
 		return nil, err
 	}
-	doc, warnings, err := Read(ctx, data, fonts, opts)
+	defer in.Close() //nolint:errcheck // a temp file left behind is the host's to clean; the conversion's result stands
+	doc, warnings, err := readSource(ctx, in, fonts, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -67,7 +68,12 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 // A4 without one (sheet.FallbackWidth); under models.RecalculateNever no cell
 // keeps its formula. It fails as [Convert] does.
 func Read(ctx context.Context, data []byte, fonts *text.Fonts, opts office.Options) (*sheet.Document, []typeset.Warning, error) {
-	pkg, err := odf.Open(ctx, data, odf.Options{Password: opts.Password})
+	return readSource(ctx, office.NewSource(data), fonts, opts)
+}
+
+// readSource is [Read] of the source in.
+func readSource(ctx context.Context, in *office.Source, fonts *text.Fonts, opts office.Options) (*sheet.Document, []typeset.Warning, error) {
+	pkg, err := odf.OpenSource(ctx, in, odf.Options{Password: opts.Password, MaxParsed: opts.MaxParsedBytes})
 	if err != nil {
 		return nil, nil, fmt.Errorf("opening the package: %w", err)
 	}

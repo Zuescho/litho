@@ -84,3 +84,30 @@ func (c *chargedReader) Read(p []byte) (int, error) {
 	c.charged += int64(n) * sourceByteCost
 	return n, err
 }
+
+// sourceHoldShare is the share of [models.Limits.MaxConvertMemoryBytes] a
+// package source may hold in memory while a conversion reads it, 1/64: 16
+// MiB of the default 1 GiB budget, the default
+// [models.Limits.MaxConvertInputBytes], so a source the default limits
+// admit stays in memory. Past it the source lies in a temp file and costs
+// the budget nothing: its parts inflate from there as they are read.
+const sourceHoldShare = 64
+
+// sourceHold returns how many bytes of a package source a conversion under
+// l holds in memory (office.Options.SourceHold). spool, the hold the tests
+// force on the spool files, forces it too: 1 sends every source to a temp
+// file, a negative one holds every byte.
+func sourceHold(l models.Limits, spool int64) int64 {
+	if spool != 0 {
+		return spool
+	}
+	return max(l.MaxConvertMemoryBytes/sourceHoldShare, 1)
+}
+
+// packageInput returns the caps on a package source (DOCX, XLSX, PPTX, ODT,
+// ODS, ODP) under l: the bytes of the file, and the compressed bytes of the
+// parts the conversion parses (office.Options.MaxParsedBytes), zero for no
+// cap of its own. [models.Limits.MaxConvertInputBytes] caps the file.
+func packageInput(l models.Limits) (file, parsed int64) {
+	return l.MaxConvertInputBytes, 0
+}

@@ -200,7 +200,10 @@ func (k convertKind) name() string {
 // (see [WithConvertFontDirs]). A text source, a
 // spreadsheet, a presentation and an image file write each page as it is
 // laid out, under a page selection too ([WithPageRanges]); an HTML or Markdown source and a DOCX or ODT source are laid
-// out whole first.
+// out whole first. A package source (DOCX, XLSX, PPTX, ODT, ODS, ODP)
+// past a sixty-fourth of the budget is read from a temporary file
+// ([WithConvertTempDir]) and costs the budget what the conversion parses
+// of it, not the pictures it writes as they are.
 //
 // # Refusals and caps
 //
@@ -857,7 +860,13 @@ func (c *Conversion) run(ctx context.Context, dst io.Writer, env convertEnv) (_ 
 			// selection that leaves the blank ones out resolves.
 			sink = nil
 		}
-		doc, err = convertOffice(ctx, src, c.kind, fonts, &o, version, budget.MaxConvertInputBytes, budget.MaxConvertPages, sink)
+		// A package converter reads its source itself, and charges what
+		// it holds of it (office.ReadSource); a CSV source is held whole.
+		var in io.Reader = src
+		if c.kind != kindCSV {
+			in = c.src
+		}
+		doc, err = convertOffice(ctx, in, c.kind, fonts, &o, version, budget, sink)
 	case kindText:
 		// The text converter holds a piece of its source at a time, which
 		// it charges itself.
@@ -1068,7 +1077,7 @@ func convertHTML(ctx context.Context, src io.Reader, kind convertKind, fonts *te
 // [ErrConvertInputTooLarge], its page cap [ErrConvertTooManyPages], a
 // package that is not one [ErrConvertMalformed], an encrypted one
 // [ErrConvertEncrypted].
-func convertOffice(ctx context.Context, src io.Reader, kind convertKind, fonts *text.Fonts, o *convertConfig, version typeset.Version, maxBytes int64, maxPages int, sink typeset.PageSink) (*typeset.Document, error) {
+func convertOffice(ctx context.Context, src io.Reader, kind convertKind, fonts *text.Fonts, o *convertConfig, version typeset.Version, l models.Limits, sink typeset.PageSink) (*typeset.Document, error) {
 	name := kind.name()
 	var conv func(context.Context, io.Reader, *text.Fonts, office.Options) (*typeset.Document, error)
 	switch kind {
@@ -1115,10 +1124,15 @@ func convertOffice(ctx context.Context, src io.Reader, kind convertKind, fonts *
 		Handouts:          o.handouts,
 		DefaultLang:       o.defaultLang,
 		DerivedAltText:    o.derivedAltText,
-		MaxInputBytes:     maxBytes,
-		MaxPages:          maxPages,
+		MaxPages:          l.MaxConvertPages,
+		SourceHold:        sourceHold(l, o.spool),
+		TempDir:           o.tempDir,
 		Logger:            o.logger,
 		Sink:              sink,
+	}
+	opts.MaxInputBytes, opts.MaxParsedBytes = l.MaxConvertInputBytes, 0
+	if kind != kindCSV {
+		opts.MaxInputBytes, opts.MaxParsedBytes = packageInput(l)
 	}
 	if o.paperSet {
 		opts.PageWidth, opts.PageHeight = o.paper.Width, o.paper.Height

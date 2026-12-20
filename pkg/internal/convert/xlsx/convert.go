@@ -7,7 +7,6 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/convert/sheet"
-	"github.com/gotenberg/litho/pkg/internal/offcrypto"
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
 	"github.com/gotenberg/litho/pkg/internal/svg"
 	"github.com/gotenberg/litho/pkg/internal/text"
@@ -59,16 +58,14 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 
 // load reads src into the sheet model with the reader's warnings.
 func load(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.Options) (*sheet.Document, []typeset.Warning, error) {
-	data, err := office.ReadAll(ctx, src, opts.MaxInputBytes)
+	in, err := office.ReadSource(ctx, src, opts.Source())
 	if err != nil {
 		return nil, nil, err
 	}
-	// A zip package comes back unchanged; a compound file is an encrypted
-	// package (MS-OFFCRYPTO, 2.3.4.4) opened with the password.
-	if data, err = offcrypto.OpenOOXML(ctx, data, opts.Password); err != nil {
-		return nil, nil, fmt.Errorf("opening the package: %w", err)
-	}
-	pkg, err := ooxml.Open(ctx, data)
+	defer in.Close() //nolint:errcheck // a temp file left behind is the host's to clean; the conversion's result stands
+	// A compound file is an encrypted package (MS-OFFCRYPTO, 2.3.4.4)
+	// opened with the password.
+	pkg, err := ooxml.OpenSource(ctx, in, opts.Password, opts.MaxParsedBytes)
 	if err != nil {
 		return nil, nil, fmt.Errorf("opening the package: %w", err)
 	}

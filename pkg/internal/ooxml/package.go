@@ -14,6 +14,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/limits"
+	"github.com/gotenberg/litho/pkg/internal/offcrypto"
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
@@ -99,7 +100,27 @@ type Relationship struct {
 // office.MaxPackageEntries. The content types are parsed under ctx and its
 // memory budget.
 func Open(ctx context.Context, data []byte) (*Package, error) {
-	return open(ctx, data, &spent{})
+	return open(ctx, office.NewSource(data), &spent{}, 0)
+}
+
+// OpenSource opens the package src holds, as [Open] opens data, reading
+// a zip package where it lies: in memory or in its temp file. A compound
+// file is read whole and decrypted with password first (MS-OFFCRYPTO,
+// 2.3.4.4), failing as offcrypto.OpenOOXML fails. maxParsed caps the
+// compressed bytes of the parts a conversion parses
+// (office.CheckParsedBytes), zero for no cap.
+func OpenSource(ctx context.Context, src *office.Source, password string, maxParsed int64) (*Package, error) {
+	if offcrypto.IsZip(src.Head(4)) {
+		return open(ctx, src, &spent{}, maxParsed)
+	}
+	data, err := src.Bytes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if data, err = offcrypto.OpenOOXML(ctx, data, password); err != nil {
+		return nil, err
+	}
+	return open(ctx, office.NewSource(data), &spent{}, maxParsed)
 }
 
 // OpenPart opens the package held in the part name of p, as [Open] opens
@@ -112,20 +133,24 @@ func (p *Package) OpenPart(ctx context.Context, name string) (*Package, error) {
 	if err != nil {
 		return nil, err
 	}
-	return open(ctx, data, p.spent)
+	return open(ctx, office.NewSource(data), p.spent, 0)
 }
 
-// open is [Open] of data counting its reads in s.
-func open(ctx context.Context, data []byte, s *spent) (*Package, error) {
-	if bytes.HasPrefix(data, cfbSignature) {
+// open is [Open] of src counting its reads in s, its parsed parts held
+// to maxParsed compressed bytes.
+func open(ctx context.Context, src *office.Source, s *spent, maxParsed int64) (*Package, error) {
+	if bytes.HasPrefix(src.Head(len(cfbSignature)), cfbSignature) {
 		return nil, fmt.Errorf("%w: a compound file, not a zip package", office.ErrEncrypted)
 	}
-	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	zr, err := zip.NewReader(src, src.Size())
 	if err != nil {
 		return nil, fmt.Errorf("%w: not a zip package: %w", office.ErrMalformed, err)
 	}
 	if len(zr.File) > office.MaxPackageEntries {
 		return nil, fmt.Errorf("%w: %d zip entries, more than %d", limits.ErrInputTooLarge, len(zr.File), office.MaxPackageEntries)
+	}
+	if err := office.CheckParsedBytes(zr.File, maxParsed); err != nil {
+		return nil, err
 	}
 	p := &Package{
 		entries:   make(map[string]*zip.File, len(zr.File)),

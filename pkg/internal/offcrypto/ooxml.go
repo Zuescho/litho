@@ -21,6 +21,17 @@ const velvetSweatshop = "VelvetSweatshop"
 // 4.3.16).
 var zipSignatures = [][]byte{[]byte("PK\x03\x04"), []byte("PK\x05\x06")}
 
+// IsZip reports whether head, the first bytes of a source, opens a zip
+// archive, which [OpenOOXML] returns unchanged.
+func IsZip(head []byte) bool {
+	for _, sig := range zipSignatures {
+		if bytes.HasPrefix(head, sig) {
+			return true
+		}
+	}
+	return false
+}
+
 // errWrongPassword is what a scheme returns when its verifier refuses the
 // password; [OpenOOXML] wraps it in office.ErrEncrypted.
 var errWrongPassword = errors.New("wrong password")
@@ -44,10 +55,8 @@ var errWrongPassword = errors.New("wrong password")
 // the compound file is an unencrypted binary document. It returns ctx's
 // error when ctx ends first.
 func OpenOOXML(ctx context.Context, data []byte, password string) ([]byte, error) {
-	for _, sig := range zipSignatures {
-		if bytes.HasPrefix(data, sig) {
-			return data, nil
-		}
+	if IsZip(data) {
+		return data, nil
 	}
 	if !bytes.HasPrefix(data, cfbSignature) {
 		return nil, fmt.Errorf("%w: neither a zip package nor a compound file", office.ErrMalformed)

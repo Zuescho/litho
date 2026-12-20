@@ -59,11 +59,12 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 	// The readers add the SVG pictures they parse to the collector; laying
 	// the pages out draws them, which may add warnings the reader never saw.
 	ctx, drawings := svg.WithCollector(ctx)
-	data, err := office.ReadAll(ctx, src, opts.MaxInputBytes)
+	in, err := office.ReadSource(ctx, src, opts.Source())
 	if err != nil {
 		return nil, err
 	}
-	doc, warnings, err := readDocument(ctx, data, fonts, opts)
+	defer in.Close() //nolint:errcheck // a temp file left behind is the host's to clean; the conversion's result stands
+	doc, warnings, err := readDocument(ctx, in, fonts, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -87,14 +88,14 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 // which may be nil, parses the text of SVG pictures; password opens an
 // encrypted package. It fails as [Convert] does.
 func Read(ctx context.Context, data []byte, fonts *text.Fonts, password string) (*slides.Document, []typeset.Warning, error) {
-	return readDocument(ctx, data, fonts, office.Options{Password: password})
+	return readDocument(ctx, office.NewSource(data), fonts, office.Options{Password: password})
 }
 
-// readDocument reads data as [Read] does, opened with opts.Password, the
+// readDocument reads in as [Read] reads data, opened with opts.Password, the
 // handout master too when opts asks for handouts, and the comments of the
 // slides when it writes them.
-func readDocument(ctx context.Context, data []byte, fonts *text.Fonts, opts office.Options) (*slides.Document, []typeset.Warning, error) {
-	pkg, err := odf.Open(ctx, data, odf.Options{Password: opts.Password})
+func readDocument(ctx context.Context, in *office.Source, fonts *text.Fonts, opts office.Options) (*slides.Document, []typeset.Warning, error) {
+	pkg, err := odf.OpenSource(ctx, in, odf.Options{Password: opts.Password, MaxParsed: opts.MaxParsedBytes})
 	if err != nil {
 		return nil, nil, fmt.Errorf("opening the package: %w", err)
 	}

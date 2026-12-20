@@ -330,3 +330,18 @@ func TestStyles_EmbeddedFonts(t *testing.T) {
 		}
 	}
 }
+
+// TestOpenSource_CapsTheParsedParts pins the cap on the compressed bytes
+// of the entries a conversion parses: a picture of any size is left out
+// of it, content.xml is not.
+func TestOpenSource_CapsTheParsedParts(t *testing.T) {
+	t.Parallel()
+	data := zipOf(t, "mimetype", MimeText, "content.xml", minimalContent, "Pictures/a.jpg", strings.Repeat("\xff\xd8 pixels ", 50_000))
+	src := office.NewSource(data)
+	if _, err := OpenSource(t.Context(), src, Options{MaxParsed: 64 << 10}); err != nil {
+		t.Errorf("under 64 KiB of parsed entries: %v", err)
+	}
+	if _, err := OpenSource(t.Context(), src, Options{MaxParsed: 64}); !errors.Is(err, limits.ErrInputTooLarge) {
+		t.Errorf("under 64 bytes of parsed entries: %v, want ErrInputTooLarge", err)
+	}
+}

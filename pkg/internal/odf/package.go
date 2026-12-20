@@ -44,6 +44,9 @@ type Options struct {
 	// wrong password fails alike. A flat document is never encrypted and
 	// ignores it.
 	Password string
+	// MaxParsed caps the compressed bytes of the entries a conversion
+	// parses (office.CheckParsedBytes), zero for no cap.
+	MaxParsed int64
 }
 
 // The media types of the ODF documents (ODF 1.3, Part 2, 3.3 and Part 3,
@@ -150,8 +153,19 @@ var zipMagic = []byte("PK\x03\x04")
 // is empty or does not open, limits.ErrInputTooLarge past the caps, and
 // ctx's error when ctx ends first.
 func Open(ctx context.Context, data []byte, opts Options) (*Package, error) {
-	if bytes.HasPrefix(data, zipMagic) {
-		return openZip(ctx, data, opts.Password, true, 0)
+	return OpenSource(ctx, office.NewSource(data), opts)
+}
+
+// OpenSource opens the ODF document src holds, as [Open] opens data,
+// reading a package where it lies: in memory or in its temp file. A flat
+// document is read whole.
+func OpenSource(ctx context.Context, src *office.Source, opts Options) (*Package, error) {
+	if bytes.HasPrefix(src.Head(len(zipMagic)), zipMagic) {
+		return openZip(ctx, src, opts, true, 0)
+	}
+	data, err := src.Bytes(ctx)
+	if err != nil {
+		return nil, err
 	}
 	return openFlat(ctx, data)
 }
@@ -177,13 +191,17 @@ func openFlat(ctx context.Context, data []byte) (*Package, error) {
 // false, so an encrypted package nests once at most. spent is what the
 // package's reads start from against office.MaxPackageBytes: the package an
 // encrypted one decrypts reads within what its outer package left.
-func openZip(ctx context.Context, data []byte, password string, outer bool, spent int64) (*Package, error) {
-	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+func openZip(ctx context.Context, src *office.Source, opts Options, outer bool, spent int64) (*Package, error) {
+	password := opts.Password
+	zr, err := zip.NewReader(src, src.Size())
 	if err != nil {
 		return nil, fmt.Errorf("%w: reading the zip archive: %w", office.ErrMalformed, err)
 	}
 	if len(zr.File) > office.MaxPackageEntries {
 		return nil, fmt.Errorf("%w: more than %d package entries", limits.ErrInputTooLarge, office.MaxPackageEntries)
+	}
+	if err := office.CheckParsedBytes(zr.File, opts.MaxParsed); err != nil {
+		return nil, err
 	}
 	p := &Package{files: make(map[string]*zip.File, len(zr.File)), enc: map[string]*EncryptionData{}, password: password, read: spent}
 	for _, f := range zr.File {
@@ -219,7 +237,7 @@ func openZip(ctx context.Context, data []byte, password string, outer bool, spen
 		if !bytes.HasPrefix(inner, zipMagic) {
 			return nil, fmt.Errorf("%w: the encrypted package is not a zip archive", office.ErrMalformed)
 		}
-		q, err := openZip(ctx, inner, password, false, p.read)
+		q, err := openZip(ctx, office.NewSource(inner), Options{Password: password}, false, p.read)
 		if err != nil {
 			return nil, fmt.Errorf("opening the encrypted package: %w", err)
 		}

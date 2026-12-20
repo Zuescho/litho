@@ -24,7 +24,7 @@ func TestPageComments_AtTheirPoint(t *testing.T) {
 	f := flat{body: page(ann("officeooo:annotation", "1cm", "2cm", `<text:p>One</text:p><text:p>Two</text:p>`) +
 		ann("office:annotation", "3cm", "4cm", `<text:p>Three</text:p>`) + ann("officeooo:annotation", "0cm", "0cm", `<text:p/>`))}
 	data := []byte(strings.Replace(string(f.bytes()), `xmlns:loext=`, `xmlns:officeooo="http://openoffice.org/2009/office" xmlns:loext=`, 1))
-	doc, _, err := readDocument(context.Background(), data, nil, office.Options{Comments: models.CommentsAnnotations})
+	doc, _, err := readDocument(context.Background(), office.NewSource(data), nil, office.Options{Comments: models.CommentsAnnotations})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func TestFormControls_FieldsOfTheirPage(t *testing.T) {
 		`<form:text form:name="N" form:id="c2" form:printable="false"/></form:form></office:forms>` +
 		`<draw:control svg:x="1cm" svg:y="2cm" svg:width="4cm" svg:height="1cm" draw:control="c1"/>` +
 		`<draw:control svg:x="1cm" svg:y="4cm" svg:width="4cm" svg:height="1cm" draw:control="c2"/>`)}
-	doc, _, err := readDocument(context.Background(), f.bytes(), nil, office.Options{FormFields: true})
+	doc, _, err := readDocument(context.Background(), office.NewSource(f.bytes()), nil, office.Options{FormFields: true})
 	if err != nil {
 		t.Fatal(err)
 	}

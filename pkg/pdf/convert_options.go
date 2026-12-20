@@ -516,7 +516,10 @@ func WithConvertLogger(logger *slog.Logger) ConvertOption {
 // memory, and one whose pictures pass 8 MiB, compressed as the file stores
 // them, keeps the rest of them there from the moment it reads them. Both
 // count against [models.Limits.MaxConvertOutputBytes], so these files hold
-// no more than it together.
+// no more than it together. A DOCX, XLSX, PPTX, ODT, ODS or ODP source past
+// a sixty-fourth of [models.Limits.MaxConvertMemoryBytes] is copied there
+// whole as it is read, within [models.Limits.MaxConvertInputBytes], and
+// read from there.
 func WithConvertTempDir(dir string) ConvertOption {
 	return convertOption(func(c *convertConfig) { c.tempDir = dir })
 }

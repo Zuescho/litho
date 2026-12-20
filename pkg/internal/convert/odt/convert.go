@@ -48,11 +48,12 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 	// The readers add the SVG pictures they parse to the collector; laying
 	// the pages out draws them, which may add warnings the reader never saw.
 	ctx, drawings := svg.WithCollector(ctx)
-	data, err := office.ReadAll(ctx, src, opts.MaxInputBytes)
+	in, err := office.ReadSource(ctx, src, opts.Source())
 	if err != nil {
 		return nil, err
 	}
-	pkg, err := odf.Open(ctx, data, odf.Options{Password: opts.Password})
+	defer in.Close() //nolint:errcheck // a temp file left behind is the host's to clean; the conversion's result stands
+	pkg, err := odf.OpenSource(ctx, in, odf.Options{Password: opts.Password, MaxParsed: opts.MaxParsedBytes})
 	if err != nil {
 		return nil, fmt.Errorf("opening the package: %w", err)
 	}

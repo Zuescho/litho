@@ -138,6 +138,17 @@ type Options struct {
 	UpdateIndexes bool
 	// MaxInputBytes caps the source read, 0 for the converter's default.
 	MaxInputBytes int64
+	// MaxParsedBytes caps the compressed bytes of the parts of a package
+	// the converter parses ([ParsedPart]), read from its central
+	// directory when it opens, 0 for no cap but MaxInputBytes.
+	MaxParsedBytes int64
+	// SourceHold is the most bytes of a package source held in memory;
+	// past it the source lies in a temp file in TempDir while it is read
+	// ([ReadSource]). Zero or less holds every byte.
+	SourceHold int64
+	// TempDir is the directory of the conversion's temp files, the
+	// operating system's temporary directory when empty.
+	TempDir string
 	// MaxPages caps the pages laid out, 0 for the layout engine's default.
 	MaxPages int
 	// Logger receives diagnostics, nil for none.
@@ -232,10 +243,18 @@ func (o Options) Validate() error {
 	if o.MaxInputBytes < 0 {
 		return fmt.Errorf("%w: max input bytes %d is negative", typeset.ErrInvalidOptions, o.MaxInputBytes)
 	}
+	if o.MaxParsedBytes < 0 {
+		return fmt.Errorf("%w: max parsed bytes %d is negative", typeset.ErrInvalidOptions, o.MaxParsedBytes)
+	}
 	if o.MaxPages < 0 {
 		return fmt.Errorf("%w: max pages %d is negative", typeset.ErrInvalidOptions, o.MaxPages)
 	}
 	return nil
+}
+
+// Source returns how a package converter reads its source under o.
+func (o Options) Source() SourceOptions {
+	return SourceOptions{MaxBytes: o.MaxInputBytes, Hold: o.SourceHold, Dir: o.TempDir}
 }
 
 // FittedPageLimit returns the largest side of a page sized from its

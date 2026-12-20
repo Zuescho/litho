@@ -1,6 +1,13 @@
 package office
 
-import "github.com/gotenberg/litho/pkg/internal/limits"
+import (
+	"archive/zip"
+	"fmt"
+	"path"
+	"strings"
+
+	"github.com/gotenberg/litho/pkg/internal/limits"
+)
 
 // MaxPackageEntries caps the entries of a package at 65,536, OOXML and
 // OpenDocument alike. A DOCX or ODT holds a few dozen, one with many images
@@ -50,4 +57,49 @@ func InflateLimit(compressed uint64, limit int64) int64 {
 		return limit
 	}
 	return min(limit, max(int64(compressed)*MaxInflateRatio, inflateRatioFloor)) //nolint:gosec // fits int64: compressed is at most limit / MaxInflateRatio, checked above
+}
+
+// passedExtensions are the extensions of the parts a package conversion
+// does not parse as a document: pictures, written as they are or decoded
+// within the picture caps, embedded fonts, embedded objects and media.
+// Every other part counts as parsed ([ParsedPart]).
+var passedExtensions = map[string]bool{
+	"jpg": true, "jpeg": true, "jpe": true, "jfif": true, "png": true, "gif": true, "bmp": true,
+	"dib": true, "tif": true, "tiff": true, "emf": true, "wmf": true, "emz": true, "wmz": true,
+	"wdp": true, "jxr": true, "hdp": true, "webp": true, "ico": true, "pcx": true, "pict": true,
+	"odttf": true, "ttf": true, "otf": true, "fntdata": true, "bin": true, "ole": true,
+	"mp3": true, "mp4": true, "m4a": true, "wav": true, "wma": true, "wmv": true, "avi": true, "mov": true,
+}
+
+// ParsedPart reports whether the package entry name is one a conversion
+// parses as a part of the document (XML, relationships, VML, text), as
+// opposed to a picture, a font, an embedded object or a medium it reads
+// as a file.
+func ParsedPart(name string) bool {
+	ext := path.Ext(name)
+	if ext == "" {
+		return true
+	}
+	return !passedExtensions[strings.ToLower(ext[1:])]
+}
+
+// CheckParsedBytes fails with [limits.ErrInputTooLarge] when the
+// compressed bytes of the parsed entries of files ([ParsedPart]), as the
+// package's central directory states them, pass maxBytes; zero or less
+// checks nothing. A directory that states more than its entries hold is
+// refused for what it states, as a reader of those entries would fail.
+func CheckParsedBytes(files []*zip.File, maxBytes int64) error {
+	if maxBytes <= 0 {
+		return nil
+	}
+	var sum uint64
+	for _, f := range files {
+		if ParsedPart(f.Name) {
+			sum += f.CompressedSize64
+			if sum > uint64(maxBytes) {
+				return fmt.Errorf("%w: the parts the conversion parses take more than %d bytes", limits.ErrInputTooLarge, maxBytes)
+			}
+		}
+	}
+	return nil
 }
