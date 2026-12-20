@@ -790,6 +790,15 @@ func (r *Reader) reopenFile(ctx context.Context, path string) (*Reader, error) {
 	return next, nil
 }
 
+// filePath returns the path of the file r reads when [OpenFile] opened it, as
+// OpenFile cleaned it, and "" otherwise.
+func (r *Reader) filePath() string {
+	if f, ok := r.closer.(*os.File); ok {
+		return f.Name()
+	}
+	return ""
+}
+
 // reopenOptions returns the options a document litho wrote from r's is opened
 // with before [Reader.adoptConfiguration] completes it: r's logger, and the
 // resource budgets r was opened with. The budgets bound the parse, the object

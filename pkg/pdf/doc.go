@@ -126,7 +126,8 @@
 // A remediation is the last edit on a Writer. Queue every other edit first:
 // the remediation judges and repairs the document they produce, so its
 // [github.com/gotenberg/litho/pkg/models.RemediationReport] describes the
-// output. After it, only [Writer.Sign], [Writer.Timestamp], [Writer.WriteTo]
+// output, its Unchecked field what a limit kept the validation of the output
+// from checking, as [WithUncheckedReport] reports it. After it, only [Writer.Sign], [Writer.Timestamp], [Writer.WriteTo]
 // and [Writer.Close] are accepted, and every other call, a second remediation
 // included, is refused with [ErrEditAfterRemediation]. The output of a PDF/A
 // remediation is never encrypted, since ISO 19005 forbids it:

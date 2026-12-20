@@ -56,6 +56,15 @@ type RemediationReport struct {
 	// embedded is not listed, and one every round refused is listed once, with
 	// the last round's reason.
 	FontRefusals []FontRefusal `json:"fontRefusals"`
+	// Unchecked lists what a limit kept the validation of the output from
+	// checking, as [github.com/gotenberg/litho/pkg/pdf.WithUncheckedReport]
+	// reports it for a validation of the written file. It is the state of the
+	// output that stands, the one Residual judges, not of the rounds before
+	// it, and is empty when that validation checked everything. Residual does
+	// not count what was not checked. A remediation judging two profiles, or
+	// a Factur-X invoice and its PDF/A base, sums the counts of both
+	// validations.
+	Unchecked []Unchecked `json:"unchecked"`
 }
 
 // ResidualViolations returns the residual findings as structured

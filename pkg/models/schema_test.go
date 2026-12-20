@@ -80,6 +80,11 @@ func TestModels_EmptySchema(t *testing.T) {
 			`{"page":0,"regions":0,"dpi":0,"coarseMasks":0,"rasterized":0,"keptText":0,"textUnderTransparency":0,"transparentText":0,"groupRemoved":false,"groupSpaceConverted":false,"groupSpaceUnconverted":false,"annotations":0,"emptiedAnnotations":0,"jpegImages":0,"overprinted":0,"reducedImages":0,"skippedImages":0}`,
 		},
 		{
+			"RemediationReport",
+			RemediationReport{},
+			`{"fixed":null,"rolledBack":null,"fontRefusals":null,"unchecked":null}`,
+		},
+		{
 			"Line",
 			Line{},
 			`{"x1":0,"y1":0,"x2":0,"y2":0}`,

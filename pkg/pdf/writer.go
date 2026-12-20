@@ -10,6 +10,7 @@ import (
 	"maps"
 	"math"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -3664,6 +3665,19 @@ func (w *Writer) remediate(
 	if target.begin != nil {
 		target.begin()
 	}
+	// What a limit kept each validation of an output from checking, by the
+	// path of the output it read, so the report gives the one of the output
+	// that stands.
+	uncheckedOf := make(map[string][]models.Unchecked)
+	judge := revalidate
+	revalidate = func(ctx context.Context, r *Reader) ([]error, error) {
+		ctx, entries := compliance.WithUncheckedLedger(ctx)
+		res, err := judge(ctx, r)
+		if err == nil {
+			uncheckedOf[r.filePath()] = entries()
+		}
+		return res, err
+	}
 	unmaterialize, err := w.materialize(ctx, target.method)
 	if err != nil {
 		return nil, err
@@ -4028,7 +4042,11 @@ func (w *Writer) remediate(
 	w.markPreSerialized(tmpPath)
 	w.remediation, w.pdfaClause, w.accessibilityClause = target.method, target.pdfaClause, target.accessibilityClause
 	w.xrefStreamClause = target.xrefStreamClause
-	return &models.RemediationReport{Fixed: dedupeFixes(fixed), Residual: residual, RolledBack: dedupeFixes(rolledBack), FontRefusals: fontRefusals(fonts)}, nil
+	unchecked := uncheckedOf[filepath.Clean(tmpPath)]
+	if unchecked == nil {
+		unchecked = []models.Unchecked{}
+	}
+	return &models.RemediationReport{Fixed: dedupeFixes(fixed), Residual: residual, RolledBack: dedupeFixes(rolledBack), FontRefusals: fontRefusals(fonts), Unchecked: unchecked}, nil
 }
 
 // rewritesRemediation reports whether a remediation that edited doc writes
