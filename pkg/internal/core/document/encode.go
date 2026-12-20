@@ -64,16 +64,18 @@ func encodePdfDocEncoding(s string) ([]byte, bool) {
 // U+00A1-U+00FF pass through, HT/LF/FF/CR are the four low controls Table D.2
 // defines, and [pdfDocEncoding] covers the bytes whose meaning differs from
 // Latin-1. U+00A0 does not pass through: Table D.2 puts the euro sign at 0xA0
-// and has no no-break space. Every other rune is reported unrepresentable,
-// which is the safe answer: the caller then writes UTF-16BE, which can carry
-// anything.
+// and has no no-break space. Nor does U+00AD SOFT HYPHEN: ISO 32000-2 Table
+// D.2 leaves 0xAD undefined, so a reader may drop the byte or read it as
+// anything, where the UTF-16BE form reads the same everywhere. Every other
+// rune is reported unrepresentable, which is the safe answer: the caller then
+// writes UTF-16BE, which can carry anything.
 func pdfDocByte(r rune) (byte, bool) {
 	switch {
 	case r >= 0x20 && r <= 0x7E:
 		return byte(r), true
 	case r == '\t' || r == '\n' || r == '\f' || r == '\r':
 		return byte(r), true
-	case r >= 0xA1 && r <= 0xFF:
+	case r >= 0xA1 && r <= 0xFF && r != 0xAD:
 		return byte(r), true
 	}
 	for b, mapped := range pdfDocEncoding {

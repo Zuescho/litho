@@ -2,6 +2,7 @@ package document
 
 import (
 	"testing"
+	"unicode/utf8"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 )
@@ -56,6 +57,43 @@ func TestPDFDocEncoding_DecodesEveryByteAsTableD2(t *testing.T) {
 		}
 		if got := DecodePdfString(ast.PdfString([]byte{'a', byte(b), 'z'})); got != want {
 			t.Errorf("byte %#02x read as %q, want %q", b, got, want)
+		}
+	}
+}
+
+// TestPDFDocEncoding_EncodesOnlyTableD2Slots pins the encoder against Table
+// D.2 for every rune of the BMP and a few beyond: a rune the encoder writes as
+// one byte must own that byte in the table, a rune the table holds must be
+// written as its byte, and every rune, whichever form it takes, must read
+// back as itself.
+func TestPDFDocEncoding_EncodesOnlyTableD2Slots(t *testing.T) {
+	table, defined := tableD2()
+	slot := make(map[rune]byte, 256)
+	for b := range 256 {
+		if defined[b] {
+			slot[table[b]] = byte(b)
+		}
+	}
+	runes := []rune{0x1F600, 0x10FFFF}
+	for r := rune(0); r <= 0xFFFF; r++ {
+		if utf8.ValidRune(r) {
+			runes = append(runes, r)
+		}
+	}
+	for _, r := range runes {
+		b, ok := pdfDocByte(r)
+		want, has := slot[r]
+		switch {
+		case ok && !has:
+			t.Errorf("rune %U written as byte %#02x, which Table D.2 does not give it", r, b)
+		case !ok && has:
+			t.Errorf("rune %U reported unrepresentable, Table D.2 puts it at %#02x", r, want)
+		case ok && b != want:
+			t.Errorf("rune %U written as %#02x, Table D.2 puts it at %#02x", r, b, want)
+		}
+		s := "a" + string(r) + "z"
+		if got := DecodePdfString(EncodePdfString(s)); got != s {
+			t.Errorf("rune %U round trip gave %q", r, got)
 		}
 	}
 }
