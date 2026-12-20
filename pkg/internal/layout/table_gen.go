@@ -564,8 +564,8 @@ func isSpace(b *box) bool {
 
 // dropSpaces removes the runs of white space between table boxes, and at
 // the start and end of a tabular container (CSS 2.1, 17.2.1, rules 1.3 and
-// 1.4).
-func dropSpaces(kids []*box) []*box {
+// 1.4), and gives back what the boxes it drops were charged.
+func (e *engine) dropSpaces(kids []*box) []*box {
 	var out []*box
 	for i := 0; i < len(kids); {
 		if !isSpace(kids[i]) {
@@ -581,10 +581,21 @@ func dropSpaces(kids []*box) []*box {
 		after := j == len(kids) || kids[j].tpart.tabular()
 		if !before || !after {
 			out = append(out, kids[i:j]...)
+		} else {
+			e.dropBoxes(j - i)
 		}
 		i = j
 	}
 	return out
+}
+
+// dropBoxes gives back the [boxCost] of n white space text boxes the
+// table fix-up dropped. Nothing but the generated children being fixed up
+// holds such a box, and they no longer list it: it is garbage.
+func (e *engine) dropBoxes(n int) {
+	c := int64(n) * boxCost
+	e.mem.Release(c)
+	e.held -= c
 }
 
 // adopt makes kids the children of the block container b: runs of table
@@ -600,7 +611,8 @@ func (e *engine) adopt(b *box, kids []*box) {
 
 // wrapOrphans wraps every run of captions and internal table boxes among
 // the children kids of parent in an anonymous table, an inline-table when
-// inline (CSS 2.1, 17.2.1, rule 3).
+// inline (CSS 2.1, 17.2.1, rule 3). The white space between two boxes of a
+// run is dropped ([engine.dropBoxes]).
 func (e *engine) wrapOrphans(parent *box, kids []*box, inline bool) []*box {
 	found := false
 	for _, k := range kids {
@@ -630,6 +642,7 @@ func (e *engine) wrapOrphans(parent *box, kids []*box, inline bool) []*box {
 				s++
 			}
 			if s > j && s < len(kids) && kids[s].tpart.tabular() {
+				e.dropBoxes(s - j)
 				j = s
 				continue
 			}
@@ -652,7 +665,7 @@ func (e *engine) wrapOrphans(parent *box, kids []*box, inline bool) []*box {
 // fixRow makes kids the children of row: cells as they are, every other
 // run in an anonymous cell (CSS 2.1, 17.2.1, rule 2).
 func (e *engine) fixRow(row *box, kids []*box) {
-	kids = dropSpaces(kids)
+	kids = e.dropSpaces(kids)
 	for i := 0; i < len(kids); {
 		if kids[i].tpart == partCell {
 			kids[i].parent = row
@@ -674,7 +687,7 @@ func (e *engine) fixRow(row *box, kids []*box) {
 // fixGroup makes kids the children of the row group g: rows as they are,
 // every other run in an anonymous row (CSS 2.1, 17.2.1, rule 2).
 func (e *engine) fixGroup(g *box, kids []*box) {
-	kids = dropSpaces(kids)
+	kids = e.dropSpaces(kids)
 	for i := 0; i < len(kids); {
 		if kids[i].tpart == partRow {
 			kids[i].parent = g
@@ -711,7 +724,7 @@ func (e *engine) buildTable(w, t *box, raw []*box) {
 	}
 	td.spansOverflow = e.opts.BrowserRules
 	t.parent = w
-	raw = dropSpaces(raw)
+	raw = e.dropSpaces(raw)
 	var captions, groups, pending, loose []*box
 	flushLoose := func() {
 		if len(loose) == 0 {

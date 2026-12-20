@@ -16,7 +16,8 @@ const MaxBoxes = 1 << 20
 // line boxes ([lineCost]), their glyph runs ([limits.TextCost]) and what
 // it paints ([ditemCost]). A layout
 // pass holds its boxes until the next pass or the end of the layout, which
-// then release them.
+// then release them; the white space boxes the table fix-up drops are
+// given back as it drops them ([engine.dropBoxes]).
 //
 // # Corpus evidence
 //
