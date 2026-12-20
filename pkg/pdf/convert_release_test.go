@@ -87,8 +87,23 @@ func bigODS() string {
 	return flatODF("spreadsheet", pageLayout("pm1", "21cm", "29.7cm", ""), `<style:master-page style:name="Default" style:page-layout-name="pm1"/>`, body.String())
 }
 
+// bigDOCX returns a DOCX document of 2,000 one-line paragraphs, each
+// of a run of ten properties: a body whose XML tree costs more than its
+// layout.
+func bigDOCX(t *testing.T) []byte {
+	t.Helper()
+	var body strings.Builder
+	for i := range 2000 {
+		fmt.Fprintf(&body, `<w:p><w:pPr><w:spacing w:before="0" w:after="0"/><w:ind w:left="0"/><w:jc w:val="left"/><w:rPr><w:b/></w:rPr></w:pPr>`+
+			`<w:r><w:rPr><w:b/><w:i/><w:color w:val="000000"/><w:sz w:val="20"/><w:szCs w:val="20"/><w:u w:val="none"/><w:lang w:val="en-US"/><w:kern w:val="0"/><w:spacing w:val="0"/><w:position w:val="0"/></w:rPr>`+
+			`<w:t>Line %d</w:t></w:r></w:p>`, i)
+	}
+	return []byte(docxOfBody(t, body.String()))
+}
+
 // TestConvert_ReadTreesLeaveTheBudget pins the release of the XML trees a
-// reader is done with: a workbook's sheet trees once each sheet is read.
+// reader is done with: a workbook's sheet trees once each sheet is read,
+// a text document's body once its layout tree is built.
 // Each document
 // converts under a budget that holding every tree at once would pass, to
 // the bytes the default budget writes.
@@ -106,9 +121,11 @@ func TestConvert_ReadTreesLeaveTheBudget(t *testing.T) {
 		limit int64
 	}{
 		// Every tree held, the workbooks peak at 45 and 64 MB; each tree
-		// given back once read, at 35 and 38 MB.
+		// given back once read, at 35 and 38 MB. The body held, the
+		// document peaks at 23.5 MB; given back, at 19.2 MB.
 		"xlsx sheets": {formatXLSX, bigXLSX(t), 40 << 20},
 		"ods sheets":  {formatODS, []byte(bigODS()), 50 << 20},
+		"docx body":   {formatDOCX, bigDOCX(t), 21 << 20},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

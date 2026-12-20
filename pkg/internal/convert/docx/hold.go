@@ -1,6 +1,11 @@
 package docx
 
-import "github.com/gotenberg/litho/pkg/internal/limits"
+import (
+	"slices"
+
+	"github.com/gotenberg/litho/pkg/internal/limits"
+	"github.com/gotenberg/litho/pkg/internal/ooxml"
+)
 
 // paraNodeCost and runNodeCost are what a paragraph and a run of the
 // layout tree cost the conversion's memory budget while the converter
@@ -64,3 +69,106 @@ func (d *document) chargeTree(n int64, what string) {
 	}
 	d.tree.held += n
 }
+
+// elementLive is what an element of a parsed tree holds of the heap
+// once the parse has ended, its strings aside: its node, its attribute
+// slots and its slot in its parent. A parse is charged
+// [limits.XMLElementCost] an element, which covers the parse itself; a
+// tree dropped gives back this share alone, so the account never falls
+// faster than the heap.
+//
+// # Corpus evidence
+//
+//   - probe, docx: the main parts of the docx-report-l and docx-report-m
+//     cost inputs, 202,311 and 38,570 elements, hold 136.4 and 135.8
+//     bytes of live heap an element beside their text.
+const elementLive = 128
+
+// releaseRoot drops the main part's tree once the layout tree is built
+// from it and its sections secs, and gives back the share of the memory
+// budget its elements held ([elementLive]): the body is read once, and
+// the layout and its passes read the layout tree. The text the tree holds
+// stays charged, since the layout tree keeps strings that share its
+// bytes, and so do the elements the document keeps for the headers and
+// footers the layout builds: the VML shape types a shape of theirs may
+// name. The tables keyed by element, which the headers and footers read
+// too, forget the body's elements.
+func (d *document) releaseRoot(secs []*section) {
+	root := d.root
+	if root == nil {
+		return
+	}
+	var after func()
+	if rootReleased != nil {
+		after = rootReleased(root)
+	}
+	d.root = nil
+	// The sections' paragraphs, the line numbering and the table of
+	// contents read the body alone, and are done with it.
+	for _, s := range secs {
+		s.blocks = nil
+	}
+	for i := range d.heightAnchors {
+		d.heightAnchors[i].geo.blocks = nil
+	}
+	d.lineSect, d.lineRead = nil, false
+	if d.toc != nil {
+		d.toc.sources, d.toc.closed = nil, nil
+		for _, f := range d.toc.fields {
+			f.s, f.at.noteSect = nil, nil
+		}
+	}
+	total := d.forgetElements(root)
+	seen := map[*ooxml.Element]bool{}
+	var kept int64
+	var count func(e *ooxml.Element)
+	count = func(e *ooxml.Element) {
+		if e == nil || seen[e] {
+			return
+		}
+		seen[e] = true
+		kept++
+		for _, k := range e.Children {
+			count(k)
+		}
+	}
+	for _, e := range d.vmlTypeElems {
+		count(e)
+	}
+	freed := max(total-kept, 0)
+	d.dropRoot(kept + freed - freed*elementLive/limits.XMLElementCost)
+	if after != nil {
+		after()
+	}
+}
+
+// forgetElements deletes the elements of the tree under root from the
+// tables keyed by element, which would otherwise keep them alive, and
+// returns how many elements the tree holds.
+func (d *document) forgetElements(root *ooxml.Element) int64 {
+	r := d.revisions
+	tables := []map[*ooxml.Element]bool{r.marked, r.markEnd, r.markStart, r.moved}
+	keyed := len(d.fits) > 0 || len(d.captions) > 0 || len(d.noteBuilds) > 0 || slices.ContainsFunc(tables, func(m map[*ooxml.Element]bool) bool { return len(m) > 0 })
+	var n int64
+	stack := []*ooxml.Element{root}
+	for len(stack) > 0 {
+		e := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		n++
+		if keyed {
+			delete(d.fits, e)
+			delete(d.captions, e)
+			delete(d.noteBuilds, e)
+			for _, m := range tables {
+				delete(m, e)
+			}
+		}
+		stack = append(stack, e.Children...)
+	}
+	return n
+}
+
+// rootReleased, when set by a test, is called with the main part's tree
+// before [document.releaseRoot] drops it, and what it returns once the
+// tree is dropped.
+var rootReleased func(root *ooxml.Element) func()

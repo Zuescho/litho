@@ -74,7 +74,7 @@ func (r *reader) worksheet(name string, sh *sheet.Sheet, index int, printed bool
 	// no element of the tree, only strings: the elements are garbage once
 	// they are read, and leave the budget, so a book holds one sheet's
 	// elements at a time beside the strings it read.
-	defer release()
+	defer release(0)
 	ws := &sheetReader{r: r, part: name, sh: sh, index: index, printed: printed}
 	return ws.read(root)
 }

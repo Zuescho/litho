@@ -314,8 +314,10 @@ type document struct {
 	form formState
 	// root is the main part's root, read before the parts it relates to
 	// so that the marked view numbers the authors of its revisions
-	// first.
-	root *ooxml.Element
+	// first; nil once the layout tree is built ([document.releaseRoot]),
+	// and dropRoot gives back what the tree holds of the memory budget.
+	root     *ooxml.Element
+	dropRoot func(kept int64)
 	// revisions rewrites each story part into the tracked-changes view.
 	revisions *revisions
 	// shared holds the styles of the tree's nodes: paragraphs, runs and
@@ -351,7 +353,7 @@ func load(ctx context.Context, pkg *ooxml.Package, fonts *text.Fonts, opts offic
 		settings: settings{defaultTab: 36, math: omml.DefaultSettings()}, shared: css.NewStyles(), tree: &treeHold{mem: limits.BudgetFrom(ctx)},
 		revisions: &revisions{view: opts.TrackedChanges, authors: map[string]int{}, marked: map[*ooxml.Element]bool{}, markEnd: map[*ooxml.Element]bool{}, markStart: map[*ooxml.Element]bool{}, moved: map[*ooxml.Element]bool{}},
 	}
-	if d.root, err = d.part(main); err != nil {
+	if d.root, d.dropRoot, err = d.partReleasable(main); err != nil {
 		return nil, fmt.Errorf("reading the main part: %w", err)
 	}
 	// A package without a theme part takes Office's (ECMA-376 Part 1,
@@ -415,9 +417,19 @@ func load(ctx context.Context, pkg *ooxml.Package, fonts *text.Fonts, opts offic
 // the revisions of a story part rewritten into the tracked-changes view
 // ([revisions.resolve]).
 func (d *document) part(name string) (*ooxml.Element, error) {
-	root, err := d.pkg.ParseXML(d.ctx, name, understood)
+	root, _, err := d.partReleasable(name)
+	return root, err
+}
+
+// partReleasable is [document.part] for a caller that drops the tree
+// before the conversion ends: release gives back what the tree's
+// elements hold of the memory budget, those the tracked-changes view
+// made included, but kept of them, the elements the caller still holds
+// ([ooxml.Package.ParseXMLReleasable]). It is never nil.
+func (d *document) partReleasable(name string) (root *ooxml.Element, release func(kept int64), err error) {
+	root, release, err = d.pkg.ParseXMLReleasable(d.ctx, name, understood)
 	if err != nil {
-		return nil, err
+		return nil, func(int64) {}, err
 	}
 	if root.Space == w {
 		switch root.Local {
@@ -425,12 +437,22 @@ func (d *document) part(name string) (*ooxml.Element, error) {
 			d.revisions.resolve(root, 0)
 			added := d.revisions.added
 			d.revisions.added = 0
-			if err := limits.BudgetFrom(d.ctx).ChargeUnits(added, limits.XMLElementCost, "XML trees"); err != nil {
-				return nil, err
+			mem := limits.BudgetFrom(d.ctx)
+			if err := mem.ChargeUnits(added, limits.XMLElementCost, "XML trees"); err != nil {
+				return nil, func(int64) {}, err
+			}
+			parsed := release
+			release = func(kept int64) {
+				// The view's elements are given back first, then the
+				// parse's but those still held.
+				back := max(added-max(kept, 0), 0)
+				mem.Release(back * limits.XMLElementCost)
+				parsed(kept - (added - back))
+				added -= back
 			}
 		}
 	}
-	return root, nil
+	return root, release, nil
 }
 
 // stop records err as the document's error when it ends the conversion

@@ -89,6 +89,9 @@ type TreeHold struct {
 	text  int64
 }
 
+// Nodes returns the nodes of the tree the hold counts live.
+func (h *TreeHold) Nodes() int64 { return h.nodes }
+
 // Drop gives back what the hold no longer needs once n more of its nodes
 // are garbage.
 func (h *TreeHold) Drop(n int64) {

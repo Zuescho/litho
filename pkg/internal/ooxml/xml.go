@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"math"
 	"slices"
 	"strings"
 
@@ -163,24 +162,25 @@ func (p *Package) ParseXML(ctx context.Context, name string, understood []string
 // ParseXMLReleasable is [Package.ParseXML] for a caller that drops the
 // tree before the conversion ends: release gives back what the parse
 // charged the memory budget for its elements, once the caller holds no
-// element of the tree, nor anything that keeps one alive. The charge of
-// the tree's strings stays, as an [office.TreeHold] keeps it: the caller
-// may keep character data and attribute values, which share no bytes with
-// the elements. It is never nil.
-func (p *Package) ParseXMLReleasable(ctx context.Context, name string, understood []string) (root *Element, release func(), err error) {
+// element of the tree, nor anything that keeps one alive, but kept of
+// them, the elements the caller still holds. The charge of the tree's
+// strings stays, as an [office.TreeHold] keeps it: the caller may keep
+// character data and attribute values, which share no bytes with the
+// elements. It is never nil.
+func (p *Package) ParseXMLReleasable(ctx context.Context, name string, understood []string) (root *Element, release func(kept int64), err error) {
 	// The decoder reads the part as it inflates, one token at a time: no
 	// copy of the part is held, only the tree and one token of at most
 	// office.MaxXMLTokenBytes.
 	rc, err := p.open(name)
 	if err != nil {
-		return nil, func() {}, err
+		return nil, func(int64) {}, err
 	}
 	defer rc.Close() //nolint:errcheck // a read-only zip entry has nothing to flush
 	root, hold, err := parse(ctx, office.NewTokenReader(rc, office.MaxXMLTokenBytes), understood, &p.spent.elements)
 	if err != nil {
-		return nil, func() {}, fmt.Errorf("parsing %s: %w", name, err)
+		return nil, func(int64) {}, fmt.Errorf("parsing %s: %w", name, err)
 	}
-	return root, func() { hold.Drop(math.MaxInt64) }, nil
+	return root, func(kept int64) { hold.Drop(hold.Nodes() - max(kept, 0)) }, nil
 }
 
 // Parse parses data as [Package.ParseXML] does a part, against a budget of

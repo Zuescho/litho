@@ -130,6 +130,7 @@ func (d *document) convert() (*typeset.Document, error) {
 	// one style.
 	layout.ShareStyles(d.ctx, tree, d.shared)
 	d.releaseTree()
+	d.releaseRoot(secs)
 	pg := d.newPages(secs)
 	first := pg.box(layout.PageInfo{Name: secs[0].name})
 	var linesPlaced func([]layout.NumberedLine)

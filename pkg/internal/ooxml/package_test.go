@@ -236,8 +236,8 @@ func TestParseXMLReleasable_KeepsTheStringsCharged(t *testing.T) {
 				t.Fatal(err)
 			}
 			charged := mem.Held() - before
-			release()
-			release()
+			release(0)
+			release(0)
 			text := int64(tc.runs * tc.size)
 			held := mem.Held() - before
 			// The parse charges the elements by the package's thousands, so
@@ -250,5 +250,36 @@ func TestParseXMLReleasable_KeepsTheStringsCharged(t *testing.T) {
 				t.Errorf("the budget holds %d of the %d bytes the parse charged, %d bytes of text", held, charged, text)
 			}
 		})
+	}
+}
+
+// TestParseXMLReleasable_KeepsWhatTheCallerHolds pins that a release
+// keeps charged the elements its caller still holds: of a part of 20,000
+// empty paragraphs, a release that keeps half of them leaves half the
+// elements' charge held, and a second release that keeps none gives the
+// rest back.
+func TestParseXMLReleasable_KeepsWhatTheCallerHolds(t *testing.T) {
+	t.Parallel()
+	parts := minimalPackage()
+	parts["word/document.xml"] = `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>` + strings.Repeat(`<w:p/>`, 20_000) + `</w:body></w:document>`
+	ctx, mem, end := limits.WithBudget(context.Background(), models.Limits{})
+	defer end()
+	p, err := Open(ctx, buildZip(t, parts))
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := mem.Held()
+	_, release, err := p.ParseXMLReleasable(ctx, "word/document.xml", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const kept = 10_000
+	release(kept)
+	if held := mem.Held() - before; held < kept*limits.XMLElementCost {
+		t.Errorf("the budget holds %d bytes after a release that keeps %d elements, under their %d", held, kept, kept*limits.XMLElementCost)
+	}
+	release(0)
+	if held := mem.Held() - before; held >= kept*limits.XMLElementCost {
+		t.Errorf("the budget holds %d bytes after a release that keeps none", held)
 	}
 }
