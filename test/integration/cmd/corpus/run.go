@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/gotenberg/litho/test/integration/fixture"
 )
 
 // FeatureFactory constructs a fresh [Feature] instance. Each (corpus,
@@ -111,6 +113,9 @@ type GoldenBorrower interface {
 	GoldensOf() string
 }
 
+// convertMemoryUsage documents run's --convert-memory.
+const convertMemoryUsage = "Convert every source of the run in this process under this memory budget (pdf models.Limits.MaxConvertMemoryBytes, as 64MiB): a document it refuses fails its cells, one it converts must give the bytes of a run without it. The robustness feature's child conversions keep the default"
+
 // oracleSampleUsage documents the flag run, baseline and check share.
 const oracleSampleUsage = "Run the targets cell's oracles (veraPDF, poppler, pdfcpu) on one fixture in N, by a hash of its ID; 1 runs them on every fixture, 0 on none"
 
@@ -124,9 +129,18 @@ func runRun(ctx context.Context, args []string) int {
 	allowDrift := fs.Bool("allow-version-drift", false, allowVersionDriftUsage)
 	reportDir := fs.String("report-dir", defaultReportDir, reportDirUsage)
 	oracleSample := fs.Int("oracle-sample", defaultOracleSample, oracleSampleUsage)
+	convertMemory := fs.String("convert-memory", "", convertMemoryUsage)
 	if err := fs.Parse(args); err != nil {
 		fmt.Fprintf(os.Stderr, "parsing flags: %v\n", err)
 		return 1
+	}
+	if *convertMemory != "" {
+		n, err := parseMemLimit(*convertMemory)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "--convert-memory: %v\n", err)
+			return 1
+		}
+		fixture.ConvertMemoryBytes = n
 	}
 
 	opts := runOptions{

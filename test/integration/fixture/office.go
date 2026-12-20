@@ -512,6 +512,9 @@ var ReferencePaper = models.Paper{Width: ReferencePaperWidth, Height: ReferenceP
 func (o *Office) Conversion(src io.Reader, extra ...pdf.ConvertOption) (*pdf.Conversion, error) {
 	opts := o.options()
 	opts.common = append(opts.common, extra...)
+	if ConvertMemoryBytes > 0 {
+		opts.common = append(opts.common, pdf.WithConvertLimits(models.Limits{MaxConvertMemoryBytes: ConvertMemoryBytes}))
+	}
 	common := opts.common
 	switch o.Format {
 	case FormatDOCX, FormatODT:

@@ -763,10 +763,20 @@ func (s *Source) LithoOptions() []string {
 	return keys
 }
 
+// ConvertMemoryBytes, when positive, is the memory budget
+// ([models.Limits.MaxConvertMemoryBytes]) of every conversion [Conversion]
+// and [Office.Conversion] make: `corpus run --convert-memory` sets it
+// before the run starts, to check that a document converting under a
+// small budget writes the bytes it writes under the default one.
+var ConvertMemoryBytes int64
+
 // Conversion returns the conversion of src, a document of format, an HTML
 // or a Markdown one, with opts. A Markdown document renders into template,
 // litho's own when it is "".
 func Conversion(format Format, src io.Reader, template string, opts ...pdf.HTMLOption) *pdf.Conversion {
+	if ConvertMemoryBytes > 0 {
+		opts = append(opts, pdf.WithConvertLimits(models.Limits{MaxConvertMemoryBytes: ConvertMemoryBytes}))
+	}
 	if format == FormatMarkdown {
 		all := optionsAs[pdf.MarkdownOption](opts)
 		if template != "" {
