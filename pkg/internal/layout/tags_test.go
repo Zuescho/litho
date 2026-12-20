@@ -1,6 +1,7 @@
 package layout
 
 import (
+	"context"
 	"image/color"
 	"strings"
 	"testing"
@@ -345,5 +346,26 @@ func TestTags_BodyRowsBesideAHeader(t *testing.T) {
 				t.Errorf("structure %s, want %s", got, tc.want)
 			}
 		})
+	}
+}
+
+// TestTags_RunCopiedOnce checks that the painter copies a line's run once
+// to place it, its place in document order set on that copy, not a second
+// time to set it. A tagged line of one word makes 12.3 allocations; a
+// second copy of its run would make 13.3.
+func TestTags_RunCopiedOnce(t *testing.T) {
+	fonts := ahem(t)
+	layout := func(lines int) float64 {
+		words := strings.TrimSpace(strings.Repeat("aa ", lines))
+		return testing.AllocsPerRun(1, func() {
+			res, err := Layout(context.Background(), doc(role("P", el(sty(), txt(inlineSty(), words)))), fonts, Options{Page: page(30, 400), MaxPages: 1000})
+			if err != nil {
+				t.Fatal(err)
+			}
+			res.Release()
+		})
+	}
+	if perLine := (layout(4000) - layout(2000)) / 2000; perLine > 12.8 {
+		t.Errorf("a tagged line of one word made %.2f allocations, want at most 12.8: its run is copied twice", perLine)
 	}
 }

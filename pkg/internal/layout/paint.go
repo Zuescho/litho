@@ -558,6 +558,15 @@ func (p *painter) orderOf(b *box) int {
 	return b.seq
 }
 
+// own sets the Order of c, the painter's own copy of a run of box b that
+// it emits once, to what [ordered] would set it to, so that the display
+// list keeps c rather than a second copy.
+func (p *painter) own(c *typeset.Text, b *box) {
+	if p.capture == nil && c.Parent != nil {
+		c.Order = p.orderOf(b)
+	}
+}
+
 // ordered returns frag with the Order of its fragments that hang from a
 // structure element set to seq, the place of what paints it in document
 // order ([painter.orderOf]), copied where it changes: a float, a
@@ -1632,6 +1641,7 @@ func (p *painter) marker(b *box) {
 		c := *t
 		c.Origin = typeset.Point{X: m.x + t.Origin.X + p.dx, Y: m.baseline + p.dy}
 		c.Parent = m.elem
+		p.own(&c, b)
 		p.emit(b, true, &c, m.baseline-m.ascent, m.baseline, pg)
 	}
 }
@@ -2027,6 +2037,7 @@ func (p *painter) text(it *lineItem, l *lineBox, page int) {
 		c.Glyphs = it.word.glyphs(c.Origin.X+pb.Bleed+pb.Margin[css.Left], it.w, hscale(t))
 	}
 	c.Parent = it.box.elem
+	p.own(&c, it.box)
 	if transposed(p.e.frameOf(it.box)) {
 		mirrorRun(&c)
 	}
