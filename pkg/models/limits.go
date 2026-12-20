@@ -134,7 +134,11 @@ type Limits struct {
 	// [github.com/gotenberg/litho/pkg/pdf.WithStrictLimits] a picture past
 	// it, of any format, fails the conversion with
 	// [github.com/gotenberg/litho/pkg/pdf.ErrConvertInputTooLarge] instead.
-	// Default 100,000,000, at most 2^30.
+	// [github.com/gotenberg/litho/pkg/pdf.Writer.ConvertColors] converts a
+	// larger image a row at a time, to the bytes it converts to under a
+	// larger budget, unless it is a JPEG or a JPEG 2000 image, its soft mask
+	// has a /Matte, or its converted samples pass MaxStreamBytes: it refuses
+	// those. Default 100,000,000, at most 2^30.
 	MaxImagePixels int64 `json:"maxImagePixels"`
 
 	// MaxEmbeddedFileBytes bounds the decoded size of an embedded PDF that

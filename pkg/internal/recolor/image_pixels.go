@@ -68,10 +68,14 @@ func (im *Images) convertPixels(ctx context.Context, label ast.PdfName, stream a
 	if inline && im.cfg.InlineSpace == nil {
 		return stream, ImageUnchanged, fmt.Errorf("%w: an inline image cannot name the target space", ErrImageNotConverted)
 	}
-	width, height, err := im.dimensions(ctx, dict)
+	w64, h64, past, err := im.imageSides(ctx, dict)
 	if err != nil {
 		return stream, ImageUnchanged, err
 	}
+	if past {
+		return im.convertPixelsByRows(ctx, label, stream, sp, resources, page, inline, w64, h64)
+	}
+	width, height := intconv.Clamp(w64), intconv.Clamp(h64)
 	dataMask, err := im.readSMaskInData(ctx, stream, width, height)
 	if err != nil {
 		return stream, ImageUnchanged, err
@@ -85,7 +89,14 @@ func (im *Images) convertPixels(ctx context.Context, label ast.PdfName, stream a
 		}
 		bpc = intconv.Clamp(v)
 	}
-	if out, ok, err := im.convertToIndexed(ctx, stream, sp, resources, page, inline, filterName, width, height, bpc); err != nil {
+	readable := func() error {
+		raw, err := readRawSamples(ctx, im.doc, stream, width, height, 1, bpc)
+		if err == nil && len(raw.data) == 0 {
+			err = fmt.Errorf("the samples hold no byte of the %dx%d image", width, height)
+		}
+		return err
+	}
+	if out, ok, err := im.convertToIndexed(ctx, stream, sp, resources, page, inline, filterName, bpc, readable); err != nil {
 		return stream, ImageUnchanged, err
 	} else if ok {
 		return out, ImageConverted, nil
@@ -138,23 +149,11 @@ func (im *Images) convertPixels(ctx context.Context, label ast.PdfName, stream a
 		return stream, ImageUnchanged, err
 	}
 
-	newDict := maps.Clone(dict)
-	for _, key := range sampleEntries {
-		delete(newDict, key)
-	}
-	newDict["ColorSpace"] = im.cfg.Space
-	if inline {
-		newDict["ColorSpace"] = im.cfg.InlineSpace
-	}
-	newDict["BitsPerComponent"] = ast.PdfInt(outBPC)
-	newDict["Filter"] = outFilter
-	if parms != nil {
-		newDict["DecodeParms"] = parms
-	}
+	newDict := im.convertedDict(dict, inline, outBPC, outFilter, parms)
 	if err := im.attachDataMask(newDict, dataMask, width, height); err != nil {
 		return stream, ImageUnchanged, err
 	}
-	if err := im.rewriteMasks(ctx, label, newDict, raw, matte, px.matteTarget); err != nil {
+	if err := im.rewriteMasks(ctx, newDict, matte, px.matteTarget, colourKeyOf(label, raw, im.doc.Limits().MaxImagePixels)); err != nil {
 		return stream, ImageUnchanged, err
 	}
 	im.recordSize(ctx, stream, filterName, len(encoded))
@@ -164,19 +163,60 @@ func (im *Images) convertPixels(ctx context.Context, label ast.PdfName, stream a
 // dimensions reads an image's /Width and /Height and holds them to the
 // document's pixel budget.
 func (im *Images) dimensions(ctx context.Context, dict ast.PdfDict) (int, int, error) {
+	w, h, past, err := im.imageSides(ctx, dict)
+	if err != nil {
+		return 0, 0, err
+	}
+	if past {
+		return 0, 0, im.pastBudget(w, h, "")
+	}
+	return intconv.Clamp(w), intconv.Clamp(h), nil
+}
+
+// imageSides reads an image's /Width and /Height, refusing a side that is
+// not positive, and reports whether the image is past the document's pixel
+// budget.
+func (im *Images) imageSides(ctx context.Context, dict ast.PdfDict) (int64, int64, bool, error) {
 	w, err := document.ResolveInt(ctx, im.doc, dict["Width"])
 	if err != nil {
-		return 0, 0, fmt.Errorf("%w: /Width: %w", ErrImageNotConverted, err)
+		return 0, 0, false, fmt.Errorf("%w: /Width: %w", ErrImageNotConverted, err)
 	}
 	h, err := document.ResolveInt(ctx, im.doc, dict["Height"])
 	if err != nil {
-		return 0, 0, fmt.Errorf("%w: /Height: %w", ErrImageNotConverted, err)
+		return 0, 0, false, fmt.Errorf("%w: /Height: %w", ErrImageNotConverted, err)
 	}
-	maxPixels := im.doc.Limits().MaxImagePixels
-	if w <= 0 || h <= 0 || int64(w) > maxPixels/int64(h) {
-		return 0, 0, fmt.Errorf("%w: %dx%d pixels, past the image budget of %d", ErrImageNotConverted, w, h, maxPixels)
+	if w <= 0 || h <= 0 {
+		return 0, 0, false, im.pastBudget(int64(w), int64(h), "")
 	}
-	return intconv.Clamp(w), intconv.Clamp(h), nil
+	return int64(w), int64(h), int64(w) > im.doc.Limits().MaxImagePixels/int64(h), nil
+}
+
+// pastBudget returns the error of an image of w x h pixels refused at the
+// pixel budget, why naming what keeps it from being read by rows.
+func (im *Images) pastBudget(w, h int64, why string) error {
+	if why != "" {
+		why = ", " + why
+	}
+	return fmt.Errorf("%w: %dx%d pixels, past the image budget of %d%s", ErrImageNotConverted, w, h, im.doc.Limits().MaxImagePixels, why)
+}
+
+// convertedDict returns a copy of dict describing converted samples of bpc
+// bits a component in the target space, under filter and parms.
+func (im *Images) convertedDict(dict ast.PdfDict, inline bool, bpc int, filter ast.PdfName, parms ast.PdfDict) ast.PdfDict {
+	newDict := maps.Clone(dict)
+	for _, key := range sampleEntries {
+		delete(newDict, key)
+	}
+	newDict["ColorSpace"] = im.cfg.Space
+	if inline {
+		newDict["ColorSpace"] = im.cfg.InlineSpace
+	}
+	newDict["BitsPerComponent"] = ast.PdfInt(bpc)
+	newDict["Filter"] = filter
+	if parms != nil {
+		newDict["DecodeParms"] = parms
+	}
+	return newDict
 }
 
 // measureDCT takes a JPEG's component count from its decoded samples, as
@@ -274,6 +314,31 @@ func grayPlane(img image.Image) []uint8 {
 	return out
 }
 
+// colourKey returns the stencil mask a colour-key /Mask of ranges keys
+// describes over an image's samples, compressed under FlateDecode with its
+// width and height, or false when no sample falls in the ranges. Its error
+// wraps [ErrImageNotConverted].
+type colourKey func(keys []int) (stencil []byte, width, height int, masked bool, err error)
+
+// colourKeyOf is the [colourKey] of raw, samples held whole.
+func colourKeyOf(label ast.PdfName, raw rawSamples, maxPixels int64) colourKey {
+	return func(keys []int) ([]byte, int, int, bool, error) {
+		plane, err := imgpaint.ColorKey(raw.data, raw.width, raw.height, raw.comps, raw.bpc, keys, maxPixels)
+		if err != nil {
+			return nil, 0, 0, false, fmt.Errorf("%w: %s colour key: %w", ErrImageNotConverted, label, err)
+		}
+		stencil, masked := packStencil(plane)
+		if !masked {
+			return nil, 0, 0, false, nil
+		}
+		compressed, _, err := flateCompress(stencil, -1)
+		if err != nil {
+			return nil, 0, 0, false, fmt.Errorf("%w: compressing the stencil mask: %w", ErrImageNotConverted, err)
+		}
+		return compressed, plane.Width, plane.Height, true, nil
+	}
+}
+
 // rewriteMasks fixes the masks of a converted image, whose dictionary dict
 // is a copy carrying the source's /SMask and /Mask.
 //
@@ -286,8 +351,9 @@ func grayPlane(img image.Image) []uint8 {
 // which no longer exist. The image's /SMask overrides it (Table 89), so with
 // one present it is dropped. Otherwise it becomes the stencil mask it
 // describes, an explicit mask (8.9.6.3), which every PDF version since 1.3
-// reads and PDF/A-1 permits, where a soft mask would need PDF 1.4.
-func (im *Images) rewriteMasks(ctx context.Context, label ast.PdfName, dict ast.PdfDict, raw rawSamples, matte *matteData, matteTarget []float64) error {
+// reads and PDF/A-1 permits, where a soft mask would need PDF 1.4. key
+// builds that stencil from the source's samples.
+func (im *Images) rewriteMasks(ctx context.Context, dict ast.PdfDict, matte *matteData, matteTarget []float64, key colourKey) error {
 	if matte != nil {
 		md := maps.Clone(matte.mask.Dict)
 		arr := make(ast.PdfArray, len(matteTarget))
@@ -324,25 +390,20 @@ func (im *Images) rewriteMasks(ctx context.Context, label ast.PdfName, dict ast.
 		}
 		keys[i] = intconv.Clamp(n)
 	}
-	plane, err := imgpaint.ColorKey(raw.data, raw.width, raw.height, raw.comps, raw.bpc, keys, im.doc.Limits().MaxImagePixels)
+	compressed, width, height, masked, err := key(keys)
 	if err != nil {
-		return fmt.Errorf("%w: %s colour key: %w", ErrImageNotConverted, label, err)
+		return err
 	}
-	stencil, masked := packStencil(plane)
 	if !masked {
 		// No sample falls in the ranges: the key masks nothing.
 		delete(dict, "Mask")
 		return nil
 	}
-	compressed, _, err := flateCompress(stencil, -1)
-	if err != nil {
-		return fmt.Errorf("%w: compressing the stencil mask: %w", ErrImageNotConverted, err)
-	}
 	dict["Mask"] = im.alloc.Alloc(ast.NewStream(ast.PdfDict{
 		"Type":             ast.PdfName("XObject"),
 		"Subtype":          ast.PdfName("Image"),
-		"Width":            ast.PdfInt(plane.Width),
-		"Height":           ast.PdfInt(plane.Height),
+		"Width":            ast.PdfInt(width),
+		"Height":           ast.PdfInt(height),
 		"ImageMask":        ast.PdfBool(true),
 		"BitsPerComponent": ast.PdfInt(1),
 		"Filter":           ast.PdfName("FlateDecode"),
@@ -393,6 +454,16 @@ type pixelConverter struct {
 
 	matte       *matteData
 	matteTarget []float64
+
+	// The scratch and the memo [pixelConverter.start] sets up, which
+	// [pixelConverter.convertRow] keeps from one row to the next.
+	in       []float64
+	res      []float64
+	values   []uint32
+	useMemo  bool
+	shift    int
+	memoKeys []uint64
+	memoVals []byte
 }
 
 // run returns the converted samples, rows of width x tc components at
@@ -401,58 +472,68 @@ func (p *pixelConverter) run(ctx context.Context) ([]byte, error) {
 	r := p.raw
 	pixelBytes := p.tc * p.outBytes
 	out := make([]byte, r.width*r.height*pixelBytes)
-	in := make([]float64, r.comps)
-	res := make([]float64, p.tc)
-	values := make([]uint32, r.comps)
-
-	// A pixel of fewer than 64 bits of samples is its own memo key; the
-	// preblended samples of a matted image depend on its opacity too, so it
-	// is converted pixel by pixel.
-	useMemo := p.matte == nil && r.comps*r.bpc < 64
-	var memoKeys []uint64
-	var memoVals []byte
-	// The slot is the top shift bits of the hash.
-	shift := 64
-	if useMemo {
-		slotBits := min(memoBits, bits.Len(uint(r.width*r.height-1)))
-		shift -= slotBits
-		memoKeys = make([]uint64, 1<<slotBits)
-		memoVals = make([]byte, (1<<slotBits)*pixelBytes)
-	}
-
+	p.start()
 	rowBytes := r.rowBytes()
 	for y := range r.height {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		dst := out[y*r.width*pixelBytes : (y+1)*r.width*pixelBytes]
-		row := r.data[y*rowBytes : (y+1)*rowBytes]
-		for x := range r.width {
-			var key uint64
-			for c := range r.comps {
-				values[c] = r.sample(row, x*r.comps+c)
-				key = key<<r.bpc | uint64(values[c])
-			}
-			px := dst[x*pixelBytes : (x+1)*pixelBytes]
-			if useMemo {
-				// The key is stored plus one so the zero key is told from
-				// an empty slot.
-				slot := int((key * memoMultiplier) >> shift) //nolint:gosec // fits int: below 1 << memoBits.
-				if memoKeys[slot] == key+1 {
-					copy(px, memoVals[slot*pixelBytes:(slot+1)*pixelBytes])
-					continue
-				}
-				p.convertPixel(values, in, res, y*r.width+x)
-				p.quantize(res, px)
-				memoKeys[slot] = key + 1
-				copy(memoVals[slot*pixelBytes:], px)
-				continue
-			}
-			p.convertPixel(values, in, res, y*r.width+x)
-			p.quantize(res, px)
-		}
+		p.convertRow(out[y*r.width*pixelBytes:(y+1)*r.width*pixelBytes], r.data[y*rowBytes:(y+1)*rowBytes], y)
 	}
 	return out, nil
+}
+
+// start sets up the scratch and the memo of the conversion. The memo only
+// remembers conversions, so the result is the same whatever it holds.
+func (p *pixelConverter) start() {
+	r := p.raw
+	pixelBytes := p.tc * p.outBytes
+	p.in = make([]float64, r.comps)
+	p.res = make([]float64, p.tc)
+	p.values = make([]uint32, r.comps)
+	// A pixel of fewer than 64 bits of samples is its own memo key; the
+	// preblended samples of a matted image depend on its opacity too, so it
+	// is converted pixel by pixel.
+	p.useMemo = p.matte == nil && r.comps*r.bpc < 64
+	// The slot is the top shift bits of the hash.
+	p.shift = 64
+	if p.useMemo {
+		slotBits := min(memoBits, bits.Len64(uint64(r.width)*uint64(r.height)-1)) //nolint:gosec // width and height are positive.
+		p.shift -= slotBits
+		p.memoKeys = make([]uint64, 1<<slotBits)
+		p.memoVals = make([]byte, (1<<slotBits)*pixelBytes)
+	}
+}
+
+// convertRow converts row y of the raw samples, row, into dst, width x tc
+// components at outBytes bytes each. [pixelConverter.start] runs first.
+func (p *pixelConverter) convertRow(dst, row []byte, y int) {
+	r := p.raw
+	pixelBytes := p.tc * p.outBytes
+	for x := range r.width {
+		var key uint64
+		for c := range r.comps {
+			p.values[c] = r.sample(row, x*r.comps+c)
+			key = key<<r.bpc | uint64(p.values[c])
+		}
+		px := dst[x*pixelBytes : (x+1)*pixelBytes]
+		if p.useMemo {
+			// The key is stored plus one so the zero key is told from
+			// an empty slot.
+			slot := int((key * memoMultiplier) >> p.shift) //nolint:gosec // fits int: below 1 << memoBits.
+			if p.memoKeys[slot] == key+1 {
+				copy(px, p.memoVals[slot*pixelBytes:(slot+1)*pixelBytes])
+				continue
+			}
+			p.convertPixel(p.values, p.in, p.res, y*r.width+x)
+			p.quantize(p.res, px)
+			p.memoKeys[slot] = key + 1
+			copy(p.memoVals[slot*pixelBytes:], px)
+			continue
+		}
+		p.convertPixel(p.values, p.in, p.res, y*r.width+x)
+		p.quantize(p.res, px)
+	}
 }
 
 // convertPixel converts the raw samples values of pixel i into res.
@@ -604,8 +685,9 @@ func (im *Images) convertJPXColour(ctx context.Context, label ast.PdfName, strea
 // It reports false, to convert pixel by pixel, for a DCTDecode or JPXDecode
 // image, whose codestream rather than its dictionary says how many
 // components it has, and for one whose soft mask has a /Matte, which is in
-// the image's own space.
-func (im *Images) convertToIndexed(ctx context.Context, stream ast.PdfStream, sp imageSpace, resources, page ast.PdfDict, inline bool, filterName ast.PdfName, width, height, bpc int) (ast.PdfStream, bool, error) {
+// the image's own space. readable reports why the samples do not decode,
+// or nil when they do.
+func (im *Images) convertToIndexed(ctx context.Context, stream ast.PdfStream, sp imageSpace, resources, page ast.PdfDict, inline bool, filterName ast.PdfName, bpc int, readable func() error) (ast.PdfStream, bool, error) {
 	dict := stream.Dict
 	if sp.comps != 1 || bpc > 8 || filterName == "DCTDecode" || filterName == "JPXDecode" {
 		return stream, false, nil
@@ -622,10 +704,7 @@ func (im *Images) convertToIndexed(ctx context.Context, stream ast.PdfStream, sp
 	}
 	// The samples are kept, but only samples that decode are: what the
 	// pixel path refuses, this path refuses too.
-	if raw, err := readRawSamples(ctx, im.doc, stream, width, height, 1, bpc); err != nil || len(raw.data) == 0 {
-		if err == nil {
-			err = fmt.Errorf("the samples hold no byte of the %dx%d image", width, height)
-		}
+	if err := readable(); err != nil {
 		return stream, false, fmt.Errorf("%w: %w", ErrImageNotConverted, err)
 	}
 	target := im.cfg.Space
