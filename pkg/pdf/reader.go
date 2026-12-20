@@ -89,6 +89,14 @@ func WithPassword(password string) OpenOption {
 // WithOCREngine injects an OCR backend (e.g., Tesseract, Google Cloud Vision).
 // When set, [Reader.ExtractText] automatically hands off scanned image pages to the
 // OCR engine instead of returning [ErrRequiresOCR].
+//
+// A page that shows one image within the MaxImagePixels of [WithLimits]
+// hands the engine that image, decoded at its own size. A page of several
+// images, such as a scan stored as strips or tiles, or of one image past that
+// budget, hands it the page drawn whole at 300 dpi over white paper, or at
+// the lower resolution that fits MaxRenderPixels, as [Reader.RenderPage]
+// draws it. A page whose drawing leaves an image out fails with
+// [ErrOCRFailed].
 func WithOCREngine(engine plugins.OCREngine) OpenOption {
 	return func(o *openOpts) {
 		o.ocr = engine
@@ -2282,33 +2290,4 @@ func declaredRect(arr ast.PdfArray) *[4]float64 {
 	}
 	rect := boxToRect(arr)
 	return &rect
-}
-
-// runOCR extracts the largest image from the page, decodes it, and passes it
-// to the injected OCR engine.
-func (r *Reader) runOCR(ctx context.Context, page *document.Page, images []models.ImageMeta) (string, error) {
-	// Find the largest image by pixel area.
-	bestArea := 0
-	bestName := ""
-	for _, img := range images {
-		area := img.Width * img.Height
-		if area > bestArea {
-			bestArea = area
-			bestName = img.Filename
-		}
-	}
-	if bestName == "" {
-		return "", ErrRequiresOCR
-	}
-
-	img, err := pdfimage.DecodeImage(ctx, r.doc, page, ast.PdfName(bestName))
-	if err != nil {
-		return "", fmt.Errorf("%w: image decode failed: %v", ErrOCRFailed, err)
-	}
-
-	text, err := r.ocr.Extract(img)
-	if err != nil {
-		return "", fmt.Errorf("%w: %v", ErrOCRFailed, err)
-	}
-	return text, nil
 }
