@@ -773,7 +773,7 @@ func (p *Paragraph) shapeSegment(ctx context.Context, st *layoutState, text []ru
 				piece.Direction = di.DirectionRTL
 			}
 			inputs := st.splitByFace(piece, idx, seqs)
-			if ss.style.Fallback.rule() == FallbackChromium {
+			if r := ss.style.Fallback.rule(); r == FallbackChromium || r == FallbackExcel {
 				inputs = st.spacesOwnFace(inputs, text, idx)
 			}
 			if o := ss.style.Orientation; o != OrientNone {

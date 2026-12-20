@@ -581,6 +581,57 @@ func eastAsianFallback(families []string) []string {
 	return nil
 }
 
+// excelHangulFaces are the faces Excel prints the Hangul of a run in, by
+// the key of the Japanese face of Windows it prints the run's kana in:
+// Malgun Gothic for MS Gothic, Batang for MS Mincho. Dotum follows Malgun
+// Gothic: a Korean sans-serif face of Windows whose Hangul is 1 em wide, as
+// Malgun Gothic's is, where the Noto CJK faces that draw Hangul when
+// neither is installed set it 0.92 em wide.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: xlsx-cjk-theme and xlsx-cjk-named print the Hangul of
+//     the cells whose kana they print in MS Gothic in Malgun Gothic, and
+//     xlsx-cjk-named, xlsx-cjk-faces, xlsx-cjk-faces2 and
+//     xlsx-cjk-theme-tnr the Hangul of those whose kana they print in MS
+//     Mincho in Batang, both 11.04 wide at 11.04 points.
+var excelHangulFaces = map[string][]string{
+	familyKey("MS Gothic"): {"Malgun Gothic", "Dotum"},
+	familyKey("MS Mincho"): {"Batang"},
+}
+
+// hangulFallback returns the keys a Hangul character tries first under
+// [FallbackExcel], after the primary face's family. A list that names a
+// face of [officeEastAsianFaces] before any face of [excelHangulFaces]
+// tries what [eastAsianFallback] gives. A list that names a face of
+// excelHangulFaces first tries that face's Korean faces, each with its
+// aliases, then the Noto CJK families of the first one's design and
+// script, sans-serif second. Both stop at a generic family. It returns nil
+// when families names neither.
+func hangulFallback(families []string) []string {
+	for _, name := range families {
+		if genericOf(name) != genericNone {
+			return nil
+		}
+		if OfficeEastAsianFamily(name) {
+			return eastAsianFallback(families)
+		}
+		linked, ok := excelHangulFaces[englishFamilyKey(familyKey(name))]
+		if !ok {
+			continue
+		}
+		first := officeEastAsianFaces[familyKey(linked[0])]
+		var l familyList
+		for _, k := range linked {
+			l.addWithAliases(k)
+		}
+		l.add(familyKey(cjkFamily(first.g, first.region)))
+		l.add(familyKey(cjkFamily(genericSansSerif, first.region)))
+		return slices.Clip(l.keys)
+	}
+	return nil
+}
+
 // OfficeEastAsianFamily reports whether name, in English or in its own
 // script ([localizedFamilies]), is a face of [officeEastAsianFaces].
 // Spaces and case do not count. It allocates nothing.
@@ -589,8 +640,12 @@ func OfficeEastAsianFamily(name string) bool {
 		if !foldedEqual(name, p[0]) && !foldedEqual(name, p[1]) {
 			continue
 		}
-		_, ok := officeEastAsianFaces[familyKey(p[0])]
-		return ok
+		for key := range officeEastAsianFaces {
+			if foldedEqual(p[0], key) {
+				return true
+			}
+		}
+		return false
 	}
 	return false
 }
@@ -918,6 +973,27 @@ const (
 	// [BrowserFamilies] may have given a serif family the document did not
 	// name.
 	FallbackLibreOffice
+	// FallbackExcel follows Excel, which links one face to each East Asian
+	// script. It is [FallbackFontconfig], with two differences:
+	//
+	//   - a space separator the primary face holds is set in that face,
+	//     whatever face the text around it takes, as under
+	//     FallbackChromium;
+	//   - a Hangul character of a run whose list names MS Gothic or MS
+	//     Mincho tries the Korean face Excel links to it first, after the
+	//     primary face ([hangulFallback]).
+	//
+	// # Corpus evidence
+	//
+	//   - probe, xlsx: xlsx-cjk-theme, xlsx-cjk-named: Excel prints the
+	//     spaces between the Hangul, Han and kana words of cells of Calibri
+	//     2.50 wide at 11.04 points, in Calibri. It prints those of Arial and
+	//     of a face it does not hold 3.07 wide, in Arial.
+	//   - probe, xlsx: the same prints, xlsx-cjk-faces and xlsx-cjk-faces2:
+	//     Excel prints the Hangul of a cell whose kana it prints in MS Gothic
+	//     in Malgun Gothic, and the Hangul of one whose kana it prints in MS
+	//     Mincho in Batang, 11.04 wide at 11.04 points.
+	FallbackExcel
 )
 
 // fallbackRuleBits are the low bits of a [Fallback] that name its rule;

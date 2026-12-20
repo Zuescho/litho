@@ -271,6 +271,7 @@ func TestShape_SpaceTakesTheFirstFaceThatHoldsIt(t *testing.T) {
 	}{
 		{"Chromium", FallbackChromium, spaceAdvance},
 		{"fontconfig", FallbackFontconfig, 3 * spaceAdvance},
+		{"Excel", FallbackExcel, spaceAdvance},
 	} {
 		s := Style{Families: BrowserFamilies([]string{"serif"}, ""), Fallback: tc.fallback, Size: 10}
 		p := shape(t, f, []ParagraphRun{{Text: "日 日", Style: s}}, ParagraphOptions{})
@@ -423,6 +424,56 @@ func TestLayout_KoreanFacesFallBackByTheirDesign(t *testing.T) {
 	} {
 		s := Style{Families: BrowserFamilies(tc.named, ""), Fallback: tc.fallback, Lang: tc.lang, Size: 10}
 		if got := drawnBy(t, tc.f, "A"+string(hangul), s); !strings.Contains(got, tc.want) {
+			t.Errorf("%s: drawn with %s, want %s", tc.name, got, tc.want)
+		}
+	}
+}
+
+// TestLayout_ExcelHangulTakesTheKoreanFaces locks that under
+// [FallbackExcel] a Hangul character of a run whose list names MS Gothic
+// takes Malgun Gothic, then Dotum, then the Noto CJK face of their design,
+// before MS Gothic itself, and one whose list names MS Mincho the serif
+// one; that the run's other characters keep their faces; and that under
+// fontconfig's rule MS Gothic draws the Hangul too.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: xlsx-cjk-theme, xlsx-cjk-named: Excel prints the
+//     Hangul of cells whose kana it prints in MS Gothic in Malgun Gothic,
+//     and xlsx-cjk-faces that of cells whose kana it prints in MS Mincho in
+//     Batang.
+func TestLayout_ExcelHangulTakesTheKoreanFaces(t *testing.T) {
+	t.Parallel()
+	const hangul, han, kana = '한', '日', 'あ'
+	faces := []fontFile{
+		{name: "a_liberation_sans.ttf", data: familyFace("Liberation Sans", "Regular", 400, false)},
+		{name: "b_ms_gothic.ttf", data: familyFace("MS Gothic", "Regular", 400, false, kana, hangul)},
+		{name: "c_sans_jp.ttf", data: familyFace("Noto Sans CJK JP", "Regular", 400, false, han)},
+		{name: "e_serif_kr.ttf", data: familyFace("Noto Serif CJK KR", "Regular", 400, false, hangul, han)},
+		{name: "f_sans_kr.ttf", data: familyFace("Noto Sans CJK KR", "Regular", 400, false, hangul, han)},
+	}
+	without := newTestFonts(t, faces...)
+	with := newTestFonts(t, append(faces, fontFile{name: "h_dotum.ttf", data: familyFace("Dotum", "Regular", 400, false, hangul, han)})...)
+	gothic := []string{"Arial", "MS Gothic"}
+	for _, tc := range []struct {
+		name     string
+		f        *Fonts
+		fallback Fallback
+		named    []string
+		text     rune
+		want     string
+	}{
+		{"Hangul, Dotum installed", with, FallbackExcel, gothic, hangul, "h_dotum"},
+		{"Hangul, no Korean face", without, FallbackExcel, gothic, hangul, "f_sans_kr"},
+		{"Hangul, MS Mincho", without, FallbackExcel, []string{"Times New Roman", "MS Mincho"}, hangul, "e_serif_kr"},
+		{"kana", with, FallbackExcel, gothic, kana, "b_ms_gothic"},
+		{"Han the kana face lacks", with, FallbackExcel, gothic, han, "c_sans_jp"},
+		{"Han of 돋움", without, FallbackExcel, []string{"돋움", "Arial"}, han, "f_sans_kr"},
+		{"Hangul of 돋움", without, FallbackExcel, []string{"돋움", "Arial"}, hangul, "f_sans_kr"},
+		{"Hangul under fontconfig", with, FallbackFontconfig, gothic, hangul, "b_ms_gothic"},
+	} {
+		s := Style{Families: BrowserFamilies(tc.named, ""), Fallback: tc.fallback, Size: 10}
+		if got := drawnBy(t, tc.f, "A"+string(tc.text), s); !strings.Contains(got, tc.want) {
 			t.Errorf("%s: drawn with %s, want %s", tc.name, got, tc.want)
 		}
 	}

@@ -793,7 +793,29 @@ func TestOfficeEastAsianFamily(t *testing.T) {
 			t.Errorf("OfficeEastAsianFamily(%q) = %v, want %v", name, got, want)
 		}
 	}
-	if n := testing.AllocsPerRun(100, func() { OfficeEastAsianFamily("Times New Roman") }); n != 0 {
-		t.Errorf("%v allocations, want none", n)
+	for _, name := range []string{"Times New Roman", "MS Gothic", "Dotum"} {
+		if n := testing.AllocsPerRun(100, func() { OfficeEastAsianFamily(name) }); n != 0 {
+			t.Errorf("%s: %v allocations, want none", name, n)
+		}
+	}
+}
+
+// TestHangulFallback locks the keys a Hangul character tries first under
+// [FallbackExcel].
+func TestHangulFallback(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		named []string
+		want  []string
+	}{
+		{[]string{"Calibri", "Arial", "MS Gothic", "serif"}, []string{"malgungothic", "맑은고딕", "dotum", "돋움", "notosanscjkkr"}},
+		{[]string{"Times New Roman", "Arial", "MS Mincho"}, []string{"batang", "바탕", "notoserifcjkkr", "notosanscjkkr"}},
+		{[]string{"돋움", "MS Gothic"}, []string{"돋움", "dotum", "notosanscjkkr"}},
+		{[]string{"Calibri", "serif", "MS Gothic"}, nil},
+		{[]string{"Calibri", "Arial"}, nil},
+	} {
+		if got := hangulFallback(tc.named); !slices.Equal(got, tc.want) {
+			t.Errorf("hangulFallback(%q) = %q, want %q", tc.named, got, tc.want)
+		}
 	}
 }

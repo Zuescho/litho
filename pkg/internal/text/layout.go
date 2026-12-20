@@ -192,7 +192,7 @@ type DefaultInstance struct {
 //   - the families fontconfig prefers for the character's script: the
 //     generic list of the rule's generic family for Latin, Greek and
 //     Cyrillic (the style's first, sans-serif without one, for
-//     [FallbackFontconfig]); the Noto CJK families for Han, kana, Hangul
+//     [FallbackFontconfig] and [FallbackExcel]); the Noto CJK families for Han, kana, Hangul
 //     and Bopomofo, the one of [Style.Lang] first, else Japanese first
 //     (Simplified Chinese for [FallbackLibreOffice]); DejaVu Sans, Noto
 //     Sans Arabic and Noto Naskh Arabic for Arabic; DejaVu Sans and Noto
@@ -547,7 +547,7 @@ func (f *Fonts) setFallback(s *styleState, style Style) {
 		if p.region == "" {
 			p.region = "SC"
 		}
-	case FallbackFontconfig:
+	case FallbackFontconfig, FallbackExcel:
 		return
 	}
 	var l familyList
@@ -764,9 +764,12 @@ func (st *layoutState) fallback(s *styleState, script language.Script, r rune, n
 		g = p.cjkGeneric
 	}
 	lists := [...][]string{s.primary.keys, nil, p.fallback, scriptFamilies(script, g, p.region), p.system, fallbackFamilies, nil}
-	if !isCJKScript(script) {
+	switch rule := s.style.Fallback.rule(); {
+	case !isCJKScript(script):
 		lists[len(lists)-1] = p.languageCJK
-	} else if s.style.Fallback.rule() == FallbackFontconfig {
+	case rule == FallbackExcel && script == language.Hangul:
+		lists[1] = hangulFallback(s.style.Families)
+	case rule == FallbackFontconfig, rule == FallbackExcel:
 		lists[1] = eastAsianFallback(s.style.Families)
 	}
 	emoji := n.pres == presentEmoji || n.pres == presentDefaultEmoji
@@ -1050,7 +1053,7 @@ func (st *layoutState) paragraph(ctx context.Context, para []rune, styleOf []int
 			}
 			piece.FontFeatures = s.style.features()
 			inputs := st.splitByFace(piece, idx, seqs)
-			if s.style.Fallback.rule() == FallbackChromium {
+			if r := s.style.Fallback.rule(); r == FallbackChromium || r == FallbackExcel {
 				inputs = st.spacesOwnFace(inputs, para, idx)
 			}
 			for _, in := range inputs {
@@ -1112,7 +1115,9 @@ func (st *layoutState) paragraph(ctx context.Context, para []rune, styleOf []int
 // alone between its characters takes a fallback face (CSS Fonts 4, 5.4:
 // each character matches the first font that supports it). A space the
 // primary face lacks at the edge of its text stays there: which face
-// Chromium gives it beside a fallback stretch is not settled.
+// Chromium gives it beside a fallback stretch is not settled. Excel sets
+// a space between East Asian words in the primary face too
+// ([FallbackExcel]).
 //
 // # Corpus evidence
 //
