@@ -157,6 +157,11 @@ func (r *reader) decodePicture(el *odf.Element) *layout.Picture {
 	if dx, dy, ok := office.Density(data); ok {
 		pic.Width, pic.Height = float64(cfg.Width)*72/dx, float64(cfg.Height)*72/dy
 	}
+	if limits.Stops(tooLarge) {
+		// Strict limits: the picture is not read reduced.
+		r.stop(fmt.Errorf("%s: %w", odf.PictureLabel(el.A(odf.NSXLink, "href")), tooLarge))
+		return nil
+	}
 	if tooLarge != nil {
 		pic, _ = r.reducedPicture(pic, data, tooLarge)
 		return pic

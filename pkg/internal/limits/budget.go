@@ -52,6 +52,10 @@ type Budget struct {
 	// trace, nil unless [Budget.Trace] turned it on, follows the account
 	// by what it holds.
 	trace *Trace
+
+	// strict, set by [Budget.HoldPictures] before the conversion starts,
+	// fails a picture past a limit instead of reading it reduced.
+	strict bool
 }
 
 // budgetKey addresses the Budget [WithBudget] installs on a context.
@@ -86,16 +90,41 @@ func (b *Budget) Limits() models.Limits {
 	return b.limits
 }
 
+// HoldPictures makes b fail a picture past a limit instead of reading it
+// reduced: [Budget.CheckPicture] refuses a picture past
+// [models.Limits.MaxImagePixels] for the whole conversion, and
+// [Budget.PictureDecodeFits] lets every picture be decoded whole, so the
+// account refuses one the budget cannot hold. The caller calls it once,
+// before the conversion's goroutines start. A nil b is left as it is.
+func (b *Budget) HoldPictures() {
+	if b != nil {
+		b.strict = true
+	}
+}
+
+// HoldsPictures reports whether [Budget.HoldPictures] was called on b.
+func (b *Budget) HoldsPictures() bool {
+	return b != nil && b.strict
+}
+
 // CheckPicture checks a picture of w by h pixels against
 // [models.Limits.MaxImagePixels], failing with an error wrapping
 // [ErrPictureTooLarge] past it or for a side that is not positive. A
 // picture written as it is (a JPEG) is checked and costs nothing more; a
 // decoded one is charged by [Budget.ChargePicture].
+//
+// Under [Budget.HoldPictures] the error past the cap wraps [ErrPictureLimit]
+// too, which stops the conversion ([Stops]), and the refusal sticks as a
+// refused charge does: a site that leaves the picture out still fails the
+// conversion.
 func (b *Budget) CheckPicture(w, h int) error {
 	if w <= 0 || h <= 0 {
 		return fmt.Errorf("%w: a %d by %d picture", ErrPictureTooLarge, w, h)
 	}
 	if capPx := b.Limits().MaxImagePixels; int64(w)*int64(h) > capPx {
+		if b.HoldsPictures() {
+			return b.refuse(fmt.Errorf("%w: %w: a %d by %d picture, past the limit of %d pixels", ErrPictureLimit, ErrPictureTooLarge, w, h, capPx))
+		}
 		return fmt.Errorf("%w: a %d by %d picture, past %d pixels", ErrPictureTooLarge, w, h, capPx)
 	}
 	return nil
@@ -117,8 +146,13 @@ func (b *Budget) ReducedPicturePixels() int64 {
 // fail the conversion whatever else it holds, so a converter reads it
 // reduced instead; one that fits is decoded whole, as the budget may hold
 // it. A function of b's limits alone, never of what b holds, so the same
-// file gives the same bytes whatever is decoded beside it.
+// file gives the same bytes whatever is decoded beside it. Under
+// [Budget.HoldPictures] it reports true: every picture is decoded whole,
+// and the account refuses one it cannot hold.
 func (b *Budget) PictureDecodeFits(cost int64) bool {
+	if b.HoldsPictures() {
+		return true
+	}
 	return cost >= 0 && cost <= b.Limits().MaxConvertMemoryBytes
 }
 

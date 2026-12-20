@@ -52,6 +52,12 @@ var (
 	// or without a positive side. A converter leaves such a picture out with a
 	// warning.
 	ErrPictureTooLarge = errors.New("picture too large")
+
+	// ErrPictureLimit is returned, wrapped in an error naming the picture's
+	// size and the limit, for a picture past a limit of a conversion whose
+	// [Budget.HoldPictures] forbids reading it reduced. It wraps
+	// [ErrInputTooLarge], so it stops the conversion ([Stops]).
+	ErrPictureLimit = fmt.Errorf("%w: picture past a limit", ErrInputTooLarge)
 )
 
 // Stops reports whether err ends a conversion wherever it surfaces: the

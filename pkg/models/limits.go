@@ -125,7 +125,10 @@ type Limits struct {
 	// keeps its size on the page and is reported with a warning of code
 	// [WarningLimitReached] and effect [EffectApproximated]. A larger
 	// picture of another format, an interlaced PNG among them, is left out
-	// with a warning that says why.
+	// with a warning that says why. Under
+	// [github.com/gotenberg/litho/pkg/pdf.WithStrictLimits] a picture past
+	// it, of any format, fails the conversion with
+	// [github.com/gotenberg/litho/pkg/pdf.ErrConvertInputTooLarge] instead.
 	// Default 100,000,000, at most 2^30.
 	MaxImagePixels int64 `json:"maxImagePixels"`
 
@@ -228,7 +231,11 @@ type Limits struct {
 	// conversion holds when it meets the picture, so the same source gives
 	// the same file. A picture that fits the budget by itself is decoded
 	// whole, and fails the conversion as before when what is held beside it
-	// leaves no room.
+	// leaves no room. Under
+	// [github.com/gotenberg/litho/pkg/pdf.WithStrictLimits] no picture is
+	// read reduced: each is decoded whole, and one the budget cannot hold
+	// fails the conversion with
+	// [github.com/gotenberg/litho/pkg/pdf.ErrConvertMemoryBudget].
 	//
 	// The account follows what a conversion keeps alive, so a document's
 	// cost depends on its content and on the pages it holds at once. For

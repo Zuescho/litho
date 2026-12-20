@@ -212,7 +212,7 @@ func readPNG(ctx context.Context, data []byte, m pngMeta, o *Options) (*Picture,
 		return nil, malformed("PNG header", err)
 	}
 	tooLarge := checkSize(ctx, cfg.Width, cfg.Height)
-	if tooLarge != nil && !errors.Is(tooLarge, limits.ErrPictureTooLarge) {
+	if limits.Stops(tooLarge) || tooLarge != nil && !errors.Is(tooLarge, limits.ErrPictureTooLarge) {
 		return nil, tooLarge
 	}
 	icc, reason := readProfile(m.icc, o.PDF14)

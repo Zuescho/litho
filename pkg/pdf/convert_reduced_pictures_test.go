@@ -1,6 +1,7 @@
 package pdf
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"encoding/base64"
@@ -10,6 +11,8 @@ import (
 	"image/color"
 	"image/jpeg"
 	"image/png"
+	"io"
+	"maps"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -19,33 +22,102 @@ import (
 
 // reducedPictureConversions returns a conversion of a document holding the
 // picture file data, for each converter that reads a picture's file, under
-// lim.
-func reducedPictureConversions(t *testing.T, data []byte, lim models.Limits) map[string]func() *Conversion {
+// lim and the options extra.
+func reducedPictureConversions(t *testing.T, data []byte, lim models.Limits, extra ...ConvertOption) map[string]func() *Conversion {
 	t.Helper()
 	fonts := WithConvertFontDirs(convertFontDir(t))
 	limit := WithConvertLimits(lim)
+	with := func(c *Conversion) *Conversion {
+		for _, o := range extra {
+			o.applyConvert(&c.cfg)
+		}
+		return c
+	}
 	embedded := base64.StdEncoding.EncodeToString(data)
 	img := `<draw:image><office:binary-data>` + embedded + `</office:binary-data></draw:image>`
 	frame := `<draw:frame svg:x="1cm" svg:y="1cm" svg:width="2cm" svg:height="1cm">` + img + `</draw:frame>`
+	xlsx, pptx := pictureXLSX(t, data), picturePPTX(t, data)
 	return map[string]func() *Conversion{
 		"html": func() *Conversion {
-			return FromHTML(strings.NewReader(`<img src="a.png" alt="" style="width: 2cm">`), fonts, limit, WithResources(fstest.MapFS{"a.png": {Data: data}}))
+			return with(FromHTML(strings.NewReader(`<img src="a.png" alt="" style="width: 2cm">`), fonts, limit, WithResources(fstest.MapFS{"a.png": {Data: data}})))
 		},
-		"docx": func() *Conversion { return FromDOCX(bytes.NewReader(pngPictureDOCX(t, data)), fonts, limit) },
+		"docx": func() *Conversion { return with(FromDOCX(bytes.NewReader(pngPictureDOCX(t, data)), fonts, limit)) },
+		"xlsx": func() *Conversion { return with(FromXLSX(bytes.NewReader(xlsx), fonts, limit)) },
+		"pptx": func() *Conversion { return with(FromPPTX(bytes.NewReader(pptx), fonts, limit)) },
 		"odt": func() *Conversion {
-			return FromODT(strings.NewReader(wordODT("", `<text:p><draw:frame text:anchor-type="as-char" svg:width="2cm" svg:height="1cm">`+img+`</draw:frame></text:p>`)), fonts, limit)
+			return with(FromODT(strings.NewReader(wordODT("", `<text:p><draw:frame text:anchor-type="as-char" svg:width="2cm" svg:height="1cm">`+img+`</draw:frame></text:p>`)), fonts, limit))
 		},
 		"ods": func() *Conversion {
-			return FromODS(strings.NewReader(flatODF("spreadsheet", "", "", `<office:spreadsheet><table:table table:name="S"><table:shapes>`+frame+`</table:shapes>`+
-				`<table:table-row><table:table-cell office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell></table:table-row></table:table></office:spreadsheet>`)), fonts, limit)
+			return with(FromODS(strings.NewReader(flatODF("spreadsheet", "", "", `<office:spreadsheet><table:table table:name="S"><table:shapes>`+frame+`</table:shapes>`+
+				`<table:table-row><table:table-cell office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell></table:table-row></table:table></office:spreadsheet>`)), fonts, limit))
 		},
 		"odp": func() *Conversion {
-			return FromODP(strings.NewReader(flatODF("presentation", pageLayout("PM1", "28cm", "21cm", ""),
+			return with(FromODP(strings.NewReader(flatODF("presentation", pageLayout("PM1", "28cm", "21cm", ""),
 				`<style:master-page style:name="Default" style:page-layout-name="PM1"/>`,
-				`<office:presentation><draw:page draw:name="S1" draw:master-page-name="Default">`+frame+`</draw:page></office:presentation>`)), fonts, limit)
+				`<office:presentation><draw:page draw:name="S1" draw:master-page-name="Default">`+frame+`</draw:page></office:presentation>`)), fonts, limit))
 		},
-		"image": func() *Conversion { return FromImage(bytes.NewReader(data), fonts, limit) },
+		"image": func() *Conversion { return with(FromImage(bytes.NewReader(data), fonts, limit)) },
 	}
+}
+
+// withPictureParts returns the OOXML package pkg with parts added or
+// replaced, and the media types of PNG and JPEG declared.
+func withPictureParts(t *testing.T, pkg []byte, parts map[string]string) []byte {
+	t.Helper()
+	zr, err := zip.NewReader(bytes.NewReader(pkg), int64(len(pkg)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := map[string]string{}
+	for _, f := range zr.File {
+		rc, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := io.ReadAll(rc)
+		_ = rc.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		all[f.Name] = string(b)
+	}
+	maps.Copy(all, parts)
+	all["[Content_Types].xml"] = strings.Replace(all["[Content_Types].xml"], "</Types>",
+		`<Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/></Types>`, 1)
+	return zipParts(t, all)
+}
+
+// pictureXLSX returns an XLSX of one sheet holding the picture file data
+// in a drawing anchored over two cells.
+func pictureXLSX(t *testing.T, data []byte) []byte {
+	t.Helper()
+	ns := `xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"`
+	xdr := `xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"`
+	return withPictureParts(t, testXLSX(t), map[string]string{
+		"xl/worksheets/sheet1.xml":            `<worksheet ` + ns + `><sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData><drawing r:id="rIdD"/></worksheet>`,
+		"xl/worksheets/_rels/sheet1.xml.rels": `<Relationships ` + relsNS + `><Relationship Id="rIdD" Type="` + relR + `drawing" Target="../drawings/drawing1.xml"/></Relationships>`,
+		"xl/drawings/drawing1.xml": `<xdr:wsDr ` + xdr + `><xdr:twoCellAnchor><xdr:from><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>` +
+			`<xdr:to><xdr:col>3</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>4</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>` +
+			`<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="a.png"/><xdr:cNvPicPr/></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rIdImg"/></xdr:blipFill>` +
+			`<xdr:spPr><a:prstGeom prst="rect"/></xdr:spPr></xdr:pic><xdr:clientData/></xdr:twoCellAnchor></xdr:wsDr>`,
+		"xl/drawings/_rels/drawing1.xml.rels": `<Relationships ` + relsNS + `><Relationship Id="rIdImg" Type="` + relR + `image" Target="../media/a.png"/></Relationships>`,
+		"xl/media/a.png":                      string(data),
+	})
+}
+
+// picturePPTX returns a PPTX of one slide holding the picture file data.
+func picturePPTX(t *testing.T, data []byte) []byte {
+	t.Helper()
+	ns := `xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"`
+	return withPictureParts(t, testPPTX(t), map[string]string{
+		"ppt/slides/slide1.xml": `<p:sld ` + ns + `><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>` +
+			`<p:pic><p:nvPicPr><p:cNvPr id="2" name="a.png"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rIdImg"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>` +
+			`<p:spPr><a:xfrm><a:off x="457200" y="457200"/><a:ext cx="1270000" cy="635000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>` +
+			`</p:spTree></p:cSld></p:sld>`,
+		"ppt/slides/_rels/slide1.xml.rels": `<Relationships ` + relsNS + `><Relationship Id="rId1" Type="` + relR + `slideLayout" Target="../slideLayouts/slideLayout1.xml"/>` +
+			`<Relationship Id="rIdImg" Type="` + relR + `image" Target="../media/a.png"/></Relationships>`,
+		"ppt/media/a.png": string(data),
+	})
 }
 
 // checkReducedPicture converts each document of [reducedPictureConversions]

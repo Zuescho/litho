@@ -28,6 +28,15 @@ func (p *Package) PictureBytes(ctx context.Context, img *Element) ([]byte, error
 	return p.embeddedBytes(ctx, img, "picture")
 }
 
+// PictureLabel names a picture in a message: "picture " and the entry
+// href names, or "an embedded picture" for one held as base64 data.
+func PictureLabel(href string) string {
+	if href == "" {
+		return "an embedded picture"
+	}
+	return "picture " + warn.Shown(href)
+}
+
 // FontBytes returns the font program an svg:font-face-uri embeds (ODF
 // 1.3, Part 3, 16.23): the package entry its xlink:href names, else its
 // office:binary-data child in base64, which a flat document uses. It

@@ -235,7 +235,8 @@ func (k convertKind) name() string {
 //
 // Other caps cut what lies past them and the conversion goes on: a
 // picture past [models.Limits.MaxImagePixels], drawn reduced where its
-// format allows, else left out, the resources of an HTML
+// format allows, else left out (under [WithStrictLimits] it fails the
+// conversion with [ErrConvertInputTooLarge] instead), the resources of an HTML
 // source past the counts of [WithResources], the rows and columns past a
 // sheet's size, the comments and index entries past the counts their
 // options state, the form fields past the counts of [WithFormFields], a
@@ -714,7 +715,9 @@ func presentationConfig(opts []PresentationOption) convertConfig {
 // [models.Limits.MaxConvertMemoryBytes], is drawn reduced at its size on the
 // page, with a [models.WarningLimitReached] warning; a picture of another
 // format past them fails with [ErrConvertInputTooLarge], before any of its
-// pixels is decoded. A TIFF file of more pages than
+// pixels is decoded. Under [WithStrictLimits] a PNG or JPEG past
+// MaxImagePixels fails the same way, and one whose decoded pixels pass
+// the budget fails with [ErrConvertMemoryBudget]. A TIFF file of more pages than
 // [models.Limits.MaxConvertPages] fails with [ErrConvertTooManyPages].
 // An SVG file whose entities expand past 16 MiB, or that declares more
 // than 4,096 of them, fails with [ErrConvertInputTooLarge] before the
@@ -816,6 +819,9 @@ func (c *Conversion) run(ctx context.Context, dst io.Writer, env convertEnv) (_ 
 	budget := limits.WithDefaults(o.limits)
 	ctx, mem, endBudget := limits.WithBudget(ctx, budget)
 	defer endBudget()
+	if o.strictLimits {
+		mem.HoldPictures()
+	}
 	if o.budgetHook != nil {
 		o.budgetHook(mem)
 	}

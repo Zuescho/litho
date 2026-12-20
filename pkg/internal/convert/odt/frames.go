@@ -199,6 +199,11 @@ func (b *builder) decodePicture(href string, bin *odf.Element) *layout.Picture {
 		// Writer sizes a picture by the resolution it states.
 		pic.Width, pic.Height = float64(cfg.Width)*72/dx, float64(cfg.Height)*72/dy
 	}
+	if limits.Stops(tooLarge) {
+		// Strict limits: the picture is not read reduced.
+		b.stop(fmt.Errorf("%s: %w", odf.PictureLabel(href), tooLarge))
+		return nil
+	}
 	if tooLarge != nil {
 		pic, _ = b.reducedPicture(pic, data, tooLarge)
 		return pic

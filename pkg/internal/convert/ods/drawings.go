@@ -573,6 +573,11 @@ func (r *reader) decodePicture(img *odf.Element) *layout.Picture {
 	}
 	tooLarge := limits.BudgetFrom(r.ctx).CheckPicture(cfg.Width, cfg.Height)
 	pic := &layout.Picture{Width: float64(cfg.Width) * css.Pt, Height: float64(cfg.Height) * css.Pt}
+	if limits.Stops(tooLarge) {
+		// Strict limits: the picture is not read reduced.
+		r.stop(fmt.Errorf("%s: %w", odf.PictureLabel(img.A(odf.NSXLink, "href")), tooLarge))
+		return nil
+	}
 	if tooLarge != nil {
 		pic, _ = r.reducedPicture(pic, data, tooLarge)
 		return pic

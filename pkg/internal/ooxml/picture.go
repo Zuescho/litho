@@ -82,7 +82,10 @@ func PictureFormat(data []byte) string {
 // themselves, is read reduced ([imagefile.ReducedPicture]) at its natural
 // size, and note says so for the caller's warning; note is "" otherwise.
 // A picture past the pixel cap that cannot be read reduced fails with
-// [ErrUnsupportedPicture], the error saying why.
+// [ErrUnsupportedPicture], the error saying why. Under strict limits
+// ([limits.Budget.HoldPictures]) a picture past the pixel cap fails with
+// the budget's error, which stops the conversion, and one the budget
+// cannot hold is decoded whole, so the budget refuses it.
 func DecodePicture(ctx context.Context, data []byte, fonts *text.Fonts, name string) (pic *layout.Picture, note string, err error) {
 	switch f := PictureFormat(data); f {
 	case "svg":
@@ -101,6 +104,9 @@ func DecodePicture(ctx context.Context, data []byte, fonts *text.Fonts, name str
 		return &layout.Picture{Width: max(mf.Width, minPictureSide), Height: max(mf.Height, minPictureSide), Vector: mf.Draw, Held: &mf.Held}, "", nil
 	case "ico":
 		pic, err := iconPicture(ctx, data)
+		if limits.Stops(err) {
+			return nil, "", fmt.Errorf("%s: %w", name, err)
+		}
 		if errors.Is(err, limits.ErrPictureTooLarge) || errors.Is(err, imagefile.ErrUnsupported) {
 			return nil, "", fmt.Errorf("%w: %w", ErrUnsupportedPicture, err)
 		}
@@ -119,6 +125,9 @@ func DecodePicture(ctx context.Context, data []byte, fonts *text.Fonts, name str
 	pic = &layout.Picture{Width: float64(cfg.Width) * css.Pt, Height: float64(cfg.Height) * css.Pt}
 	err = mem.CheckPicture(cfg.Width, cfg.Height)
 	switch {
+	case limits.Stops(err):
+		// Strict limits: the picture is not read reduced.
+		return nil, "", fmt.Errorf("%s: %w", name, err)
 	case errors.Is(err, limits.ErrPictureTooLarge):
 		src, note, rerr := imagefile.ReducedPicture(ctx, data, true)
 		switch {

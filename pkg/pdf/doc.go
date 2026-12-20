@@ -246,7 +246,8 @@
 //     [WithDefaultPaper], [WithOrientation], [WithPageRanges],
 //     [WithOutline], [WithColorGlyphs], [WithDerivedAltText], [WithDate],
 //     [WithDefaultLanguage], [WithConvertVersion], [WithConvertFontDirs],
-//     [WithConvertLimits], [WithConvertLogger], [WithConvertTempDir].
+//     [WithConvertLimits], [WithStrictLimits], [WithConvertLogger],
+//     [WithConvertTempDir].
 //   - A conversion of text, HTML or Markdown takes [MarginOption]:
 //     [WithMargins].
 //   - [FromText] takes [TextOption]: [WithFontFamilies], [WithFontSize],

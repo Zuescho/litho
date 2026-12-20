@@ -174,7 +174,7 @@ func readJPEGFile(ctx context.Context, data []byte, o *Options, fn func(*Picture
 		return Info{}, malformed("JPEG header", err)
 	}
 	tooLarge := checkSize(ctx, cfg.Width, cfg.Height)
-	if tooLarge != nil && !errors.Is(tooLarge, limits.ErrPictureTooLarge) {
+	if limits.Stops(tooLarge) || tooLarge != nil && !errors.Is(tooLarge, limits.ErrPictureTooLarge) {
 		return Info{}, tooLarge
 	}
 	m := readJPEGMeta(data, len(data))

@@ -101,6 +101,10 @@ func (r *reader) workbook(main string, root *ooxml.Element, doc *sheet.Document,
 		r.applyNames(names, index, sh)
 		doc.Sheets = append(doc.Sheets, sh)
 		if err := r.ctx.Err(); err != nil {
+			if r.err != nil {
+				// The error that ended the conversion names its cause.
+				return r.err
+			}
 			return err
 		}
 	}

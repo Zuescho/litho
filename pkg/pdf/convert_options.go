@@ -17,6 +17,9 @@ type convertConfig struct {
 	fontDirs []string
 	limits   models.Limits
 	tempDir  string
+	// strictLimits fails a picture past a limit instead of reading it
+	// reduced ([WithStrictLimits]).
+	strictLimits bool
 
 	paper           models.Paper
 	paperSet        bool
@@ -499,6 +502,27 @@ func WithConvertLimits(l models.Limits) ConvertOption {
 	return convertOption(func(c *convertConfig) { c.limits = l })
 }
 
+// WithStrictLimits makes the conversion fail rather than trade a picture's
+// content for a limit. Without it, a PNG or JPEG past
+// [models.Limits.MaxImagePixels], or whose decoded pixels alone pass
+// [models.Limits.MaxConvertMemoryBytes], is drawn reduced, and a picture
+// past the pixel cap that cannot be read reduced is left out, each with a
+// warning of code [models.WarningLimitReached].
+//
+// Under it, a picture past MaxImagePixels fails the conversion with an
+// error wrapping [ErrConvertInputTooLarge] that names the picture's size and
+// the limit, and a picture whose decoded pixels pass
+// MaxConvertMemoryBytes is decoded whole, so the budget refuses it with
+// [ErrConvertMemoryBudget]. Nothing is written. A source whose pictures fit
+// the limits converts to the same bytes with or without it.
+//
+// The fixed anti-abuse caps that also warn limit-reached, such as the
+// segments of an SVG path, the records of a metafile or the depth of a
+// formula, keep warning under it.
+func WithStrictLimits() ConvertOption {
+	return convertOption(func(c *convertConfig) { c.strictLimits = true })
+}
+
 // WithConvertLogger injects a structured logger for the diagnostics of the
 // conversion: font files skipped while indexing, a font program embedded
 // whole, a recovered panic, and, at Debug, the most memory the conversion's
@@ -603,12 +627,14 @@ func WithTabWidth(columns int) TextOption {
 // decodes at most 4096 distinct images, each within
 // [models.Limits.MaxImagePixels]; a resource past a cap is left out with a
 // warning, but for a PNG or JPEG image past the pixel cap, which is drawn
-// reduced with one. An image costs [models.Limits.MaxConvertMemoryBytes] 4
+// reduced with one, and an image past it under [WithStrictLimits], which
+// fails the conversion. An image costs [models.Limits.MaxConvertMemoryBytes] 4
 // bytes a pixel (8 for 16 bits a channel) while it is decoded, then its
 // compressed samples for as long as the conversion holds it; a JPEG written
 // as it is costs its file, and a PNG or JPEG image whose pixels alone pass
-// the budget is drawn reduced. A document whose images the budget cannot
-// hold fails with [ErrConvertInputTooLarge].
+// the budget is drawn reduced, unless [WithStrictLimits] is given. A
+// document whose images the budget cannot hold fails with
+// [ErrConvertInputTooLarge].
 func WithResources(fsys fs.FS) HTMLOption {
 	return htmlOption(func(c *convertConfig) { c.resources = fsys })
 }

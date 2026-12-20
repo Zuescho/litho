@@ -451,6 +451,10 @@ func (r *resources) decodePicture(ctx context.Context, u string) (*layout.Pictur
 	}
 	mem := limits.BudgetFrom(ctx)
 	tooLarge := mem.CheckPicture(cfg.Width, cfg.Height)
+	if limits.Stops(tooLarge) {
+		// Strict limits: the picture is not read reduced.
+		return nil, fmt.Errorf("the image %s: %w", shownURL(u), tooLarge)
+	}
 	if tooLarge != nil && !errors.Is(tooLarge, limits.ErrPictureTooLarge) {
 		return nil, tooLarge
 	}
@@ -614,6 +618,8 @@ func (r *resources) decodeIcon(ctx context.Context, data []byte) (*layout.Pictur
 	switch {
 	case err == nil:
 		return pic, nil
+	case limits.Stops(err):
+		return nil, err
 	case errors.Is(err, limits.ErrPictureTooLarge):
 		return nil, fmt.Errorf("%w: %w", errTooManyPx, err)
 	case errors.Is(err, imagefile.ErrMalformed), errors.Is(err, imagefile.ErrUnsupported):
