@@ -2086,7 +2086,10 @@ func formFieldOptions(opts []FormFieldOption) mutations.FieldOptions {
 // colours its /MK states (ISO 32000-1, 12.7.3.3 and 12.5.6.19), as a viewer
 // draws it: a text or choice field's value on one line, in the font its /DA
 // names, a checked button's tick. A value outside WinAnsiEncoding is drawn
-// with a program the fonts of [WithFlattenFonts] offer. A value no font draws
+// with a program the fonts of [WithFlattenFonts] offer. A text or choice
+// value no font draws keeps the appearance the widget stores when that
+// appearance already draws the value: the text it shows, its forms' included,
+// is the value once white space is left out. Any other value no font draws
 // fails [Writer.WriteTo] with [ErrFlattenIncomplete], naming the field, and
 // writes nothing: a flatten that kept the field would promise a document
 // without a form and hand over one whose widget outlives it.

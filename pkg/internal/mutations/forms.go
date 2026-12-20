@@ -21,6 +21,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/core/writer"
 	"github.com/gotenberg/litho/pkg/internal/fieldname"
 	"github.com/gotenberg/litho/pkg/internal/render/annot"
+	"github.com/gotenberg/litho/pkg/internal/typography"
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
@@ -657,8 +658,10 @@ func FlattenForm(ctx context.Context, alloc *writer.ObjAllocator, doc *document.
 // removes the form. A widget that stores no appearance, or a placeholder the
 // form asks the viewer to regenerate, is drawn from the value the field holds
 // (ISO 32000-1, 12.7.3.3) and the colours its /MK states (12.5.6.19). A value
-// litho cannot draw fails the flatten with [ErrFlattenIncomplete], naming the
-// field: a kept widget would outlive the form it belonged to.
+// litho cannot draw keeps a stored appearance that already draws it
+// ([appearanceShowsValue]); any other fails the flatten with
+// [ErrFlattenIncomplete], naming the field: a kept widget would outlive the
+// form it belonged to.
 //
 // Once ctx is done it returns ctx's error, whatever the flatten made of the
 // lookups the ended context failed.
@@ -774,6 +777,11 @@ func flattenPageAnnotations(ctx context.Context, doc *document.Document, alloc *
 		if !ok || (regenerated && valueOutlivesAppearance(ctx, doc, alloc, annotDict, apStream)) {
 			generated, built, err := generatedWidgetAppearance(ctx, doc, alloc, catalogDict, annotDict, inheritedDA, fonts)
 			if err != nil {
+				// The value cannot be drawn anew, a character no font
+				// covers for one; the stored appearance may already draw it.
+				if ok && appearanceShowsValue(ctx, doc, alloc, annotDict, apStream) {
+					return widgetBaked, apStream
+				}
 				failedWidget, failed = annotObj, err
 				return widgetKept, ast.PdfStream{}
 			}
@@ -782,6 +790,9 @@ func flattenPageAnnotations(ctx context.Context, doc *document.Document, alloc *
 					// Nothing to draw and nothing lost: the widget goes with
 					// the form rather than outliving it as a field.
 					return widgetDropped, ast.PdfStream{}
+				}
+				if ok && appearanceShowsValue(ctx, doc, alloc, annotDict, apStream) {
+					return widgetBaked, apStream
 				}
 				failedWidget, failed = annotObj, undrawnError(ctx, doc, alloc, annotDict)
 				return widgetKept, ast.PdfStream{}
@@ -1237,6 +1248,41 @@ func valueOutlivesAppearance(ctx context.Context, doc *document.Document, alloc 
 		return true
 	}
 	return !bytes.Contains(data, []byte("Tj")) && !bytes.Contains(data, []byte("TJ"))
+}
+
+// appearanceShowsValue reports whether the stored appearance apStream of a
+// text or choice field's widget is current for the field's value: the text it
+// draws, read glyph by glyph through the forms it paints, is the value, once
+// white space is left out of both. A viewer that regenerates the appearance
+// (ISO 32000-1, 12.7.3.3) draws that same value, so baking the stored one
+// loses nothing of what the field holds. [valueOutlivesAppearance] looks for
+// a text-showing operator in the stream's bytes alone, and so misses text
+// drawn by ' or " (ISO 32000-1, 9.4.3, Table 109) or by a form the appearance
+// paints. An appearance that draws another text, a stale value, the asterisks
+// of a password, or the options of a list, is not current.
+func appearanceShowsValue(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, annotDict ast.PdfDict, apStream ast.PdfStream) bool {
+	fieldType, value := inheritedFieldTypeAndValue(ctx, doc, alloc, annotDict)
+	if fieldType != "Tx" && fieldType != "Ch" {
+		return false
+	}
+	text, ok := value.(ast.PdfString)
+	if !ok {
+		return false
+	}
+	want := withoutSpace(document.DecodePdfString(text))
+	if want == "" {
+		return false
+	}
+	drawn, err := typography.ExtractFormText(ctx, doc, apStream, nil)
+	if err != nil {
+		return false
+	}
+	return withoutSpace(drawn) == want
+}
+
+// withoutSpace returns s with every white space character left out.
+func withoutSpace(s string) string {
+	return strings.Join(strings.Fields(s), "")
 }
 
 // fieldHoldsText reports whether the widget's field is a variable-text field
