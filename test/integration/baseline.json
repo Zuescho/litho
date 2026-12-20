@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-20T01:07:04Z",
+  "captured_at": "2026-12-20T10:45:35Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -115766,7 +115766,7 @@
               "text_f1": 0.9762
             },
             "spreadsheet/49273.xlsx": {
-              "layout": 0.9169,
+              "layout": 0.9224,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
