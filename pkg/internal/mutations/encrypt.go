@@ -3,6 +3,8 @@ package mutations
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/parser"
@@ -113,7 +115,7 @@ func encryptObject(ctx context.Context, obj ast.PdfObject, enc *crypto.Encryptor
 			return nil, err
 		}
 		// Encrypt strings in the dict (but not /Length, /Filter, /DecodeParms).
-		newDict, err := encryptDict(ctx, v.Dict, enc, objNum, genNum)
+		newDict, err := encryptDict(ctx, withoutCryptFilters(v.Dict), enc, objNum, genNum)
 		if err != nil {
 			return nil, err
 		}
@@ -133,6 +135,92 @@ func encryptObject(ctx context.Context, obj ast.PdfObject, enc *crypto.Encryptor
 	default:
 		return obj, nil // scalars, refs, null: not encrypted
 	}
+}
+
+// withoutCryptFilters returns the dictionary of a stream the sweep encrypts
+// with every Crypt filter taken out of its /Filter, and the matching entry out
+// of its /DecodeParms (or /DP). d is returned as it is when it names none.
+//
+// A Crypt filter overrides the document's default crypt filter for its stream
+// (ISO 32000-1, 7.6.5), and one without a /Name in its parameters names
+// Identity, which passes the data unchanged (7.4.10, Table 14). A source
+// encrypted under /EncryptMetadata false marks its metadata stream that way
+// to keep it readable. The sweep encrypts every stream with the output's one
+// crypt filter, the /StmF of the /Encrypt dictionary it writes, under
+// /EncryptMetadata true; a Crypt filter carried over would tell every reader
+// to take that stream's ciphertext as its data. The reader has already
+// decrypted what the filter asked for, so dropping it changes no content.
+//
+// /Filter and /DecodeParms are read as direct objects, as the parser reads
+// them to decide that a stream is not encrypted.
+//
+// # Corpus evidence
+//
+//   - pdfjs: issue19484_1, issue19484_2 and xfa_bug1739502 carry their
+//     /Metadata under /Filter [/Crypt]. Encrypted with AES-128, AES-256 or
+//     RC4-128, litho read the XMP packet back as IV and ciphertext, a
+//     different one on every AES run; qpdf decrypted it anyway.
+func withoutCryptFilters(d ast.PdfDict) ast.PdfDict {
+	parmsKey := ast.PdfName("DecodeParms")
+	if _, ok := d[parmsKey]; !ok {
+		if _, ok := d["DP"]; ok {
+			parmsKey = "DP"
+		}
+	}
+	var (
+		filters ast.PdfArray
+		parms   ast.PdfObject
+	)
+	switch f := d["Filter"].(type) {
+	case ast.PdfName:
+		if f != "Crypt" {
+			return d
+		}
+	case ast.PdfArray:
+		if !slices.Contains(f, ast.PdfObject(ast.PdfName("Crypt"))) {
+			return d
+		}
+		arr, isArray := d[parmsKey].(ast.PdfArray)
+		var kept ast.PdfArray
+		for i, item := range f {
+			if item == ast.PdfName("Crypt") {
+				continue
+			}
+			filters = append(filters, item)
+			if isArray && i < len(arr) {
+				kept = append(kept, arr[i])
+			}
+		}
+		switch {
+		case isArray:
+			if slices.ContainsFunc(kept, isParameters) {
+				parms = kept
+			}
+		case f[0] != ast.PdfName("Crypt"):
+			// A single dictionary under a filter array is the first
+			// filter's (see filter.extractDecodeParms), which stays first.
+			parms = d[parmsKey]
+		}
+	default:
+		return d
+	}
+	out := maps.Clone(d)
+	delete(out, "Filter")
+	delete(out, parmsKey)
+	if len(filters) > 0 {
+		out["Filter"] = filters
+	}
+	if parms != nil {
+		out[parmsKey] = parms
+	}
+	return out
+}
+
+// isParameters reports whether p is a filter's parameters rather than the
+// null standing for none.
+func isParameters(p ast.PdfObject) bool {
+	_, isNull := p.(ast.PdfNull)
+	return p != nil && !isNull
 }
 
 // encryptDict encrypts string values within a dictionary.
