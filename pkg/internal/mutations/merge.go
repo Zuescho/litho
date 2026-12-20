@@ -195,7 +195,7 @@ func Merge(ctx context.Context, sources []MergeSource, dst io.Writer, version st
 				}
 			}
 			targets := outputOutlineTargets(ctx, alloc, rootRef, structSources)
-			outlineRef := BuildOutline(ctx, alloc, newPageRefs, newBookmarks, targets)
+			outlineRef := BuildOutline(ctx, alloc, newPageRefs, newBookmarks, targets, copiers)
 			if outlineRef.ObjectNum > 0 {
 				catalogDict["Outlines"] = outlineRef
 			}

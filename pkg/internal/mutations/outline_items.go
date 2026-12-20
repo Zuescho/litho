@@ -23,6 +23,24 @@ type OutlineItem struct {
 	// documents the output takes pages from.
 	structDest ast.PdfArray
 	source     int
+
+	// The rest is what the source item carries beyond its title and page
+	// (ISO 32000-1, 12.3.3, Table 153), written back by [buildOutlineItems].
+	// view is the item's destination past its page: the fit type and its
+	// coordinates (12.3.2.2, Table 151), nil when it names no page.
+	view ast.PdfArray
+	// color and flags are the item's /C and /F, nil when it has none.
+	color ast.PdfArray
+	flags ast.PdfObject
+	// closed is true when the item's /Count is negative: a viewer shows it
+	// closed.
+	closed bool
+	// action is the item's /A when it is an action [carriedAction] carries,
+	// unresolved, in the source's objects.
+	action ast.PdfObject
+	// se is the structure element the item's /SE names, in the source's
+	// objects, zero when none.
+	se ast.PdfIndirectRef
 }
 
 // outlineItems returns bookmarks as outline items naming no structure
@@ -51,6 +69,7 @@ func sourceOutline(ctx context.Context, doc *document.Document, pages []*documen
 	return semantics.ResolveOutlineItems(ctx, doc, func(b models.Bookmark, item ast.PdfDict, children []OutlineItem) OutlineItem {
 		out := OutlineItem{Title: b.Title, PageNumber: b.PageNumber, Children: children, source: source}
 		out.structDest = itemStructDest(ctx, doc, item)
+		readItemAttributes(ctx, doc, item, &out)
 		if out.PageNumber == 0 && out.structDest != nil {
 			resolve := func(obj ast.PdfObject) ast.PdfObject {
 				resolved, err := document.ResolveObject(ctx, doc, obj)
@@ -67,6 +86,179 @@ func sourceOutline(ctx context.Context, doc *document.Document, pages []*documen
 		}
 		return out
 	})
+}
+
+// readItemAttributes sets on out what item, an outline item of doc, carries
+// beyond its title, page and structure destination: the view its destination
+// opens the page at, its colour, its style, whether it is closed, the action
+// it runs when no page destination stands for it, and its structure element.
+// A value of the wrong type is left out, as a reader leaves it out.
+//
+// # Corpus evidence
+//
+//   - All corpora: 15 of 242 files with an outline colour or style items, and
+//     a merge and a split wrote every item open on the whole page. Carried,
+//     the items of 239 of 241 read as their source's after a merge of each
+//     with itself and a split of every page; the other 2 hold items naming a
+//     structure element alone, which open the page it begins on.
+//   - pdfjs outlines_for_editor.pdf: "External URL", "Remote PDF link" and
+//     "Next Page action" lost their URI, GoToR and Named actions in a merge,
+//     and a split of every page dropped them.
+func readItemAttributes(ctx context.Context, doc *document.Document, item ast.PdfDict, out *OutlineItem) {
+	if c, err := document.ResolveArray(ctx, doc, item["C"]); err == nil && len(c) == 3 {
+		color := make(ast.PdfArray, 0, 3)
+		for _, v := range c {
+			n, err := document.ResolveObject(ctx, doc, v)
+			if _, isNum := document.Number(n); err != nil || !isNum {
+				color = nil
+				break
+			}
+			color = append(color, n)
+		}
+		out.color = color
+	}
+	if f, err := document.ResolveObject(ctx, doc, item["F"]); err == nil {
+		if _, isInt := f.(ast.PdfInt); isInt {
+			out.flags = f
+		}
+	}
+	if n, err := document.ResolveObject(ctx, doc, item["Count"]); err == nil {
+		if count, isInt := n.(ast.PdfInt); isInt && count < 0 {
+			out.closed = true
+		}
+	}
+	if se, isRef := item["SE"].(ast.PdfIndirectRef); isRef {
+		out.se = se
+	}
+
+	dest, hasDest := item["Dest"]
+	if !hasDest {
+		action, err := document.ResolveDict(ctx, doc, item["A"])
+		if err != nil || action == nil {
+			return
+		}
+		kind, _ := document.ResolveName(ctx, doc, action["S"])
+		if kind != "GoTo" {
+			if carriedAction(ctx, doc, action) {
+				out.action = item["A"]
+			}
+			return
+		}
+		dest = action["D"]
+	}
+	if arr := itemDestArray(ctx, doc, dest, 0); len(arr) > 1 {
+		out.view = destView(ctx, doc, arr[1:])
+	}
+}
+
+// itemDestArray returns the explicit destination an outline item's
+// destination is or names (ISO 32000-1, 12.3.2.2), or nil: a name or a string
+// stands for the destination [document.ResolveNamedDest] finds for it, and a
+// dictionary for its /D.
+func itemDestArray(ctx context.Context, doc *document.Document, dest ast.PdfObject, depth int) ast.PdfArray {
+	if depth > maxDestChainDepth || dest == nil {
+		return nil
+	}
+	resolved, err := document.ResolveObject(ctx, doc, dest)
+	if err != nil {
+		return nil
+	}
+	switch v := resolved.(type) {
+	case ast.PdfName:
+		arr, _ := document.ResolveNamedDest(ctx, doc, string(v))
+		return arr
+	case ast.PdfString:
+		arr, _ := document.ResolveNamedDest(ctx, doc, string(v))
+		return arr
+	case ast.PdfDict:
+		return itemDestArray(ctx, doc, v["D"], depth+1)
+	case ast.PdfArray:
+		return v
+	}
+	return nil
+}
+
+// destView returns the view parameters of an explicit destination, its
+// elements past the page: a fit type name and the numbers and nulls it takes
+// (ISO 32000-1, 12.3.2.2, Table 151), each resolved. It returns nil when one is
+// of another type or the first is no name.
+func destView(ctx context.Context, doc *document.Document, params ast.PdfArray) ast.PdfArray {
+	out := make(ast.PdfArray, 0, len(params))
+	for i, param := range params {
+		value, err := document.ResolveObject(ctx, doc, param)
+		if err != nil {
+			return nil
+		}
+		switch value.(type) {
+		case ast.PdfName:
+		case ast.PdfInt, ast.PdfReal, ast.PdfNull:
+			if i == 0 {
+				return nil
+			}
+		default:
+			return nil
+		}
+		out = append(out, value)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+// carriedAction reports whether an outline item's action is one a split or a
+// merge writes into its output as the source holds it: one that names nothing
+// in the document but files, scripts, sounds and optional content groups, so
+// that a copy of it does not drag source pages, annotations, fields or threads
+// into the output (ISO 32000-1, 12.6.4, Table 198). The optional content
+// groups a SetOCGState action names are the ones the output's
+// /OCProperties carries, copied by the same copier. A GoTo action is rewritten
+// instead, at its page in the output. Launch and JavaScript actions are
+// carried as a full rewrite of the document carries them. A chained /Next is
+// carried only when every action of the chain qualifies.
+func carriedAction(ctx context.Context, doc *document.Document, action ast.PdfDict) bool {
+	return carriedActionAt(ctx, doc, action, 0)
+}
+
+// carriedActionAt is [carriedAction] for an action depth links down a /Next
+// chain.
+func carriedActionAt(ctx context.Context, doc *document.Document, action ast.PdfDict, depth int) bool {
+	if depth > maxDestChainDepth || action == nil {
+		return false
+	}
+	kind, _ := document.ResolveName(ctx, doc, action["S"])
+	switch kind {
+	case "URI", "GoToR", "GoToE", "Launch", "Named", "JavaScript", "SetOCGState", "Trans", "Sound", "ImportData":
+	case "SubmitForm", "ResetForm":
+		if _, names := action["Fields"]; names {
+			return false
+		}
+	default:
+		return false
+	}
+	next, hasNext := action["Next"]
+	if !hasNext {
+		return true
+	}
+	resolved, err := document.ResolveObject(ctx, doc, next)
+	if err != nil {
+		return false
+	}
+	switch v := resolved.(type) {
+	case ast.PdfDict:
+		return carriedActionAt(ctx, doc, v, depth+1)
+	case ast.PdfArray:
+		for _, elem := range v {
+			d, err := document.ResolveDict(ctx, doc, elem)
+			if err != nil || !carriedActionAt(ctx, doc, d, depth+1) {
+				return false
+			}
+		}
+		return true
+	case ast.PdfNull:
+		return true
+	}
+	return false
 }
 
 // itemStructDest returns the structure destination an outline item names, or
@@ -230,13 +422,15 @@ type outlineTargets struct {
 }
 
 // structDest returns the structure destination item opens on page, or nil.
-func (o *outlineTargets) structDest(item OutlineItem, page ast.PdfIndirectRef) ast.PdfArray {
+// The element the item names keeps the view parameters its source gave it,
+// and an element found from the page takes view.
+func (o *outlineTargets) structDest(item OutlineItem, page ast.PdfIndirectRef, view ast.PdfArray) ast.PdfArray {
 	if o == nil {
 		return nil
 	}
-	if len(item.structDest) > 0 && o.carry != nil {
+	if len(item.structDest) > 0 {
 		if elem, isRef := item.structDest[0].(ast.PdfIndirectRef); isRef {
-			if dst, held := o.carry(item.source, elem); held {
+			if dst, held := o.element(item.source, elem); held {
 				out := make(ast.PdfArray, 0, len(item.structDest))
 				out = append(out, dst)
 				return append(out, item.structDest[1:]...)
@@ -244,9 +438,21 @@ func (o *outlineTargets) structDest(item OutlineItem, page ast.PdfIndirectRef) a
 		}
 	}
 	if elem, known := o.byPage[page.ObjectNum]; known {
-		return ast.PdfArray{elem, ast.PdfName("Fit")}
+		out := make(ast.PdfArray, 0, 1+len(view))
+		out = append(out, elem)
+		return append(out, view...)
 	}
 	return nil
+}
+
+// element returns the output's copy of the structure element elem of the
+// source document at index source, and false when the output does not hold
+// it or elem is zero.
+func (o *outlineTargets) element(source int, elem ast.PdfIndirectRef) (ast.PdfIndirectRef, bool) {
+	if o == nil || o.carry == nil || elem.ObjectNum == 0 {
+		return ast.PdfIndirectRef{}, false
+	}
+	return o.carry(source, elem)
 }
 
 // outputOutlineTargets returns the [outlineTargets] of a split's or a merge's

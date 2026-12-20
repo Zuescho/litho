@@ -6,9 +6,10 @@ import (
 	"github.com/gotenberg/litho/pkg/models"
 )
 
-// FilterAndRemap walks a bookmark tree and applies an orphan policy. The
-// newPageNum function returns the new 1-based page number for an old one,
-// or 0 if the page is not in the kept set. Returns the rewritten tree.
+// FilterAndRemap walks a bookmark tree and applies an orphan policy to each
+// item whose page is dropped. The newPageNum function returns the new 1-based
+// page number for an old one, or 0 if the page is not in the kept set. An item
+// naming no page (page 0) is kept as it is. Returns the rewritten tree.
 //
 // When promoteOrphanChildren is true, the children of a dropped bookmark
 // are promoted to the dropped bookmark's level (recursively) so that
@@ -25,8 +26,10 @@ func FilterAndRemap(
 	}
 	out := make([]OutlineItem, 0, len(bookmarks))
 	for _, bm := range bookmarks {
+		// An item naming no page, one running an action such as a URI or
+		// one with no destination, loses nothing with the dropped pages.
 		newPage := newPageNum(bm.PageNumber)
-		isOrphan := newPage == 0
+		isOrphan := bm.PageNumber > 0 && newPage == 0
 
 		// Recurse into children first.
 		processedChildren := FilterAndRemap(bm.Children, newPageNum, policy, promoteOrphanChildren, keptPages)
@@ -49,6 +52,8 @@ func FilterAndRemap(
 			remapped := nearestKeptPage(bm.PageNumber, keptPages)
 			if remapped > 0 {
 				bm.PageNumber = remapped
+				// The view named a place on the dropped page.
+				bm.view = nil
 				bm.Children = processedChildren
 				out = append(out, bm)
 			} else if promoteOrphanChildren && len(processedChildren) > 0 {

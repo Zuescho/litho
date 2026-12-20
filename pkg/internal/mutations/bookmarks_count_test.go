@@ -52,7 +52,7 @@ func pdfIntAt(t *testing.T, d ast.PdfDict, key string) int {
 func TestBuildOutline_RootCountCountsEveryVisibleItem(t *testing.T) {
 	alloc := writer.NewObjAllocator(20)
 
-	ref := BuildOutline(context.Background(), alloc, countFixturePageRefs(), outlineItems(countFixtureTree()), nil)
+	ref := BuildOutline(context.Background(), alloc, countFixturePageRefs(), outlineItems(countFixtureTree()), nil, nil)
 	if ref.ObjectNum == 0 {
 		t.Fatal("BuildOutline returned a zero ref for a non-empty tree")
 	}
@@ -66,7 +66,7 @@ func TestBuildOutline_RootCountCountsEveryVisibleItem(t *testing.T) {
 func TestBuildOutline_ItemCountCountsEveryDescendant(t *testing.T) {
 	alloc := writer.NewObjAllocator(20)
 
-	ref := BuildOutline(context.Background(), alloc, countFixturePageRefs(), outlineItems(countFixtureTree()), nil)
+	ref := BuildOutline(context.Background(), alloc, countFixturePageRefs(), outlineItems(countFixtureTree()), nil, nil)
 	if ref.ObjectNum == 0 {
 		t.Fatal("BuildOutline returned a zero ref for a non-empty tree")
 	}

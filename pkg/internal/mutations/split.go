@@ -184,7 +184,7 @@ func Split(ctx context.Context, doc *document.Document, allPages []*document.Pag
 				}
 			}
 			targets := outputOutlineTargets(ctx, alloc, rootRef, []*structSource{firstStructs})
-			outlineRef := BuildOutline(ctx, alloc, newPageRefs, newBookmarks, targets)
+			outlineRef := BuildOutline(ctx, alloc, newPageRefs, newBookmarks, targets, []*writer.Copier{copier})
 			if outlineRef.ObjectNum > 0 {
 				catalogDict["Outlines"] = outlineRef
 			}

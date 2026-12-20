@@ -77,7 +77,7 @@ func WriteOutline(
 		targets = &outlineTargets{byPage: StructPageTargets(ctx, AllocResolver(ctx, alloc, doc), root["K"])}
 	}
 
-	outlineRef := BuildOutline(ctx, alloc, pageRefs, outlineItems(bookmarks), targets)
+	outlineRef := BuildOutline(ctx, alloc, pageRefs, outlineItems(bookmarks), targets, nil)
 	if outlineRef.ObjectNum == 0 {
 		return nil
 	}
@@ -96,20 +96,23 @@ func WriteOutline(
 // written). The caller is responsible for inserting the returned ref into
 // the catalog. Used by [Split] and [Merge], which build fresh catalogs, and
 // by [WriteOutline]. targets decides the structure destination each item
-// opens, and a nil one opens none.
+// opens, and a nil one opens none. copiers are the copiers of the documents
+// the items were read from, indexed as their source, which write an item's
+// action into the output; nil when the items carry none.
 func BuildOutline(
 	ctx context.Context,
 	alloc *writer.ObjAllocator,
 	pageRefs map[int]ast.PdfIndirectRef,
 	items []OutlineItem,
 	targets *outlineTargets,
+	copiers []*writer.Copier,
 ) ast.PdfIndirectRef {
 	if len(items) == 0 || ctx.Err() != nil {
 		return ast.PdfIndirectRef{}
 	}
 
 	outlineRef := alloc.Alloc(ast.PdfNull{}) // placeholder
-	refs := buildOutlineItems(alloc, items, outlineRef, pageRefs, targets)
+	refs := buildOutlineItems(ctx, alloc, items, outlineRef, pageRefs, targets, copiers)
 	if len(refs) == 0 {
 		return ast.PdfIndirectRef{}
 	}
@@ -129,13 +132,11 @@ func BuildOutline(
 // slice.
 //
 // Per ISO 32000-1, 12.3.3 an outline dictionary's /Count is the total number of
-// visible items at all levels, and an outline item's /Count is the number of
-// its visible descendants. len(bookmarks) is only correct for a flat list: a
+// visible items at all levels, and an open outline item's /Count is the number
+// of its visible descendants. len(bookmarks) is only correct for a flat list: a
 // nested tree reported its top level, so a two-level outline written by
-// [SetBookmarks] claimed fewer items than it contains.
-//
-// litho writes every item open, with /First and /Last and no closed marker, so
-// every descendant is visible and the value is the whole subtree.
+// [SetBookmarks] claimed fewer items than it contains. A closed item shows
+// none of its descendants.
 //
 // The walk carries no depth bound of its own. It traverses the same tree
 // [buildOutlineItems] already recurses over, and a tree read back from a
@@ -144,7 +145,10 @@ func BuildOutline(
 func visibleOutlineCount(bookmarks []OutlineItem) int {
 	total := 0
 	for i := range bookmarks {
-		total += 1 + visibleOutlineCount(bookmarks[i].Children)
+		total++
+		if !bookmarks[i].closed {
+			total += visibleOutlineCount(bookmarks[i].Children)
+		}
 	}
 	return total
 }
@@ -152,12 +156,20 @@ func visibleOutlineCount(bookmarks []OutlineItem) int {
 // buildOutlineItems creates outline item objects and returns their refs.
 //
 // An item opening a page opens it through an explicit destination (ISO
-// 32000-1, 12.3.2.2). When targets names a structure destination for it, the
-// item opens both through a GoTo action instead: /D the page and /SD the
-// structure element (ISO 32000-2, 12.6.4.2, Table 202), whose view parameters
-// the page destination takes too. A reader that knows no structure
-// destination follows /D, and ISO 32000-1, Table 153 forbids /Dest beside /A.
-func buildOutlineItems(alloc *writer.ObjAllocator, items []OutlineItem, parent ast.PdfIndirectRef, pageRefs map[int]ast.PdfIndirectRef, targets *outlineTargets) []ast.PdfIndirectRef {
+// 32000-1, 12.3.2.2) at the view its source item named, its fit type and
+// coordinates, or whole when it named none. When targets names a structure
+// destination for it, the item opens both through a GoTo action instead: /D
+// the page and /SD the structure element (ISO 32000-2, 12.6.4.2, Table 202),
+// whose view parameters the page destination takes too. A reader that knows no
+// structure destination follows /D, and ISO 32000-1, Table 153 forbids /Dest
+// beside /A. An item opening no page runs the action it carries, copied by its
+// source's copier.
+//
+// The item keeps its colour (/C), its style (/F) and, when it has children,
+// whether it is open: a closed item's /Count is the negative of the number of
+// descendants it would show open (ISO 32000-1, 12.3.3, Table 153). /SE names
+// the item's structure element when targets carries it.
+func buildOutlineItems(ctx context.Context, alloc *writer.ObjAllocator, items []OutlineItem, parent ast.PdfIndirectRef, pageRefs map[int]ast.PdfIndirectRef, targets *outlineTargets, copiers []*writer.Copier) []ast.PdfIndirectRef {
 	refs := make([]ast.PdfIndirectRef, len(items))
 
 	// Every ref exists before any dict is built, so each item can name its
@@ -173,18 +185,35 @@ func buildOutlineItems(alloc *writer.ObjAllocator, items []OutlineItem, parent a
 			"Parent": parent,
 		}
 
+		view := item.view
+		if len(view) == 0 {
+			view = ast.PdfArray{ast.PdfName("Fit")}
+		}
 		if pageRef, ok := pageRefs[item.PageNumber]; ok {
-			if sd := targets.structDest(item, pageRef); sd != nil {
-				dest := make(ast.PdfArray, 0, len(sd))
-				dest = append(dest, pageRef)
+			dest := make(ast.PdfArray, 0, 1+len(view))
+			dest = append(dest, pageRef)
+			if sd := targets.structDest(item, pageRef, view); sd != nil {
 				d["A"] = ast.PdfDict{
 					"S":  ast.PdfName("GoTo"),
 					"D":  append(dest, sd[1:]...),
 					"SD": sd,
 				}
 			} else {
-				d["Dest"] = ast.PdfArray{pageRef, ast.PdfName("Fit")}
+				d["Dest"] = append(dest, view...)
 			}
+		} else if item.action != nil && item.source >= 0 && item.source < len(copiers) && copiers[item.source] != nil {
+			if action, err := copiers[item.source].CopyObject(ctx, item.action); err == nil {
+				d["A"] = action
+			}
+		}
+		if item.color != nil {
+			d["C"] = item.color
+		}
+		if item.flags != nil {
+			d["F"] = item.flags
+		}
+		if se, carried := targets.element(item.source, item.se); carried {
+			d["SE"] = se
 		}
 
 		if i > 0 {
@@ -196,11 +225,15 @@ func buildOutlineItems(alloc *writer.ObjAllocator, items []OutlineItem, parent a
 
 		// Recurse for children.
 		if len(item.Children) > 0 {
-			childRefs := buildOutlineItems(alloc, item.Children, refs[i], pageRefs, targets)
+			childRefs := buildOutlineItems(ctx, alloc, item.Children, refs[i], pageRefs, targets, copiers)
 			if len(childRefs) > 0 {
 				d["First"] = childRefs[0]
 				d["Last"] = childRefs[len(childRefs)-1]
-				d["Count"] = ast.PdfInt(visibleOutlineCount(item.Children))
+				count := visibleOutlineCount(item.Children)
+				if item.closed {
+					count = -count
+				}
+				d["Count"] = ast.PdfInt(count)
 			}
 		}
 
