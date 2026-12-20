@@ -1643,6 +1643,8 @@ func (b *builder) inlineElement(c *odf.Element, t textState, out *[]*layout.Node
 			b.inline(c, t, out, ws, depth)
 		case "chapter":
 			b.chapterField(c, t, out, ws, depth)
+		case "placeholder":
+			b.placeholder(c, t, out, ws)
 		default:
 			// Every other field, text:date, text:author-name, text:title,
 			// text:chapter, variables, sequences, references and the
@@ -1662,6 +1664,39 @@ func (b *builder) inlineElement(c *odf.Element, t textState, out *[]*layout.Node
 	default:
 		b.inline(c, t, out, ws, depth)
 	}
+}
+
+// placeholder appends a text:placeholder (ODF 1.3, Part 3, the
+// text:placeholder element) as LibreOffice prints it: the room of its
+// text in angle brackets, which Writer adds where the text has none, and
+// nothing drawn in it. LibreOffice also makes a placeholder of the text
+// type a text form field when it writes fields; litho does not.
+//
+// # Corpus evidence
+//
+//   - probe, odt: LibreOffice's PDF draws no text for placeholders of
+//     the five types, "<Text one>", "<Tbl>", "<Frame>", "<Image>" and
+//     "<Obj>", and sets the text after each 62.2, 33.1, 47.9, 45.8 and
+//     32.3 points right of the text before; the form field of one saved
+//     as "No brackets" holds "<No brackets>".
+func (b *builder) placeholder(c *odf.Element, t textState, out *[]*layout.Node, ws *wsState) {
+	s := c.TextContent()
+	if s == "" || t.hidden || len(b.hiddenMarks) > 0 {
+		return
+	}
+	if !strings.HasPrefix(s, "<") || !strings.HasSuffix(s, ">") || len(s) < 2 {
+		s = "<" + s + ">"
+	}
+	n := b.runNode(s, t, false)
+	st := *n.Style
+	st.Visibility = css.Hidden
+	hidden := b.share(&st)
+	n.Style = hidden
+	for _, k := range n.Children {
+		k.Style = hidden
+	}
+	*out = append(*out, n)
+	ws.space = false
 }
 
 // rubySize is the font size of ruby text whose style sets none: 6

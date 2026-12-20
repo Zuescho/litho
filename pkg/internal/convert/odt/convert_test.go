@@ -199,6 +199,28 @@ func TestConvert_HiddenParagraph(t *testing.T) {
 	}
 }
 
+// TestConvert_Placeholder prints no text for a text:placeholder and keeps
+// the room of its text in angle brackets, which Writer adds where the
+// text has none, as LibreOffice prints it.
+func TestConvert_Placeholder(t *testing.T) {
+	body := `<text:p>P1<text:placeholder text:placeholder-type="text">&lt;Text one&gt;</text:placeholder>Q</text:p>` +
+		`<text:p>P1<text:placeholder text:placeholder-type="table">Text one</text:placeholder>Q</text:p>`
+	d := convertDoc(t, doc{body: body}.pack(t), office.Options{})
+	if got, want := docText(d), "P1Q\nP1Q"; got != want {
+		t.Fatalf("text = %q, want %q", got, want)
+	}
+	var qs []float64
+	for _, r := range runs(d.Pages[0]) {
+		if r.text == "Q" {
+			qs = append(qs, r.x)
+		}
+	}
+	// 56.7 points of margin, 12.7 of P1 and 55.9 of <Text one>.
+	if len(qs) != 2 || !near(qs[0], qs[1], 0.01) || !near(qs[0], 125.2, 0.5) {
+		t.Errorf("Q at %v, want at 125.2 on both lines", qs)
+	}
+}
+
 // TestConvert_CrossReferences links a bookmark, reference mark or
 // sequence reference to its target (ODF 1.3, Part 3, 7.7.5, 7.7.6 and
 // 7.7.8), on the page the target lands on; a reference to a name nothing
