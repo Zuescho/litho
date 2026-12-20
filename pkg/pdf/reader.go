@@ -284,7 +284,8 @@ func (r *Reader) ClearCache() {
 }
 
 // ValidateOption configures [Reader.ValidatePDFA], [Reader.ValidatePDFUA],
-// [Reader.ValidateWTPDF] and their Report forms. ValidateOption closures must
+// [Reader.ValidateWTPDF], [Reader.ValidateFacturX], [Reader.ValidateZUGFeRD]
+// and their Report forms. ValidateOption closures must
 // be safe to call from any goroutine.
 type ValidateOption func(*validateOpts)
 
@@ -442,17 +443,29 @@ func (r *Reader) ValidateWTPDFReport(ctx context.Context, profile models.WTPDFPr
 // Use [Reader.ValidateZUGFeRD] when the producer claims an earlier
 // ZUGFeRD generation (1.0 or 2.0) since those use different filenames
 // and XMP namespaces.
-func (r *Reader) ValidateFacturX(ctx context.Context) (_ []error, err error) {
+//
+// [WithUncheckedReport] reports what a limit kept the validation from
+// checking: the PDF/A-3 base as [Reader.ValidatePDFA] reports it, and an
+// invoice XML past [models.Limits.MaxStreamBytes], which the XML schema and
+// the Schematron rules do not read. A Schematron rule the engine cannot
+// evaluate is an advisory, whatever the limits, and is not repeated there.
+func (r *Reader) ValidateFacturX(ctx context.Context, opts ...ValidateOption) (_ []error, err error) {
 	defer recoverToError(r.logger(), "Reader.ValidateFacturX", &err)
-	return compliance.ValidateFacturX(ctx, r.doc, r.facturXValidateOpts(ctx)...)
+	ctx, store := uncheckedRun(ctx, opts)
+	errs, err := compliance.ValidateFacturX(ctx, r.doc, r.facturXValidateOpts(ctx)...)
+	if err != nil {
+		return nil, err
+	}
+	store()
+	return errs, nil
 }
 
 // ValidateFacturXReport runs the same checks as [Reader.ValidateFacturX]
 // and returns a [models.FacturXReport] that pre-partitions the result into
 // hard violations and Schematron advisories. Callers that only want
 // the hard violations can use [Reader.ValidateFacturX] directly.
-func (r *Reader) ValidateFacturXReport(ctx context.Context) (models.FacturXReport, error) {
-	errs, err := r.ValidateFacturX(ctx)
+func (r *Reader) ValidateFacturXReport(ctx context.Context, opts ...ValidateOption) (models.FacturXReport, error) {
+	errs, err := r.ValidateFacturX(ctx, opts...)
 	if err != nil {
 		return models.FacturXReport{}, err
 	}
@@ -462,8 +475,8 @@ func (r *Reader) ValidateFacturXReport(ctx context.Context) (models.FacturXRepor
 // ValidateZUGFeRDReport mirrors [Reader.ValidateFacturXReport] for the
 // ZUGFeRD entry point. See that function's docs for how the report
 // partitions errors.
-func (r *Reader) ValidateZUGFeRDReport(ctx context.Context, version models.ZUGFeRDVersion) (models.FacturXReport, error) {
-	errs, err := r.ValidateZUGFeRD(ctx, version)
+func (r *Reader) ValidateZUGFeRDReport(ctx context.Context, version models.ZUGFeRDVersion, opts ...ValidateOption) (models.FacturXReport, error) {
+	errs, err := r.ValidateZUGFeRD(ctx, version, opts...)
 	if err != nil {
 		return models.FacturXReport{}, err
 	}
@@ -614,12 +627,21 @@ func (r *Reader) facturXValidateOpts(ctx context.Context) []compliance.FacturXVa
 //
 // Returns [ErrInvalidZUGFeRDVersion] wrapped with the offending value
 // when version is not a documented constant.
-func (r *Reader) ValidateZUGFeRD(ctx context.Context, version models.ZUGFeRDVersion) (_ []error, err error) {
+//
+// [WithUncheckedReport] reports what a limit kept the validation from
+// checking, as for [Reader.ValidateFacturX].
+func (r *Reader) ValidateZUGFeRD(ctx context.Context, version models.ZUGFeRDVersion, opts ...ValidateOption) (_ []error, err error) {
 	defer recoverToError(r.logger(), "Reader.ValidateZUGFeRD", &err)
 	if !version.IsValid() {
 		return nil, fmt.Errorf("%w: %q", ErrInvalidZUGFeRDVersion, version)
 	}
-	return compliance.ValidateZUGFeRD(ctx, r.doc, version, r.facturXValidateOpts(ctx)...)
+	ctx, store := uncheckedRun(ctx, opts)
+	errs, err := compliance.ValidateZUGFeRD(ctx, r.doc, version, r.facturXValidateOpts(ctx)...)
+	if err != nil {
+		return nil, err
+	}
+	store()
+	return errs, nil
 }
 
 // Open initializes a new [Reader] from an [io.ReaderAt] and its total size.

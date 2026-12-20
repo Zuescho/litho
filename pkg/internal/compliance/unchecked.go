@@ -2,12 +2,15 @@ package compliance
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
 	"sync"
 
 	"github.com/gotenberg/litho/pkg/internal/core/document"
+	"github.com/gotenberg/litho/pkg/internal/filter"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/models"
 )
 
@@ -69,4 +72,14 @@ func formUnchecked(depth int) string {
 // [document.MaxPageTreeDepth], which the reader prunes too, were not checked.
 func pageTreeUnchecked() string {
 	return fmt.Sprintf("pages deeper than %d levels in the page tree not checked", document.MaxPageTreeDepth)
+}
+
+// noteInvoiceUnchecked records that the invoice XML was not checked against
+// what, when err, the error decoding it, says it passes the stream budget.
+// The CII spine checks report that stream as unreadable; the passes that
+// need the whole payload, the XML schema and the Schematron rules, do not run.
+func noteInvoiceUnchecked(ctx context.Context, doc *document.Document, err error, what string) {
+	if errors.Is(err, filter.ErrDecompressionBomb) {
+		noteUnchecked(ctx, fmt.Sprintf("invoice XML past MaxStreamBytes (%d bytes) not checked against %s", limits.WithDefaults(doc.Limits()).MaxStreamBytes, what))
+	}
 }

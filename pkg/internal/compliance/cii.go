@@ -347,6 +347,7 @@ func checkInvoiceCIIXSD(ctx context.Context, doc *document.Document, invoice inv
 	}
 	data, err := doc.DecodeStream(ctx, stream)
 	if err != nil || len(data) == 0 {
+		noteInvoiceUnchecked(ctx, doc, err, "the CII XML schema")
 		return nil
 	}
 
@@ -635,6 +636,7 @@ func checkInvoiceSchematron(ctx context.Context, doc *document.Document, invoice
 	}
 	data, err := doc.DecodeStream(ctx, stream)
 	if err != nil || len(data) == 0 {
+		noteInvoiceUnchecked(ctx, doc, err, "the Schematron rules")
 		return nil, nil
 	}
 

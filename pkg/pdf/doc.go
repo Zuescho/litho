@@ -191,7 +191,9 @@
 //     [WithEnhancedContrast].
 //   - [Reader.ValidatePDFA], [Reader.ValidatePDFAReport],
 //     [Reader.ValidatePDFUA], [Reader.ValidatePDFUAReport],
-//     [Reader.ValidateWTPDF] and [Reader.ValidateWTPDFReport] take
+//     [Reader.ValidateWTPDF], [Reader.ValidateWTPDFReport],
+//     [Reader.ValidateFacturX], [Reader.ValidateFacturXReport],
+//     [Reader.ValidateZUGFeRD] and [Reader.ValidateZUGFeRDReport] take
 //     [ValidateOption]: [WithUncheckedReport].
 //   - [Writer.WriteTo], [Split], [Merge], [Compose], [Pipeline.WriteTo],
 //     [Pipeline.Compose], [Pipeline.Split], [Pipeline.Merge] and
