@@ -83,6 +83,17 @@ func ParsedPart(name string) bool {
 	return !passedExtensions[strings.ToLower(ext[1:])]
 }
 
+// CheckWholeSource fails with [limits.ErrInputTooLarge] when a source of
+// size bytes that is no zip package, and so is read and parsed whole (a
+// compound file, a flat XML document), passes maxBytes; zero or less checks
+// nothing.
+func CheckWholeSource(size, maxBytes int64) error {
+	if maxBytes > 0 && size > maxBytes {
+		return fmt.Errorf("%w: source exceeds %d bytes", limits.ErrInputTooLarge, maxBytes)
+	}
+	return nil
+}
+
 // CheckParsedBytes fails with [limits.ErrInputTooLarge] when the
 // compressed bytes of the parsed entries of files ([ParsedPart]), as the
 // package's central directory states them, pass maxBytes; zero or less

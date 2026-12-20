@@ -177,15 +177,55 @@ func TestConvert_PackageSourceInATempFileWritesTheSameBytes(t *testing.T) {
 	}
 }
 
-// TestConvert_PackageSourceCapHolds pins that a package source past
-// [models.Limits.MaxConvertInputBytes] fails with [ErrConvertInputTooLarge],
-// whether it would lie in memory or in a temp file.
-func TestConvert_PackageSourceCapHolds(t *testing.T) {
+// TestConvert_PackageInputCapCountsWhatIsParsed pins what
+// [models.Limits.MaxConvertInputBytes] bounds of a package: the compressed
+// bytes of the parts the conversion parses, not the pictures beside them.
+// A DOCX whose weight is a photograph converts under a cap far below its
+// size, to the bytes the default cap writes, held in memory or in a temp
+// file; under a cap below its XML it fails with [ErrConvertInputTooLarge].
+func TestConvert_PackageInputCapCountsWhatIsParsed(t *testing.T) {
+	t.Parallel()
+	dir := convertFontDir(t)
+	src := jpegPictureDOCX(t, noiseJPEG(t, 256, 256))
+	convert := func(l models.Limits, hold int64) ([]byte, error) {
+		var out bytes.Buffer
+		_, err := FromDOCX(bytes.NewReader(src), WithConvertFontDirs(dir), WithConvertLimits(l), withSpool(hold), WithConvertTempDir(t.TempDir())).WriteTo(context.Background(), &out)
+		return out.Bytes(), err
+	}
+	want, err := convert(models.Limits{}, -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const parsedCap = 16 << 10
+	if len(src) < 4*parsedCap {
+		t.Fatalf("the source is %d bytes, too small to tell its photograph from its XML", len(src))
+	}
+	for _, hold := range []int64{-1, 1} {
+		got, err := convert(models.Limits{MaxConvertInputBytes: parsedCap}, hold)
+		if err != nil {
+			t.Errorf("hold %d, cap %d below the file's %d bytes: %v, want the document", hold, parsedCap, len(src), err)
+			continue
+		}
+		if !bytes.Equal(got, want) {
+			t.Errorf("hold %d: the bytes differ from the default cap's", hold)
+		}
+		if _, err := convert(models.Limits{MaxConvertInputBytes: 64}, hold); !errors.Is(err, ErrConvertInputTooLarge) {
+			t.Errorf("hold %d, cap below the XML: %v, want ErrConvertInputTooLarge", hold, err)
+		}
+	}
+}
+
+// TestConvert_PackageFileCapHolds pins that the package file itself stays
+// bounded: one past both [models.Limits.MaxConvertInputBytes] and
+// [models.Limits.MaxConvertOutputBytes] fails with
+// [ErrConvertInputTooLarge], whether it would lie in memory or in a temp
+// file.
+func TestConvert_PackageFileCapHolds(t *testing.T) {
 	t.Parallel()
 	dir := convertFontDir(t)
 	src := jpegPictureDOCX(t, noiseJPEG(t, 64, 64))
 	for _, hold := range []int64{-1, 1} {
-		l := models.Limits{MaxConvertInputBytes: int64(len(src) - 1)}
+		l := models.Limits{MaxConvertInputBytes: int64(len(src) - 2), MaxConvertOutputBytes: int64(len(src) - 1)}
 		_, err := FromDOCX(bytes.NewReader(src), WithConvertFontDirs(dir), WithConvertLimits(l), withSpool(hold), WithConvertTempDir(t.TempDir())).WriteTo(context.Background(), io.Discard)
 		if !errors.Is(err, ErrConvertInputTooLarge) {
 			t.Errorf("hold %d: %v, want ErrConvertInputTooLarge", hold, err)

@@ -104,10 +104,20 @@ func sourceHold(l models.Limits, spool int64) int64 {
 	return max(l.MaxConvertMemoryBytes/sourceHoldShare, 1)
 }
 
+// packageFileCeiling is the largest package file a conversion reads,
+// whatever [models.Limits.MaxConvertOutputBytes] allows: 1 GiB, the ceiling
+// of [models.Limits.MaxConvertInputBytes].
+const packageFileCeiling = 1 << 30
+
 // packageInput returns the caps on a package source (DOCX, XLSX, PPTX, ODT,
 // ODS, ODP) under l: the bytes of the file, and the compressed bytes of the
-// parts the conversion parses (office.Options.MaxParsedBytes), zero for no
-// cap of its own. [models.Limits.MaxConvertInputBytes] caps the file.
+// parts the conversion parses (office.Options.MaxParsedBytes).
+// [models.Limits.MaxConvertInputBytes] caps what is parsed, the document
+// itself; the pictures, fonts and media a package carries beside it are
+// written or decoded within their own caps, so the file may reach
+// [models.Limits.MaxConvertOutputBytes], which bounds the pictures a
+// conversion writes as they are, and [packageFileCeiling] at most. A source
+// the input cap admits as a file is admitted whatever it holds.
 func packageInput(l models.Limits) (file, parsed int64) {
-	return l.MaxConvertInputBytes, 0
+	return max(l.MaxConvertInputBytes, min(l.MaxConvertOutputBytes, packageFileCeiling)), l.MaxConvertInputBytes
 }

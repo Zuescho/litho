@@ -167,6 +167,9 @@ func OpenSource(ctx context.Context, src *office.Source, opts Options) (*Package
 	if bytes.HasPrefix(src.Head(len(zipMagic)), zipMagic) {
 		return openZip(ctx, src, opts, true, 0)
 	}
+	if err := office.CheckWholeSource(src.Size(), opts.MaxParsed); err != nil {
+		return nil, err
+	}
 	data, err := src.Bytes(ctx)
 	if err != nil {
 		return nil, err

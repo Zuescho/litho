@@ -113,6 +113,9 @@ func OpenSource(ctx context.Context, src *office.Source, password string, maxPar
 	if offcrypto.IsZip(src.Head(4)) {
 		return open(ctx, src, &spent{}, maxParsed)
 	}
+	if err := office.CheckWholeSource(src.Size(), maxParsed); err != nil {
+		return nil, err
+	}
 	data, err := src.Bytes(ctx)
 	if err != nil {
 		return nil, err

@@ -183,6 +183,20 @@ func TestOpenSource_CapsTheParsedParts(t *testing.T) {
 	}
 }
 
+// TestOpenSource_CapsASourceThatIsNoZip pins that a source read and parsed
+// whole, a compound file, is refused past the cap by its size, before it is
+// read.
+func TestOpenSource_CapsASourceThatIsNoZip(t *testing.T) {
+	t.Parallel()
+	src := office.NewSource([]byte("\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + strings.Repeat("x", 1024)))
+	if _, err := OpenSource(t.Context(), src, "", 512); !errors.Is(err, limits.ErrInputTooLarge) {
+		t.Errorf("a compound file of 1032 bytes under 512: %v, want ErrInputTooLarge", err)
+	}
+	if _, err := OpenSource(t.Context(), src, "", 2048); errors.Is(err, limits.ErrInputTooLarge) {
+		t.Errorf("a compound file of 1032 bytes under 2048: %v, want another refusal", err)
+	}
+}
+
 // TestParseXMLReleasable_KeepsTheStringsCharged pins that a released
 // tree gives back its elements and never the bytes of its strings, which a
 // caller may keep: a part of many short runs gives most of its charge

@@ -346,6 +346,19 @@ func TestOpenSource_CapsTheParsedParts(t *testing.T) {
 	}
 }
 
+// TestOpenSource_CapsAFlatDocument pins that a flat document, read and
+// parsed whole, is refused past the cap by its size.
+func TestOpenSource_CapsAFlatDocument(t *testing.T) {
+	t.Parallel()
+	src := office.NewSource([]byte(`<?xml version="1.0"?><office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" office:mimetype="` + MimeText + `"><office:body><office:text/></office:body></office:document>`))
+	if _, err := OpenSource(t.Context(), src, Options{MaxParsed: 64}); !errors.Is(err, limits.ErrInputTooLarge) {
+		t.Errorf("a flat document of %d bytes under 64: %v, want ErrInputTooLarge", src.Size(), err)
+	}
+	if _, err := OpenSource(t.Context(), src, Options{MaxParsed: 64 << 10}); err != nil {
+		t.Errorf("a flat document under 64 KiB: %v", err)
+	}
+}
+
 // TestDropContent_KeepsTheStringsCharged pins that dropping content gives
 // back its nodes and never the bytes of its strings, which a caller may
 // keep: a body of many short paragraphs gives most of its charge back, one
