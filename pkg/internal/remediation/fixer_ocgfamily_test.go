@@ -7,6 +7,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/compliance"
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
+	"github.com/gotenberg/litho/pkg/internal/core/document"
 )
 
 // ocgViolation returns a violation carrying just the rule, which is all the
@@ -181,5 +182,19 @@ func TestDisambiguateOCGConfigName(t *testing.T) {
 	seen["Conf1 (2)"] = true
 	if got := disambiguateOCGConfigName("Conf1", seen); got != "Conf1 (3)" {
 		t.Errorf("a taken candidate must be skipped: got %q, want %q", got, "Conf1 (3)")
+	}
+}
+
+// TestDisambiguateOCGConfigName_KeepsTheStringsEncoding pins that the suffix
+// joins the name's text, not its bytes. Appending " (2)" to the bytes of a
+// UTF-16BE name gave the code units 2028h and 3229h, so the layer panel showed
+// a line separator and a CJK sign where "(2)" belonged.
+func TestDisambiguateOCGConfigName_KeepsTheStringsEncoding(t *testing.T) {
+	t.Parallel()
+
+	base := string(document.EncodePdfString("Écran 中"))
+	got := disambiguateOCGConfigName(base, map[string]bool{base: true})
+	if text := document.DecodePdfString(ast.PdfString(got)); text != "Écran 中 (2)" {
+		t.Errorf("renamed %q to %q, want %q", document.DecodePdfString(ast.PdfString(base)), text, "Écran 中 (2)")
 	}
 }

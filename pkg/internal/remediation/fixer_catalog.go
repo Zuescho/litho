@@ -722,11 +722,16 @@ func uniqueOCGConfigNames(ctx context.Context, alloc *writer.ObjAllocator, doc *
 // keeps what the producer meant. Inventing an unrelated name, or deleting the
 // duplicate configuration, would lose more than the defect costs.
 //
+// base and the result are the string's bytes as written. The suffix joins the
+// decoded text, which is encoded again, so a UTF-16BE name gains UTF-16BE
+// code units rather than ASCII bytes.
+//
 // The search ends at the first free candidate, and seen never holds more
 // entries than the file has configurations, so it cannot run away.
 func disambiguateOCGConfigName(base string, seen map[string]bool) string {
+	text := document.DecodePdfString(ast.PdfString(base))
 	for n := 2; ; n++ {
-		candidate := fmt.Sprintf("%s (%d)", base, n)
+		candidate := string(document.EncodePdfString(fmt.Sprintf("%s (%d)", text, n)))
 		if !seen[candidate] {
 			return candidate
 		}
