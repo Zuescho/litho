@@ -113,3 +113,17 @@ type Line struct {
 	// Y2 is the y coordinate of the end point, in points.
 	Y2 float64 `json:"y2"`
 }
+
+// PageText is the text of one page as
+// [github.com/gotenberg/litho/pkg/pdf.Reader.ExtractTextByPage] reads it.
+// Concurrent reads of a value are safe; a write needs synchronization.
+type PageText struct {
+	// Page is the page's number, from 1.
+	Page int `json:"page"`
+	// Text is the page's text, empty for a page that draws none and for one
+	// whose text did not read.
+	Text string `json:"text"`
+	// Err says why the page's text did not read, nil when it did. JSON
+	// leaves it out: an error has no JSON form.
+	Err error `json:"-"`
+}

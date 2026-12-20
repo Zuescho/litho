@@ -175,8 +175,9 @@
 //     [WithOCREngine], [WithFilterPlugin], [WithCIISchemas],
 //     [WithSchematron], [WithLenient], [WithDefaultCMYKProfile],
 //     [WithLimits], [WithStrictStreams].
-//   - [Reader.ExtractText], [Reader.ExtractAllText] and
-//     [Reader.ExtractMarkdown] take [ExtractTextOption]: [WithHiddenText],
+//   - [Reader.ExtractText], [Reader.ExtractAllText],
+//     [Reader.ExtractTextByPage] and [Reader.ExtractMarkdown] take
+//     [ExtractTextOption]: [WithHiddenText],
 //     [WithInvisibleText], [WithClipPathText], [WithClippedText],
 //     [WithArtifacts], [WithAnnotationText].
 //   - [Reader.RenderPage], [Reader.RenderPageReport] and

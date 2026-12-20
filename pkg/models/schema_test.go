@@ -25,6 +25,11 @@ func TestModels_EmptySchema(t *testing.T) {
 			`{"text":"","x":0,"y":0,"width":0,"fontSize":0,"mcid":0}`,
 		},
 		{
+			"PageText",
+			PageText{},
+			`{"page":0,"text":""}`,
+		},
+		{
 			"Bookmark",
 			Bookmark{},
 			`{"title":"","pageNumber":0}`,

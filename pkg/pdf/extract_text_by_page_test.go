@@ -38,12 +38,12 @@ func threePagesSecondHeavy() []byte {
 	})
 }
 
-// TestExtractAllPagesKeepsThePagesThatRead pins the reading of every page
+// TestExtractTextByPageKeepsThePagesThatRead pins the reading of every page
 // that keeps going past a page that fails: under a MaxStreamBytes of 4 KiB,
 // whose page budget the second page passes, the first and third pages keep
 // their text and the second reports ErrPageContentTooLarge, while
 // ExtractAllText still fails whole on it.
-func TestExtractAllPagesKeepsThePagesThatRead(t *testing.T) {
+func TestExtractTextByPageKeepsThePagesThatRead(t *testing.T) {
 	t.Parallel()
 	data := threePagesSecondHeavy()
 	r, err := Open(context.Background(), bytes.NewReader(data), int64(len(data)),
@@ -51,24 +51,26 @@ func TestExtractAllPagesKeepsThePagesThatRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pages, err := r.extractAllPages(context.Background(), pageFailureKept)
+	pages, err := r.ExtractTextByPage(context.Background())
 	if err != nil {
-		t.Fatalf("extractAllPages: %v", err)
+		t.Fatalf("ExtractTextByPage: %v", err)
 	}
 	if len(pages) != 3 {
 		t.Fatalf("%d pages, want 3", len(pages))
 	}
-	if !strings.Contains(pages[0].text, "first") || pages[0].err != nil {
-		t.Errorf("page 1 = %q, %v; want its text", pages[0].text, pages[0].err)
+	if !strings.Contains(pages[0].Text, "first") || pages[0].Err != nil {
+		t.Errorf("page 1 = %q, %v; want its text", pages[0].Text, pages[0].Err)
 	}
-	if pages[1].text != "" || !errors.Is(pages[1].err, ErrPageContentTooLarge) {
-		t.Errorf("page 2 = %q, %v; want no text and ErrPageContentTooLarge", pages[1].text, pages[1].err)
+	if pages[1].Text != "" || !errors.Is(pages[1].Err, ErrPageContentTooLarge) {
+		t.Errorf("page 2 = %q, %v; want no text and ErrPageContentTooLarge", pages[1].Text, pages[1].Err)
 	}
-	if !strings.Contains(pages[2].text, "third") || pages[2].err != nil {
-		t.Errorf("page 3 = %q, %v; want its text", pages[2].text, pages[2].err)
+	if !strings.Contains(pages[2].Text, "third") || pages[2].Err != nil {
+		t.Errorf("page 3 = %q, %v; want its text", pages[2].Text, pages[2].Err)
 	}
-	if got, want := joinPageTexts(pages), pages[0].text+"\n\n"+pages[2].text; got != want {
-		t.Errorf("joined = %q, want %q: the first and third pages around an empty one", got, want)
+	for i, p := range pages {
+		if p.Page != i+1 {
+			t.Errorf("pages[%d].Page = %d, want %d", i, p.Page, i+1)
+		}
 	}
 
 	if _, err := r.ExtractAllText(context.Background()); !errors.Is(err, ErrPageContentTooLarge) {
@@ -79,9 +81,9 @@ func TestExtractAllPagesKeepsThePagesThatRead(t *testing.T) {
 	}
 }
 
-// TestExtractAllPagesStopsWithTheContext pins that a done context ends the
+// TestExtractTextByPageStopsWithTheContext pins that a done context ends the
 // reading whatever the pages' errors.
-func TestExtractAllPagesStopsWithTheContext(t *testing.T) {
+func TestExtractTextByPageStopsWithTheContext(t *testing.T) {
 	t.Parallel()
 	data := threePagesSecondHeavy()
 	r, err := Open(context.Background(), bytes.NewReader(data), int64(len(data)))
@@ -90,8 +92,8 @@ func TestExtractAllPagesStopsWithTheContext(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := r.extractAllPages(ctx, pageFailureKept); !errors.Is(err, context.Canceled) {
-		t.Errorf("extractAllPages: %v, want context.Canceled", err)
+	if _, err := r.ExtractTextByPage(ctx); !errors.Is(err, context.Canceled) {
+		t.Errorf("ExtractTextByPage: %v, want context.Canceled", err)
 	}
 }
 
