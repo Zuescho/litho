@@ -90,6 +90,8 @@ type footState struct {
 	// positions it starts and ends at, the end +Inf while it is laid out
 	// ([engine.ruleSet]).
 	spans map[*colSet]colSpan
+	// spanSeq counts the spans recorded, so a tie goes to the latest.
+	spanSeq int
 	// order maps a call to its index in calls, and memo keeps the heights
 	// of the areas set in columns ([engine.measureArea]).
 	order map[*box]int
@@ -391,8 +393,9 @@ func (e *engine) ruleSet(p int) *box {
 	for _, sp := range f.spans {
 		// Sets laid out apart do not overlap; of a set laid out again
 		// the last layout counts. The latest start wins a tie of nested
-		// trials.
-		if sp.start <= top && top < sp.end && (best.owner == nil || sp.start > best.start || sp.start == best.start && sp.end < best.end) {
+		// trials, and of spans that start and end together the one
+		// recorded last, whatever order the map gives.
+		if sp.start <= top && top < sp.end && (best.owner == nil || sp.start > best.start || sp.start == best.start && (sp.end < best.end || sp.end == best.end && sp.seq > best.seq)) {
 			best = sp
 		}
 	}
@@ -404,6 +407,8 @@ func (e *engine) ruleSet(p int) *box {
 type colSpan struct {
 	owner      *box
 	start, end float64
+	// seq orders the spans by when they were recorded.
+	seq int
 }
 
 // noteSet records the container of the outermost column set the footnote
@@ -1085,5 +1090,6 @@ func (e *engine) noteSpan(s *colSet, b *box, start, end float64) {
 	if f.spans == nil {
 		f.spans = map[*colSet]colSpan{}
 	}
-	f.spans[s] = colSpan{b, start, end}
+	f.spanSeq++
+	f.spans[s] = colSpan{b, start, end, f.spanSeq}
 }
