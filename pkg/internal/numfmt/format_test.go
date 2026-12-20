@@ -17,6 +17,8 @@ import (
 //     below are the PDF's, U+2007 where Calc draws a figure space.
 //   - libreoffice/ods: sc/tdf102370_ExponentWithoutSign.ods, 42 in a scientific
 //     format without a forced exponent sign, prints "4.20E1".
+//   - libreoffice/ods: sc/tdf129410.ods, 0.03 in an engineering format
+//     without decimals, prints "30E-03".
 //   - libreoffice/ods: sc/tdf136551.ods, 43661 under a condition on
 //     1.79769313486232E+308, past the largest double, prints "15/7/19".
 func TestApply_Calc(t *testing.T) {
@@ -60,6 +62,9 @@ func TestApply_Calc(t *testing.T) {
 		{"0.0%", num(-0.0123), "-1.2%"},
 		{"0.00E+00", num(12345.678), "1.23E+04"},
 		{"##0.0E+0", num(12345.678), "12.3E+3"},
+		{"0E+00", num(0.03), "3E-02"},
+		{"##0E+00", num(0.03), "30E-03"},
+		{"##0E+00", num(1234), "1E+03"},
 		{"0.00E-00", num(0.00012), "1.20E-04"},
 		{"0.00E0", num(42), "4.20E1"},
 		{"0.00E0", num(0.042), "4.20E-2"},

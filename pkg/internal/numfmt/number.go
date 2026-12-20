@@ -75,7 +75,7 @@ func (s *section) analyse() mantissa {
 	}
 	for i, t := range s.toks {
 		switch {
-		case t.kind == tDigit && i < m.dot:
+		case t.kind == tDigit && i < min(m.dot, m.exp):
 			m.intDigits++
 			if t.text == "#" {
 				m.intHash = true
@@ -155,7 +155,8 @@ func (s *section) fixed(x float64, first bool) Result {
 	if neg {
 		b.WriteByte('-')
 	}
-	s.writeInt(&b, &r, ip, 0, m.dot, m.role, m.group)
+	// Without a decimal point, the integer part ends at the exponent.
+	s.writeInt(&b, &r, ip, 0, min(m.dot, m.exp), m.role, m.group)
 	if m.dot < len(s.toks) {
 		s.writeDecimals(&b, &r, dp, m)
 	}
