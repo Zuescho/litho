@@ -67,6 +67,26 @@ func bigXLSX(t *testing.T) []byte {
 	return buf.Bytes()
 }
 
+// bigODS returns a flat ODS workbook of bigBookSheets sheets of
+// bigBookRows rows of eight numbers.
+func bigODS() string {
+	var body strings.Builder
+	body.WriteString(`<office:spreadsheet>`)
+	for s := range bigBookSheets {
+		fmt.Fprintf(&body, `<table:table table:name="S%d"><table:table-column table:number-columns-repeated="8"/>`, s+1)
+		for r := 1; r <= bigBookRows; r++ {
+			body.WriteString(`<table:table-row>`)
+			for c := range 8 {
+				fmt.Fprintf(&body, `<table:table-cell office:value-type="float" office:value="%d"><text:p>%d</text:p></table:table-cell>`, r*10+c, r*10+c)
+			}
+			body.WriteString(`</table:table-row>`)
+		}
+		body.WriteString(`</table:table>`)
+	}
+	body.WriteString(`</office:spreadsheet>`)
+	return flatODF("spreadsheet", pageLayout("pm1", "21cm", "29.7cm", ""), `<style:master-page style:name="Default" style:page-layout-name="pm1"/>`, body.String())
+}
+
 // TestConvert_ReadTreesLeaveTheBudget pins the release of the XML trees a
 // reader is done with: a workbook's sheet trees once each sheet is read.
 // Each document
@@ -85,9 +105,10 @@ func TestConvert_ReadTreesLeaveTheBudget(t *testing.T) {
 		// under what it needs with every tree held.
 		limit int64
 	}{
-		// Every tree held, the workbook peaks at 45 MB; each tree given
-		// back once read, at 35 MB.
+		// Every tree held, the workbooks peak at 45 and 64 MB; each tree
+		// given back once read, at 35 and 38 MB.
 		"xlsx sheets": {formatXLSX, bigXLSX(t), 40 << 20},
+		"ods sheets":  {formatODS, []byte(bigODS()), 50 << 20},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

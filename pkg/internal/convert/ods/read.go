@@ -223,9 +223,19 @@ func (r *reader) document(body *odf.Element) *sheet.Document {
 				r.warn("too-many-sheets", warn.LimitReached, warn.Omitted, fmt.Sprintf("sheets past %d are not read", maxSheets))
 				continue
 			}
+			drawings, linked, pivots := r.drawings, len(r.linked), len(r.pivots)
 			if sh := r.table(c); sh != nil {
 				r.doc.Sheets = append(r.doc.Sheets, sh)
 				noPrint = append(noPrint, c.A(odf.NSTable, "print") == "false" && len(sh.Page.PrintAreas) == 0)
+			}
+			if r.drawings == drawings && len(r.linked) == linked && len(r.pivots) == pivots {
+				// The sheet is read into the model, which keeps no
+				// element of the table, only strings: the table's nodes
+				// leave memory and the budget, so a book holds its cells,
+				// the strings it read and the trees of the sheets still
+				// to read. A drawing or a chart may keep elements of it
+				// alive: its tree stays charged.
+				r.pkg.DropContent(c)
 			}
 		case c.Is(odf.NSTable, "named-expressions"):
 			r.namedRanges(c)

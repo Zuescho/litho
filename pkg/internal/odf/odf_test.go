@@ -345,3 +345,48 @@ func TestOpenSource_CapsTheParsedParts(t *testing.T) {
 		t.Errorf("under 64 bytes of parsed entries: %v, want ErrInputTooLarge", err)
 	}
 }
+
+// TestDropContent_KeepsTheStringsCharged pins that dropping content gives
+// back its nodes and never the bytes of its strings, which a caller may
+// keep: a body of many short paragraphs gives most of its charge back, one
+// of a few long ones keeps what its text costs.
+func TestDropContent_KeepsTheStringsCharged(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		paras, size int
+		givesBack   bool
+	}{
+		"short paragraphs": {20_000, 4, true},
+		"long paragraphs":  {8, 1 << 20, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var body strings.Builder
+			for range tc.paras {
+				body.WriteString("<text:p>" + strings.Repeat("x", tc.size) + "</text:p>")
+			}
+			doc := `<office:document ` + ns + ` office:mimetype="application/vnd.oasis.opendocument.text"><office:body><office:text>` +
+				body.String() + `</office:text></office:body></office:document>`
+			ctx, mem, end := limits.WithBudget(context.Background(), models.Limits{})
+			defer end()
+			p, err := Open(ctx, []byte(doc), Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			charged := mem.Held()
+			text := int64(tc.paras * tc.size)
+			el := Section(p.Content, "body")
+			p.DropContent(el)
+			if len(el.Children) != 0 {
+				t.Errorf("the dropped element keeps %d children", len(el.Children))
+			}
+			held := mem.Held()
+			if held < text {
+				t.Errorf("the budget holds %d bytes after the drop, under the %d bytes of text the caller may keep", held, text)
+			}
+			if tc.givesBack && held > charged/4 {
+				t.Errorf("the budget holds %d of the %d bytes the parse charged, want most given back", held, charged)
+			}
+		})
+	}
+}

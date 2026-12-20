@@ -125,6 +125,10 @@ type Package struct {
 	// for a document the package does not hold.
 	Content, Styles, Meta, Settings *Element
 
+	// content is what the tree of Content holds of the memory budget,
+	// given back by [Package.DropContent].
+	content *office.TreeHold
+
 	files    map[string]*zip.File
 	enc      map[string]*EncryptionData
 	password string
@@ -172,7 +176,7 @@ func OpenSource(ctx context.Context, src *office.Source, opts Options) (*Package
 
 // openFlat parses a flat XML document (ODF 1.3, Part 3, 2.1.2).
 func openFlat(ctx context.Context, data []byte) (*Package, error) {
-	root, err := ParseXML(ctx, data)
+	root, hold, err := parseXML(ctx, office.NewTokenReader(bytes.NewReader(data), int64(len(data))+1))
 	if err != nil {
 		return nil, err
 	}
@@ -183,6 +187,7 @@ func openFlat(ctx context.Context, data []byte) (*Package, error) {
 		MimeType: root.A(NSOffice, "mimetype"),
 		Flat:     true,
 		Content:  root, Styles: root, Meta: root, Settings: root,
+		content: hold,
 	}, nil
 }
 
@@ -249,24 +254,26 @@ func openZip(ctx context.Context, src *office.Source, opts Options, outer bool, 
 	for _, d := range []struct {
 		name string
 		dst  **Element
+		hold **office.TreeHold
 		need bool
 	}{
-		{"content.xml", &p.Content, true},
-		{"styles.xml", &p.Styles, false},
-		{"meta.xml", &p.Meta, false},
-		{"settings.xml", &p.Settings, false},
+		{"content.xml", &p.Content, &p.content, true},
+		{"styles.xml", &p.Styles, nil, false},
+		{"meta.xml", &p.Meta, nil, false},
+		{"settings.xml", &p.Settings, nil, false},
 	} {
-		if err := p.parseEntry(ctx, d.name, d.dst, d.need); err != nil {
+		if err := p.parseEntry(ctx, d.name, d.dst, d.hold, d.need); err != nil {
 			return nil, err
 		}
 	}
 	return p, nil
 }
 
-// parseEntry parses the XML document of the entry name into dst, failing
-// when need is set and the package does not hold it.
-func (p *Package) parseEntry(ctx context.Context, name string, dst **Element, need bool) error {
-	el, err := p.ParseFile(ctx, name)
+// parseEntry parses the XML document of the entry name into dst, and what
+// its tree holds of the memory budget into hold when hold is not nil,
+// failing when need is set and the package does not hold it.
+func (p *Package) parseEntry(ctx context.Context, name string, dst **Element, hold **office.TreeHold, need bool) error {
+	el, h, err := p.parseFile(ctx, name)
 	if errors.Is(err, errNoEntry) {
 		if need {
 			return fmt.Errorf("%w: the package has no %s", office.ErrMalformed, warn.Shown(name))
@@ -277,7 +284,42 @@ func (p *Package) parseEntry(ctx context.Context, name string, dst **Element, ne
 		return err
 	}
 	*dst = el
+	if hold != nil {
+		*hold = h
+	}
 	return nil
+}
+
+// DropContent empties el, an element of the tree of Content, of its
+// attributes and its content, and gives back to the memory budget what
+// the tree no longer needs, as an [office.TreeHold] does: the content's
+// nodes, never the bytes of the strings, which the caller may keep. The
+// caller holds no element of the content, nor anything that keeps one
+// alive: the content is garbage once el lets it go.
+func (p *Package) DropContent(el *Element) {
+	if el == nil {
+		return
+	}
+	var nodes int64
+	stack := append([]*Element(nil), el.Children...)
+	for len(stack) > 0 {
+		e := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		// The parse counts an element twice, its start and its end, and
+		// a text node once a token: a lower bound of what it counted.
+		if e.IsText() {
+			nodes++
+			continue
+		}
+		nodes += 2
+		stack = append(stack, e.Children...)
+	}
+	el.Attr, el.Children = nil, nil
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.content != nil {
+		p.content.Drop(nodes)
+	}
 }
 
 // ParseFile parses the XML document of the entry name as [ParseXML] does.
@@ -287,33 +329,40 @@ func (p *Package) parseEntry(ctx context.Context, name string, dst **Element, ne
 // whole entry (ODF 1.3, Part 2, 4.8.1). It fails as [Package.ReadFile] and
 // [ParseXML] do, the parse errors naming the entry.
 func (p *Package) ParseFile(ctx context.Context, name string) (*Element, error) {
+	el, _, err := p.parseFile(ctx, name)
+	return el, err
+}
+
+// parseFile is [Package.ParseFile], returning what the tree holds of the
+// memory budget.
+func (p *Package) parseFile(ctx context.Context, name string) (*Element, *office.TreeHold, error) {
 	name = cleanName(name)
 	var in *office.TokenReader
 	if ed := p.enc[name]; ed != nil {
 		data, err := p.readEncrypted(ctx, name, ed)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		// The decrypted entry is held while it is parsed.
 		mem := limits.BudgetFrom(ctx)
 		if err := mem.ChargeUnits(int64(len(data)), 1, "decrypted package parts"); err != nil {
-			return nil, fmt.Errorf("reading %s: %w", name, err)
+			return nil, nil, fmt.Errorf("reading %s: %w", name, err)
 		}
 		defer mem.Release(int64(len(data)))
 		in = office.NewTokenReader(bytes.NewReader(data), int64(len(data))+1)
 	} else {
 		rc, err := p.open(name)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		defer func() { _ = rc.Close() }() // a read-only zip entry reports nothing worth handling on close
 		in = office.NewTokenReader(rc, office.MaxXMLTokenBytes)
 	}
-	el, err := parseXML(ctx, in)
+	el, hold, err := parseXML(ctx, in)
 	if err != nil {
-		return nil, fmt.Errorf("parsing %s: %w", name, err)
+		return nil, nil, fmt.Errorf("parsing %s: %w", name, err)
 	}
-	return el, nil
+	return el, hold, nil
 }
 
 // errNoEntry reports a package entry that does not exist.
