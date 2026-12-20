@@ -812,6 +812,9 @@ func (c *Conversion) run(ctx context.Context, dst io.Writer, env convertEnv) (_ 
 	budget := limits.WithDefaults(o.limits)
 	ctx, mem, endBudget := limits.WithBudget(ctx, budget)
 	defer endBudget()
+	if o.budgetHook != nil {
+		o.budgetHook(mem)
+	}
 	defer func() { err = convertBudgetError(o.logger, name, mem, err) }()
 	src := &chargedReader{r: c.src, b: mem}
 	// The pictures of a large document wait for the file in a temp file of

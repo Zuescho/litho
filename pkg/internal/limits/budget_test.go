@@ -171,3 +171,27 @@ func TestBudget_TakeEffectPixels(t *testing.T) {
 		t.Error("the nil budget refused")
 	}
 }
+
+// TestTrace_KeepsTheAccountAtItsPeak pins the trace of an account: at its
+// peak it holds each charge by name and each release by its line.
+func TestTrace_KeepsTheAccountAtItsPeak(t *testing.T) {
+	t.Parallel()
+	_, b, end := limits.WithBudget(context.Background(), models.Limits{})
+	defer end()
+	tr := b.Trace()
+	if err := b.Charge(300, "cells"); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Charge(200, "XML trees"); err != nil {
+		t.Fatal(err)
+	}
+	b.Release(150)
+	if err := b.Charge(100, "cells"); err != nil {
+		t.Fatal(err)
+	}
+	b.Release(450)
+	peak, held := tr.Peak()
+	if peak != 500 || len(held) != 2 || held[0] != (limits.TraceEntry{"cells", 300}) || held[1] != (limits.TraceEntry{"XML trees", 200}) {
+		t.Errorf("peak %d, %+v; want 500 of 300 cells and 200 XML trees", peak, held)
+	}
+}

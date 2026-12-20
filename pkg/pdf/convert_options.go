@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/models"
 )
 
@@ -87,6 +88,9 @@ type convertConfig struct {
 	// typeset.PictureStore: zero in every public use, set by tests to
 	// force the spool files on or off.
 	spool int64
+	// budgetHook, nil in every public use, is given the conversion's
+	// budget before anything is charged: tests trace the account with it.
+	budgetHook func(*limits.Budget)
 }
 
 // TextOption tunes a conversion [FromText] makes. Every [ConvertOption] and

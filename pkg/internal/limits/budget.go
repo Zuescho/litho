@@ -48,6 +48,10 @@ type Budget struct {
 	mu     sync.Mutex
 	err    error
 	cancel context.CancelCauseFunc
+
+	// trace, nil unless [Budget.Trace] turned it on, follows the account
+	// by what it holds.
+	trace *Trace
 }
 
 // budgetKey addresses the Budget [WithBudget] installs on a context.
@@ -138,6 +142,9 @@ func (b *Budget) Charge(n int64, what string) error {
 		b.held.Add(-n)
 		return b.refuse(fmt.Errorf("%w: holding %d more bytes of %s would pass the limit of %d bytes", ErrMemoryBudget, n, what, b.limit))
 	}
+	if b.trace != nil {
+		b.trace.add(what, n, held)
+	}
 	for {
 		p := b.peak.Load()
 		if held <= p || b.peak.CompareAndSwap(p, held) {
@@ -172,6 +179,9 @@ func (b *Budget) Release(n int64) {
 		return
 	}
 	b.held.Add(-n)
+	if b.trace != nil {
+		b.trace.release(n)
+	}
 }
 
 // Err returns the refusal that stopped the budget, nil while charges
