@@ -345,15 +345,15 @@ func DecodePdfString(s ast.PdfString) string {
 			continue
 		}
 		switch {
-		case c > 0x7F:
-			// Bytes 0xA1-0xFF: same Unicode code point as byte value.
-			buf.WriteRune(rune(c))
 		case pdfDocEncodingUndefined(c):
 			// ISO 32000-1 Table D.2 leaves these bytes undefined.
 			// Passing them through as raw runes leaks control codes
 			// into user-facing strings (outline titles, /Info dict,
 			// metadata). Drop them: a corrupted producer's stray
 			// 0x05 between words should not surface as U+0005.
+		case c > 0x7F:
+			// Bytes 0xA1-0xFF: same Unicode code point as byte value.
+			buf.WriteRune(rune(c))
 		default:
 			buf.WriteByte(c)
 		}
@@ -366,6 +366,15 @@ func DecodePdfString(s ast.PdfString) string {
 // defined low control codes (HT, LF, FF, CR) are NOT undefined; they
 // pass through as their raw Unicode equivalents so structured strings
 // (multi-line bookmark titles, tab-aligned metadata) keep their breaks.
+//
+// 0x9F is undefined too: read as Latin-1 it gave the C1 control U+009F.
+// veraPDF reads it as U+FFFD, so an Info entry holding it never equals its
+// XMP analogue, whatever the packet says.
+//
+// Deliberate leniency: 0xAD stays defined as U+00AD SOFT HYPHEN, though ISO
+// 32000-2 Table D.2 leaves it undefined. veraPDF reads it as the soft hyphen:
+// on veraPDF 1.30.0 an Info /Title "co<AD>op" equals a dc:title "co\u00ADop"
+// and differs from "coop". [EncodePdfString] never writes the byte.
 func pdfDocEncodingUndefined(c byte) bool {
 	switch {
 	case c <= 0x08:
@@ -374,7 +383,7 @@ func pdfDocEncodingUndefined(c byte) bool {
 		return true
 	case c >= 0x0E && c <= 0x17:
 		return true
-	case c == 0x7F:
+	case c == 0x7F, c == 0x9F:
 		return true
 	}
 	return false
@@ -403,7 +412,7 @@ func stripLeadingBOM(s string) string {
 //     letters that occupy the Windows-1252 supplemental range.
 //
 // The remaining bytes either pass through unchanged (printable ASCII,
-// the four defined low controls, 0xA0-0xFF) or are dropped by
+// the four defined low controls, 0xA1-0xFF) or are dropped by
 // [pdfDocEncodingUndefined].
 //
 // # Corpus evidence
