@@ -320,6 +320,73 @@ func (d *Decoder) NewStreamReaderChecked(ctx context.Context, stream ast.PdfStre
 	return d.newStreamReader(ctx, stream, true)
 }
 
+// NewSoundStreamReader is [Decoder.NewStreamReaderChecked] for a caller
+// that must not take salvaged data for whole data, as a decoder
+// [Decoder.RefuseSalvaged] returns refuses it, and that cannot hold the
+// stream decoded where [Decoder.NewStreamReader] streams it: a single
+// FlateDecode, LZWDecode or BrotliDecode filter without a predictor, which
+// no plugin claims. Its reader then returns at the end of salvaged data,
+// in place of io.EOF, an error wrapping [ErrSalvagedStream], and so does its
+// Close: only a reader read to io.EOF and closed without an error has read
+// whole data. Every other stream is decoded eagerly, under d's budgets, by
+// d.RefuseSalvaged(), which refuses salvaged data before handing on a byte.
+func (d *Decoder) NewSoundStreamReader(ctx context.Context, stream ast.PdfStream) (io.ReadCloser, error) {
+	if d.refusesSalvaged() || !d.streamsLazily(stream) {
+		return d.RefuseSalvaged().NewStreamReaderChecked(ctx, stream)
+	}
+	rc, err := d.NewStreamReaderChecked(ctx, stream)
+	if err != nil {
+		return nil, err
+	}
+	if t, ok := rc.(*tolerantReader); ok {
+		return soundReader{t}, nil
+	}
+	return rc, nil
+}
+
+// streamsLazily reports whether [Decoder.NewStreamReader] streams stream
+// rather than decoding it whole.
+func (d *Decoder) streamsLazily(stream ast.PdfStream) bool {
+	filters, err := streamFilterNames(stream.Dict)
+	if err != nil || len(filters) != 1 || d.Handles(filters[0]) {
+		return false
+	}
+	if extractPredictorParams(extractDecodeParms(stream.Dict, 1)[0]) != nil {
+		return false
+	}
+	switch filters[0] {
+	case "FlateDecode", "Fl", "LZWDecode", "LZW", "BrotliDecode":
+		return true
+	}
+	return false
+}
+
+// soundReader is a tolerantReader that fails at the end of salvaged data.
+type soundReader struct {
+	t *tolerantReader
+}
+
+// Read reads the next decoded bytes, and in place of io.EOF the salvage of
+// the data, when the decoder forgave a defect.
+func (s soundReader) Read(p []byte) (int, error) {
+	n, err := s.t.Read(p)
+	if err == io.EOF {
+		if salvage := s.t.Salvage(); salvage != nil {
+			return n, salvage
+		}
+	}
+	return n, err
+}
+
+// Close closes the decoder and returns the salvage of the data, when the
+// decoder forgave a defect.
+func (s soundReader) Close() error {
+	if err := s.t.Close(); err != nil {
+		return err
+	}
+	return s.t.Salvage()
+}
+
 // newStreamReader is [Decoder.NewStreamReader], and with strict
 // [Decoder.NewStreamReaderChecked].
 func (d *Decoder) newStreamReader(ctx context.Context, stream ast.PdfStream, strict bool) (io.ReadCloser, error) {
