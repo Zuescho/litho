@@ -67,9 +67,13 @@ type writeOpts struct {
 	// compactionSkipped receives whether the output left out the compaction
 	// asked for (see [WithCompactionSkipped]).
 	compactionSkipped *bool
-	// compactionLog, when not nil, receives what the compaction passes left
-	// as they were, by reason.
-	compactionLog *writer.CompactionLog
+	// compactionReport receives what the compaction passes left as they
+	// were (see [WithCompactionReport]).
+	compactionReport *models.CompactionReport
+	// compactionLog, when not nil, is the record the compaction passes of
+	// this write fill, handed to compactionReport once the write succeeds
+	// (see [writeOpts.recordCompaction]).
+	compactionLog *models.CompactionReport
 	// pageSize is the media box [WithDefaultPageSize] names, nil for US
 	// Letter, and pageSizeErr the refusal of the size it was given.
 	pageSize    ast.PdfArray
@@ -600,6 +604,44 @@ func WithCompactionSkipped(dst *bool) WriteOption {
 	return func(o *writeOpts) {
 		o.compactionSkipped = dst
 	}
+}
+
+// WithCompactionReport stores in *dst, once the output is written, what the
+// compaction passes left as they were, by reason: the images
+// [WithImageQuality] and [WithMaxImageDPI] did not re-encode, those
+// [WithImageRecompression] could not read within a budget or for damage, and
+// the font programs [WithFontSubsetting] left whole, or why it subset none.
+// An object a pass leaves because re-encoding it saves nothing is not
+// reported.
+//
+// It applies to [Writer.WriteTo], [Pipeline.WriteTo], [Split], [Merge] and
+// [Compose]. A write that compacts nothing, an incremental update among them
+// (see [WithCompactionSkipped]), stores an empty report. A write that fails
+// leaves *dst as it was. A nil dst asks for nothing. Default: no report.
+func WithCompactionReport(dst *models.CompactionReport) WriteOption {
+	return func(o *writeOpts) {
+		o.compactionReport = dst
+	}
+}
+
+// withCompactionLog makes the compaction passes of the write fill log.
+func withCompactionLog(log *models.CompactionReport) WriteOption {
+	return func(o *writeOpts) {
+		o.compactionLog = log
+	}
+}
+
+// recordCompaction points o's compaction log at a record of its own when
+// [WithCompactionReport] asks for one, and returns the function that hands
+// the record to the caller once the write succeeded.
+func (o *writeOpts) recordCompaction() func() {
+	if o.compactionReport == nil {
+		return func() {}
+	}
+	log := &models.CompactionReport{}
+	o.compactionLog = log
+	dst := o.compactionReport
+	return func() { *dst = *log }
 }
 
 // WithWriteLogger injects a structured logger for write-phase diagnostics.
@@ -4603,6 +4645,12 @@ func (w *Writer) WriteTo(ctx context.Context, dst io.Writer, opts ...WriteOption
 	// retry may write the output another way.
 	dropped := w.droppedSignatures.clone()
 	w.compactionSkipped = false
+	// The write reads its options again from opts, so the record reaches its
+	// compaction as an option.
+	storeCompaction := cfg.recordCompaction()
+	if cfg.compactionLog != nil {
+		opts = append(slices.Clone(opts), withCompactionLog(cfg.compactionLog))
+	}
 	if err := w.writeSigned(ctx, dst, write, steps, opts...); err != nil {
 		w.droppedSignatures = dropped
 		return err
@@ -4611,6 +4659,7 @@ func (w *Writer) WriteTo(ctx context.Context, dst io.Writer, opts ...WriteOption
 	if cfg.compactionSkipped != nil {
 		*cfg.compactionSkipped = w.compactionSkipped
 	}
+	storeCompaction()
 	if cfg.droppedSignatures != nil {
 		*cfg.droppedSignatures = w.DroppedSignatures()
 	}
@@ -5297,6 +5346,7 @@ func Split(ctx context.Context, src *Reader, pages []int, dst io.Writer, opts ..
 
 	version := cfg.version
 	bookmarkCfg := buildSplitBookmarkConfig(src, cfg.bookmarks)
+	storeCompaction := cfg.recordCompaction()
 	if err := mutations.Split(ctx, src.doc, allPages, pages, dst, version, cfg.xrefStream, cfg.compactOptions(), bookmarkCfg, cfg.internalEncrypt(), cfg.pageSize); err != nil {
 		// Translate at the boundary so a caller can match with errors.Is
 		// without importing pkg/internal.
@@ -5311,6 +5361,7 @@ func Split(ctx context.Context, src *Reader, pages []int, dst io.Writer, opts ..
 	if cfg.compactionSkipped != nil {
 		*cfg.compactionSkipped = false
 	}
+	storeCompaction()
 	return nil
 }
 
@@ -5415,6 +5466,7 @@ func Merge(ctx context.Context, sources []*Reader, dst io.Writer, opts ...WriteO
 	}
 
 	bookmarkCfg := buildMergeBookmarkConfig(sources, cfg.bookmarks)
+	storeCompaction := cfg.recordCompaction()
 	if err := mutations.Merge(ctx, mergeSources, dst, cfg.version, cfg.xrefStream, cfg.compactOptions(), bookmarkCfg, cfg.internalEncrypt(), cfg.pageSize); err != nil {
 		// Translate at the boundary so a caller can match with errors.Is
 		// without importing pkg/internal. A merge rebuilds one attachment tree
@@ -5431,6 +5483,7 @@ func Merge(ctx context.Context, sources []*Reader, dst io.Writer, opts ...WriteO
 	if cfg.compactionSkipped != nil {
 		*cfg.compactionSkipped = false
 	}
+	storeCompaction()
 	return nil
 }
 

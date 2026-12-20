@@ -202,7 +202,7 @@
 //     [WithEncryption], [WithObjectStreams], [WithDedup],
 //     [WithImageRecompression], [WithStreamCompression], [WithFontSubsetting],
 //     [WithImageQuality], [WithMaxImageDPI], [WithCompactionSkipped],
-//     [WithDroppedSignatures], [WithSignatureRemoval],
+//     [WithCompactionReport], [WithDroppedSignatures], [WithSignatureRemoval],
 //     [WithDefaultPageSize]. [NewWriter] takes them
 //     too, as defaults for the Writer's WriteTo, which overrides them with
 //     its own, and a [WithDefaultPageSize] given to it also reaches its
@@ -293,7 +293,8 @@
 // encrypted output. [WithImageQuality] and [WithMaxImageDPI] shrink it
 // further by re-encoding images as JPEG and downsampling them, which changes
 // their pixels. [WithCompactionSkipped] reports a write that applied none of
-// them because it appended an incremental update. [WithImageRecompression]
+// them because it appended an incremental update, and [WithCompactionReport]
+// what they left as it was, by reason. [WithImageRecompression]
 // and the two lossy options cost far more time than the others, and
 // [WithFontSubsetting] leaves later edits no glyph the document does not
 // show: ask for each on its own.

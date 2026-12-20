@@ -50,9 +50,10 @@ type CompactOptions struct {
 	// MaxImageDPI downsamples the images drawn finer than this many pixels
 	// an inch; 0 for none (see [writer.ReduceImages]).
 	MaxImageDPI float64
-	// Log, when not nil, receives what the passes left as they were, font
-	// subsetting included.
-	Log *writer.CompactionLog
+	// Log, when not nil, receives what the passes of one rewrite left as
+	// they were, font subsetting included: each rewrite replaces what it
+	// held.
+	Log *models.CompactionReport
 }
 
 // passes maps c onto the passes [writer.Compact] runs, decoding images under
@@ -76,6 +77,9 @@ func (c CompactOptions) passes(doc *document.Document) writer.CompactConfig {
 // they cannot drift. doc is the document the fonts and images are read under,
 // and what names the output in an error.
 func finishRewrite(ctx context.Context, dst io.Writer, doc *document.Document, alloc *writer.ObjAllocator, trailer ast.PdfDict, version string, xrefStream bool, compact CompactOptions, encryptCfg *models.EncryptConfig, what string) error {
+	if compact.Log != nil {
+		*compact.Log = models.CompactionReport{}
+	}
 	if err := compact.subsetFonts(ctx, doc, alloc, trailer); err != nil {
 		return err
 	}

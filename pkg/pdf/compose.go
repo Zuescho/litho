@@ -200,6 +200,7 @@ func Compose(ctx context.Context, width, height float64, placements []Placement,
 		return err
 	}
 
+	storeCompaction := cfg.recordCompaction()
 	if err := mutations.Compose(ctx, mutations.ComposeConfig{
 		MediaBox:   mediaBox,
 		Pages:      pageCount,
@@ -218,6 +219,7 @@ func Compose(ctx context.Context, width, height float64, placements []Placement,
 	if cfg.compactionSkipped != nil {
 		*cfg.compactionSkipped = false
 	}
+	storeCompaction()
 	return nil
 }
 

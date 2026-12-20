@@ -8,6 +8,7 @@ import (
 	"sort"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 // RewriteConfig holds the parameters for a full file rewrite.
@@ -55,27 +56,11 @@ type CompactConfig struct {
 	// that carry no filter, where that makes them smaller; see
 	// [CompressStreams].
 	CompressStreams *StreamCompression
-	// Log, when not nil, receives what the passes left as they were.
-	Log *CompactionLog
-}
-
-// CompactionLog records, by reason, what the compaction passes of one write
-// left as they were rather than reduce, recompress or subset. A reason is a
-// short statement of fact, the one the pass logs at Debug.
-type CompactionLog struct {
-	// ImagesKept counts the images [ReduceImages] left as they were
-	// ([ReduceStats.Kept]).
-	ImagesKept map[string]int
-	// RecompressionKept counts the images [RecompressImages] left as they
-	// were because a budget or damage kept it from reading them
-	// ([RecompressStats.Kept]).
-	RecompressionKept map[string]int
-	// FontsLeftWhole counts the font programs font subsetting left whole
-	// while it subset others.
-	FontsLeftWhole map[string]int
-	// FontsNotSubset says why font subsetting subset nothing, "" when it
-	// ran or was not asked for.
-	FontsNotSubset string
+	// Log, when not nil, receives what the passes left as they were: the
+	// images [ReduceImages] kept ([ReduceStats.Kept]) and those
+	// [RecompressImages] kept ([RecompressStats.Kept]), added to what it
+	// holds.
+	Log *models.CompactionReport
 }
 
 // addCounts adds counts into *dst, making the map when it is nil.
