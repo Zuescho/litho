@@ -20,13 +20,30 @@ import (
 // a tree the reader reads whole is walked whole here.
 const maxPageTreeDepth = 256
 
-// maxStreamsWalked caps how many content streams one pass interprets.
-// Anti-DoS guard, not spec-mandated: each stream is interpreted once per
-// resource dictionary it is reached with, and a crafted document can list a
-// form in many dictionaries; real documents stay in the thousands. A walk cut
-// short cannot prove it saw every use of a font, so the pass then subsets
-// nothing.
-const maxStreamsWalked = 1 << 16
+// minStreamsWalked and streamsWalkedPerObject bound how many times one pass
+// interprets a content stream, once per resource dictionary that reaches it
+// ([walk.run] interprets each pair once): the bound is the larger of
+// minStreamsWalked and streamsWalkedPerObject times the objects the rewrite
+// writes. Anti-DoS guard, not spec-mandated. What it protects against is a
+// form XObject that names no resources of its own, listed in many resource
+// dictionaries, which a reader draws with each one (ISO 32000-1, 8.10.1), so
+// a crafted document of n dictionaries and m such forms costs n times m
+// interpretations for n plus m objects. A document draws most streams with
+// one dictionary, and a form shared by every page with each page's own: a
+// few interpretations an object, so four an object passes every real one,
+// and the floor keeps every document the pass read before the bound grew
+// with the document. A walk cut short cannot prove it saw every use of a
+// font, so the pass then subsets nothing.
+const (
+	minStreamsWalked       = 1 << 16
+	streamsWalkedPerObject = 4
+)
+
+// maxStreamsWalked caps the bound [minStreamsWalked] and
+// [streamsWalkedPerObject] derive. Anti-DoS guard, not spec-mandated: the
+// walk holds every pair it interpreted, and a pass that reaches four million
+// is past a million pages, which no rewrite holds in memory.
+const maxStreamsWalked = 1 << 22
 
 // ctxCheckEvery is how many operators, objects or streams pass between two
 // checks of the context.
@@ -77,6 +94,9 @@ type walk struct {
 
 	queue []job
 	done  map[[2]loc]bool
+	// bound is how many pairs of a stream and a resource dictionary the
+	// walk interprets before it gives up (see [minStreamsWalked]).
+	bound int
 }
 
 // newWalk interprets every content stream the page tree reaches.
@@ -85,7 +105,8 @@ func newWalk(ctx context.Context, g *graph, dec *filter.Decoder, lim models.Limi
 		g: g, dec: dec, lim: lim,
 		owners: make(map[loc]bool), resources: make(map[loc]bool), fontDicts: make(map[loc]bool),
 		tainted: make(map[loc]bool), formRes: make(map[loc]bool), uses: make(map[loc]*fontUse),
-		done: make(map[[2]loc]bool),
+		done:  make(map[[2]loc]bool),
+		bound: streamsWalkedBound(len(g.pending)),
 	}
 	catalog, ok := g.child(g.root(), "Root")
 	if !ok {
@@ -110,10 +131,6 @@ func newWalk(ctx context.Context, g *graph, dec *filter.Decoder, lim models.Limi
 		w.pageTree(pages, node{}, false, needAppearances, 0, make(map[loc]bool))
 	}
 	for i := 0; i < len(w.queue) && w.aborted == ""; i++ {
-		if i >= maxStreamsWalked {
-			w.aborted = fmt.Sprintf("more than %d content streams", maxStreamsWalked)
-			break
-		}
 		if i%ctxCheckEvery == 0 {
 			if err := ctx.Err(); err != nil {
 				return nil, fmt.Errorf("walking the content streams: %w", err)
@@ -124,6 +141,15 @@ func newWalk(ctx context.Context, g *graph, dec *filter.Decoder, lim models.Limi
 		}
 	}
 	return w, nil
+}
+
+// streamsWalkedBound returns the interpretations a walk allows in a rewrite
+// that writes the given number of objects (see [minStreamsWalked]).
+func streamsWalkedBound(objects int) int {
+	if objects > maxStreamsWalked/streamsWalkedPerObject {
+		return maxStreamsWalked
+	}
+	return max(minStreamsWalked, streamsWalkedPerObject*objects)
 }
 
 // pageTree walks the page tree node n, whose inherited resources are res
@@ -216,6 +242,10 @@ func (w *walk) run(ctx context.Context, j job) error {
 		key[1] = loc{obj: trailerObj, path: "none"}
 	}
 	if w.done[key] {
+		return nil
+	}
+	if len(w.done) >= w.bound {
+		w.aborted = fmt.Sprintf("more than %d content streams interpreted", w.bound)
 		return nil
 	}
 	w.done[key] = true

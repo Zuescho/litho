@@ -558,8 +558,11 @@ func WithStreamCompression() WriteOption {
 //
 // OpenType programs are left whole too. So are Type 1 programs litho cannot
 // rewrite exactly (an ASCII-hex encrypted portion, a seac in a subroutine).
-// Nothing is subset in a document holding a signature or an XFA form. A subset
-// is kept only when it is smaller.
+// Nothing is subset in a document holding a signature or an XFA form, nor in
+// one whose content streams are read with their resource dictionaries more
+// times than the larger of 65,536 and four per object it writes, or than
+// 4,194,304: forms shared by that many dictionaries mark a crafted document.
+// A subset is kept only when it is smaller.
 //
 // It applies to the full-rewrite path only, as [WithObjectStreams] does, and
 // to an encrypted output too, as every compaction option does: all run before

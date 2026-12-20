@@ -546,3 +546,62 @@ func TestRun_CIDToGIDMapStream(t *testing.T) {
 	}
 	d.wantTrueType(prog, 1, 2, 9, 11)
 }
+
+// TestRun_PastTheFloorOfInterpretations pins that the bound on the
+// interpretations of one pass grows with the document: 70,000 pages, each
+// with a content stream of its own, pass the floor of 65,536 and stay under
+// four an object, and their font is subset to the program two of those pages
+// alone give.
+func TestRun_PastTheFloorOfInterpretations(t *testing.T) {
+	t.Parallel()
+	const pages = minStreamsWalked + 4464
+	contents := make([]string, pages)
+	for i := range contents {
+		contents[i] = "BT /F1 12 Tf (A) Tj ET"
+		if i%2 == 1 {
+			contents[i] = "BT /F1 12 Tf (B) Tj ET"
+		}
+	}
+	large := newTestDoc(t)
+	font, prog := large.trueType()
+	if stats := large.run(large.finish(ast.PdfDict{"Font": ast.PdfDict{"F1": font}}, nil, contents...)); stats.Programs != 1 {
+		t.Fatalf("stats %+v, want the program subset", stats)
+	}
+	small := newTestDoc(t)
+	smallFont, smallProg := small.trueType()
+	small.run(small.finish(ast.PdfDict{"Font": ast.PdfDict{"F1": smallFont}}, nil, contents[:2]...))
+	if !bytes.Equal(large.program(prog), small.program(smallProg)) {
+		t.Error("the subset of the large document is not the one its first two pages give")
+	}
+}
+
+// TestRun_SharedFormsPastTheBoundSubsetNothing pins that the bound still
+// stops a document whose forms, naming no resources of their own, are listed
+// by many resource dictionaries: 300 pages of their own dictionary each over
+// 300 such forms ask for 90,000 interpretations from about 900 objects.
+func TestRun_SharedFormsPastTheBoundSubsetNothing(t *testing.T) {
+	t.Parallel()
+	const n = 300
+	d := newTestDoc(t)
+	font, prog := d.trueType()
+	xobjects := ast.PdfDict{}
+	for i := range n {
+		xobjects[ast.PdfName(fmt.Sprintf("X%d", i))] = d.add(ast.NewStream(ast.PdfDict{"Subtype": ast.PdfName("Form")}, []byte("BT /F1 12 Tf (A) Tj ET")))
+	}
+	pagesRef := d.add(ast.PdfNull{})
+	var kids ast.PdfArray
+	for range n {
+		stream := d.add(ast.NewStream(ast.PdfDict{}, []byte("BT /F1 12 Tf (B) Tj ET")))
+		res := ast.PdfDict{"Font": ast.PdfDict{"F1": font}, "XObject": maps.Clone(xobjects)}
+		kids = append(kids, d.add(ast.PdfDict{"Type": ast.PdfName("Page"), "Parent": pagesRef, "Resources": res, "Contents": stream}))
+	}
+	d.alloc.AllocAt(pagesRef.ObjectNum, ast.PdfDict{"Type": ast.PdfName("Pages"), "Kids": kids, "Count": ast.PdfInt(n)})
+	trailer := ast.PdfDict{"Root": d.add(ast.PdfDict{"Type": ast.PdfName("Catalog"), "Pages": pagesRef})}
+	if streamsWalkedBound(len(d.alloc.Pending())) != minStreamsWalked {
+		t.Fatalf("control: bound %d for %d objects", streamsWalkedBound(len(d.alloc.Pending())), len(d.alloc.Pending()))
+	}
+	if stats := d.run(trailer); stats.Programs != 0 {
+		t.Errorf("stats %+v, want no program subset", stats)
+	}
+	d.wantWhole(prog, ttfProgram())
+}
