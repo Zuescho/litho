@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/binary"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 )
@@ -138,8 +139,9 @@ func RewriteCmap(ctx context.Context, data []byte, aliases []CmapAlias) ([]byte,
 // of the record a.From names among sources, the records of cmap.
 func aliasCodes(ctx context.Context, cmap []byte, sources []cmapSubtableRecord, a CmapAlias, numGlyphs int) (map[uint32]uint16, uint32, error) {
 	if a.Codes != nil {
-		for code, gid := range a.Codes {
-			if int(gid) >= numGlyphs {
+		// By increasing code, so the error names the lowest bad one.
+		for _, code := range slices.Sorted(maps.Keys(a.Codes)) {
+			if gid := a.Codes[code]; int(gid) >= numGlyphs {
 				return nil, 0, fmt.Errorf("%w: code %#x maps to glyph %d, past the program's %d glyphs", ErrInvalidFont, code, gid, numGlyphs)
 			}
 		}

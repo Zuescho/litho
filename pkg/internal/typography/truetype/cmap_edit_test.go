@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -107,5 +108,23 @@ func TestRewriteCmap_Refusals(t *testing.T) {
 	}
 	if _, err := RewriteCmap(ctx, src[:len(src)/2], []CmapAlias{{Target: macRoman, From: windowsUnicode}}); err == nil {
 		t.Error("a truncated program was rewritten")
+	}
+}
+
+// TestRewriteCmap_NamesTheLowestCodePastTheGlyphs pins that codes mapping past
+// the program's glyphs are refused naming the lowest of them, the same code
+// on every call.
+func TestRewriteCmap_NamesTheLowestCodePastTheGlyphs(t *testing.T) {
+	t.Parallel()
+	src := subsetSource()
+	codes := map[uint32]uint16{}
+	for code := uint32(0x20); code < 0x40; code++ {
+		codes[code] = 0xFFFF
+	}
+	for range 20 {
+		_, err := RewriteCmap(context.Background(), src, []CmapAlias{{Target: macRoman, Codes: codes}})
+		if !errors.Is(err, ErrInvalidFont) || !strings.Contains(err.Error(), "code 0x20 ") {
+			t.Fatalf("RewriteCmap = %v, want ErrInvalidFont naming code 0x20", err)
+		}
 	}
 }
