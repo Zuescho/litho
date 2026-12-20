@@ -3,6 +3,7 @@ package odt
 import (
 	"bytes"
 	"context"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"strings"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/limits"
+	"github.com/gotenberg/litho/pkg/internal/odf"
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
@@ -180,6 +182,28 @@ func TestConvert_UnknownElementWarningCode(t *testing.T) {
 	}
 	if len(msgs) != 2 || !strings.Contains(msgs[0], "frobnicate") || !strings.Contains(msgs[1], "widget") {
 		t.Errorf("warnings %q, want one for frobnicate and one for widget", msgs)
+	}
+}
+
+// TestConvert_EveryTextRead prints the paragraphs of every office:text of
+// the body in order, as LibreOffice prints a body of several texts, and
+// joins a later text's forms and declarations to the first's.
+func TestConvert_EveryTextRead(t *testing.T) {
+	d := doc{body: `<text:p>one</text:p></office:text><office:text><text:p>two</text:p></office:text><office:text><text:p>three</text:p>`}
+	for name, data := range map[string][]byte{"flat": d.flat(), "package": d.pack(t)} {
+		if got, want := docText(convertDoc(t, data, office.Options{})), "one\ntwo\nthree"; got != want {
+			t.Errorf("%s: text = %q, want %q", name, got, want)
+		}
+	}
+	el := func(space, local string, kids ...*odf.Element) *odf.Element {
+		return &odf.Element{Name: xml.Name{Space: space, Local: local}, Children: kids}
+	}
+	first := el(odf.NSOffice, "text", el(odf.NSOffice, "forms", el(odf.NSForm, "form")), el(odf.NSText, "p"))
+	body := el(odf.NSOffice, "body", first, el(odf.NSOffice, "text", el(odf.NSOffice, "forms", el(odf.NSForm, "form")),
+		el(odf.NSText, "variable-decls"), el(odf.NSText, "h")))
+	oneText(body)
+	if len(body.Children) != 1 || len(first.Children) != 4 || len(first.Children[0].Children) != 2 {
+		t.Errorf("body of %d texts, first text of %d children, %d forms", len(body.Children), len(first.Children), len(first.Children[0].Children))
 	}
 }
 

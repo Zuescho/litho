@@ -60,6 +60,7 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 	if !textMime(pkg.MimeType) {
 		return nil, fmt.Errorf("%w: the document is %q, not a text document", office.ErrMalformed, warn.Shown(pkg.MimeType))
 	}
+	oneText(odf.Section(pkg.Content, "body"))
 	body := textBody(odf.Section(pkg.Content, "body"), pkg.MimeType != "")
 	if body == nil {
 		return nil, fmt.Errorf("%w: the document has no office:text body", office.ErrMalformed)
@@ -337,6 +338,69 @@ func textBody(body *odf.Element, named bool) *odf.Element {
 		}
 	}
 	return nil
+}
+
+// oneText moves the content of every office:text of office:body after
+// the first into the first, in order, as LibreOffice reads a body of
+// several texts, where ODF 1.3, Part 3, 3.3 allows one. The forms, field
+// declarations and tracked changes of a later text join the first's
+// element of the same name, so the readers that look them up find them
+// all. A body of one text is left as it is.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odt odfimport/background-image-link.fodt: LibreOffice
+//     prints the paragraph of each of its two texts, one under the other.
+func oneText(body *odf.Element) {
+	if body == nil {
+		return
+	}
+	var first *odf.Element
+	texts := 0
+	for _, c := range body.Children {
+		if c.Is(odf.NSOffice, "text") {
+			texts++
+			if first == nil {
+				first = c
+			}
+		}
+	}
+	if texts < 2 {
+		return
+	}
+	keep := body.Children[:0]
+	for _, c := range body.Children {
+		if !c.Is(odf.NSOffice, "text") || c == first {
+			keep = append(keep, c)
+			continue
+		}
+		for _, k := range c.Children {
+			if into := first.Child(k.Name.Space, k.Name.Local); into != nil && joinedInText(k) {
+				into.Children = append(into.Children, k.Children...)
+				continue
+			}
+			first.Children = append(first.Children, k)
+		}
+	}
+	clear(body.Children[len(keep):])
+	body.Children = keep
+}
+
+// joinedInText reports a child of office:text that holds a list the
+// document has one of: its forms, its field declarations and its tracked
+// changes.
+func joinedInText(el *odf.Element) bool {
+	if el.Is(odf.NSOffice, "forms") {
+		return true
+	}
+	if el.Name.Space != odf.NSText {
+		return false
+	}
+	switch el.Name.Local {
+	case "sequence-decls", "variable-decls", "user-field-decls", "dde-connection-decls", "tracked-changes":
+		return true
+	}
+	return false
 }
 
 // textMime reports the media types of a text document (ODF 1.3, Part 3,
