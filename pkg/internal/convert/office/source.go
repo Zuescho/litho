@@ -104,7 +104,6 @@ func ReadSource(ctx context.Context, src io.Reader, o SourceOptions) (_ *Source,
 	if err != nil {
 		return nil, fmt.Errorf("writing the source's temp file: %w", err)
 	}
-	head = nil
 	s.mem.Release(s.charged)
 	s.charged = 0
 	m, err := io.Copy(f, ctxReader{ctx: ctx, r: in})
