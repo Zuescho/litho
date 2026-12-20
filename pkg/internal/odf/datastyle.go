@@ -1,6 +1,7 @@
 package odf
 
 import (
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
@@ -214,7 +215,9 @@ func condition(c string) (string, bool) {
 	}
 	for _, op := range []string{">=", "<=", "!=", "<>", "=", ">", "<"} {
 		if v, ok := strings.CutPrefix(rest, op); ok {
-			if _, err := strconv.ParseFloat(v, 64); err != nil {
+			// A value past the largest double, as LibreOffice writes that
+			// double rounded up to 15 digits, still compares.
+			if _, err := strconv.ParseFloat(v, 64); err != nil && !errors.Is(err, strconv.ErrRange) {
 				return "", false
 			}
 			if op == "!=" {

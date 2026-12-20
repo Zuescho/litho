@@ -482,8 +482,11 @@ func (s *section) condition(u string) error {
 	}{{"<=", opLE}, {">=", opGE}, {"<>", opNE}, {"<", opLT}, {">", opGT}, {"=", opEQ}}
 	for _, o := range ops {
 		if rest, ok := strings.CutPrefix(u, o.p); ok {
+			// A value past the largest double reads as an infinity:
+			// LibreOffice writes that double rounded up to 15 digits,
+			// 1.79769313486232E+308, for a condition every number meets.
 			v, err := strconv.ParseFloat(strings.TrimSpace(rest), 64)
-			if err != nil {
+			if err != nil && !errors.Is(err, strconv.ErrRange) {
 				return fmt.Errorf("%w: condition [%s]", ErrSyntax, u)
 			}
 			s.op, s.limit, s.explicitCond = o.op, v, true
