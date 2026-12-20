@@ -279,3 +279,41 @@ func TestParseStream_UnfilteredStreamStillTrimmed(t *testing.T) {
 		t.Errorf("stream = %q, want %q (the folded newline trimmed)", b, "0 0 m")
 	}
 }
+
+// TestParseStream_EncryptedEmptyStreamReadsEmpty pins that /Length 0 before
+// the end-of-line marker and "endstream" reads as no data in an encrypted
+// document. ISO 32000-1, 7.3.8.1 keeps that marker out of the length, so a
+// length of zero is exact: the encrypted path, which never trims, decrypted
+// the marker instead, and RC4 turned it into two bytes of noise.
+func TestParseStream_EncryptedEmptyStreamReadsEmpty(t *testing.T) {
+	t.Parallel()
+	garble := func(b []byte) ([]byte, error) {
+		out := make([]byte, len(b))
+		for i, c := range b {
+			out[i] = c ^ 0x5a
+		}
+		return out, nil
+	}
+	for _, src := range []string{
+		"<< /Length 0 >>\nstream\r\n\r\nendstream",
+		"<< /Length 0 >>\nstream\n\nendstream",
+		"<< /Length 0 >>\nstream\nendstream",
+	} {
+		p := newParser(src).WithDecryption(garble)
+		obj, err := p.ParseObject(context.Background())
+		if err != nil {
+			t.Fatalf("%q: ParseObject: %v", src, err)
+		}
+		s, ok := obj.(ast.PdfStream)
+		if !ok {
+			t.Fatalf("%q: got %T, want ast.PdfStream", src, obj)
+		}
+		b, err := s.Bytes(context.Background())
+		if err != nil {
+			t.Fatalf("%q: Bytes: %v", src, err)
+		}
+		if len(b) != 0 {
+			t.Errorf("%q: read %q, want no data", src, b)
+		}
+	}
+}

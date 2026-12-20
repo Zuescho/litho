@@ -1496,6 +1496,11 @@ func (p *Parser) readStreamBody(ctx context.Context, reader *ioat.Reader, dict a
 // on success; zero and false on any mismatch. This is the hot path for
 // well-formed documents with large streams (images, embedded files).
 //
+// A /Length of 0 qualifies like any other: an empty stream's end-of-line
+// marker before "endstream" lies outside the data (ISO 32000-1, 7.3.8.1),
+// and the scan would count it, which an encrypted stream, never trimmed,
+// then decrypts into bytes that are not there.
+//
 // # Corpus evidence
 //
 //   - pdfjs issue10004.pdf: writes every one of its 29 stream ends as a
@@ -1510,7 +1515,7 @@ func tryFastStreamLength(reader *ioat.Reader, dict ast.PdfDict, streamStart int6
 		return 0, false
 	}
 	lengthInt, ok := lengthObj.(ast.PdfInt)
-	if !ok || int64(lengthInt) <= 0 {
+	if !ok || int64(lengthInt) < 0 {
 		return 0, false
 	}
 	dataLen := int64(lengthInt)
