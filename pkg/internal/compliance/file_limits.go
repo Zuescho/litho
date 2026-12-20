@@ -46,6 +46,12 @@ const (
 // of redefining it and letting the two drift apart.
 const MaxNameBytes = 127
 
+// MaxIndirectObjects is the 8,388,607 indirect objects a file holds at most
+// under ISO 32000-1, Table C.1, which ISO 19005-1, 6.1.12 and ISO 19005-2/3,
+// 6.1.13 impose. Exported so the remediation package keeps the objects it
+// adds under the bound this package detects with.
+const MaxIndirectObjects = maxIndirectObjs
+
 // MaxRealAbs1, MaxRealAbs2 and MinRealAbs2 export the real bounds above, and
 // MaxIntegerValue the integer bound, so the remediation package writes a
 // number inside the bounds this package detects with, as [MaxNameBytes] does.

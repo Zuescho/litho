@@ -79,8 +79,8 @@ func classBoundCases() []classBoundCase {
 			name: "annotation colours", profile: string(models.PDFA1b), rule: compliance.Rule_19005_1_6_5_3_t03,
 			// The annotations are spread over a hundred pages: a hundred
 			// thousand in one page object is the shape the bound on one
-			// object refuses, and as objects of their own they number past
-			// maxPlausibleObjNum, where the output intent fixer declines.
+			// object refuses, and written inline they keep the file to a
+			// few hundred objects.
 			build: func() []byte {
 				annot := "<< /Type /Annot /Subtype /Square /Rect [0 0 10 10] /F 4 /C [1 0 0] >> "
 				const pages = 100

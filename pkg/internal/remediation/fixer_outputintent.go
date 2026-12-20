@@ -17,6 +17,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/filter"
 	"github.com/gotenberg/litho/pkg/internal/graphics/icc"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
+	"github.com/gotenberg/litho/pkg/internal/mutations"
 )
 
 // sRGBICCProfile is litho's built-in sRGB profile, shared with the writers
@@ -357,12 +358,47 @@ func profileDifference(anchor, replaced []byte) string {
 	}
 }
 
-// maxPlausibleObjNum caps the object numbers fixOutputIntent will tolerate
-// before treating the cross-reference index as structurally implausible.
-// Anti-DoS guard, not spec-mandated: real documents stay far below 100000
-// objects (the ISO 32000-1 architectural limit is 8388607), so a higher
-// number signals a damaged index that could corrupt newly added objects.
-const maxPlausibleObjNum = 100000
+// outputIntentHazard returns why [fixOutputIntent] adds no object to doc, ""
+// when it may. A rebuilt cross-reference table defers the fix: the writer
+// rewrites the file whole, and the next round reads the rewrite, whose table
+// is sound. The other hazards concern an incremental update alone, which
+// appends to the file as it is and numbers new objects past every number it
+// defines (see [reserveDefinedObjects]): an index entry past the end of the
+// file says the table the update extends is damaged, and a number past ISO
+// 32000-1, Table C.1's 8,388,607 indirect objects leaves no number the update
+// can give a new object within the limit ISO 19005-1, 6.1.12 and ISO
+// 19005-2/3, 6.1.13 impose. A full rewrite renumbers every object it writes
+// from 1, so neither reaches its output. A remediation that edits a file
+// rewrites it unless the file holds a signed signature, which an update keeps
+// verifiable (see [mutations.HasSignedSignatures]).
+//
+// A fix left out leaves the device colour violations it answers in the
+// residual of the remediation, as every rule no fixer repairs.
+func outputIntentHazard(ctx context.Context, doc *document.Document) string {
+	if doc.Rebuilt {
+		return "a rebuilt cross-reference table, deferred to the rewrite"
+	}
+	// The whole index is read, the objects the raw-byte augmentation added
+	// included: this is about the numbers new objects are allocated past,
+	// which count them (see reserveDefinedObjects), not a repair of what
+	// validation judges.
+	pastEnd, pastLimit := false, false
+	for objNum, entry := range doc.XRefEntries() {
+		pastEnd = pastEnd || entry.Offset > doc.FileSize()
+		pastLimit = pastLimit || int64(objNum) > compliance.MaxIndirectObjects
+	}
+	hazard := ""
+	switch {
+	case pastEnd:
+		hazard = "an index entry past the end of the file"
+	case pastLimit:
+		hazard = "an object number past 8,388,607"
+	}
+	if hazard == "" || !mutations.HasSignedSignatures(ctx, doc) {
+		return ""
+	}
+	return hazard + " under an incremental update"
+}
 
 // outputIntentReads is what [fixOutputIntent] reads of a violation beyond its
 // rule: for a device colour violation, the device families its context names
@@ -405,21 +441,9 @@ func outputIntentReads(v compliance.Violation) string {
 //     over DeviceRGB content, and treating any intent as coverage left it
 //     still failing after remediation.
 func fixOutputIntent(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, opts Options, violations []compliance.Violation, profile string) ([]string, error) {
-	// Skip structurally damaged documents where embedding a large ICC
-	// profile risks corruption during serialization.
-	if doc.Rebuilt {
+	if hazard := outputIntentHazard(ctx, doc); hazard != "" {
+		doc.Logger.Debug("remediation: output-intent: no output intent added", slog.String("reason", hazard))
 		return nil, nil
-	}
-
-	// Skip documents with implementation-limit or structural issues that
-	// can corrupt newly added objects during serialization. The whole index
-	// is read, the objects the raw-byte augmentation added included: this is
-	// about the numbers new objects are allocated past, which count them
-	// (see reserveDefinedObjects), not a repair of what validation judges.
-	for objNum, entry := range doc.XRefEntries() {
-		if entry.Offset > doc.FileSize() || int64(objNum) > maxPlausibleObjNum {
-			return nil, nil
-		}
 	}
 
 	// The device colour decision reads the device colour violations alone. A
