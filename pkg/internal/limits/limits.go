@@ -208,7 +208,7 @@ const DefaultMaxConvertMemoryBytes = 1 << 30
 // truncate its file.
 //
 // 1 GiB holds every document of the corpora fifty times over, a workbook
-// at the memory budget's default ten times, and an HTML page of
+// at the memory budget's default seven times, and an HTML page of
 // photographs at the default resource cap of pdf.WithResources three times:
 // litho writes a PNG's pixels compressed again without its predictors, so
 // a photograph in PNG grows by about a third.
@@ -222,9 +222,8 @@ const DefaultMaxConvertMemoryBytes = 1 << 30
 //   - probe, html: 23 photographs of 12 megapixels in PNG, the 264 MB
 //     the default resource cap reads, write 358 MB; 50 of them in JPEG
 //     write 38.8 MB, their files.
-//   - probe, csv: 600,000 numbers, the most the default memory budget
-//     holds, write 108 MB over 2,182 pages; probe, xlsx: 400,000 write 71
-//     MB, and the memory budget refuses 600,000.
+//   - probe, csv: 600,000 numbers write 108 MB over 2,182 pages; probe,
+//     xlsx: 400,000 write 71 MB.
 //   - probe, pptx: 20 photographs of 12 megapixels in JPEG, 15.5 MB,
 //     write 15.5 MB; 8 of 2 megapixels in PNG, 15.3 MB, write 18.3 MB.
 //   - probe, pptx: one 1-megapixel noise picture under 200 colour

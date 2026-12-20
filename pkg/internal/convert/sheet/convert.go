@@ -189,6 +189,7 @@ func Convert(ctx context.Context, doc *Document, fonts *text.Fonts, opts office.
 		return nil, fmt.Errorf("laying the spreadsheet out: %w", text.ErrNoFonts)
 	}
 	b := newBuilder(ctx, doc, fonts, opts)
+	elems := newElemAccount(limits.BudgetFrom(ctx), doc)
 	doc, err := b.applyFormulas(doc)
 	if err != nil {
 		return nil, err
@@ -278,6 +279,9 @@ func Convert(ctx context.Context, doc *Document, fonts *text.Fonts, opts office.
 		}
 		links.table(tableOf(st))
 		if st != nil {
+			if err := elems.add(st.Kids); err != nil {
+				return nil, err
+			}
 			out.Structure.Kids = append(out.Structure.Kids, st.Kids...)
 		}
 		links.resolve(pg)
@@ -318,6 +322,9 @@ func Convert(ctx context.Context, doc *Document, fonts *text.Fonts, opts office.
 			}
 			tbl := tableOf(st)
 			if tbl != nil {
+				if err := elems.add(st.Kids); err != nil {
+					return nil, err
+				}
 				out.Structure.Kids = append(out.Structure.Kids, st.Kids...)
 			}
 			if !opts.OmitOutline {
