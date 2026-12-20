@@ -6,6 +6,7 @@ import (
 	"errors"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
@@ -122,8 +123,9 @@ func TestConvertPixelsByRows_WritesTheWholeConversionsBytes(t *testing.T) {
 }
 
 // TestConvertPixelsByRows_RefusesWhatItCannotStream pins what stays refused
-// past the pixel budget: a JPEG, a matted soft mask, and converted samples
-// past the stream budget.
+// past the pixel budget, with the budget named: a JPEG, a JBIG2 and a CCITT
+// image, whose codecs decode the whole image, a matted soft mask, and
+// converted samples past the stream budget.
 func TestConvertPixelsByRows_RefusesWhatItCannotStream(t *testing.T) {
 	const w, h = 40, 30
 	jpeg := imageStream(w, h, familyRGB, 8, []byte{0xFF, 0xD8, 0xFF, 0xD9}, ast.PdfDict{"Filter": ast.PdfName("DCTDecode")})
@@ -134,11 +136,13 @@ func TestConvertPixelsByRows_RefusesWhatItCannotStream(t *testing.T) {
 		lim models.Limits
 	}{
 		"JPEG":          {newTestPage(w, h, jpeg), models.Limits{MaxImagePixels: 100}},
+		"JBIG2":         {newTestPage(w, h, imageStream(w, h, familyGray, 1, []byte{0}, ast.PdfDict{"Filter": ast.PdfName("JBIG2Decode")})), models.Limits{MaxImagePixels: 100}},
+		"CCITT":         {newTestPage(w, h, imageStream(w, h, familyGray, 1, []byte{0}, ast.PdfDict{"Filter": ast.PdfName("CCITTFaxDecode")})), models.Limits{MaxImagePixels: 100}},
 		"matted":        {matted, models.Limits{MaxImagePixels: 100}},
 		"stream budget": {newTestPage(w, h, imageStream(w, h, familyRGB, 8, gradient(w, h, 3, 8), nil)), models.Limits{MaxImagePixels: 100, MaxStreamBytes: w*h*4 - 1}},
 	} {
 		outcome, err, _ := c.p.convertUnder(t, c.lim)
-		if outcome != ImageUnchanged || !errors.Is(err, ErrImageNotConverted) {
+		if outcome != ImageUnchanged || !errors.Is(err, ErrImageNotConverted) || !strings.Contains(err.Error(), "past the image budget") {
 			t.Errorf("%s: %v, %v; want unchanged, ErrImageNotConverted", name, outcome, err)
 		}
 	}

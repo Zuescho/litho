@@ -23,8 +23,8 @@ import (
 // them, and once more for the stencil of a colour-key /Mask. The output is
 // the bytes the whole conversion writes under a larger budget.
 //
-// Refused past the budget, as before it: a DCTDecode or JPXDecode image,
-// whose codec decodes the whole image; an image whose soft mask has a
+// Refused past the budget, as before it: a DCTDecode, JPXDecode,
+// JBIG2Decode or CCITTFaxDecode image, whose codec decodes the whole image; an image whose soft mask has a
 // /Matte, whose undoing needs the mask's opacity at every pixel; and an
 // image whose converted samples, or one row of its source's, pass the
 // stream budget, models.Limits.MaxStreamBytes, which a reader of the
@@ -32,7 +32,10 @@ import (
 func (im *Images) convertPixelsByRows(ctx context.Context, label ast.PdfName, stream ast.PdfStream, sp imageSpace, resources, page ast.PdfDict, inline bool, w64, h64 int64) (ast.PdfStream, ImageOutcome, error) {
 	dict := stream.Dict
 	filterName := lastFilter(ctx, im.doc, dict)
-	if filterName == "DCTDecode" || filterName == "JPXDecode" {
+	switch filterName {
+	case "DCTDecode", "DCT", "JPXDecode", "JBIG2Decode", "CCITTFaxDecode", "CCF":
+		// Their codecs decode the whole image, so the pixel budget bounds
+		// them as it does today: a hard cap.
 		return stream, ImageUnchanged, im.pastBudget(w64, h64, "")
 	}
 	v, err := document.ResolveInt(ctx, im.doc, dict["BitsPerComponent"])

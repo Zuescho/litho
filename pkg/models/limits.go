@@ -136,9 +136,10 @@ type Limits struct {
 	// [github.com/gotenberg/litho/pkg/pdf.ErrConvertInputTooLarge] instead.
 	// [github.com/gotenberg/litho/pkg/pdf.Writer.ConvertColors] converts a
 	// larger image a row at a time, to the bytes it converts to under a
-	// larger budget, unless it is a JPEG or a JPEG 2000 image, its soft mask
-	// has a /Matte, or its converted samples pass MaxStreamBytes: it refuses
-	// those. [github.com/gotenberg/litho/pkg/pdf.WithImageRecompression]
+	// larger budget, unless it is a JPEG, JPEG 2000, JBIG2 or CCITT image,
+	// its soft mask has a /Matte, or its converted samples pass
+	// MaxStreamBytes: it refuses those.
+	// [github.com/gotenberg/litho/pkg/pdf.WithImageRecompression]
 	// recompresses a larger image a row at a time, and leaves a larger JPEG
 	// as it is. Default 100,000,000, at most 2^30.
 	MaxImagePixels int64 `json:"maxImagePixels"`

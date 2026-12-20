@@ -287,9 +287,10 @@ func WithJPEGQuality(q int) ColorOption {
 //
 // An image past [models.Limits.MaxImagePixels] is read, converted and
 // compressed a row at a time, and comes out as it would under a larger
-// budget, at the cost of reading its samples two or three times. A JPEG or
-// JPEG 2000 image past it, one whose soft mask has a /Matte, and one whose
-// converted samples pass [models.Limits.MaxStreamBytes] are refused.
+// budget, at the cost of reading its samples two or three times. A JPEG,
+// JPEG 2000, JBIG2 or CCITT image past it, whose codec decodes the whole
+// image, one whose soft mask has a /Matte, and one whose converted samples
+// pass [models.Limits.MaxStreamBytes] are refused.
 //
 // # Spot colours and output intents
 //
