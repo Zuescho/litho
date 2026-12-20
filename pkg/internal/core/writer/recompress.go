@@ -40,7 +40,18 @@ type RecompressStats struct {
 	// SavedBytes is how many bytes the re-encoded objects are smaller by, as
 	// serialized.
 	SavedBytes int64
+	// Kept counts, by reason, the images left as they were because a budget
+	// or damage kept the pass from reading them; nil when there were none. An image
+	// left because no re-encoding is smaller, or because its filters do not
+	// qualify, is not counted: that is the pass's ordinary answer.
+	Kept map[string]int
 }
+
+// Reasons [RecompressStats.Kept] counts.
+const (
+	keptJPEGPastImageBudget = "a JPEG past MaxImagePixels"
+	keptNotDecodedWhole     = "samples that do not decode whole, damaged or past MaxStreamBytes"
+)
 
 // RecompressImages re-encodes, losslessly, the image XObjects of the allocator
 // whose filters litho can both decode and replace, keeping a re-encoding only
@@ -132,6 +143,12 @@ func RecompressImages(ctx context.Context, alloc *ObjAllocator, cfg ImageRecompr
 			return stats, fmt.Errorf("recompressing image %d: %w", num, err)
 		}
 		if !ok {
+			if plan.kept != "" {
+				if stats.Kept == nil {
+					stats.Kept = make(map[string]int)
+				}
+				stats.Kept[plan.kept]++
+			}
 			continue
 		}
 		var replacement ast.PdfStream
@@ -197,6 +214,9 @@ type recompressionPlan struct {
 	// read through a stream as they are compressed and never held (see
 	// [planRecompressionByRows]).
 	streamed bool
+	// kept is why a plan that re-encodes nothing left the image unread
+	// ([RecompressStats.Kept]), "" otherwise.
+	kept string
 }
 
 // predictorLayout is the sample layout a PNG predictor is applied under.
@@ -233,7 +253,7 @@ func planRecompression(
 	}
 	if width > lim.MaxImagePixels/height {
 		if jpeg {
-			return recompressionPlan{}, false, nil
+			return recompressionPlan{kept: keptJPEGPastImageBudget}, false, nil
 		}
 		return planRecompressionByRows(ctx, pending, s, source, dec, width, height)
 	}
@@ -243,7 +263,7 @@ func planRecompression(
 
 	decoded, ok, err := DecodeWhole(ctx, dec, ast.NewLazyStream(source, s.Bytes))
 	if err != nil || !ok {
-		return recompressionPlan{}, false, err
+		return recompressionPlan{kept: keptNotDecodedWhole}, false, err
 	}
 
 	before, err := serializedSize(ctx, s)

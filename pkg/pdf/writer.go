@@ -67,6 +67,9 @@ type writeOpts struct {
 	// compactionSkipped receives whether the output left out the compaction
 	// asked for (see [WithCompactionSkipped]).
 	compactionSkipped *bool
+	// compactionLog, when not nil, receives what the compaction passes left
+	// as they were, by reason.
+	compactionLog *writer.CompactionLog
 	// pageSize is the media box [WithDefaultPageSize] names, nil for US
 	// Letter, and pageSizeErr the refusal of the size it was given.
 	pageSize    ast.PdfArray
@@ -214,6 +217,7 @@ func (o writeOpts) compactOptions() mutations.CompactOptions {
 		SubsetFonts:       o.subsetFonts,
 		ImageQuality:      o.imageQuality,
 		MaxImageDPI:       o.maxImageDPI,
+		Log:               o.compactionLog,
 	}
 }
 

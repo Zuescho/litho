@@ -5,6 +5,7 @@ import (
 	"compress/zlib"
 	"context"
 	"encoding/hex"
+	"reflect"
 	"runtime"
 	"testing"
 
@@ -80,7 +81,7 @@ func TestRecompressImagesByRowsWritesTheWholeBytes(t *testing.T) {
 		wantStats, want := recompressOne(t, dict, c.data, ImageRecompression{})
 		gotStats, got := recompressOne(t, dict, c.data, ImageRecompression{Limits: models.Limits{MaxImagePixels: w*h - 1}})
 		_, lazy := recompressOne(t, dict, c.data, ImageRecompression{Limits: models.Limits{MaxImagePixels: w*h - 1, MaxStreamBytes: 1}})
-		if wantStats.Images != 1 || (name == "few colours keyed") != bytes.Contains(want, []byte("/Indexed")) || gotStats != wantStats || !bytes.Equal(got, want) || !bytes.Equal(lazy, want) {
+		if wantStats.Images != 1 || (name == "few colours keyed") != bytes.Contains(want, []byte("/Indexed")) || !reflect.DeepEqual(gotStats, wantStats) || !bytes.Equal(got, want) || !bytes.Equal(lazy, want) {
 			t.Errorf("%s: by rows %+v, %d bytes, lazily %d; whole %+v, %d bytes", name, gotStats, len(got), len(lazy), wantStats, len(want))
 		}
 	}

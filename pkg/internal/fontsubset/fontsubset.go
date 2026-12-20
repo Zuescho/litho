@@ -43,6 +43,13 @@ type Stats struct {
 	// SavedBytes is how many bytes the subset programs are smaller by, as
 	// serialized.
 	SavedBytes int64
+	// NotSubset says why the pass subset nothing, "" when it read the
+	// document through.
+	NotSubset string
+	// LeftWhole counts, by reason, the program objects the pass left whole
+	// in a document it read through, a subset no smaller among them; nil
+	// when it left none.
+	LeftWhole map[string]int
 }
 
 // Run subsets, in place, the embedded TrueType, CFF and Type 1 font programs
@@ -150,9 +157,11 @@ func Run(ctx context.Context, alloc *writer.ObjAllocator, trailer ast.PdfDict, c
 	switch {
 	case g.incomplete != "":
 		logger.Debug("font subsetting: no font subset", slog.String("reason", g.incomplete))
+		stats.NotSubset = g.incomplete
 		return stats, nil
 	case g.signed:
-		logger.Debug("font subsetting: no font subset", slog.String("reason", "the document holds a signature"))
+		stats.NotSubset = "the document holds a signature"
+		logger.Debug("font subsetting: no font subset", slog.String("reason", stats.NotSubset))
 		return stats, nil
 	}
 	w, err := newWalk(ctx, g, cfg.Decoder, lim)
@@ -161,6 +170,7 @@ func Run(ctx context.Context, alloc *writer.ObjAllocator, trailer ast.PdfDict, c
 	}
 	if w.aborted != "" {
 		logger.Debug("font subsetting: no font subset", slog.String("reason", w.aborted))
+		stats.NotSubset = w.aborted
 		return stats, nil
 	}
 
@@ -179,6 +189,10 @@ func Run(ctx context.Context, alloc *writer.ObjAllocator, trailer ast.PdfDict, c
 		}
 		if reason != "" {
 			logger.Debug("font subsetting: program left whole", slog.Any("objects", group), slog.String("reason", reason))
+			if stats.LeftWhole == nil {
+				stats.LeftWhole = make(map[string]int)
+			}
+			stats.LeftWhole[reason] += len(group)
 			continue
 		}
 		// The members of a group share one subset, so the encoding is held

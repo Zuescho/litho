@@ -55,6 +55,40 @@ type CompactConfig struct {
 	// that carry no filter, where that makes them smaller; see
 	// [CompressStreams].
 	CompressStreams *StreamCompression
+	// Log, when not nil, receives what the passes left as they were.
+	Log *CompactionLog
+}
+
+// CompactionLog records, by reason, what the compaction passes of one write
+// left as they were rather than reduce, recompress or subset. A reason is a
+// short statement of fact, the one the pass logs at Debug.
+type CompactionLog struct {
+	// ImagesKept counts the images [ReduceImages] left as they were
+	// ([ReduceStats.Kept]).
+	ImagesKept map[string]int
+	// RecompressionKept counts the images [RecompressImages] left as they
+	// were because a budget or damage kept it from reading them
+	// ([RecompressStats.Kept]).
+	RecompressionKept map[string]int
+	// FontsLeftWhole counts the font programs font subsetting left whole
+	// while it subset others.
+	FontsLeftWhole map[string]int
+	// FontsNotSubset says why font subsetting subset nothing, "" when it
+	// ran or was not asked for.
+	FontsNotSubset string
+}
+
+// addCounts adds counts into *dst, making the map when it is nil.
+func addCounts(dst *map[string]int, counts map[string]int) {
+	if len(counts) == 0 {
+		return
+	}
+	if *dst == nil {
+		*dst = make(map[string]int, len(counts))
+	}
+	for reason, n := range counts {
+		(*dst)[reason] += n
+	}
 }
 
 // Compact runs the compaction passes cfg selects over the objects pending in
@@ -105,13 +139,20 @@ func Compact(ctx context.Context, alloc *ObjAllocator, trailer ast.PdfDict, cfg 
 			return nil, fmt.Errorf("reducing images: %w", err)
 		}
 		reduced = stats.Encoded
+		if cfg.Log != nil {
+			addCounts(&cfg.Log.ImagesKept, stats.Kept)
+		}
 	}
 
 	if cfg.RecompressImages != nil {
 		recompress := *cfg.RecompressImages
 		recompress.Skip = reduced
-		if _, err := RecompressImages(ctx, alloc, recompress); err != nil {
+		stats, err := RecompressImages(ctx, alloc, recompress)
+		if err != nil {
 			return nil, fmt.Errorf("recompressing images: %w", err)
+		}
+		if cfg.Log != nil {
+			addCounts(&cfg.Log.RecompressionKept, stats.Kept)
 		}
 	}
 

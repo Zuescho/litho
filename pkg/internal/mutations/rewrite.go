@@ -50,6 +50,9 @@ type CompactOptions struct {
 	// MaxImageDPI downsamples the images drawn finer than this many pixels
 	// an inch; 0 for none (see [writer.ReduceImages]).
 	MaxImageDPI float64
+	// Log, when not nil, receives what the passes left as they were, font
+	// subsetting included.
+	Log *writer.CompactionLog
 }
 
 // passes maps c onto the passes [writer.Compact] runs, decoding images under
@@ -62,6 +65,7 @@ func (c CompactOptions) passes(doc *document.Document) writer.CompactConfig {
 		ReduceImages:      c.imageReduction(doc),
 		RecompressImages:  c.imageRecompression(doc),
 		CompressStreams:   c.streamCompression(doc),
+		Log:               c.Log,
 	}
 }
 
@@ -121,6 +125,15 @@ func (c CompactOptions) subsetFonts(ctx context.Context, doc *document.Document,
 		return fmt.Errorf("subsetting fonts: %w", err)
 	}
 	doc.Logger.Debug("font subsetting", slog.Int("programs", stats.Programs), slog.Int64("saved_bytes", stats.SavedBytes))
+	if c.Log != nil {
+		c.Log.FontsNotSubset = stats.NotSubset
+		for reason, n := range stats.LeftWhole {
+			if c.Log.FontsLeftWhole == nil {
+				c.Log.FontsLeftWhole = make(map[string]int, len(stats.LeftWhole))
+			}
+			c.Log.FontsLeftWhole[reason] += n
+		}
+	}
 	return nil
 }
 
