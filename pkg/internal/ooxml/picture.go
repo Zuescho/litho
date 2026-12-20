@@ -77,7 +77,9 @@ func PictureFormat(data []byte) string {
 // The decoded pixels are charged to the conversion's memory budget before
 // they are decoded, and a refused charge fails with the budget's error.
 //
-// A PNG or JPEG picture past the conversion's Limits.MaxImagePixels, is read reduced ([imagefile.ReducedPicture]) at its natural
+// A PNG or JPEG picture past the conversion's Limits.MaxImagePixels, or
+// whose decoded pixels would not fit Limits.MaxConvertMemoryBytes by
+// themselves, is read reduced ([imagefile.ReducedPicture]) at its natural
 // size, and note says so for the caller's warning; note is "" otherwise.
 // A picture past the pixel cap that cannot be read reduced fails with
 // [ErrUnsupportedPicture], the error saying why.
@@ -146,6 +148,18 @@ func DecodePicture(ctx context.Context, data []byte, fonts *text.Fonts, name str
 		if ok {
 			pic.Source = src
 			return pic, "", nil
+		}
+	}
+	if !imagefile.DecodeFits(ctx, data, cfg) {
+		// A picture the budget cannot hold decoded is read reduced; one
+		// that cannot be is decoded as before, and the budget refuses it.
+		src, note, rerr := imagefile.ReducedPicture(ctx, data, false)
+		if !errors.Is(rerr, imagefile.ErrUnreducible) {
+			if rerr != nil {
+				return nil, "", fmt.Errorf("reading the %s picture reduced: %w", format, rerr)
+			}
+			pic.Source = src
+			return pic, note, nil
 		}
 	}
 	img, err := imagefile.Decode(ctx, data)

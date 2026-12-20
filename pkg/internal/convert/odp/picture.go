@@ -187,6 +187,11 @@ func (r *reader) decodePicture(el *odf.Element) *layout.Picture {
 			return pic
 		}
 	}
+	if !imagefile.DecodeFits(r.ctx, data, cfg) {
+		if pic, done := r.reducedPicture(pic, data, nil); done {
+			return pic
+		}
+	}
 	im, err := imagefile.Decode(r.ctx, data)
 	if err != nil {
 		if r.stop(err) {

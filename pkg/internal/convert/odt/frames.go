@@ -229,6 +229,11 @@ func (b *builder) decodePicture(href string, bin *odf.Element) *layout.Picture {
 			return pic
 		}
 	}
+	if !imagefile.DecodeFits(b.ctx, data, cfg) {
+		if pic, done := b.reducedPicture(pic, data, nil); done {
+			return pic
+		}
+	}
 	img, err := imagefile.Decode(b.ctx, data)
 	if err != nil {
 		if b.stop(err) {

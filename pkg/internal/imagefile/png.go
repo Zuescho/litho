@@ -228,6 +228,12 @@ func readPNG(ctx context.Context, data []byte, m pngMeta, o *Options) (*Picture,
 	if ok {
 		return &Picture{Source: src, Width: cfg.Width, Height: cfg.Height, XDPI: m.xdpi, YDPI: m.ydpi, Orientation: m.orientation}, nil
 	}
+	if !DecodeFits(ctx, data, cfg) {
+		pic, err := reducedSource(ctx, data, nil, encodeOptions{no16: o.PDF14, icc: icc})
+		if !errors.Is(err, ErrUnreducible) {
+			return withPNGMeta(pic, err, m)
+		}
+	}
 	// An interlaced picture's largest pass lives beside it as it decodes
 	// (typeset.DecoderScratch).
 	mem := limits.BudgetFrom(ctx)

@@ -205,6 +205,16 @@ type Limits struct {
 	// what was being held, before it takes the memory and without finishing
 	// its work. Nothing is written.
 	//
+	// A picture whose decoded pixels, with what its decoder holds beside
+	// them, would pass the budget by themselves is never decoded whole: a
+	// PNG or JPEG one is drawn reduced as one past MaxImagePixels is, to at
+	// most half the budget at 4 bytes a pixel, and reported the same way.
+	// The bound is the budget and the picture's size alone, never what the
+	// conversion holds when it meets the picture, so the same source gives
+	// the same file. A picture that fits the budget by itself is decoded
+	// whole, and fails the conversion as before when what is held beside it
+	// leaves no room.
+	//
 	// The account follows what a conversion keeps alive, so a document's
 	// cost depends on its content and on the pages it holds at once. For
 	// documents of plain paragraphs: a text source costs about 3 bytes a

@@ -710,13 +710,12 @@ func presentationConfig(opts []PresentationOption) convertConfig {
 // its format, fails with [ErrConvertMalformed]. A source past
 // [models.Limits.MaxConvertInputBytes] fails with [ErrConvertInputTooLarge].
 // A PNG that is not interlaced or a JPEG past
-// [models.Limits.MaxImagePixels] is drawn reduced at its size on the
+// [models.Limits.MaxImagePixels], or whose decoded pixels alone pass
+// [models.Limits.MaxConvertMemoryBytes], is drawn reduced at its size on the
 // page, with a [models.WarningLimitReached] warning; a picture of another
-// format past it, and decoded pixels past
-// [models.Limits.MaxConvertMemoryBytes], fail with
-// [ErrConvertInputTooLarge], before any of its pixels is decoded. A TIFF
-// file of more pages than [models.Limits.MaxConvertPages] fails with
-// [ErrConvertTooManyPages].
+// format past them fails with [ErrConvertInputTooLarge], before any of its
+// pixels is decoded. A TIFF file of more pages than
+// [models.Limits.MaxConvertPages] fails with [ErrConvertTooManyPages].
 // An SVG file whose entities expand past 16 MiB, or that declares more
 // than 4,096 of them, fails with [ErrConvertInputTooLarge] before the
 // expansion is held; one whose entity references set off more than ten

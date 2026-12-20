@@ -534,6 +534,11 @@ func (r *resources) decodePicture(ctx context.Context, u string) (*layout.Pictur
 			return pic, nil
 		}
 	}
+	if !imagefile.DecodeFits(ctx, data, cfg) {
+		if err := reduce(false); err != nil {
+			return nil, err
+		}
+	}
 	if img == nil {
 		img, err = imagefile.Decode(ctx, data)
 		if err != nil {

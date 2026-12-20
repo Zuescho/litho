@@ -7,7 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	"image/png"
+	"image/color/palette"
+	"image/gif"
 	"io"
 	"log/slog"
 	"math/rand/v2"
@@ -42,11 +43,12 @@ func TestConvert_MemoryBudget(t *testing.T) {
 	for i := range 2000 {
 		fmt.Fprintf(&styled, "<p style=\"margin-left: %dpx\">a paragraph of words</p>", i)
 	}
+	// A PNG or JPEG past the budget is read reduced: a GIF is not.
 	var pic bytes.Buffer
-	if err := png.Encode(&pic, image.NewNRGBA(image.Rect(0, 0, 1000, 1000))); err != nil {
+	if err := gif.Encode(&pic, image.NewPaletted(image.Rect(0, 0, 1500, 1500), palette.Plan9), nil); err != nil {
 		t.Fatal(err)
 	}
-	pictures := fstest.MapFS{"a.png": {Data: pic.Bytes()}}
+	pictures := fstest.MapFS{"a.gif": {Data: pic.Bytes()}}
 	docx := budgetDocx(t, 3000)
 	for name, tc := range map[string]struct {
 		format    testFormat
@@ -65,7 +67,7 @@ func TestConvert_MemoryBudget(t *testing.T) {
 		"csv cells":       {format: formatCSV, src: cells.String(), holds: "cells"},
 		"docx paragraphs": {format: formatDOCX, src: docx, holds: "XML trees"},
 		"html picture": {
-			format: formatHTML, src: `<img src="a.png">`, holds: "decoded pictures",
+			format: formatHTML, src: `<img src="a.gif">`, holds: "decoded pictures",
 			resources: pictures,
 		},
 	} {

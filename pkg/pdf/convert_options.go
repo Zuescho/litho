@@ -606,7 +606,8 @@ func WithTabWidth(columns int) TextOption {
 // reduced with one. An image costs [models.Limits.MaxConvertMemoryBytes] 4
 // bytes a pixel (8 for 16 bits a channel) while it is decoded, then its
 // compressed samples for as long as the conversion holds it; a JPEG written
-// as it is costs its file. A document whose images the budget cannot
+// as it is costs its file, and a PNG or JPEG image whose pixels alone pass
+// the budget is drawn reduced. A document whose images the budget cannot
 // hold fails with [ErrConvertInputTooLarge].
 func WithResources(fsys fs.FS) HTMLOption {
 	return htmlOption(func(c *convertConfig) { c.resources = fsys })

@@ -125,6 +125,29 @@ func TestConvert_PicturePastThePixelCapIsDrawnReduced(t *testing.T) {
 	})
 }
 
+// TestConvert_PictureTheBudgetCannotHoldIsDrawnReduced converts a PNG
+// whose decoded pixels pass a lowered MaxConvertMemoryBytes by themselves:
+// it is read reduced to the half of the budget a reduced picture may take,
+// where the conversion failed.
+func TestConvert_PictureTheBudgetCannotHoldIsDrawnReduced(t *testing.T) {
+	t.Parallel()
+	const w, h = 2000, 1500
+	pic := image.NewNRGBA(image.Rect(0, 0, w, h))
+	for y := range h {
+		for x := range w {
+			pic.SetNRGBA(x, y, color.NRGBA{R: uint8(x / 8), G: uint8(y / 6), B: 90, A: 200}) //nolint:gosec // G115: each value is below 256
+		}
+	}
+	var file bytes.Buffer
+	if err := png.Encode(&file, pic); err != nil {
+		t.Fatal(err)
+	}
+	// 2000 x 1500 at 4 bytes a pixel is 12,000,000 bytes, past a budget
+	// of 8 MiB; half of it at 4 bytes a pixel holds 1,048,576 pixels, which
+	// boxes of 2 fit: 1000 x 750.
+	checkReducedPicture(t, file.Bytes(), models.Limits{MaxConvertMemoryBytes: 8 << 20}, 1000, 750, "memory budget of 8388608 bytes")
+}
+
 // TestConvert_InterlacedPNGPastThePixelCapSaysWhy converts an interlaced
 // PNG past a lowered MaxImagePixels: it cannot be read by rows, so it is
 // left out as before, and the warning says why.

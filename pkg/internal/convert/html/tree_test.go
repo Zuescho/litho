@@ -697,7 +697,8 @@ func TestResources_CapImages(t *testing.T) {
 	}
 	// A picture passes the pixel cap, then fails to decode its missing
 	// pixels and gives its charge back; one the memory budget cannot hold
-	// is refused before it is decoded.
+	// decoded is read reduced instead, never charged its pixels, and its
+	// missing data fails that read.
 	r = newResources(files)
 	if _, err := r.picture(ctx, rootPrefix+"0.png"); err == nil || errors.Is(err, limits.ErrMemoryBudget) {
 		t.Errorf("picture under the budget: %v", err)
@@ -705,7 +706,7 @@ func TestResources_CapImages(t *testing.T) {
 	mctx, mem, done := limits.WithBudget(ctx, models.Limits{MaxConvertMemoryBytes: 1 << 27})
 	defer done()
 	// The budget holds the file's bytes, never its pixels.
-	if _, err := r.picture(mctx, rootPrefix+"1.png"); err == nil || !errors.Is(mem.Err(), limits.ErrMemoryBudget) || mem.Held() >= 1<<10 {
+	if _, err := r.picture(mctx, rootPrefix+"1.png"); err == nil || mem.Err() != nil || mem.Held() >= 1<<10 || warningCode(err) != warn.PictureUnreadable {
 		t.Errorf("past the memory budget: %v, budget %v, held %d", err, mem.Err(), mem.Held())
 	}
 
