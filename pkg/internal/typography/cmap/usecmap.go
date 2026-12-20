@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"slices"
 	"sync"
 )
 
@@ -53,7 +54,10 @@ func (c *CMap) UseCMap() string {
 // one-byte entry <41> and a two-byte base entry <0041> name one code. A base
 // entry takes the width of c's codespace ranges when they all share one and
 // the code fits it, so a lookup by c's own code width finds it; otherwise it
-// keeps the width the base writes it with.
+// keeps the width the base writes it with. Two base entries that name one
+// value at two widths, <41> and <0041>, do not happen in a CMap whose
+// codespace ranges are sound unless a one-byte range sits beside a two-byte
+// one led by 00; the entry with the lower bytes, <0041>, wins.
 func (c *CMap) WithBase(chars, fill map[string]string, all bool) *CMap {
 	out := &CMap{
 		Mapping:         maps.Clone(c.Mapping),
@@ -68,8 +72,8 @@ func (c *CMap) WithBase(chars, fill map[string]string, all bool) *CMap {
 		out.strict = maps.Clone(c.strict)
 	}
 	byValue := make(map[uint64]string, len(chars))
-	for code, uni := range chars {
-		byValue[codeValue([]byte(code))] = uni
+	for _, code := range slices.Backward(slices.Sorted(maps.Keys(chars))) {
+		byValue[codeValue([]byte(code))] = chars[code]
 	}
 	mapped := make(map[uint64]bool, len(out.Mapping))
 	for code := range out.Mapping {
@@ -87,7 +91,8 @@ func (c *CMap) WithBase(chars, fill map[string]string, all bool) *CMap {
 	}
 	width := c.codeSpaceWidth()
 	add := func(base map[string]string) {
-		for code, uni := range base {
+		for _, code := range slices.Sorted(maps.Keys(base)) {
+			uni := base[code]
 			v := codeValue([]byte(code))
 			if mapped[v] {
 				continue

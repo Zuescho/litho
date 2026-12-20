@@ -112,3 +112,24 @@ func TestBuiltInUnicode(t *testing.T) {
 		}
 	}
 }
+
+// TestWithBase_EqualValuesResolveByLowestCode pins the base entries that name
+// one code value at two widths, <41> and <0041>: the one with the lower bytes
+// wins, <0041>, on every call, both where it replaces an entry of c and where
+// it fills a code c leaves unmapped.
+func TestWithBase_EqualValuesResolveByLowestCode(t *testing.T) {
+	t.Parallel()
+
+	c, err := Parse(context.Background(), []byte("1 begincodespacerange <00> <FF> endcodespacerange\n"+
+		"1 beginbfchar <41> <0000> endbfchar\n/Base usecmap\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	chars := map[string]string{"\x41": "one", "\x00\x41": "two", "\x42": "three", "\x00\x42": "four"}
+	for range 50 {
+		got := c.WithBase(chars, nil, true)
+		if got.Mapping["\x41"] != "two" || got.Mapping["\x42"] != "four" {
+			t.Fatalf("codes 41 and 42 map to %q and %q, want %q and %q", got.Mapping["\x41"], got.Mapping["\x42"], "two", "four")
+		}
+	}
+}
