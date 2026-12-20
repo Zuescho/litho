@@ -183,6 +183,9 @@ func excelNarrow(x float64, n int) string {
 	if x == 0 || !numeric.Finite(x) {
 		return generalString(x)
 	}
+	// Excel narrows the value rounded to 15 digits ([significant15]),
+	// where Calc narrows the value as it is.
+	x = significant15(x)
 	a := math.Abs(x)
 	var s string
 	switch g := generalString(a); {

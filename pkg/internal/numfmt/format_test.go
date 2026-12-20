@@ -974,3 +974,57 @@ func TestFormat_CalcNatNum(t *testing.T) {
 		}
 	}
 }
+
+// TestApply_FifteenDigits rounds the value of a section of digit
+// placeholders without an exponent to 15 significant digits before the
+// section's own decimals, as Excel and Calc show it, and leaves General
+// and scientific sections as they are.
+func TestApply_FifteenDigits(t *testing.T) {
+	for _, tc := range []struct {
+		code string
+		v    float64
+		want string
+	}{
+		{"0.000", 1197858.2014999967, "1197858.202"},
+		{"#,##0.000", 1186494.8504999997, "1,186,494.851"},
+		{"0.000", -1197858.2014999967, "-1197858.202"},
+		{"0.00000", 1.4999999999999998e-05, "0.00002"},
+		{"0.0%", 0.0595, "6.0%"},
+		{"0", 2026.4999999999998, "2027"},
+		{"0.000", 9.999499999999999, "10.000"},
+		{"0.00E+00", 123499.99999999999, "1.23E+05"},
+		{"General", 1e15 + 0.5, "1E+015"},
+		{"0.00", 0.1 + 0.2, "0.30"},
+	} {
+		f, err := Parse(tc.code)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := f.Apply(Value{Kind: Number, Number: tc.v}).Text; got != tc.want {
+			t.Errorf("Parse(%q).Apply(%v) = %q, want %q", tc.code, tc.v, got, tc.want)
+		}
+		if tc.code == "General" {
+			continue
+		}
+		if got := f.Excel().Apply(Value{Kind: Number, Number: tc.v}).Text; got != tc.want {
+			t.Errorf("Excel %q of %v = %q, want %q", tc.code, tc.v, got, tc.want)
+		}
+	}
+	// General narrowed to a column: Excel from the rounded value, Calc
+	// from the value as it is.
+	for _, tc := range []struct {
+		v            float64
+		n            int
+		excel, calcs string
+	}{
+		{1197858.2014999967, 11, "1197858.202", "1197858.201"},
+		{1186494.8504999997, 11, "1186494.851", "1186494.85"},
+	} {
+		if got := excelNarrow(tc.v, tc.n); got != tc.excel {
+			t.Errorf("excelNarrow(%v, %d) = %q, want %q", tc.v, tc.n, got, tc.excel)
+		}
+		if got := narrowGeneral(tc.v, tc.n); got != tc.calcs {
+			t.Errorf("narrowGeneral(%v, %d) = %q, want %q", tc.v, tc.n, got, tc.calcs)
+		}
+	}
+}

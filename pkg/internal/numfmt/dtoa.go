@@ -212,3 +212,66 @@ func formatFloat(v float64, f floatFormat, dec int, erase bool) string {
 	}
 	return s
 }
+
+// significant15 returns x rounded half up to 15 significant digits, from
+// the shortest decimal that reads back as x: the value Excel and Calc
+// show in a section of digit placeholders without an exponent, the float
+// noise past the 15th digit gone before the format rounds to its own
+// decimals, so 1197858.2014999967 shows .202 in a format of three
+// decimals. Calc rounds a scientific mantissa as it is, and narrows a
+// General number to its column from the value as it is; Excel narrows
+// General from the rounded value ([excelNarrow]).
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/xlsx v2FxTestFiles/spreadsheet/Connection.xlsx: Excel
+//     prints 1197858.2014999967 and 1186494.8504999997 in General, in a
+//     column of 15 characters, as 1197858.202 and 1186494.851.
+//   - poi/xlsx spreadsheet/AverageTaxRates.xlsx: Excel prints
+//     0.17849999999999999 and 0.34449999999999997 in 0.0% as 17.9% and
+//     34.5%, from the hundredfold values 17.849999999999998 and
+//     34.449999999999996.
+//   - libreoffice/ods sc/tdf129410.ods: LibreOffice prints a formula's
+//     2026.5, which litho computes as 2026.5 less float noise, in a
+//     format of no decimals as 2027.
+//   - probe, ods: LibreOffice prints 1197858.2014999967 and its negative
+//     in 0.000 as 1197858.202 and -1197858.202,
+//     0.000014999999999999998 in 0.00000 as 0.00002, 0.0595 in 0.0% as
+//     6.0%, 2026.4999999999998 in 0 as 2027, and 123499.99999999999 in
+//     0.00E+00 as 1.23E+05; in General, in a column of 11 characters,
+//     1197858.2014999967 as 1197858.201, and in one of 10,
+//     1186494.8504999997 as 1186494.85.
+func significant15(x float64) float64 {
+	if x == 0 || math.IsNaN(x) || math.IsInf(x, 0) {
+		return x
+	}
+	neg := x < 0
+	digits, exp := decimalParts(math.Abs(x))
+	if len(digits) <= 15 {
+		return x
+	}
+	up := digits[15] >= '5'
+	exp += len(digits) - 15
+	digits = digits[:15]
+	if up {
+		i := 14
+		for ; i >= 0 && digits[i] == '9'; i-- {
+			digits[i] = '0'
+		}
+		if i < 0 {
+			digits = append(digits[:0], '1')
+			exp += 15
+		} else {
+			digits[i]++
+		}
+	}
+	r, err := strconv.ParseFloat(string(digits)+"e"+strconv.Itoa(exp), 64)
+	if err != nil {
+		// Out of range past the largest double: the value stands.
+		return x
+	}
+	if neg {
+		r = -r
+	}
+	return r
+}
