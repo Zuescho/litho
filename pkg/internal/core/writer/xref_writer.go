@@ -6,6 +6,7 @@ import (
 	"io"
 	"maps"
 	"sort"
+	"strconv"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/filter"
@@ -71,8 +72,9 @@ func WriteXRefTable(ctx context.Context, w io.Writer, records []XRefRecord, trai
 
 	// Write each subsection.
 	for _, sub := range subs {
-		header := fmt.Sprintf("%d %d\n", sub.start, len(sub.entries))
-		n, err := io.WriteString(w, header)
+		header := strconv.AppendInt(scratch(w), int64(sub.start), 10)
+		header = strconv.AppendInt(append(header, ' '), int64(len(sub.entries)), 10)
+		n, err := w.Write(append(header, '\n'))
 		total += int64(n)
 		if err != nil {
 			return total, err
@@ -86,13 +88,14 @@ func WriteXRefTable(ctx context.Context, w io.Writer, records []XRefRecord, trai
 			// two-byte end-of-line. With CRLF the type keyword is followed by the
 			// EOL directly; the "n <CR><LF>" spelling is 21 bytes and desynchronises
 			// strict readers from the second entry onward.
-			var line string
+			line := appendPadded(scratch(w), entry.Offset, 10)
+			line = appendPadded(append(line, ' '), int64(entry.Generation), 5)
 			if entry.Free {
-				line = fmt.Sprintf("%010d %05d f\r\n", entry.Offset, entry.Generation)
+				line = append(line, " f\r\n"...)
 			} else {
-				line = fmt.Sprintf("%010d %05d n\r\n", entry.Offset, entry.Generation)
+				line = append(line, " n\r\n"...)
 			}
-			n, err := io.WriteString(w, line)
+			n, err := w.Write(line)
 			total += int64(n)
 			if err != nil {
 				return total, err
@@ -249,4 +252,19 @@ func appendBigEndian(buf []byte, val int64, width int) []byte {
 		buf = append(buf, byte(val>>(i*8))) //nolint:gosec // val is a PDF offset, always fits in the allocated width
 	}
 	return buf
+}
+
+// appendPadded appends v to b in decimal, padded with zeros to width
+// digits, as the %0*d verb writes it.
+func appendPadded(b []byte, v int64, width int) []byte {
+	if v < 0 {
+		return fmt.Appendf(b, "%0*d", width, v)
+	}
+	var d [20]byte
+	digits := strconv.AppendInt(d[:0], v, 10)
+	for range width - len(digits) {
+		b = append(b, '0')
+	}
+	b = append(b, digits...)
+	return b
 }

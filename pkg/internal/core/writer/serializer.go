@@ -6,7 +6,7 @@ import (
 	"io"
 	"maps"
 	"math"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -41,10 +41,10 @@ func Serialize(ctx context.Context, w io.Writer, obj ast.PdfObject) (int64, erro
 		n, err := io.WriteString(w, "false")
 		return int64(n), err
 	case ast.PdfInt:
-		n, err := io.WriteString(w, strconv.FormatInt(int64(v), 10))
+		n, err := w.Write(strconv.AppendInt(scratch(w), int64(v), 10))
 		return int64(n), err
 	case ast.PdfReal:
-		n, err := io.WriteString(w, formatReal(float64(v)))
+		n, err := w.Write(AppendReal(scratch(w), float64(v)))
 		return int64(n), err
 	case ast.PdfName:
 		return serializeName(w, v)
@@ -55,14 +55,32 @@ func Serialize(ctx context.Context, w io.Writer, obj ast.PdfObject) (int64, erro
 	case ast.PdfDict:
 		return serializeDict(ctx, w, v)
 	case ast.PdfIndirectRef:
-		s := fmt.Sprintf("%d %d R", v.ObjectNum, v.GenNum)
-		n, err := io.WriteString(w, s)
+		b := strconv.AppendInt(scratch(w), int64(v.ObjectNum), 10)
+		b = strconv.AppendInt(append(b, ' '), int64(v.GenNum), 10)
+		n, err := w.Write(append(b, " R"...))
 		return int64(n), err
 	case ast.PdfStream:
 		return serializeStream(ctx, w, v)
 	default:
 		return 0, fmt.Errorf("%w: %T", ErrUnsupportedObject, obj)
 	}
+}
+
+// bufferedWriter is a writer that lends the free room of its buffer, as
+// bufio.Writer and bytes.Buffer do.
+type bufferedWriter interface {
+	io.Writer
+	AvailableBuffer() []byte
+}
+
+// scratch returns the room a token for w is appended in before it is
+// written: w's free buffer, so that the token costs no allocation, or nil
+// for a writer without one.
+func scratch(w io.Writer) []byte {
+	if bw, ok := w.(bufferedWriter); ok {
+		return bw.AvailableBuffer()
+	}
+	return nil
 }
 
 // SerializeIndirect writes "N G obj\n<object>\nendobj\n" and returns the
@@ -75,8 +93,9 @@ func Serialize(ctx context.Context, w io.Writer, obj ast.PdfObject) (int64, erro
 func SerializeIndirect(ctx context.Context, w io.Writer, objNum, genNum int, obj ast.PdfObject) (int64, error) {
 	var total int64
 
-	header := fmt.Sprintf("%d %d obj\n", objNum, genNum)
-	n, err := io.WriteString(w, header)
+	header := strconv.AppendInt(scratch(w), int64(objNum), 10)
+	header = strconv.AppendInt(append(header, ' '), int64(genNum), 10)
+	n, err := w.Write(append(header, " obj\n"...))
 	total += int64(n)
 	if err != nil {
 		return total, err
@@ -168,8 +187,7 @@ func serializeName(w io.Writer, name ast.PdfName) (int64, error) {
 	if strings.IndexByte(string(name), 0) >= 0 {
 		return 0, fmt.Errorf("%w: %q", ErrNameHoldsNull, string(name))
 	}
-	var buf []byte
-	buf = append(buf, '/')
+	buf := append(scratch(w), '/')
 	for i := 0; i < len(string(name)); i++ {
 		b := string(name)[i]
 		if needsNameEscape(b) {
@@ -306,7 +324,7 @@ func serializeDict(ctx context.Context, w io.Writer, d ast.PdfDict) (int64, erro
 	for k := range d {
 		keys = append(keys, string(k))
 	}
-	sort.Strings(keys)
+	slices.Sort(keys)
 
 	for _, k := range keys {
 		if err := ctx.Err(); err != nil {
