@@ -68,6 +68,22 @@ func TestEncodePdfString_FallsBackForUndefinedBytes(t *testing.T) {
 	}
 }
 
+// TestEncodePdfString_NoBreakSpaceIsNotTheEuro pins that U+00A0 takes the
+// UTF-16BE route. Table D.2 of ISO 32000-1 puts the euro sign at 0xA0 and
+// gives PDFDocEncoding no no-break space, so writing it as its Latin-1 byte
+// made every reader, litho's included, read a euro sign.
+func TestEncodePdfString_NoBreakSpaceIsNotTheEuro(t *testing.T) {
+	for _, want := range []string{"10\u00a0km", "5\u00a0€"} {
+		got := EncodePdfString(want)
+		if back := DecodePdfString(got); back != want {
+			t.Errorf("round trip of %q gave %q (% x)", want, back, []byte(got))
+		}
+	}
+	if _, ok := EncodePdfDocString("a\u00a0b"); ok {
+		t.Error("EncodePdfDocString reported U+00A0 representable in PDFDocEncoding")
+	}
+}
+
 // TestEncodePdfDocString_ReportsUnrepresentable pins the byte-oriented variant
 // used for strings that may not take the UTF-16BE form.
 //
