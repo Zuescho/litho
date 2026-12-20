@@ -26,9 +26,9 @@ func (s *pageSink) Page(context.Context, *typeset.Page) error { s.pages++; retur
 // a text box's text are charged to the budget by the pages that keep
 // them: a box drawn on each of the pages it crosses lays all its lines
 // out on each, and a page gives back the charge of the lines it does not
-// show, so the pages of a conversion that hands them over add nothing to
-// what the read workbook holds once they are done, as if the box held no
-// text.
+// show, so the pages of a conversion that hands them over add nothing of
+// the text's runs to what the read workbook holds once they are done, only
+// the structure element the text has on each page.
 func TestConvert_ShapeTextHeldByThePagesItShows(t *testing.T) {
 	dir := filepath.Join("..", "..", "..", "..", "test", "integration", "testdata", "fonts", "liberation-2.1.5")
 	if _, err := os.Stat(dir); err != nil {
@@ -64,7 +64,10 @@ func TestConvert_ShapeTextHeldByThePagesItShows(t *testing.T) {
 	if pages < 4 {
 		t.Fatalf("%d pages, want the box across 4 or more", pages)
 	}
-	if got != empty {
-		t.Errorf("the pages add %d bytes held after the conversion, %d without the box's text", got, empty)
+	// The text keeps one structure element on each page until the document
+	// is written, a charge under a kibibyte; the glyph runs of one line
+	// alone are charged more.
+	if extra := got - empty; extra%int64(pages) != 0 || extra/int64(pages) > 1<<10 {
+		t.Errorf("the pages add %d bytes held after the conversion, %d without the box's text: more than a structure element on each of %d pages", got, empty, pages)
 	}
 }
