@@ -84,6 +84,21 @@ func TestEncodePdfString_NoBreakSpaceIsNotTheEuro(t *testing.T) {
 	}
 }
 
+// TestEncodePdfString_NeverWritesBytesReadAsUTF8 pins that a string whose
+// PDFDocEncoding bytes also form multi-byte UTF-8 takes UTF-16BE, since
+// [DecodePdfString] reads such bytes as UTF-8. "CAFÉ’S" is C9h 90h in
+// PDFDocEncoding, the UTF-8 of U+0250, and read back as "CAFɐS".
+func TestEncodePdfString_NeverWritesBytesReadAsUTF8(t *testing.T) {
+	for _, want := range []string{"CAFÉ’S", "Straß–Weg", "Â©"} {
+		if got := DecodePdfString(EncodePdfString(want)); got != want {
+			t.Errorf("round trip of %q gave %q", want, got)
+		}
+	}
+	if got := []byte(EncodePdfString("Prüfung — 2026")); len(got) >= 2 && got[0] == utf16BEBom0 && got[1] == utf16BEBom1 {
+		t.Errorf("a string no UTF-8 reading applies to took UTF-16BE: % x", got)
+	}
+}
+
 // TestEncodePdfDocString_ReportsUnrepresentable pins the byte-oriented variant
 // used for strings that may not take the UTF-16BE form.
 //

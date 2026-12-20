@@ -2,6 +2,7 @@ package document
 
 import (
 	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 )
@@ -22,8 +23,13 @@ import (
 // form can carry every rune, so falling back is never lossy. A bookmark title
 // holding U+000B took this route, and encoding it as the undefined byte 0x0B
 // had silently dropped the character on the way back in.
+//
+// PDFDocEncoding bytes that also form UTF-8 with a multi-byte sequence take
+// UTF-16BE as well: [DecodePdfString] reads such bytes as UTF-8, for the
+// producers that write it unmarked, so "CAFÉ’S" (C9h 90h) came back from
+// litho's own output as "CAFɐS".
 func EncodePdfString(s string) ast.PdfString {
-	if b, ok := encodePdfDocEncoding(s); ok {
+	if b, ok := encodePdfDocEncoding(s); ok && (!utf8.Valid(b) || utf8.RuneCount(b) == len(b)) {
 		return ast.PdfString(b)
 	}
 	return ast.PdfString(encodeUTF16BE(s))
