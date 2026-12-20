@@ -1093,3 +1093,24 @@ func TestSections_CellsOffGrid(t *testing.T) {
 		}
 	}
 }
+
+// TestBody_EveryBodyRead prints the paragraphs of every w:body of a main
+// part in order on the pages of one section, the last sectPr a body holds,
+// as Word reads a document of several bodies.
+func TestBody_EveryBodyRead(t *testing.T) {
+	t.Parallel()
+	small := `<w:sectPr><w:pgSz w:w="8000" w:h="8000"/></w:sectPr>`
+	wide := `<w:sectPr><w:pgSz w:w="15840" w:h="12240" w:orient="landscape"/></w:sectPr>`
+	body := `<w:p><w:r><w:t>BODY 1</w:t></w:r></w:p>` + small + `</w:body><w:body><w:p><w:r><w:t>BODY 2</w:t></w:r></w:p>` +
+		wide + `</w:body><w:body><w:p><w:r><w:t>BODY 3</w:t></w:r></w:p>`
+	d := convertBytes(t, docx(t, body, nil), office.Options{})
+	if len(d.Pages) != 1 {
+		t.Fatalf("%d pages, want 1", len(d.Pages))
+	}
+	if got, want := pageText(d.Pages[0]), "BODY 1\nBODY 2\nBODY 3"; got != want {
+		t.Errorf("page text %q, want %q", got, want)
+	}
+	if pg := d.Pages[0]; pg.Width != 792 || pg.Height != 612 {
+		t.Errorf("page %v x %v, want 792 x 612", pg.Width, pg.Height)
+	}
+}

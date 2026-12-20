@@ -295,6 +295,7 @@ func (d *document) wordChunk(s *story, c *cond, name string, depth int, out *[]b
 		}
 		d.chunkStyles(stylesRoot)
 	}
+	oneBody(root)
 	body := root.Child(w, "body")
 	if !root.Is(w, "document") || body == nil {
 		d.warn(warn.ContentUnsupported, warn.Omitted, "an imported chunk without a document body is left out")

@@ -338,6 +338,57 @@ type heading struct {
 // elements expands to through fields, numbering and repeated headers.
 const maxNodes = 4_000_000
 
+// oneBody moves the content of every w:body of the document root after
+// the first into the first, in order, as Word reads a main part of
+// several bodies, where ECMA-376 Part 1, 17.2.2 allows one: one flow of
+// paragraphs on the pages of one section. The body keeps one sectPr
+// (17.6.17), the last a body holds; those of the bodies before it are
+// dropped. A root of one body is left as it is.
+//
+// # Corpus evidence
+//
+//   - poi/docx document/MultipleBodyBug.docx: Word prints the paragraph
+//     of each of its three bodies on one page, one line under the other.
+func oneBody(root *ooxml.Element) {
+	var first, sect *ooxml.Element
+	bodies := 0
+	for _, c := range root.Kids() {
+		if c.Is(w, "body") {
+			bodies++
+			if first == nil {
+				first = c
+			}
+		}
+	}
+	if bodies < 2 {
+		return
+	}
+	var kids []*ooxml.Element
+	keep := root.Children[:0]
+	for _, c := range root.Children {
+		if !c.Is(w, "body") {
+			keep = append(keep, c)
+			continue
+		}
+		if c == first {
+			keep = append(keep, c)
+		}
+		for _, k := range c.Children {
+			if k.Is(w, "sectPr") {
+				sect = k
+				continue
+			}
+			kids = append(kids, k)
+		}
+	}
+	if sect != nil {
+		kids = append(kids, sect)
+	}
+	clear(root.Children[len(keep):])
+	root.Children = keep
+	first.Children = kids
+}
+
 // load opens the package's main part and the parts it relates to.
 func load(ctx context.Context, pkg *ooxml.Package, fonts *text.Fonts, opts office.Options) (*document, error) {
 	main, err := pkg.MainPart(ctx)
@@ -356,6 +407,7 @@ func load(ctx context.Context, pkg *ooxml.Package, fonts *text.Fonts, opts offic
 	if d.root, d.dropRoot, err = d.partReleasable(main); err != nil {
 		return nil, fmt.Errorf("reading the main part: %w", err)
 	}
+	oneBody(d.root)
 	// A package without a theme part takes Office's (ECMA-376 Part 1,
 	// 20.1.6.10 leaves a missing theme to the application).
 	d.theme = ooxml.OfficeTheme()
