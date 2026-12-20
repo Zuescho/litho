@@ -658,7 +658,13 @@ func scientificCode(el *Element) string {
 	}
 	ints, _ := attrInt(el, NSNumber, "min-integer-digits")
 	code := integerCode(max(ints, 1), el.A(NSNumber, "grouping") == "true")
-	if iv, ok := attrInt(el, NSNumber, "exponent-interval"); ok && iv > 1 && iv > len(code) {
+	iv, ok := attrInt(el, NSNumber, "exponent-interval")
+	if !ok {
+		// LibreOffice wrote the interval in its own namespace before ODF
+		// 1.4 named it.
+		iv, ok = attrInt(el, NSLOExt, "exponent-interval")
+	}
+	if ok && iv > 1 && iv > len(code) {
 		code = strings.Repeat("#", iv-len(code)) + code
 	}
 	code += decimalCode(places, minDecimals(el, places))

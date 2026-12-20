@@ -24,6 +24,9 @@ import (
 //   - libreoffice/ods: sc/tdf136551.ods maps its text style N114 to a date
 //     style under value()<=1.79769313486232E+308, the largest double
 //     written to 15 digits, and LibreOffice prints the date, 15/7/19.
+//   - libreoffice/ods: sc/tdf129410.ods states loext:exponent-interval 3 on
+//     a scientific number of no decimals, and LibreOffice prints 0.03 as
+//     30E-03.
 func TestDataStyles_Code(t *testing.T) {
 	tests := []struct {
 		name, xml, want string
@@ -57,6 +60,7 @@ func TestDataStyles_Code(t *testing.T) {
 		{"N21", `<number:date-style style:name="N21" number:automatic-order="true" number:language="de"><number:day/><number:text>.</number:text><number:month/><number:text>.</number:text><number:year/></number:date-style>`, `d\.m\.yy`},
 		{"N22", `<number:number-style style:name="N22"><number:scientific-number number:decimal-places="2" number:min-integer-digits="1" number:min-exponent-digits="1" loext:forced-exponent-sign="false"/></number:number-style>`, "0.00E-0"},
 		{"N23", `<number:text-style style:name="N23"><number:text-content/><style:map style:condition="value()&lt;=1.79769313486232E+308" style:apply-style-name="N5"/></number:text-style>`, `[<=1.79769313486232E+308]dd\.mm\.yy;@`},
+		{"N24", `<number:number-style style:name="N24"><number:scientific-number number:decimal-places="0" loext:min-decimal-places="0" number:min-integer-digits="1" number:min-exponent-digits="2" loext:exponent-interval="3" loext:forced-exponent-sign="true"/></number:number-style>`, "##0E+00"},
 		{"N19", `<number:currency-style style:name="N19"><number:currency-symbol number:language="xx" number:country="YY">¤</number:currency-symbol><number:number number:decimal-places="0" number:min-integer-digits="1"/></number:currency-style>`, `[$¤]0`},
 	}
 	var styles string
