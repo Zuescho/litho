@@ -262,3 +262,62 @@ func absInt8(b byte) int {
 	}
 	return v
 }
+
+// PNGUnpredictWriter undoes the PNG prediction of the bytes written to it,
+// rows each led by their filter-type byte as [EncodePNGPredictor] writes
+// them, and writes the samples to another writer: the samples the
+// /FlateDecode filter's /Predictor 15 hands on for the same whole rows
+// (ISO 32000-1, 7.4.4.4). It holds two rows.
+type PNGUnpredictWriter struct {
+	w         io.Writer
+	bpp       int
+	src       []byte
+	cur, prev []byte
+	fill      int
+}
+
+// NewPNGUnpredictWriter returns a [PNGUnpredictWriter] writing to w rows of
+// columns samples of colors components at bpc bits, with the layouts
+// [NewPNGPredictorWriter] accepts.
+func NewPNGUnpredictWriter(w io.Writer, colors, bpc, columns int) (*PNGUnpredictWriter, error) {
+	pw, err := NewPNGPredictorWriter(io.Discard, colors, bpc, columns)
+	if err != nil {
+		return nil, err
+	}
+	rowBytes := len(pw.cur)
+	return &PNGUnpredictWriter{
+		w: w, bpp: pw.p.bpp, src: make([]byte, rowBytes+1),
+		cur: make([]byte, rowBytes), prev: make([]byte, rowBytes),
+	}, nil
+}
+
+// Write undoes the prediction of each row b completes and writes it, and
+// returns the first error the underlying writer returns.
+func (uw *PNGUnpredictWriter) Write(b []byte) (int, error) {
+	n := 0
+	for len(b) > 0 {
+		k := copy(uw.src[uw.fill:], b)
+		uw.fill += k
+		b = b[k:]
+		n += k
+		if uw.fill < len(uw.src) {
+			break
+		}
+		unpredictPNGRow(uw.cur, uw.src[1:], uw.prev, uw.bpp, uw.src[0])
+		if _, err := uw.w.Write(uw.cur); err != nil {
+			return n, err
+		}
+		uw.cur, uw.prev = uw.prev, uw.cur
+		uw.fill = 0
+	}
+	return n, nil
+}
+
+// Close reports [ErrPredictorLayout] when the bytes written end inside a
+// row. It does not close the underlying writer.
+func (uw *PNGUnpredictWriter) Close() error {
+	if uw.fill != 0 {
+		return fmt.Errorf("%w: %d bytes past the last whole row", ErrPredictorLayout, uw.fill)
+	}
+	return nil
+}

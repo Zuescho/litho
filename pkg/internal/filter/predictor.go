@@ -144,52 +144,7 @@ func applyPNGPredictor(data []byte, params *predictorParams) ([]byte, error) {
 		dstOff := row * rowBytes
 		curRow := result[dstOff : dstOff+rowBytes]
 
-		switch filterType {
-		case 0: // None
-			copy(curRow, srcRow[:rowBytes])
-
-		case 1: // Sub
-			for i := range rowBytes {
-				left := byte(0)
-				if i >= bytesPerPixel {
-					left = curRow[i-bytesPerPixel]
-				}
-				curRow[i] = srcRow[i] + left
-			}
-
-		case 2: // Up
-			for i := range rowBytes {
-				curRow[i] = srcRow[i] + prevRow[i]
-			}
-
-		case 3: // Average
-			for i := range rowBytes {
-				left := 0
-				if i >= bytesPerPixel {
-					left = int(curRow[i-bytesPerPixel])
-				}
-				up := int(prevRow[i])
-				curRow[i] = srcRow[i] + byte((left+up)/2) //nolint:gosec // Average is always 0-255
-			}
-
-		case 4: // Paeth
-			for i := range rowBytes {
-				left := byte(0)
-				if i >= bytesPerPixel {
-					left = curRow[i-bytesPerPixel]
-				}
-				up := prevRow[i]
-				upLeft := byte(0)
-				if i >= bytesPerPixel {
-					upLeft = prevRow[i-bytesPerPixel]
-				}
-				curRow[i] = srcRow[i] + paethPredictor(left, up, upLeft)
-			}
-
-		default:
-			// Unknown filter type: treat as None (best-effort).
-			copy(curRow, srcRow[:rowBytes])
-		}
+		unpredictPNGRow(curRow, srcRow[:rowBytes], prevRow, bytesPerPixel, filterType)
 
 		copy(prevRow, curRow)
 	}
@@ -200,6 +155,60 @@ func applyPNGPredictor(data []byte, params *predictorParams) ([]byte, error) {
 		result = result[:(numRows-1)*rowBytes+tail]
 	}
 	return result, nil
+}
+
+// unpredictPNGRow writes into curRow the row srcRow holds under the PNG
+// filter filterType, whose previous row is prevRow and whose samples are
+// bytesPerPixel bytes apart. curRow, srcRow and prevRow have the same
+// length. An unknown filter type reads as None.
+func unpredictPNGRow(curRow, srcRow, prevRow []byte, bytesPerPixel int, filterType byte) {
+	rowBytes := len(curRow)
+	switch filterType {
+	case 0: // None
+		copy(curRow, srcRow[:rowBytes])
+
+	case 1: // Sub
+		for i := range rowBytes {
+			left := byte(0)
+			if i >= bytesPerPixel {
+				left = curRow[i-bytesPerPixel]
+			}
+			curRow[i] = srcRow[i] + left
+		}
+
+	case 2: // Up
+		for i := range rowBytes {
+			curRow[i] = srcRow[i] + prevRow[i]
+		}
+
+	case 3: // Average
+		for i := range rowBytes {
+			left := 0
+			if i >= bytesPerPixel {
+				left = int(curRow[i-bytesPerPixel])
+			}
+			up := int(prevRow[i])
+			curRow[i] = srcRow[i] + byte((left+up)/2) //nolint:gosec // Average is always 0-255
+		}
+
+	case 4: // Paeth
+		for i := range rowBytes {
+			left := byte(0)
+			if i >= bytesPerPixel {
+				left = curRow[i-bytesPerPixel]
+			}
+			up := prevRow[i]
+			upLeft := byte(0)
+			if i >= bytesPerPixel {
+				upLeft = prevRow[i-bytesPerPixel]
+			}
+			curRow[i] = srcRow[i] + paethPredictor(left, up, upLeft)
+		}
+
+	default:
+		// Unknown filter type: treat as None (best-effort).
+		copy(curRow, srcRow[:rowBytes])
+	}
 }
 
 // paethPredictor implements the Paeth predictor function from the PNG spec.

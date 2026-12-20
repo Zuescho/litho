@@ -276,3 +276,37 @@ func TestPNGPredictorWriterMatchesEncodePNGPredictor(t *testing.T) {
 		t.Errorf("3 bits: %v, want ErrPredictorLayout", err)
 	}
 }
+
+// TestPNGUnpredictWriterUndoesEncodePNGPredictor pins that rows predicted
+// by EncodePNGPredictor and written to a PNGUnpredictWriter in pieces of
+// any size come back as the samples applyPNGPredictor returns.
+func TestPNGUnpredictWriterUndoesEncodePNGPredictor(t *testing.T) {
+	for _, tc := range []struct {
+		colors, bpc, columns, rows int
+	}{{1, 8, 7, 5}, {3, 8, 9, 40}, {4, 16, 5, 6}, {1, 1, 13, 6}} {
+		rowBytes := (tc.columns*tc.colors*tc.bpc + 7) / 8
+		data := make([]byte, rowBytes*tc.rows)
+		for i := range data {
+			data[i] = byte(i*i/7 + i/rowBytes*3)
+		}
+		enc, err := EncodePNGPredictor(data, tc.colors, tc.bpc, tc.columns)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, piece := range []int{1, rowBytes, rowBytes + 2, len(enc)} {
+			var buf bytes.Buffer
+			uw, err := NewPNGUnpredictWriter(&buf, tc.colors, tc.bpc, tc.columns)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for off := 0; off < len(enc); off += piece {
+				if _, err := uw.Write(enc[off:min(off+piece, len(enc))]); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := uw.Close(); err != nil || !bytes.Equal(buf.Bytes(), data) {
+				t.Errorf("%+v in pieces of %d: other samples (%v)", tc, piece, err)
+			}
+		}
+	}
+}
