@@ -902,7 +902,7 @@ func validateEmbeddedFileSpec(ctx context.Context, doc *document.Document, fs fi
 	if tooLarge {
 		doc.Logger.Debug("compliance.embedded: embedded PDF too large, skipping",
 			"filespec", fs.label(), "limit", lim.MaxEmbeddedFileBytes)
-		noteUnchecked(ctx, fmt.Sprintf("%s: embedded PDF larger than MaxEmbeddedFileBytes (%d bytes) not validated", fs.label(), lim.MaxEmbeddedFileBytes))
+		noteUnchecked(ctx, fmt.Sprintf("embedded PDF larger than MaxEmbeddedFileBytes (%d bytes) not validated", lim.MaxEmbeddedFileBytes))
 		return nil
 	}
 

@@ -283,6 +283,48 @@ func (r *Reader) ClearCache() {
 	r.doc.ClearCaches()
 }
 
+// ValidateOption configures [Reader.ValidatePDFA], [Reader.ValidatePDFUA],
+// [Reader.ValidateWTPDF] and their Report forms. ValidateOption closures must
+// be safe to call from any goroutine.
+type ValidateOption func(*validateOpts)
+
+type validateOpts struct {
+	// unchecked receives what the run did not check (see
+	// [WithUncheckedReport]).
+	unchecked *[]models.Unchecked
+}
+
+// WithUncheckedReport stores in *dst what the validation did not check
+// because a limit stopped it, such as a page whose content passes a quarter
+// of [models.Limits.MaxStreamBytes] or forms nested past
+// [models.Limits.MaxFormDepth], sorted by [models.Unchecked.What]. The
+// verdict does not count what was not checked, and asking for the report
+// changes no violation.
+//
+// *dst is set when the validation returns without an error, to an empty
+// slice when it checked everything. A nil dst asks for nothing. Default:
+// no report.
+func WithUncheckedReport(dst *[]models.Unchecked) ValidateOption {
+	return func(o *validateOpts) {
+		o.unchecked = dst
+	}
+}
+
+// uncheckedRun returns ctx ready for a validation run under opts, and the
+// function that stores, once the run returned without an error, what it did
+// not check where [WithUncheckedReport] asks for it.
+func uncheckedRun(ctx context.Context, opts []ValidateOption) (context.Context, func()) {
+	var o validateOpts
+	for _, opt := range opts {
+		opt(&o)
+	}
+	if o.unchecked == nil {
+		return ctx, func() {}
+	}
+	ctx, entries := compliance.WithUncheckedLedger(ctx)
+	return ctx, func() { *o.unchecked = entries() }
+}
+
 // ValidatePDFA audits the document against a specific PDF/A profile,
 // returning the compliance violations found. An empty slice means the
 // document passes.
@@ -293,17 +335,32 @@ func (r *Reader) ClearCache() {
 // and a crafted document can break one a million times. No more than 10,000
 // violations are listed in all past the first of each rule. The verdict and
 // the set of failing rules are those of every violation found.
-func (r *Reader) ValidatePDFA(ctx context.Context, profile models.PDFAProfile) (_ []error, err error) {
+//
+// [WithUncheckedReport] reports what a limit kept the validation from
+// checking.
+func (r *Reader) ValidatePDFA(ctx context.Context, profile models.PDFAProfile, opts ...ValidateOption) (_ []error, err error) {
 	defer recoverToError(r.logger(), "Reader.ValidatePDFA", &err)
-	return compliance.ValidatePDFA(ctx, r.doc, profile)
+	ctx, store := uncheckedRun(ctx, opts)
+	errs, err := compliance.ValidatePDFA(ctx, r.doc, profile)
+	if err != nil {
+		return nil, err
+	}
+	store()
+	return errs, nil
 }
 
 // ValidatePDFUA audits the document against a specific PDF/UA profile,
 // returning the compliance violations found. An empty slice means the
 // document passes. It lists them as [Reader.ValidatePDFA] does.
-func (r *Reader) ValidatePDFUA(ctx context.Context, profile models.PDFUAProfile) (_ []error, err error) {
+func (r *Reader) ValidatePDFUA(ctx context.Context, profile models.PDFUAProfile, opts ...ValidateOption) (_ []error, err error) {
 	defer recoverToError(r.logger(), "Reader.ValidatePDFUA", &err)
-	return compliance.ValidatePDFUA(ctx, r.doc, profile)
+	ctx, store := uncheckedRun(ctx, opts)
+	errs, err := compliance.ValidatePDFUA(ctx, r.doc, profile)
+	if err != nil {
+		return nil, err
+	}
+	store()
+	return errs, nil
 }
 
 // ValidateWTPDF audits the document against a Well-Tagged PDF 1.0 conformance
@@ -313,9 +370,15 @@ func (r *Reader) ValidatePDFUA(ctx context.Context, profile models.PDFUAProfile)
 // WTPDF adopts the ISO 14289-2 (PDF/UA-2) requirements, so the violations
 // report those clauses. They leave out the rules the level does not state. They
 // add the PDF Declaration WTPDF requires of its own.
-func (r *Reader) ValidateWTPDF(ctx context.Context, profile models.WTPDFProfile) (_ []error, err error) {
+func (r *Reader) ValidateWTPDF(ctx context.Context, profile models.WTPDFProfile, opts ...ValidateOption) (_ []error, err error) {
 	defer recoverToError(r.logger(), "Reader.ValidateWTPDF", &err)
-	return compliance.ValidateWTPDF(ctx, r.doc, profile)
+	ctx, store := uncheckedRun(ctx, opts)
+	errs, err := compliance.ValidateWTPDF(ctx, r.doc, profile)
+	if err != nil {
+		return nil, err
+	}
+	store()
+	return errs, nil
 }
 
 // ValidatePDFAReport audits the document against a PDF/A profile and
@@ -328,35 +391,41 @@ func (r *Reader) ValidateWTPDF(ctx context.Context, profile models.WTPDFProfile)
 // violation of a rule that fails more often than the list holds says how
 // many more were found ([models.Violation.Omitted]), which the flat form
 // does not carry.
-func (r *Reader) ValidatePDFAReport(ctx context.Context, profile models.PDFAProfile) (_ []models.Violation, err error) {
+func (r *Reader) ValidatePDFAReport(ctx context.Context, profile models.PDFAProfile, opts ...ValidateOption) (_ []models.Violation, err error) {
 	defer recoverToError(r.logger(), "Reader.ValidatePDFAReport", &err)
+	ctx, store := uncheckedRun(ctx, opts)
 	errs, err := compliance.ValidatePDFA(ctx, r.doc, profile)
 	if err != nil {
 		return nil, err
 	}
+	store()
 	return toViolations(errs), nil
 }
 
 // ValidatePDFUAReport mirrors [Reader.ValidatePDFAReport] for PDF/UA.
 // Every PDF/UA violation is [models.SeverityFatal]: ISO 14289 conformance is
 // binary.
-func (r *Reader) ValidatePDFUAReport(ctx context.Context, profile models.PDFUAProfile) (_ []models.Violation, err error) {
+func (r *Reader) ValidatePDFUAReport(ctx context.Context, profile models.PDFUAProfile, opts ...ValidateOption) (_ []models.Violation, err error) {
 	defer recoverToError(r.logger(), "Reader.ValidatePDFUAReport", &err)
+	ctx, store := uncheckedRun(ctx, opts)
 	errs, err := compliance.ValidatePDFUA(ctx, r.doc, profile)
 	if err != nil {
 		return nil, err
 	}
+	store()
 	return toViolations(errs), nil
 }
 
 // ValidateWTPDFReport mirrors [Reader.ValidatePDFAReport] for WTPDF.
 // Every WTPDF violation is [models.SeverityFatal]: conformance is binary.
-func (r *Reader) ValidateWTPDFReport(ctx context.Context, profile models.WTPDFProfile) (_ []models.Violation, err error) {
+func (r *Reader) ValidateWTPDFReport(ctx context.Context, profile models.WTPDFProfile, opts ...ValidateOption) (_ []models.Violation, err error) {
 	defer recoverToError(r.logger(), "Reader.ValidateWTPDFReport", &err)
+	ctx, store := uncheckedRun(ctx, opts)
 	errs, err := compliance.ValidateWTPDF(ctx, r.doc, profile)
 	if err != nil {
 		return nil, err
 	}
+	store()
 	return toViolations(errs), nil
 }
 

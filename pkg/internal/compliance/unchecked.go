@@ -6,18 +6,11 @@ import (
 	"maps"
 	"slices"
 	"sync"
+
+	"github.com/gotenberg/litho/pkg/models"
 )
 
-// Unchecked is one kind of part of a document a validation run did not
-// look at because a limit stopped it, and how many times the run met it. What
-// says what was not checked and which limit caused it. The verdict of the
-// run does not count what it did not check.
-type Unchecked struct {
-	What  string
-	Count int
-}
-
-// uncheckedLedger gathers the [Unchecked] parts of the validation runs whose
+// uncheckedLedger gathers the [models.Unchecked] parts of the validation runs whose
 // context carries it. It is safe for concurrent use: the check groups run
 // on goroutines of their own.
 type uncheckedLedger struct {
@@ -31,7 +24,7 @@ type uncheckedLedgerKey struct{}
 // validation runs under it do not check, and the function that returns them,
 // sorted by What. A run nested in another, the validation of an embedded
 // PDF, notes into the same ledger.
-func WithUncheckedLedger(ctx context.Context) (context.Context, func() []Unchecked) {
+func WithUncheckedLedger(ctx context.Context) (context.Context, func() []models.Unchecked) {
 	l := &uncheckedLedger{seen: make(map[string]int)}
 	return context.WithValue(ctx, uncheckedLedgerKey{}, l), l.entries
 }
@@ -48,12 +41,12 @@ func noteUnchecked(ctx context.Context, what string) {
 	l.seen[what]++
 }
 
-func (l *uncheckedLedger) entries() []Unchecked {
+func (l *uncheckedLedger) entries() []models.Unchecked {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	out := make([]Unchecked, 0, len(l.seen))
+	out := make([]models.Unchecked, 0, len(l.seen))
 	for _, what := range slices.Sorted(maps.Keys(l.seen)) {
-		out = append(out, Unchecked{What: what, Count: l.seen[what]})
+		out = append(out, models.Unchecked{What: what, Count: l.seen[what]})
 	}
 	return out
 }

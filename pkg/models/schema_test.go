@@ -65,6 +65,11 @@ func TestModels_EmptySchema(t *testing.T) {
 			`{"page":0,"objectNum":0,"reason":""}`,
 		},
 		{
+			"Unchecked",
+			Unchecked{},
+			`{"what":"","count":0}`,
+		},
+		{
 			"Line",
 			Line{},
 			`{"x1":0,"y1":0,"x2":0,"y2":0}`,

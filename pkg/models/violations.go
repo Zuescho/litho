@@ -184,3 +184,19 @@ func filterBySeverity(errs []error, sev Severity) []Violation {
 	}
 	return out
 }
+
+// Unchecked is a kind of part of a document a validation did not look at
+// because a limit stopped it, reported through
+// [github.com/gotenberg/litho/pkg/pdf.WithUncheckedReport]. The verdict of
+// the validation does not count what it did not check: a document with
+// Unchecked entries may hold violations no entry of the result lists.
+// Concurrent reads of a value are safe; a write needs synchronization.
+type Unchecked struct {
+	// What says, in a stable sentence, what was not checked and which limit
+	// stopped it, such as "forms nested deeper than MaxFormDepth (12) not
+	// checked".
+	What string `json:"what"`
+	// Count is how many times the validation stopped there: a part that
+	// several checks read counts once for each.
+	Count int `json:"count"`
+}

@@ -15,7 +15,7 @@ import (
 // validateUnchecked validates data at PDF/A-2b under lim, once without a
 // ledger and once with one, and returns the violations of both runs and the
 // ledger's entries.
-func validateUnchecked(t *testing.T, data []byte, lim models.Limits) (plain, ledgered []string, unchecked []Unchecked) {
+func validateUnchecked(t *testing.T, data []byte, lim models.Limits) (plain, ledgered []string, unchecked []models.Unchecked) {
 	t.Helper()
 	run := func(ctx context.Context) []string {
 		doc, err := document.NewDocument(ctx, bytes.NewReader(data), int64(len(data)), nil, document.WithLimits(lim))
@@ -73,7 +73,7 @@ func TestUncheckedLedger_NamesWhatALimitStopped(t *testing.T) {
 			if !slices.Equal(plain, ledgered) {
 				t.Errorf("the ledger moved the violations:\n%s\nagainst\n%s", strings.Join(ledgered, "\n"), strings.Join(plain, "\n"))
 			}
-			if !slices.ContainsFunc(unchecked, func(u Unchecked) bool { return u.What == tc.wants && u.Count > 0 }) {
+			if !slices.ContainsFunc(unchecked, func(u models.Unchecked) bool { return u.What == tc.wants && u.Count > 0 }) {
 				t.Errorf("unchecked %+v, want %q", unchecked, tc.wants)
 			}
 		})

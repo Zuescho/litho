@@ -189,6 +189,10 @@
 //     [WithOverprintSimulation], [WithRenderRedactionReading].
 //   - [Reader.CheckTextContrast] takes [ContrastOption]:
 //     [WithEnhancedContrast].
+//   - [Reader.ValidatePDFA], [Reader.ValidatePDFAReport],
+//     [Reader.ValidatePDFUA], [Reader.ValidatePDFUAReport],
+//     [Reader.ValidateWTPDF] and [Reader.ValidateWTPDFReport] take
+//     [ValidateOption]: [WithUncheckedReport].
 //   - [Writer.WriteTo], [Split], [Merge], [Compose], [Pipeline.WriteTo],
 //     [Pipeline.Compose], [Pipeline.Split], [Pipeline.Merge] and
 //     [Pipeline.MergePipelines] take [WriteOption]:
