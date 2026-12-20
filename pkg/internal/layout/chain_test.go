@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
 // chained returns a link of the chain "c" at index i: a page-anchored box of
@@ -97,5 +98,35 @@ func TestChain_Links(t *testing.T) {
 	l := res.Pages[0].Links[0]
 	if l.URI != "https://example.com/" || !near(l.Rect.X, px(20)) || !near(l.Rect.Y, px(50)) {
 		t.Errorf("link %+v, want the URI at %v, %v", l, px(20), px(50))
+	}
+}
+
+// TestHiddenText says a cut hides a run whose letters it cuts through
+// their middle or above, not one whose foot or descenders alone pass it,
+// nor a run of spaces.
+func TestHiddenText(t *testing.T) {
+	run := func(size float64, s string) *typeset.Text {
+		r := &typeset.Text{Size: size}
+		for i, c := range s {
+			r.AddGlyph(uint16(i+1), float64(i)*size/2, 0, string(c))
+		}
+		return r
+	}
+	for _, tc := range []struct {
+		name          string
+		t             *typeset.Text
+		baseline, cut float64
+		want          bool
+	}{
+		{"above the cut", run(12, "date"), 100, 104, false},
+		{"descenders past", run(8, "Hardware"), 183.7, 183.4, false},
+		{"foot of letters past", run(12, "date"), 37.6, 35.4, false},
+		{"cut through the middle", run(12, "these"), 176.8, 172.1, true},
+		{"below the cut", run(9, "Story"), 102.1, 91.6, true},
+		{"spaces", run(12, "  "), 150, 100, false},
+	} {
+		if got := hiddenText(tc.t, tc.baseline, tc.cut); got != tc.want {
+			t.Errorf("%s: hiddenText = %v, want %v", tc.name, got, tc.want)
+		}
 	}
 }

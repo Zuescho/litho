@@ -5,6 +5,7 @@ import (
 	"context"
 	"log/slog"
 	"slices"
+	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/text"
@@ -253,12 +254,14 @@ func (p *painter) chainContent(b *box) {
 // warnCutText records a warning for each kind of Office box that cuts
 // text it has no room for: a box that clips at its content box's top
 // and bottom (css.ClipContentTopBottom), a text box of a fixed height or
-// a link of a chain of linked text boxes, holding text whose baseline
-// lies below its content box's bottom, or below the bottom edge of its
-// page, so that its letters are cut through or hidden. The cut is the
-// source application's, which prints the box the same way; the warning
-// says the text is not in the PDF. Descenders alone reaching past the
-// bottom are not reported.
+// a link of a chain of linked text boxes, holding text whose letters lie
+// below its content box's bottom, or below the bottom edge of the page a
+// box anchored to a page is drawn on,
+// up to more than a third of their font size above the baseline
+// ([hiddenText]), so that they are hidden or cut through their middle.
+// The cut is the source application's, which prints the box the same way;
+// the warning says the text is not in the PDF. Descenders and the foot
+// of letters reaching past the bottom are not reported, nor spaces.
 //
 // # Corpus evidence
 //
@@ -268,6 +271,9 @@ func (p *painter) chainContent(b *box) {
 //   - openxmlsdk/docx O15Conformance/WD/CommentExTest/.../Comment042.docx:
 //     its two text boxes of 56.25 points cut a dozen lines each, as Word
 //     prints them.
+//   - libreoffice/docx ooxmlexport/dml-textshape.docx: its 8-point labels
+//     pass their boxes' bottom by 0.4 points, their descenders alone, and
+//     read whole.
 func (e *engine) warnCutText(root *box) {
 	type item struct {
 		b     *box
@@ -278,7 +284,7 @@ func (e *engine) warnCutText(root *box) {
 	}
 	var chained, fixed bool
 	stack := []item{{root, 0, -1}}
-	for len(stack) > 0 && !(chained && fixed) {
+	for len(stack) > 0 && (!chained || !fixed) {
 		it := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
 		b := it.b
@@ -290,13 +296,10 @@ func (e *engine) warnCutText(root *box) {
 		}
 		if b.st != nil && b.st.ClipOnly() && b.st.OverflowClipMargin.Box == css.ClipContentTopBottom && !b.hidden {
 			cut := b.contentY() + b.h
-			if e.paginating() {
-				// A box that runs past its page's bottom edge loses what
-				// it holds there too.
-				p := it.page
-				if p < 0 {
-					p = e.pageOf(max(b.y, 0) + eps)
-				}
+			if p := it.page; p >= 0 && e.paginating() {
+				// A box anchored to a page, drawn on that page alone,
+				// loses what runs past its bottom edge too; a box in the
+				// flow is drawn on each page it crosses.
 				pb := e.box(p)
 				cut = min(cut, e.pageTop(p)-pb.Margin[css.Top]+pb.Height)
 			}
@@ -320,8 +323,9 @@ func (e *engine) warnCutText(root *box) {
 	}
 }
 
-// linesBelow returns the flow position of the first line under the box b
-// whose baseline lies below cut, false for none.
+// linesBelow returns the flow position of the baseline of the first line
+// under the box b whose text or inline box cut hides, false for none: text
+// as [hiddenText] says, an inline box whose upper half lies below cut.
 func linesBelow(b *box, cut float64) (float64, bool) {
 	type item struct {
 		b     *box
@@ -335,8 +339,11 @@ func linesBelow(b *box, cut float64) (float64, bool) {
 			continue
 		}
 		for _, l := range it.b.lines {
-			if y := l.y + l.baseline; y > cut+eps && len(l.items) > 0 {
-				return y, true
+			y := l.y + l.baseline
+			for _, li := range l.items {
+				if li.text != nil && hiddenText(li.text, y, cut) || li.atomic != nil && y-float64(li.ascent/2) > cut+eps {
+					return y, true
+				}
 			}
 		}
 		for _, k := range slices.Backward(it.b.kids) {
@@ -347,7 +354,7 @@ func linesBelow(b *box, cut float64) (float64, bool) {
 }
 
 // textBelow returns the baseline, in the coordinates of frags, of the
-// first text of frags whose baseline lies below cut, false for none;
+// first text of frags that cut hides ([hiddenText]), false for none;
 // depth bounds the groups it descends.
 func textBelow(frags []typeset.Fragment, cut float64, depth int) (float64, bool) {
 	if depth >= MaxVectorDepth {
@@ -356,7 +363,7 @@ func textBelow(frags []typeset.Fragment, cut float64, depth int) (float64, bool)
 	for _, f := range frags {
 		switch v := f.(type) {
 		case *typeset.Text:
-			if len(v.Glyphs) > 0 && v.Origin.Y > cut+eps {
+			if hiddenText(v, v.Origin.Y, cut) {
 				return v.Origin.Y, true
 			}
 		case *typeset.Group:
@@ -369,4 +376,20 @@ func textBelow(frags []typeset.Fragment, cut float64, depth int) (float64, bool)
 		}
 	}
 	return 0, false
+}
+
+// hiddenText reports whether a cut at cut hides the letters of the run t
+// whose baseline lies at baseline: the cut lies a third of t's font size
+// or more above the baseline, through or above the middle of a lowercase
+// letter, and t draws a character other than a space.
+func hiddenText(t *typeset.Text, baseline, cut float64) bool {
+	if baseline-t.Size/3 <= cut+eps {
+		return false
+	}
+	for i := range t.Glyphs {
+		if strings.TrimSpace(t.GlyphText(i)) != "" {
+			return true
+		}
+	}
+	return false
 }
