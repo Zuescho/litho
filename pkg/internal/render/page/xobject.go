@@ -350,6 +350,16 @@ func (r *renderer) image(s *scope, name ast.PdfName, stream ast.PdfStream) error
 		}))
 	}
 
+	// An image past the image budget is drawn from a reduced reading at
+	// about the resolution it is drawn at, as its masks are. One the
+	// reading refuses goes to the decoder as before, which refuses it past
+	// the budget, so an image within it is drawn as it always was.
+	cols, rows := maskFootprint(toDevice)
+	if reduced, ok, err := pdfimage.ReduceImageAt(r.ctx, r.doc, name, stream, cols, rows); err == nil && ok {
+		stream, dict = reduced, reduced.Dict
+		r.report.ReducedImages++
+	}
+
 	// An image in a Separation or DeviceN space over the colorant None only
 	// produces no visible output (ISO 32000-1, 8.6.6.4 and 8.6.6.5), whatever
 	// its samples and masks. The decoder reads it as transparent pixels, and

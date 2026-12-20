@@ -270,7 +270,9 @@ func WithRenderRedactionReading() RenderOption {
 // as a viewer leaves it out, and logged at Debug. So is an image whose mask
 // cannot be read, rather than painted showing what the mask hides. A mask past
 // [models.Limits.MaxImagePixels] is read at the resolution the page draws it
-// at. A soft mask of the graphics state whose group would pass
+// at, and so is an image past it, each pixel the mean of the samples it
+// stands for, read a row at a time; a JPEG or JPEG 2000 image past it, or
+// one with a colour key mask or a matted soft mask, is left out. A soft mask of the graphics state whose group would pass
 // [models.Limits.MaxRenderPixels] is drawn at a coarser resolution, and hides
 // what it masks when even that does not fit. A transparency group past it
 // paints its content through the group's alpha and soft mask, without the
@@ -304,7 +306,10 @@ func (r *Reader) RenderPage(ctx context.Context, pageNum int, opts ...RenderOpti
 // same options, errors and image, and returns a [models.RenderReport] counting
 // what the image approximates or leaves out. A caller that shows the image as
 // the page, or compares it against another renderer's, reads the report to
-// know where it may differ.
+// know where it may differ. An image past [models.Limits.MaxImagePixels]
+// drawn from a reduced reading is counted in
+// [models.RenderReport.ReducedImages]; one the reading cannot reduce is left
+// out and counted in [models.RenderReport.Skipped].
 //
 // RenderPageReport is safe for concurrent use with every other read of the
 // [Reader], as [Reader.RenderPage] is.
@@ -323,7 +328,7 @@ func (r *Reader) RenderPageReport(ctx context.Context, pageNum int, opts ...Rend
 // than dropped silently; TestRenderReportCoversEveryKey keeps the switch
 // complete.
 func renderReport(logger *slog.Logger, rep page.Report) models.RenderReport {
-	out := models.RenderReport{CoarseMasks: rep.CoarseMasks, SynthesizedAnnotations: rep.Synthesized}
+	out := models.RenderReport{CoarseMasks: rep.CoarseMasks, ReducedImages: rep.ReducedImages, SynthesizedAnnotations: rep.Synthesized}
 	for _, k := range slices.Sorted(maps.Keys(rep.Unsupported)) {
 		n := rep.Unsupported[k]
 		switch k {

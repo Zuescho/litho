@@ -244,6 +244,11 @@ type Report struct {
 	// where the mask changes (see [renderer.maskGroup]). A mask that does not
 	// fit even so is counted in [TransparencyOverBudget].
 	CoarseMasks int
+	// ReducedImages counts the images past models.Limits.MaxImagePixels
+	// drawn from a reduced reading at about the resolution the page draws
+	// them, as their masks are. An image the reading cannot reduce
+	// is counted in [Skipped].
+	ReducedImages int
 	// Synthesized counts the annotations drawn from an appearance litho
 	// built from the dictionary, the file holding none (ISO 32000-1, 12.5.5
 	// leaves the look of such an annotation to the viewer, so another viewer

@@ -134,6 +134,13 @@ type RenderReport struct {
 	// their effect is kept, approximated within a few pixels of where the mask
 	// changes.
 	CoarseMasks int `json:"coarseMasks"`
+	// ReducedImages counts the images past [Limits.MaxImagePixels] drawn
+	// from a reduced reading at about the resolution the page draws them,
+	// each pixel the mean of the samples it stands for: their content is
+	// kept, coarser than the file holds it. An image the reading cannot
+	// reduce, a JPEG or JPEG 2000 one, or one with a colour key mask or a
+	// matted soft mask, is left out and counted in Skipped.
+	ReducedImages int `json:"reducedImages"`
 	// Skipped counts the constructs the file damages, left out of the page
 	// as a viewer leaves them out: an image that does not decode or whose
 	// mask does not, a shading or pattern that does not compile, a form past

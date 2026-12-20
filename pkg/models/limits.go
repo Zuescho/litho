@@ -114,6 +114,11 @@ type Limits struct {
 	// one bit a pixel, is held to its bytes: a bitmap may take a byte for each
 	// pixel of the budget, so a mask past it, which is read reduced to the
 	// size it is drawn at, still decodes.
+	// [github.com/gotenberg/litho/pkg/pdf.Reader.RenderPage] reads an image
+	// past it reduced to about the resolution the page draws it at, but for
+	// a JPEG or JPEG 2000 one, and
+	// [github.com/gotenberg/litho/pkg/pdf.Reader.RenderPageReport] counts it
+	// in [RenderReport.ReducedImages].
 	// [github.com/gotenberg/litho/pkg/pdf.WithMaxImageDPI] downsamples an
 	// image past it to within it a row at a time. A
 	// [github.com/gotenberg/litho/pkg/pdf.Conversion] holds each picture of
