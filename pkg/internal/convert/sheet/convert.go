@@ -77,10 +77,10 @@ func newBuilder(ctx context.Context, doc *Document, fonts *text.Fonts, opts offi
 }
 
 // fallback returns the font fallback rule of the program the book is
-// printed as: Excel keeps fontconfig's, Calc follows LibreOffice's.
+// printed as: Excel's, or LibreOffice's for Calc.
 func (b *builder) fallback() text.Fallback {
 	if b.doc.ExcelRules {
-		return text.FallbackFontconfig
+		return text.FallbackExcel
 	}
 	return text.FallbackLibreOffice
 }

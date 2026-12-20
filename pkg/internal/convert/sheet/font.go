@@ -192,7 +192,9 @@ func ExcelSubstitute(family string) string {
 // gothicEastAsianFamily is the face Excel prints the East Asian characters
 // of a font in, whatever the theme's script fonts (a:font script="Jpan",
 // "Hans" and the others) and the font record's charset say, unless its
-// face is one of [minchoFaces]. Characters it lacks fall back further.
+// face is one of [minchoFaces]. Characters it lacks fall back further;
+// Hangul takes the Korean face [text.FallbackExcel] links to MS Gothic or
+// MS Mincho.
 //
 // # Corpus evidence
 //
@@ -443,7 +445,7 @@ func (f font) excelUnderline() (gap, thick float64, ok bool) {
 var excelEmoji = &text.FontSettings{Emoji: text.EmojiText}
 
 // textStyle returns the text stack's style of f under fallback, Excel's
-// rules for [text.FallbackFontconfig] (see [builder.fallback]).
+// rules for [text.FallbackExcel] (see [builder.fallback]).
 func (f font) textStyle(lang string, fallback text.Fallback) text.Style {
 	w := 400
 	if f.bold {
@@ -452,7 +454,7 @@ func (f font) textStyle(lang string, fallback text.Fallback) text.Style {
 	scale, _ := f.scriptShape()
 	size := f.printedSize(f.size * scale)
 	ts := text.Style{
-		Families: text.BrowserFamilies(f.cssFamilies(f.excel || fallback == text.FallbackFontconfig), ""),
+		Families: text.BrowserFamilies(f.cssFamilies(f.excel || fallback == text.FallbackExcel), ""),
 		Weight:   w,
 		Italic:   f.italic,
 		Size:     size,
@@ -462,7 +464,7 @@ func (f font) textStyle(lang string, fallback text.Fallback) text.Style {
 		// Calc draws cell text without the font's kerning.
 		NoKerning: true,
 	}
-	if fallback == text.FallbackFontconfig {
+	if fallback == text.FallbackExcel {
 		ts.Settings = excelEmoji
 	}
 	return ts

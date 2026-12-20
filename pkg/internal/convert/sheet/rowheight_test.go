@@ -129,7 +129,7 @@ func TestFont_Substitute(t *testing.T) {
 		t.Errorf("an unknown family is served")
 	}
 	xm := newMeasurer(context.Background(), pinnedFonts(t), "")
-	xm.fallback = text.FallbackFontconfig
+	xm.fallback = text.FallbackExcel
 	arial := xm.width(font{families: []string{"Arial"}, size: 11}, "Monday")
 	if w := xm.width(unknown, "Monday"); !near(w, arial, 1e-9) || near(w, noto, 1e-6) {
 		t.Errorf("an unknown family measures %v under Excel's rules, Arial %v", w, arial)

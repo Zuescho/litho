@@ -14,7 +14,7 @@ import (
 // it to the text stack (see [excelEmoji]).
 func TestTextStyle_ExcelDrawsEmojiAsText(t *testing.T) {
 	f := font{families: []string{"Calibri"}, size: 11}
-	if s := f.textStyle("en", text.FallbackFontconfig).Settings; s == nil || s.Emoji != text.EmojiText {
+	if s := f.textStyle("en", text.FallbackExcel).Settings; s == nil || s.Emoji != text.EmojiText {
 		t.Errorf("Excel settings %+v, want text presentation", s)
 	}
 	if s := f.textStyle("en", text.FallbackLibreOffice).Settings; s != nil {
