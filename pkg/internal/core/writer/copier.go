@@ -9,6 +9,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 )
 
 // Copier deep-copies objects from a source document, renumbering all indirect
@@ -200,5 +201,27 @@ func (c *Copier) copyStream(ctx context.Context, s ast.PdfStream) (ast.PdfStream
 
 	// Copy raw bytes without decoding. The stream's Bytes method reads
 	// lazily from the source document.
-	return ast.NewLazyStream(newDict, s.Bytes), nil
+	return ast.NewLazyStream(newDict, c.copyLoader(s)), nil
+}
+
+// copyLoader returns the loader the copy of s reads its raw bytes through.
+//
+// The parser's loader keeps the bytes it reads for as long as the stream, or
+// a copy of it, lives, and a copy lives in the allocator until the output is
+// written: through it, a merge or a full rewrite held every copied stream's
+// data at once, its peak growing with the pages written. The copies an
+// allocator makes keep their bytes up to the bound a source's parsed objects
+// may hold, [limits.MaxObjectCacheBytes], their data counted at the length
+// the file gives it, as that cache counts it; past it, a copy reads its bytes
+// from the source each time they are asked for and keeps none
+// ([ast.PdfStream.UnkeptLoader]). Which copies keep depends on the document,
+// the limits and the order of the copy alone, and the bytes are the same
+// either way, so the output is too.
+func (c *Copier) copyLoader(s ast.PdfStream) func(context.Context) ([]byte, error) {
+	size := s.DataSize()
+	if c.allocator.keptCopyBytes+size <= limits.MaxObjectCacheBytes(c.src.Limits()) {
+		c.allocator.keptCopyBytes += size
+		return s.Bytes
+	}
+	return s.UnkeptLoader()
 }

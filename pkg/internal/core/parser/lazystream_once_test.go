@@ -113,3 +113,36 @@ func TestLazyStreamIsSafeForConcurrentReaders(t *testing.T) {
 		t.Errorf("16 concurrent readers caused %d source reads, want 1", n)
 	}
 }
+
+// TestLazyStreamUnkeptLoaderKeepsNothing pins the loader a copy reads
+// through: it returns the stream's bytes, reads the source on each call while
+// the stream has kept nothing, so a copy holds no bytes of its own, and hands
+// out the kept bytes once the stream has read them.
+func TestLazyStreamUnkeptLoaderKeepsNothing(t *testing.T) {
+	t.Parallel()
+
+	src := &countingReaderAt{data: []byte("copied payload")}
+	p := &Parser{}
+	s := p.newLazyStream(ast.PdfDict{}, src, 0, int64(len(src.data)))
+	unkept := s.UnkeptLoader()
+
+	ctx := context.Background()
+	for i := range 3 {
+		got, err := unkept(ctx)
+		if err != nil || string(got) != string(src.data) {
+			t.Fatalf("unkept read %d = %q, %v", i, got, err)
+		}
+	}
+	if n := src.count(); n != 3 {
+		t.Errorf("the source was read %d times for 3 unkept reads, want 3", n)
+	}
+	if _, err := s.Bytes(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := unkept(ctx); err != nil || string(got) != string(src.data) {
+		t.Fatalf("unkept read after the stream kept its bytes = %q, %v", got, err)
+	}
+	if n := src.count(); n != 4 {
+		t.Errorf("the source was read %d times, want 4: three unkept reads and the one the stream kept", n)
+	}
+}

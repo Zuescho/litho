@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"unsafe"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
@@ -1660,37 +1661,49 @@ func (p *Parser) newLazyStream(dict ast.PdfDict, src io.ReaderAt, offset, length
 	if streamUsesIdentityCryptFilter(dict) {
 		decryptFn = nil
 	}
-	var once sync.Once
-	var cached []byte
-	var cachedErr error
-	return ast.NewLazyStreamSized(dict, length, func(ctx context.Context) ([]byte, error) {
+	read := func(ctx context.Context) ([]byte, error) {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		buf := make([]byte, length)
+		_, err := src.ReadAt(buf, offset)
+		if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+			// The stream's data runs past the end of the file: the file was
+			// cut inside the object (ISO 32000-1, 7.3.8.1 requires the data
+			// and endstream to follow).
+			return nil, fmt.Errorf("%w: the data of a stream at offset %d runs past the end of the file: %w", ErrMalformedPDF, offset, err)
+		}
+		if err != nil {
+			return nil, err
+		}
+		if decryptFn != nil {
+			dec, err := decryptFn(buf)
+			if err != nil {
+				return nil, fmt.Errorf("decrypting stream data: %w", err)
+			}
+			buf = dec
+		}
+		return buf, nil
+	}
+	var (
+		once      sync.Once
+		kept      atomic.Bool
+		cached    []byte
+		cachedErr error
+	)
+	return ast.NewLazyStreamKept(dict, length, func(ctx context.Context) ([]byte, error) {
 		once.Do(func() {
-			if err := ctx.Err(); err != nil {
-				cachedErr = err
-				return
-			}
-			buf := make([]byte, length)
-			_, cachedErr = src.ReadAt(buf, offset)
-			if errors.Is(cachedErr, io.EOF) || errors.Is(cachedErr, io.ErrUnexpectedEOF) {
-				// The stream's data runs past the end of the file: the
-				// file was cut inside the object (ISO 32000-1, 7.3.8.1
-				// requires the data and endstream to follow).
-				cachedErr = fmt.Errorf("%w: the data of a stream at offset %d runs past the end of the file: %w", ErrMalformedPDF, offset, cachedErr)
-			}
-			if cachedErr != nil {
-				return
-			}
-			if decryptFn != nil {
-				dec, err := decryptFn(buf)
-				if err != nil {
-					cachedErr = fmt.Errorf("decrypting stream data: %w", err)
-					return
-				}
-				buf = dec
-			}
-			cached = buf
+			cached, cachedErr = read(ctx)
+			kept.Store(true)
 		})
 		return cached, cachedErr
+	}, func(ctx context.Context) ([]byte, error) {
+		// The bytes kept already cost nothing more to hand out; bytes not
+		// read yet are read for this call alone.
+		if kept.Load() {
+			return cached, cachedErr
+		}
+		return read(ctx)
 	})
 }
 

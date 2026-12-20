@@ -96,7 +96,12 @@ type Limits struct {
 	// [github.com/gotenberg/litho/pkg/pdf.Reader] keeps cached, a stream's
 	// data counted at its length, may hold four times that bound, the whole
 	// of it by default: past it, objects not used lately make room, as they
-	// do once MaxCachedObjects are kept.
+	// do once MaxCachedObjects are kept. The streams a write copies from a
+	// document, a merge, a split, a full rewrite, keep their data within that
+	// bound together until the output is written; past it, a copy reads its
+	// data from its source when it is written and keeps none, so what a
+	// write holds does not grow with the pages it copies. The output is the
+	// same either way.
 	MaxStreamBytes int64 `json:"maxStreamBytes"`
 
 	// MaxImagePixels bounds Width x Height of one image.

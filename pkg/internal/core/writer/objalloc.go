@@ -13,6 +13,9 @@ type ObjAllocator struct {
 	pending    map[int]ast.PdfObject
 	// writes counts the objects queued, see [ObjAllocator.Writes].
 	writes int
+	// keptCopyBytes counts the data of the streams [Copier] copied into the
+	// allocator whose loaders keep what they read (see [Copier.copyLoader]).
+	keptCopyBytes int64
 }
 
 // NewObjAllocator creates an allocator whose next object number starts after
