@@ -155,7 +155,7 @@ func attrOr(e *Element, local string) string {
 // does not parse or declares a document type, and limits.ErrInputTooLarge
 // past [MaxElements] for the package or [MaxDepth].
 func (p *Package) ParseXML(ctx context.Context, name string, understood []string) (*Element, error) {
-	root, _, err := p.ParseXMLReleasable(ctx, name, understood)
+	root, _, err := p.parseXML(ctx, name, understood)
 	return root, err
 }
 
@@ -168,19 +168,29 @@ func (p *Package) ParseXML(ctx context.Context, name string, understood []string
 // character data and attribute values, which share no bytes with the
 // elements. It is never nil.
 func (p *Package) ParseXMLReleasable(ctx context.Context, name string, understood []string) (root *Element, release func(kept int64), err error) {
+	root, hold, err := p.parseXML(ctx, name, understood)
+	if err != nil {
+		return nil, func(int64) {}, err
+	}
+	return root, func(kept int64) { hold.Drop(hold.Nodes() - max(kept, 0)) }, nil
+}
+
+// parseXML is [Package.ParseXML] returning what the tree holds of the
+// memory budget.
+func (p *Package) parseXML(ctx context.Context, name string, understood []string) (*Element, office.TreeHold, error) {
 	// The decoder reads the part as it inflates, one token at a time: no
 	// copy of the part is held, only the tree and one token of at most
 	// office.MaxXMLTokenBytes.
 	rc, err := p.open(name)
 	if err != nil {
-		return nil, func(int64) {}, err
+		return nil, office.TreeHold{}, err
 	}
 	defer rc.Close() //nolint:errcheck // a read-only zip entry has nothing to flush
 	root, hold, err := parse(ctx, office.NewTokenReader(rc, office.MaxXMLTokenBytes), understood, &p.spent.elements)
 	if err != nil {
-		return nil, func(int64) {}, fmt.Errorf("parsing %s: %w", name, err)
+		return nil, office.TreeHold{}, fmt.Errorf("parsing %s: %w", name, err)
 	}
-	return root, func(kept int64) { hold.Drop(hold.Nodes() - max(kept, 0)) }, nil
+	return root, hold, nil
 }
 
 // Parse parses data as [Package.ParseXML] does a part, against a budget of
@@ -238,7 +248,7 @@ func (f *parseFrame) blank() bool {
 
 // parse is [Parse] over in, with the package's element count. It returns
 // what the tree holds of the memory budget.
-func parse(ctx context.Context, in *office.TokenReader, understood []string, count *int) (*Element, *office.TreeHold, error) {
+func parse(ctx context.Context, in *office.TokenReader, understood []string, count *int) (*Element, office.TreeHold, error) {
 	var charged int64
 	dec := xml.NewDecoder(in)
 	dec.Strict = true
@@ -253,10 +263,10 @@ func parse(ctx context.Context, in *office.TokenReader, understood []string, cou
 			break
 		}
 		if errors.Is(err, limits.ErrInputTooLarge) || errors.Is(err, office.ErrMalformed) {
-			return nil, nil, err
+			return nil, office.TreeHold{}, err
 		}
 		if err != nil {
-			return nil, nil, fmt.Errorf("%w: %w", office.ErrMalformed, err)
+			return nil, office.TreeHold{}, fmt.Errorf("%w: %w", office.ErrMalformed, err)
 		}
 		in.Mark()
 		switch t := tok.(type) {
@@ -264,19 +274,19 @@ func parse(ctx context.Context, in *office.TokenReader, understood []string, cou
 			*count++
 			strs.Element()
 			if *count > MaxElements {
-				return nil, nil, fmt.Errorf("%w: more than %d XML elements", limits.ErrInputTooLarge, MaxElements)
+				return nil, office.TreeHold{}, fmt.Errorf("%w: more than %d XML elements", limits.ErrInputTooLarge, MaxElements)
 			}
 			if *count%elementsPerCharge == 0 {
 				if err := mem.ChargeUnits(elementsPerCharge, limits.XMLElementCost, "XML trees"); err != nil {
-					return nil, nil, err
+					return nil, office.TreeHold{}, err
 				}
 				charged += elementsPerCharge * limits.XMLElementCost
 				if err := ctx.Err(); err != nil {
-					return nil, nil, err
+					return nil, office.TreeHold{}, err
 				}
 			}
 			if len(stack) > MaxDepth {
-				return nil, nil, fmt.Errorf("%w: XML nested deeper than %d", limits.ErrInputTooLarge, MaxDepth)
+				return nil, office.TreeHold{}, fmt.Errorf("%w: XML nested deeper than %d", limits.ErrInputTooLarge, MaxDepth)
 			}
 			parent := &stack[len(stack)-1]
 			ns := parent.ns
@@ -303,7 +313,7 @@ func parse(ctx context.Context, in *office.TokenReader, understood []string, cou
 				a.Name.Space = resolvePrefix(ns, a.Name.Space, false)
 				el.Attrs = append(el.Attrs, a)
 				if err := strs.Add(len(a.Value)); err != nil {
-					return nil, nil, err
+					return nil, office.TreeHold{}, err
 				}
 			}
 			if el.Is(NSMC, "Choice") {
@@ -321,15 +331,15 @@ func parse(ctx context.Context, in *office.TokenReader, understood []string, cou
 			stack = append(stack, parseFrame{el: el, ns: ns, raw: t.Name})
 		case xml.EndElement:
 			if len(stack) <= 1 {
-				return nil, nil, fmt.Errorf("%w: unbalanced end element", office.ErrMalformed)
+				return nil, office.TreeHold{}, fmt.Errorf("%w: unbalanced end element", office.ErrMalformed)
 			}
 			top := stack[len(stack)-1]
 			if top.raw != t.Name {
-				return nil, nil, fmt.Errorf("%w: end element %s:%s does not close %s:%s", office.ErrMalformed, warn.Shown(t.Name.Space), warn.Shown(t.Name.Local), warn.Shown(top.raw.Space), warn.Shown(top.raw.Local))
+				return nil, office.TreeHold{}, fmt.Errorf("%w: end element %s:%s does not close %s:%s", office.ErrMalformed, warn.Shown(t.Name.Space), warn.Shown(t.Name.Local), warn.Shown(top.raw.Space), warn.Shown(top.raw.Local))
 			}
 			el := top.el
 			if err := strs.Add(top.size() - top.counted); err != nil {
-				return nil, nil, err
+				return nil, office.TreeHold{}, err
 			}
 			el.Text = top.text
 			if top.split {
@@ -357,26 +367,26 @@ func parse(ctx context.Context, in *office.TokenReader, understood []string, cou
 			}
 			if n := cur.size() - cur.counted; n >= openTextStep {
 				if err := strs.Add(n); err != nil {
-					return nil, nil, err
+					return nil, office.TreeHold{}, err
 				}
 				cur.counted = cur.size()
 			}
 		case xml.Directive:
 			if bytes.HasPrefix(bytes.TrimSpace(t), []byte("DOCTYPE")) {
-				return nil, nil, fmt.Errorf("%w: %w", office.ErrMalformed, errDocType)
+				return nil, office.TreeHold{}, fmt.Errorf("%w: %w", office.ErrMalformed, errDocType)
 			}
 		}
 	}
 	if len(stack) != 1 {
-		return nil, nil, fmt.Errorf("%w: unclosed element", office.ErrMalformed)
+		return nil, office.TreeHold{}, fmt.Errorf("%w: unclosed element", office.ErrMalformed)
 	}
 	if err := strs.Settle(); err != nil {
-		return nil, nil, err
+		return nil, office.TreeHold{}, err
 	}
 	if len(doc.Children) > 0 {
 		return doc.Children[0], strs.Hold(charged + strs.Charged()), nil
 	}
-	return nil, nil, fmt.Errorf("%w: no root element", office.ErrMalformed)
+	return nil, office.TreeHold{}, fmt.Errorf("%w: no root element", office.ErrMalformed)
 }
 
 // charsetReader passes through a part whose declaration names UTF-8 or

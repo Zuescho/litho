@@ -286,5 +286,6 @@ func parseXML(ctx context.Context, in *office.TokenReader) (*Element, *office.Tr
 	if err := strs.Settle(); err != nil {
 		return nil, nil, err
 	}
-	return root, strs.Hold(int64(count)*limits.XMLElementCost + strs.Charged()), nil
+	hold := strs.Hold(int64(count)*limits.XMLElementCost + strs.Charged())
+	return root, &hold, nil
 }

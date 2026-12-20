@@ -68,8 +68,8 @@ func (c *TextCharge) over() int64 {
 
 // Hold returns what the parse holds of the budget once it has ended, its
 // charge charged: the elements' and the strings' charges together.
-func (c *TextCharge) Hold(charged int64) *TreeHold {
-	return &TreeHold{mem: c.mem, held: charged, nodes: c.elements, text: c.text}
+func (c *TextCharge) Hold(charged int64) TreeHold {
+	return TreeHold{mem: c.mem, held: charged, nodes: c.elements, text: c.text}
 }
 
 // TreeHold is what one parsed XML tree holds of a conversion's memory
