@@ -487,7 +487,7 @@ func encodingFullyPredefined(ctx context.Context, doc *document.Document, fontDi
 func buildNameToGID(glyphNames map[uint16]string) map[string]uint16 {
 	nameToGID := make(map[string]uint16, len(glyphNames))
 	for gid, name := range glyphNames {
-		if _, exists := nameToGID[name]; !exists {
+		if prev, exists := nameToGID[name]; !exists || gid < prev {
 			nameToGID[name] = gid
 		}
 	}
