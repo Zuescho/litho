@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"slices"
 	"unicode/utf8"
 )
 
@@ -56,7 +57,11 @@ func WithCIDValuesAsUnicode(ctx context.Context, c *CMap, data []byte) (*CMap, e
 	}
 	mapping := make(map[string]string, len(c.Mapping)+len(cids.Mapping))
 	maps.Copy(mapping, c.Mapping)
-	for code, value := range cids.Mapping {
+	// By increasing code: a code past every codespace range is cut to the
+	// width of one, so two codes can give one key, and the lower, the one
+	// the cut leaves whole, keeps it.
+	for _, code := range slices.Sorted(maps.Keys(cids.Mapping)) {
+		value := cids.Mapping[code]
 		if value <= 0 || value > utf8.MaxRune || !utf8.ValidRune(rune(value)) { //nolint:gosec // value is bounded to utf8.MaxRune above
 			continue
 		}

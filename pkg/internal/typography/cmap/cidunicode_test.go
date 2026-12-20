@@ -66,3 +66,29 @@ func TestWithCIDValuesAsUnicode_IdentityProgram(t *testing.T) {
 		t.Fatalf("the Identity-H program mapped %d codes, want none", len(got.Mapping))
 	}
 }
+
+// TestWithCIDValuesAsUnicode_TruncatedCodeYieldsToTheLowest pins a CID entry
+// whose code lies past every codespace range and is cut to the width of one
+// inside it: <010041> cuts to <0041>. The lowest code, <0041>, keeps the key
+// on every call.
+func TestWithCIDValuesAsUnicode_TruncatedCodeYieldsToTheLowest(t *testing.T) {
+	t.Parallel()
+
+	data := []byte("begincmap\n" +
+		"1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n" +
+		"1 beginbfchar\n<0020> <0020>\nendbfchar\n" +
+		"4 begincidchar\n<0041> 65\n<010041> 66\n<0042> 67\n<020042> 68\nendcidchar\nendcmap\n")
+	c, err := Parse(context.Background(), data)
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	for range 50 {
+		got, err := WithCIDValuesAsUnicode(context.Background(), c, data)
+		if err != nil {
+			t.Fatalf("WithCIDValuesAsUnicode: %v", err)
+		}
+		if got.Mapping["\x00\x41"] != "A" || got.Mapping["\x00\x42"] != "C" {
+			t.Fatalf("codes 0041 and 0042 map to %q and %q, want %q and %q", got.Mapping["\x00\x41"], got.Mapping["\x00\x42"], "A", "C")
+		}
+	}
+}
