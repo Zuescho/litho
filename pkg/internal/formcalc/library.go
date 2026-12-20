@@ -651,37 +651,78 @@ func (in *Interpreter) stringLibrary() map[string]*object {
 		if i < 0 {
 			return s, nil
 		}
-		var rep string
+		before, after := s[:i], s[i+len(pat):]
 		if f, ok := arg(args, 1).(*object); ok && f.class == classFunction {
-			off := float64(utf16Length(s[:i]))
+			off := float64(utf16Length(before))
 			r, err := in.call(ctx, f, undefined, []value{pat, off, s})
 			if err != nil {
 				return nil, err
 			}
-			if rep, err = in.toString(ctx, r); err != nil {
+			rep, err := in.toString(ctx, r)
+			if err != nil {
 				return nil, err
 			}
-		} else {
-			if rep, err = textArg(ctx, in, args, 1); err != nil {
+			if err := in.chargeString(len(s) - len(pat) + len(rep)); err != nil {
 				return nil, err
 			}
-			rep = expandReplacement(rep, pat, s[:i], s[i+len(pat):])
+			return before + rep + after, nil
 		}
-		if err := in.chargeString(len(s) - len(pat) + len(rep)); err != nil {
+		rep, err := textArg(ctx, in, args, 1)
+		if err != nil {
 			return nil, err
 		}
-		return s[:i] + rep + s[i+len(pat):], nil
+		// The size of the result is charged before the result is built: a
+		// short replacement of many $` or $' expands to many copies of the
+		// text.
+		n := replacedLength(rep, pat, before, after)
+		if n > MaxMemory {
+			return nil, in.charge(-1)
+		}
+		if err := in.chargeString(int(n)); err != nil { // fits int: at most MaxMemory, checked above.
+			return nil, err
+		}
+		var b strings.Builder
+		b.Grow(int(n)) // fits int: at most MaxMemory, checked above.
+		b.WriteString(before)
+		expandReplacement(&b, rep, pat, before, after)
+		b.WriteString(after)
+		return b.String(), nil
 	})
 	return lib
 }
 
-// expandReplacement expands the $ patterns of a replacement text
-// (ECMA-262, 22.1.3.19.1, GetSubstitution) for a match of a text pattern.
-func expandReplacement(rep, match, before, after string) string {
-	if !strings.Contains(rep, "$") {
-		return rep
+// replacedLength returns the length of before + the expansion of rep (see
+// [expandReplacement]) + after, counted in 64 bits: rep and the texts are
+// each at most [MaxMemory], so the count cannot overflow.
+func replacedLength(rep, match, before, after string) int64 {
+	n := int64(len(before)) + int64(len(after))
+	for i := 0; i < len(rep); i++ {
+		if rep[i] != '$' || i+1 == len(rep) {
+			n++
+			continue
+		}
+		switch rep[i+1] {
+		case '$':
+			n++
+		case '&':
+			n += int64(len(match))
+		case '`':
+			n += int64(len(before))
+		case '\'':
+			n += int64(len(after))
+		default:
+			n++
+			continue
+		}
+		i++
 	}
-	var b strings.Builder
+	return n
+}
+
+// expandReplacement writes to b the expansion of the $ patterns of a
+// replacement text (ECMA-262, 22.1.3.19.1, GetSubstitution) for a match of
+// a text pattern.
+func expandReplacement(b *strings.Builder, rep, match, before, after string) {
 	for i := 0; i < len(rep); i++ {
 		if rep[i] != '$' || i+1 == len(rep) {
 			b.WriteByte(rep[i])
@@ -702,7 +743,6 @@ func expandReplacement(rep, match, before, after string) string {
 		}
 		i++
 	}
-	return b.String()
 }
 
 // thisArray returns the array a method was called on.

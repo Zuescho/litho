@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -360,6 +361,51 @@ func TestRun_StopsAtItsMemoryBudget(t *testing.T) {
 				t.Errorf("charged %d, past %d", in.Spent(), MaxMemory)
 			}
 		})
+	}
+}
+
+// TestRun_ReplaceChargesItsExpansionFirst pins that a replacement whose $
+// patterns expand to far more than the memory budget stops with ErrBudget
+// before the expansion is built: 200 copies of the 1 MiB text after the
+// match would take 200 MiB.
+func TestRun_ReplaceChargesItsExpansionFirst(t *testing.T) {
+	for _, script := range []string{
+		"var s = 'x'.repeat(1 << 20); event.value = s.replace('x', \"$'\".repeat(200));",
+		"var s = 'x'.repeat(1 << 20); event.value = (s + 'y').replace('y', '$`'.repeat(200));",
+		"var s = 'x'.repeat(1 << 20); event.value = s.replace(s, '$&'.repeat(200));",
+	} {
+		in := New(MaxSteps, nil)
+		if err := in.SetEvent(); err != nil {
+			t.Fatal(err)
+		}
+		runtime.GC()
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		err := in.Run(context.Background(), script)
+		runtime.ReadMemStats(&after)
+		if !errors.Is(err, ErrBudget) {
+			t.Errorf("%.60s: error %v, want ErrBudget", script, err)
+		}
+		if got := after.TotalAlloc - before.TotalAlloc; got > 16<<20 {
+			t.Errorf("%.60s: allocated %d bytes, want under 16 MiB", script, got)
+		}
+	}
+}
+
+// TestRun_ReplaceExpandsItsPatterns pins GetSubstitution (ECMA-262,
+// 22.1.3.19.1) on a text pattern, the patterns and a lone or unknown $.
+func TestRun_ReplaceExpandsItsPatterns(t *testing.T) {
+	t.Parallel()
+	for script, want := range map[string]string{
+		`event.value = "abcde".replace("c", "[$&|$$|$` + "`" + `|$'|$1|$]");`: "ab[c|$|ab|de|$1|$]de",
+		`event.value = "abc".replace("b", "$");`:                              "a$c",
+		`event.value = "abc".replace("b", "");`:                               "ac",
+		`event.value = "abc".replace("z", "$&$&");`:                           "abc",
+	} {
+		got, err := runScript(context.Background(), script, MaxSteps)
+		if err != nil || got != want {
+			t.Errorf("%s: %q, %v; want %q", script, got, err, want)
+		}
 	}
 }
 
