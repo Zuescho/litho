@@ -236,7 +236,10 @@ func PageFormContent(ctx context.Context, doc *document.Document, pageDict, dict
 // pageContentParts resolves the /Contents of pageDict, alloc-first
 // ([ResolvePending]), to the parts [joinContents] joins: the stream, or the
 // elements of the array, and reports whether it is an array, whose sum
-// joinContents bounds. A page without /Contents has none.
+// joinContents bounds. A page without /Contents has none, and neither has one
+// whose /Contents is null or names an object the file does not define: such a
+// reference is the null object (ISO 32000-1, 7.3.10), and a null value is the
+// entry's absence (7.3.7), as rendering and text extraction read it.
 func pageContentParts(ctx context.Context, alloc *ObjAllocator, doc *document.Document, pageDict ast.PdfDict) (ast.PdfArray, bool, error) {
 	obj, ok := pageDict["Contents"]
 	if !ok {
@@ -250,6 +253,9 @@ func pageContentParts(ctx context.Context, alloc *ObjAllocator, doc *document.Do
 	// naming an ARRAY failed as "expected PdfStream, got ast.PdfArray" and
 	// redaction, excision and stamping all refused a legal page.
 	resolved, err := ResolvePending(ctx, alloc, doc, obj)
+	if errors.Is(err, document.ErrObjectNotFound) {
+		return nil, false, nil
+	}
 	if err != nil {
 		return nil, false, err
 	}
@@ -259,6 +265,8 @@ func pageContentParts(ctx context.Context, alloc *ObjAllocator, doc *document.Do
 		return ast.PdfArray{v}, false, nil
 	case ast.PdfArray:
 		return v, true, nil
+	case ast.PdfNull:
+		return nil, false, nil
 	default:
 		return nil, false, fmt.Errorf("unsupported /Contents type %T", obj)
 	}

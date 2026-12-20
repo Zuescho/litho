@@ -2,6 +2,7 @@ package mutations
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
@@ -348,6 +349,8 @@ func numericOperation(op content.Operation) bool {
 
 // pageContentStreams returns the streams of a page's /Contents, read as alloc
 // stages them, and their decoded data joined by newlines (ISO 32000-1, 7.8.2).
+// A /Contents that is null or names an object the file does not define draws
+// nothing (ISO 32000-1, 7.3.10 and 7.3.7).
 func pageContentStreams(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, pageDict ast.PdfDict) ([]pageContentStream, []byte, error) {
 	obj, ok := pageDict["Contents"]
 	if !ok {
@@ -355,6 +358,9 @@ func pageContentStreams(ctx context.Context, alloc *writer.ObjAllocator, doc *do
 	}
 	var items []ast.PdfObject
 	resolved, err := resolveAllocFirst(ctx, alloc, doc, obj)
+	if errors.Is(err, document.ErrObjectNotFound) {
+		return nil, nil, nil
+	}
 	if err != nil {
 		return nil, nil, err
 	}
@@ -363,6 +369,8 @@ func pageContentStreams(ctx context.Context, alloc *writer.ObjAllocator, doc *do
 		items = []ast.PdfObject{obj}
 	case ast.PdfArray:
 		items = v
+	case ast.PdfNull:
+		return nil, nil, nil
 	default:
 		return nil, nil, fmt.Errorf("unsupported /Contents type %T", resolved)
 	}
