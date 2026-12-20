@@ -1012,9 +1012,9 @@ func (r *Reader) textExtraction(page *document.Page, o extractTextOpts) (*graphi
 
 // ExtractAllText extracts and concatenates text from every page in the
 // document, separated by newlines. This is a convenience wrapper around
-// [Reader.ExtractText] for the common "give me all the text" use case. One
-// page that fails fails the call; [Reader.ExtractTextByPage] keeps the pages
-// that read.
+// [Reader.ExtractText] for the common "give me all the text" use case. The
+// call fails on the first page that does; [Reader.ExtractTextByPage] keeps
+// the pages that read.
 func (r *Reader) ExtractAllText(ctx context.Context, opts ...ExtractTextOption) (_ string, err error) {
 	defer recoverToError(r.logger(), "Reader.ExtractAllText", &err)
 	pages, err := r.extractAllPages(ctx, nil, opts...)
