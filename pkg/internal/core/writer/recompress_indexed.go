@@ -77,61 +77,88 @@ type indexedPalette struct {
 // a space other images share is never edited: only this image's dictionary
 // changes.
 func indexedForm(pending map[int]ast.PdfObject, dict ast.PdfDict, decoded []byte, width, height int64) (sampleForm, bool) {
-	if mask, _, _ := followPending(pending, dict["ImageMask"]); mask == ast.PdfBool(true) {
+	basis, ok := indexedBasisOf(pending, dict)
+	if !ok || int64(len(decoded)) != width*height*rgbComponents {
 		return sampleForm{}, false
+	}
+	colors := distinctColors(decoded)
+	if colors == nil {
+		return sampleForm{}, false
+	}
+	form := basis.form(dict, colors, width)
+	samples, ok := form.indexed.indices(decoded)
+	if !ok || !bytes.Equal(form.indexed.expand(samples, intconv.Clamp(height)), decoded) {
+		return sampleForm{}, false
+	}
+	form.samples = samples
+	return form, true
+}
+
+// indexedBasis is what [indexedForm] reads from an image's dictionary: the
+// base its Indexed space names, and the bounds of its colour-key mask, nil
+// when it has none.
+type indexedBasis struct {
+	base      ast.PdfObject
+	keyRanges []int64
+}
+
+// indexedBasisOf returns the [indexedBasis] of an image, or false when its
+// dictionary rules the Indexed form out, as [indexedForm] lists.
+func indexedBasisOf(pending map[int]ast.PdfObject, dict ast.PdfDict) (indexedBasis, bool) {
+	if mask, _, _ := followPending(pending, dict["ImageMask"]); mask == ast.PdfBool(true) {
+		return indexedBasis{}, false
 	}
 	if bpc, ok := pendingInt(pending, dict["BitsPerComponent"]); !ok || bpc != 8 {
-		return sampleForm{}, false
+		return indexedBasis{}, false
 	}
 	if interp, _, _ := followPending(pending, dict["Interpolate"]); interp == ast.PdfBool(true) {
-		return sampleForm{}, false
+		return indexedBasis{}, false
 	}
 	base, ok := rgbBase(pending, dict["ColorSpace"])
 	if !ok {
-		return sampleForm{}, false
+		return indexedBasis{}, false
 	}
 	if decode, present := dict["Decode"]; present && !unitRanges(pending, decode, rgbComponents) {
-		return sampleForm{}, false
+		return indexedBasis{}, false
 	}
 	if smask, present := dict["SMask"]; present {
 		ref, isRef := smask.(ast.PdfIndirectRef)
 		if !isRef {
-			return sampleForm{}, false
+			return indexedBasis{}, false
 		}
 		s, isStream := pending[ref.ObjectNum].(ast.PdfStream)
 		if !isStream {
-			return sampleForm{}, false
+			return indexedBasis{}, false
 		}
 		if _, matte := s.Dict["Matte"]; matte {
-			return sampleForm{}, false
+			return indexedBasis{}, false
 		}
 	}
 	var keyRanges []int64
 	if m, present := dict["Mask"]; present {
 		resolved, _, ok := followPending(pending, m)
 		if !ok {
-			return sampleForm{}, false
+			return indexedBasis{}, false
 		}
 		if arr, isArr := resolved.(ast.PdfArray); isArr {
 			if keyRanges, ok = colorKeyRanges(pending, arr); !ok {
-				return sampleForm{}, false
+				return indexedBasis{}, false
 			}
 		}
 	}
-	if int64(len(decoded)) != width*height*rgbComponents {
-		return sampleForm{}, false
-	}
+	return indexedBasis{base: base, keyRanges: keyRanges}, true
+}
 
-	colors := distinctColors(decoded)
-	if colors == nil {
-		return sampleForm{}, false
-	}
+// form returns the Indexed form of an image of the given width whose pixels
+// use colors, at most [maxIndexedColors]: its dictionary, its predictor
+// layout and its palette, without its samples.
+func (b indexedBasis) form(dict ast.PdfDict, colors []rgbColor, width int64) sampleForm {
 	masked := func(c rgbColor) bool {
-		if keyRanges == nil {
+		if b.keyRanges == nil {
 			return false
 		}
 		for i, v := range c {
-			if int64(v) < keyRanges[2*i] || int64(v) > keyRanges[2*i+1] {
+			if int64(v) < b.keyRanges[2*i] || int64(v) > b.keyRanges[2*i+1] {
 				return false
 			}
 		}
@@ -156,30 +183,25 @@ func indexedForm(pending map[int]ast.PdfObject, dict ast.PdfDict, decoded []byte
 		}
 	}
 	palette := &indexedPalette{lookup: lookup, bits: indexBits(len(colors)), width: intconv.Clamp(width)}
-	samples, ok := palette.indices(decoded)
-	if !ok || !bytes.Equal(palette.expand(samples, intconv.Clamp(height)), decoded) {
-		return sampleForm{}, false
-	}
 
 	out := maps.Clone(dict)
 	out["ColorSpace"] = ast.PdfArray{
-		ast.PdfName("Indexed"), base, ast.PdfInt(len(colors) - 1), ast.PdfString(lookup),
+		ast.PdfName("Indexed"), b.base, ast.PdfInt(len(colors) - 1), ast.PdfString(lookup),
 	}
 	out["BitsPerComponent"] = ast.PdfInt(palette.bits)
 	delete(out, "Decode")
 	switch {
-	case keyRanges == nil:
+	case b.keyRanges == nil:
 	case nMasked == 0:
 		delete(out, "Mask")
 	default:
 		out["Mask"] = ast.PdfArray{ast.PdfInt(0), ast.PdfInt(nMasked - 1)}
 	}
 	return sampleForm{
-		samples: samples,
 		dict:    out,
 		layout:  &predictorLayout{colors: 1, bpc: palette.bits, columns: intconv.Clamp(width)},
 		indexed: palette,
-	}, true
+	}
 }
 
 // rgbBase returns the object an Indexed space names as its base for an image
@@ -273,27 +295,50 @@ type rgbColor [rgbComponents]byte
 // when there are more than [maxIndexedColors]. It stops at the first colour
 // past that, so an image of many colours costs a fraction of its pixels.
 func distinctColors(decoded []byte) []rgbColor {
-	seen := make(map[rgbColor]struct{}, maxIndexedColors)
-	var (
-		last     rgbColor
-		haveLast bool
-	)
-	for i := 0; i+rgbComponents <= len(decoded); i += rgbComponents {
-		c := rgbColor(decoded[i : i+rgbComponents])
-		if haveLast && c == last {
-			continue
-		}
-		last, haveLast = c, true
-		if _, ok := seen[c]; ok {
-			continue
-		}
-		if len(seen) == maxIndexedColors {
-			return nil
-		}
-		seen[c] = struct{}{}
+	set := newColorSet()
+	if !set.add(decoded) {
+		return nil
 	}
-	out := make([]rgbColor, 0, len(seen))
-	for c := range seen {
+	return set.colors()
+}
+
+// colorSet gathers the distinct colours of 8-bit RGB samples given a part at
+// a time, each part whole pixels, up to [maxIndexedColors].
+type colorSet struct {
+	seen     map[rgbColor]struct{}
+	last     rgbColor
+	haveLast bool
+}
+
+// newColorSet returns an empty [colorSet].
+func newColorSet() *colorSet {
+	return &colorSet{seen: make(map[rgbColor]struct{}, maxIndexedColors)}
+}
+
+// add adds the colours of samples, and returns false at the first colour
+// past [maxIndexedColors], which it does not add.
+func (s *colorSet) add(samples []byte) bool {
+	for i := 0; i+rgbComponents <= len(samples); i += rgbComponents {
+		c := rgbColor(samples[i : i+rgbComponents])
+		if s.haveLast && c == s.last {
+			continue
+		}
+		s.last, s.haveLast = c, true
+		if _, ok := s.seen[c]; ok {
+			continue
+		}
+		if len(s.seen) == maxIndexedColors {
+			return false
+		}
+		s.seen[c] = struct{}{}
+	}
+	return true
+}
+
+// colors returns the colours added, in no order.
+func (s *colorSet) colors() []rgbColor {
+	out := make([]rgbColor, 0, len(s.seen))
+	for c := range s.seen {
 		out = append(out, c)
 	}
 	return out
@@ -319,8 +364,17 @@ func indexBits(n int) int {
 // false when a colour is missing from the table or the samples are not whole
 // rows.
 func (p *indexedPalette) indices(decoded []byte) ([]byte, bool) {
-	rowSamples := p.width * rgbComponents
-	if p.width < 1 || len(decoded)%rowSamples != 0 || len(p.lookup) > maxIndexedColors*rgbComponents {
+	index, ok := p.index()
+	if !ok {
+		return nil, false
+	}
+	return p.indicesWith(index, decoded)
+}
+
+// index returns the index of each colour of p's lookup table, or false when
+// the table holds more than [maxIndexedColors] entries.
+func (p *indexedPalette) index() (map[rgbColor]byte, bool) {
+	if len(p.lookup) > maxIndexedColors*rgbComponents {
 		return nil, false
 	}
 	index := make(map[rgbColor]byte, len(p.lookup)/rgbComponents)
@@ -328,6 +382,16 @@ func (p *indexedPalette) indices(decoded []byte) ([]byte, bool) {
 	for i := 0; i+rgbComponents <= len(p.lookup); i += rgbComponents {
 		index[rgbColor(p.lookup[i:i+rgbComponents])] = next
 		next++ // wraps only past the last of at most 256 entries
+	}
+	return index, true
+}
+
+// indicesWith is [indexedPalette.indices] with the table's index, as
+// [indexedPalette.index] returns it.
+func (p *indexedPalette) indicesWith(index map[rgbColor]byte, decoded []byte) ([]byte, bool) {
+	rowSamples := p.width * rgbComponents
+	if p.width < 1 || len(decoded)%rowSamples != 0 {
+		return nil, false
 	}
 	rowBytes := (p.width*p.bits + 7) / 8
 	rows := len(decoded) / rowSamples
