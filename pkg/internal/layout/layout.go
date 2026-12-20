@@ -85,6 +85,7 @@ func layout(ctx context.Context, root *Node, fonts *text.Fonts, opts Options) (*
 		}
 		seeds = found
 	}
+	e.warnCutText(rb)
 	e.placeSticky(rb, viewportBox(rb))
 	e.spreadPages(rb)
 	e.aligned = rb

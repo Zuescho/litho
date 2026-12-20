@@ -1,9 +1,12 @@
 package docx
 
 import (
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/warn"
@@ -117,6 +120,60 @@ func TestSetChain_LinksTextBoxes(t *testing.T) {
 		}
 		if want.chain != "" && (!st.ClipOnly() || st.OverflowClipMargin.Box != css.ClipContentTopBottom || st.WordRules == 0) {
 			t.Errorf("box %d: clip %v at %v, Word rules %d, want a clip at the content box and set", i, st.ClipOnly(), st.OverflowClipMargin, st.WordRules)
+		}
+	}
+}
+
+// TestCutText_Warned reports the text the last link of a chain of linked
+// text boxes, or a text box of a fixed height, has no room for, and
+// nothing for boxes whose text fits.
+func TestCutText_Warned(t *testing.T) {
+	t.Parallel()
+	box := func(txbx string) string {
+		return `<w:p><w:r><w:drawing><wp:inline><wp:extent cx="1270000" cy="635000"/><wp:docPr id="4" name="t"/><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">` +
+			`<wps:wsp><wps:spPr><a:prstGeom prst="rect"/></wps:spPr>` + txbx + `<wps:bodyPr/></wps:wsp>` +
+			`</a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`
+	}
+	// anchored is a text box 200 points tall whose top lies y EMUs below
+	// the page's top edge.
+	anchored := func(y int, content string) string {
+		return `<w:p><w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="1" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1">` +
+			`<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>914400</wp:posOffset></wp:positionH>` +
+			`<wp:positionV relativeFrom="page"><wp:posOffset>` + strconv.Itoa(y) + `</wp:posOffset></wp:positionV>` +
+			`<wp:extent cx="2540000" cy="2540000"/><wp:wrapNone/><wp:docPr id="5" name="a"/><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">` +
+			`<wps:wsp><wps:spPr><a:prstGeom prst="rect"/></wps:spPr><wps:txbx><w:txbxContent>` + content + `</w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp>` +
+			`</a:graphicData></a:graphic></wp:anchor></w:drawing></w:r></w:p>`
+	}
+	paras := func(n int) string {
+		return strings.Repeat(`<w:p><w:r><w:t>line</w:t></w:r></w:p>`, n)
+	}
+	const (
+		chained = "the last box of a chain of linked text boxes leaves out the text it has no room for"
+		fixed   = "a text box of a fixed height leaves out the text it has no room for"
+	)
+	for _, tc := range []struct {
+		name, body string
+		want       []string
+	}{
+		{"chain cut", box(`<wps:txbx id="3"><w:txbxContent>`+paras(12)+`</w:txbxContent></wps:txbx>`) + box(`<wps:linkedTxbx id="3" seq="1"/>`), []string{chained}},
+		{"chain fits", box(`<wps:txbx id="3"><w:txbxContent>`+paras(3)+`</w:txbxContent></wps:txbx>`) + box(`<wps:linkedTxbx id="3" seq="1"/>`), nil},
+		{"box cut", box(`<wps:txbx><w:txbxContent>` + paras(6) + `</w:txbxContent></wps:txbx>`), []string{fixed}},
+		{"box fits", box(`<wps:txbx><w:txbxContent>` + paras(1) + `</w:txbxContent></wps:txbx>`), nil},
+		{"box past the page", anchored(10160000, paras(6)), []string{fixed}},
+		{"box on the page", anchored(1270000, paras(6)), nil},
+	} {
+		d := convertBytes(t, docx(t, tc.body, nil), office.Options{})
+		var got []string
+		for _, w := range d.Warnings {
+			if w.Code == warn.TextNotLaidOut {
+				if w.Effect != warn.Omitted {
+					t.Errorf("%s: %q is %v, want omitted", tc.name, w.Message, w.Effect)
+				}
+				got = append(got, w.Message)
+			}
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s: warnings %q, want %q", tc.name, got, tc.want)
 		}
 	}
 }

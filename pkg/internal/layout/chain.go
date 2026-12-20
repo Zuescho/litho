@@ -9,6 +9,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
 // This file flows the content of a chain of linked boxes
@@ -247,4 +248,125 @@ func (p *painter) chainContent(b *box) {
 		r := typeset.Rect{X: x + l.Rect.X, Y: y + l.Rect.Y, Width: l.Rect.Width, Height: l.Rect.Height}
 		p.links = append(p.links, pendingLink{lk: &link{href: l.URI}, rect: r})
 	}
+}
+
+// warnCutText records a warning for each kind of Office box that cuts
+// text it has no room for: a box that clips at its content box's top
+// and bottom (css.ClipContentTopBottom), a text box of a fixed height or
+// a link of a chain of linked text boxes, holding text whose baseline
+// lies below its content box's bottom, or below the bottom edge of its
+// page, so that its letters are cut through or hidden. The cut is the
+// source application's, which prints the box the same way; the warning
+// says the text is not in the PDF. Descenders alone reaching past the
+// bottom are not reported.
+//
+// # Corpus evidence
+//
+//   - libreoffice/docx ooxmlexport/LinkedTextBoxes.docx: the last of its
+//     linked text boxes runs past the page's bottom edge, where its last
+//     three lines fall, which Word fits above it.
+//   - openxmlsdk/docx O15Conformance/WD/CommentExTest/.../Comment042.docx:
+//     its two text boxes of 56.25 points cut a dozen lines each, as Word
+//     prints them.
+func (e *engine) warnCutText(root *box) {
+	type item struct {
+		b     *box
+		depth int
+		// page is the page of the nearest page-anchored box around b,
+		// -1 for none.
+		page int
+	}
+	var chained, fixed bool
+	stack := []item{{root, 0, -1}}
+	for len(stack) > 0 && !(chained && fixed) {
+		it := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		b := it.b
+		if b == nil || it.depth >= maxTreeDepth {
+			continue
+		}
+		if b.pageAnchored {
+			it.page = b.anchorPage
+		}
+		if b.st != nil && b.st.ClipOnly() && b.st.OverflowClipMargin.Box == css.ClipContentTopBottom && !b.hidden {
+			cut := b.contentY() + b.h
+			if e.paginating() {
+				// A box that runs past its page's bottom edge loses what
+				// it holds there too.
+				p := it.page
+				if p < 0 {
+					p = e.pageOf(max(b.y, 0) + eps)
+				}
+				pb := e.box(p)
+				cut = min(cut, e.pageTop(p)-pb.Margin[css.Top]+pb.Height)
+			}
+			switch {
+			case b.chain != nil && !chained:
+				if y, ok := textBelow(b.chain.frags, cut-b.contentY(), 0); ok {
+					chained = true
+					e.warnOnce(warn.TextNotLaidOut, warn.Omitted, "the last box of a chain of linked text boxes leaves out the text it has no room for", b.contentY()+y)
+				}
+			case b.chain == nil && !fixed:
+				if y, ok := linesBelow(b, cut); ok {
+					fixed = true
+					e.warnOnce(warn.TextNotLaidOut, warn.Omitted, "a text box of a fixed height leaves out the text it has no room for", y)
+				}
+			}
+			continue
+		}
+		for _, k := range slices.Backward(b.kids) {
+			stack = append(stack, item{k, it.depth + 1, it.page})
+		}
+	}
+}
+
+// linesBelow returns the flow position of the first line under the box b
+// whose baseline lies below cut, false for none.
+func linesBelow(b *box, cut float64) (float64, bool) {
+	type item struct {
+		b     *box
+		depth int
+	}
+	stack := []item{{b, 0}}
+	for len(stack) > 0 {
+		it := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if it.b == nil || it.b.hidden || it.depth >= maxTreeDepth {
+			continue
+		}
+		for _, l := range it.b.lines {
+			if y := l.y + l.baseline; y > cut+eps && len(l.items) > 0 {
+				return y, true
+			}
+		}
+		for _, k := range slices.Backward(it.b.kids) {
+			stack = append(stack, item{k, it.depth + 1})
+		}
+	}
+	return 0, false
+}
+
+// textBelow returns the baseline, in the coordinates of frags, of the
+// first text of frags whose baseline lies below cut, false for none;
+// depth bounds the groups it descends.
+func textBelow(frags []typeset.Fragment, cut float64, depth int) (float64, bool) {
+	if depth >= MaxVectorDepth {
+		return 0, false
+	}
+	for _, f := range frags {
+		switch v := f.(type) {
+		case *typeset.Text:
+			if len(v.Glyphs) > 0 && v.Origin.Y > cut+eps {
+				return v.Origin.Y, true
+			}
+		case *typeset.Group:
+			if v.Transform.A != 1 || v.Transform.B != 0 || v.Transform.C != 0 || v.Transform.D != 1 {
+				continue
+			}
+			if y, ok := textBelow(v.Content, cut-v.Transform.F, depth+1); ok {
+				return y + v.Transform.F, true
+			}
+		}
+	}
+	return 0, false
 }
