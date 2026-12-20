@@ -912,7 +912,7 @@ func pageDrawnResources(ctx context.Context, p *pageCtx) *drawnResources {
 // transparency-free. The walk is bounded by the form budget ([formTooDeep])
 // and a visited set of form dictionaries, so a cycle of forms cannot loop.
 func resourcesUseTransparency(ctx context.Context, doc *document.Document, res ast.PdfDict, depth int, visited map[string]bool) bool {
-	if res == nil || formTooDeep(doc, depth) || ctx.Err() != nil {
+	if res == nil || formTooDeep(ctx, doc, depth) || ctx.Err() != nil {
 		return false
 	}
 	if gsDict, err := document.ResolveDict(ctx, doc, res["ExtGState"]); err == nil && gsDict != nil {

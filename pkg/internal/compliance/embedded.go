@@ -823,6 +823,7 @@ func checkEmbeddedFileCompliance(ctx context.Context, doc *document.Document, fi
 	if depth >= maxEmbeddedDepth {
 		doc.Logger.Debug("compliance.embedded: max recursion depth reached, skipping embedded file compliance check",
 			"depth", depth)
+		noteUnchecked(ctx, fmt.Sprintf("embedded files of a PDF embedded %d levels deep not validated, past the nesting limit of %d", depth, maxEmbeddedDepth))
 		return nil
 	}
 
@@ -901,6 +902,7 @@ func validateEmbeddedFileSpec(ctx context.Context, doc *document.Document, fs fi
 	if tooLarge {
 		doc.Logger.Debug("compliance.embedded: embedded PDF too large, skipping",
 			"filespec", fs.label(), "limit", lim.MaxEmbeddedFileBytes)
+		noteUnchecked(ctx, fmt.Sprintf("%s: embedded PDF larger than MaxEmbeddedFileBytes (%d bytes) not validated", fs.label(), lim.MaxEmbeddedFileBytes))
 		return nil
 	}
 

@@ -193,7 +193,7 @@ func (w *contentLangWalk) walk(ctx context.Context, ops []content.Operation, res
 // appearance stream is a form whether or not it states /Subtype /Form (ISO
 // 32000-1, 12.5.5); an XObject a Do draws is one only when it does.
 func (w *contentLangWalk) form(ctx context.Context, obj ast.PdfObject, parentRes ast.PdfDict, pageNum int, where string, depth int, appearance bool) {
-	if formTooDeep(w.doc, depth) || ctx.Err() != nil {
+	if formTooDeep(ctx, w.doc, depth) || ctx.Err() != nil {
 		return
 	}
 	ref, isRef := obj.(ast.PdfIndirectRef)

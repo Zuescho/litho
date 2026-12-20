@@ -1226,7 +1226,7 @@ func (w *colorLinkWalk) paintXObject(ctx context.Context, obj ast.PdfObject, st 
 		}
 		w.judgeImageSpace(ctx, stream.Dict["ColorSpace"], s, def)
 	case "Form":
-		if formTooDeep(w.doc, depth+1) {
+		if formTooDeep(ctx, w.doc, depth+1) {
 			return
 		}
 		w.walkForm(ctx, stream, s, func(*linkStream) csPaintState { return st }, depth)
@@ -1318,7 +1318,7 @@ func (w *colorLinkWalk) judgePattern(ctx context.Context, obj ast.PdfObject, s *
 		}
 		return
 	}
-	if tiling, _ := tilingPatternKind(ctx, w.doc, obj); !tiling || formTooDeep(w.doc, depth+1) {
+	if tiling, _ := tilingPatternKind(ctx, w.doc, obj); !tiling || formTooDeep(ctx, w.doc, depth+1) {
 		return
 	}
 	res, _ := document.ResolveDict(ctx, w.doc, stream.Dict["Resources"]) // Best-effort: no /Resources defines nothing.
@@ -1348,7 +1348,7 @@ func (w *colorLinkWalk) walkType3(ctx context.Context, obj ast.PdfObject, st csP
 		w.judged[ref.ObjectNum] = true
 	}
 	fd, _ := document.ResolveDict(ctx, w.doc, obj) // Best-effort: an unreadable font paints nothing.
-	if fd == nil || formTooDeep(w.doc, depth+1) {
+	if fd == nil || formTooDeep(ctx, w.doc, depth+1) {
 		return
 	}
 	if subtype, _ := document.ResolveName(ctx, w.doc, fd["Subtype"]); subtype != "Type3" { // Best-effort: an unreadable /Subtype is no Type 3 font.

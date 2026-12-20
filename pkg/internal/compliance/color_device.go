@@ -106,8 +106,16 @@ type deviceCSUsage struct {
 // Every recursion site of the package reads it (fonts, transparency, colour,
 // file limits, accessibility), and text extraction, image listing and
 // auto-tagging read the same budget, so the walks agree on which forms exist.
-func formTooDeep(doc *document.Document, depth int) bool {
-	return depth > doc.Limits().MaxFormDepth
+//
+// A form it stops is noted as not checked in the ledger ctx carries (see
+// [WithUncheckedLedger]).
+func formTooDeep(ctx context.Context, doc *document.Document, depth int) bool {
+	limit := doc.Limits().MaxFormDepth
+	if depth <= limit {
+		return false
+	}
+	noteUnchecked(ctx, formUnchecked(limit))
+	return true
 }
 
 // deviceFamilies are the device families in the order their violations are

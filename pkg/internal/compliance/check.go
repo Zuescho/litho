@@ -838,7 +838,11 @@ const maxPageTreeDepth = 100
 // does: direct nodes that each name their own array again would fan it out the
 // same way.
 func collectPagesRecursive(ctx context.Context, doc *document.Document, obj ast.PdfObject, parent *pageTreeNode, key string, pages *[]pageObject, seen map[int]bool, depth int) {
-	if ctx.Err() != nil || depth > maxPageTreeDepth {
+	if ctx.Err() != nil {
+		return
+	}
+	if depth > maxPageTreeDepth {
+		noteUnchecked(ctx, pageTreeUnchecked())
 		return
 	}
 	objNum := 0

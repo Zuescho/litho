@@ -666,7 +666,7 @@ func checkPageDeclaredFonts(ctx context.Context, doc *document.Document, catalog
 // whose text rendering mode ops starts in and whose cellsOff each form
 // inherits.
 func checkFormXObjectFonts(ctx context.Context, doc *document.Document, ops []content.Operation, parent showSite, res, treeRoot ast.PdfDict, pageNum int, profile string, judged *fontJudgements, visited map[int]bool, depth int) []Violation {
-	if formTooDeep(doc, depth) || ctx.Err() != nil {
+	if formTooDeep(ctx, doc, depth) || ctx.Err() != nil {
 		return nil
 	}
 	xobjDict, _ := document.ResolveDict(ctx, doc, res["XObject"])
@@ -833,7 +833,7 @@ func resolveFontForm(ctx context.Context, doc *document.Document, xobjDict ast.P
 //     cell, which veraPDF reports under ISO 19005-1, 6.3.8 t1 and litho never
 //     reached.
 func checkPatternFonts(ctx context.Context, doc *document.Document, ops []content.Operation, parent showSite, res, treeRoot ast.PdfDict, pageNum int, profile string, judged *fontJudgements, visited map[int]bool, depth int) []Violation {
-	if formTooDeep(doc, depth) || ctx.Err() != nil {
+	if formTooDeep(ctx, doc, depth) || ctx.Err() != nil {
 		return nil
 	}
 	patternDict, _ := document.ResolveDict(ctx, doc, res["Pattern"])
@@ -1010,7 +1010,7 @@ func resolveFontPattern(ctx context.Context, doc *document.Document, patternRef 
 //     mode the font is first shown in, moves no count; litho
 //     unembednames_2u.pdf plants it.
 func checkType3CharProcFonts(ctx context.Context, doc *document.Document, ops []content.Operation, res ast.PdfDict, site showSite, treeRoot ast.PdfDict, pageNum int, profile string, judged *fontJudgements, visited map[int]bool, depth int) []Violation {
-	if formTooDeep(doc, depth) || ctx.Err() != nil {
+	if formTooDeep(ctx, doc, depth) || ctx.Err() != nil {
 		return nil
 	}
 	fontDict, _ := document.ResolveDict(ctx, doc, res["Font"])

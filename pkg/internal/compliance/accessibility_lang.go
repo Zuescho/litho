@@ -300,7 +300,7 @@ type spanLangScan struct {
 //   - pdfjs issue19971.pdf: veraPDF reports each /Span with /ActualText in the
 //     Form XObject the page draws, as it does for the page's own stream.
 func (s *spanLangScan) ops(ctx context.Context, ops []content.Operation, owner, res ast.PdfDict, covered bool, depth int) []Violation {
-	if formTooDeep(s.doc, depth) {
+	if formTooDeep(ctx, s.doc, depth) {
 		return nil
 	}
 	props := markedContentProps{doc: s.doc, page: owner, pageResources: s.pageRes}
@@ -1245,7 +1245,7 @@ type textLangScan struct {
 // form budget ([formTooDeep]), so a cyclic or deeply nested chain cannot loop.
 func (s *textLangScan) ops(ctx context.Context, ops []content.Operation, props *markedContentProps, res ast.PdfDict, covered bool, depth int, count bool) undeterminedText {
 	var found undeterminedText
-	if formTooDeep(s.doc, depth) {
+	if formTooDeep(ctx, s.doc, depth) {
 		return found
 	}
 	// One entry per open marked-content sequence, true once the sequence or one

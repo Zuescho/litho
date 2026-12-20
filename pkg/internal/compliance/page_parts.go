@@ -221,6 +221,7 @@ func composedParts(ctx context.Context, doc *document.Document, page ast.PdfDict
 		parts = append(parts, part)
 		size += int64(len(part.data))
 		if limit := limits.MaxPageContentBytes(doc.Limits()); size > limit {
+			noteUnchecked(ctx, pageContentUnchecked(limit))
 			return nil, true, fmt.Errorf("%w of %d bytes", limits.ErrPageContentTooLarge, limit)
 		}
 	}

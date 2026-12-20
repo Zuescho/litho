@@ -247,7 +247,7 @@ func (w *paintTransparency) formTransparent(ctx context.Context, obj ast.PdfObje
 // names resolving in scope. It walks each stream once for every entry and
 // scope its answer depends on (see [paintTransparency]).
 func (w *paintTransparency) streamTransparent(ctx context.Context, obj ast.PdfObject, stream ast.PdfStream, scope *paintScope, entry paintEntry, depth int) paintResult {
-	if formTooDeep(w.doc, depth) || ctx.Err() != nil {
+	if formTooDeep(ctx, w.doc, depth) || ctx.Err() != nil {
 		return paintResult{}
 	}
 	id := paintStreamID(obj, stream)

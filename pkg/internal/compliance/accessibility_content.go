@@ -500,7 +500,7 @@ func (w *contentMarkingWalk) form(ctx context.Context, stream ast.PdfStream, obj
 	if ctx.Err() != nil {
 		return markingFindings{}
 	}
-	if formTooDeep(w.doc, depth) {
+	if formTooDeep(ctx, w.doc, depth) {
 		found := markingFindings{paints: !tagged && !artifact}
 		if found.paints && count {
 			found.untagged = 1

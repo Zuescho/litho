@@ -298,6 +298,7 @@ func readPageContentBytes(ctx context.Context, doc *document.Document, page ast.
 		// conservatively, rather than letting a crafted page grow the buffer
 		// with the file's object count.
 		if limit := limits.MaxPageContentBytes(doc.Limits()); int64(len(allData)) > limit {
+			noteUnchecked(ctx, pageContentUnchecked(limit))
 			return nil, fmt.Errorf("%w of %d bytes", limits.ErrPageContentTooLarge, limit)
 		}
 	}

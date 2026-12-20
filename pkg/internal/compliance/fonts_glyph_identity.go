@@ -692,7 +692,7 @@ func (walk claimWalk) resolveType3Procs(ctx context.Context, doc *document.Docum
 // walk. unread makes the claims without judging the stream's glyphs by them.
 // The forms walked are those [checkFormXObjectFonts] judges.
 func (j *fontJudgements) claimStreamReads(ctx context.Context, doc *document.Document, walk claimWalk, ops []content.Operation, res ast.PdfDict, site showSite, paint paintState, depth int, unread bool) {
-	if formTooDeep(doc, depth) || ctx.Err() != nil {
+	if formTooDeep(ctx, doc, depth) || ctx.Err() != nil {
 		return
 	}
 	// A scope no usage carries is one no stream is judged through.
@@ -823,7 +823,7 @@ func (j *fontJudgements) claimType3Reads(ctx context.Context, doc *document.Docu
 	// A Type 3 font shown only in rendering mode 3 paints nothing, so its
 	// glyph procedures select nothing for rendering; see
 	// [checkType3CharProcFonts].
-	if mode == invisibleRenderingMode || formTooDeep(doc, depth+1) {
+	if mode == invisibleRenderingMode || formTooDeep(ctx, doc, depth+1) {
 		return
 	}
 	procs := walk.resolveType3Procs(ctx, doc, fontRef)

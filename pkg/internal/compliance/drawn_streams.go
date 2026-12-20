@@ -461,7 +461,7 @@ func (w *drawnStreamWalk) judgedAlready(obj ast.PdfObject) bool {
 // colourOff reports that the stream starts with its colour operators ignored
 // (see [drawnScan]).
 func (w *drawnStreamWalk) visit(ctx context.Context, obj ast.PdfObject, owner ast.PdfDict, kind drawnStreamKind, pageRes ast.PdfDict, entry inheritedCS, colourOff bool, pageNum, depth int) {
-	if formTooDeep(w.doc, depth) || ctx.Err() != nil {
+	if formTooDeep(ctx, w.doc, depth) || ctx.Err() != nil {
 		return
 	}
 	objNum := 0
