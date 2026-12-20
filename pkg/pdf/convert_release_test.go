@@ -101,9 +101,22 @@ func bigDOCX(t *testing.T) []byte {
 	return []byte(docxOfBody(t, body.String()))
 }
 
+// bigODT returns a flat ODT document of 2,000 one-line paragraphs, each
+// holding ten soft page breaks: a body whose XML tree costs more than its
+// layout.
+func bigODT() string {
+	var body strings.Builder
+	body.WriteString(`<office:text>`)
+	for i := range 2000 {
+		fmt.Fprintf(&body, `<text:p>%sLine %d</text:p>`, strings.Repeat(`<text:soft-page-break/>`, 10), i)
+	}
+	body.WriteString(`</office:text>`)
+	return flatODF("text", pageLayout("pm1", "21cm", "29.7cm", ""), `<style:master-page style:name="Default" style:page-layout-name="pm1"/>`, body.String())
+}
+
 // TestConvert_ReadTreesLeaveTheBudget pins the release of the XML trees a
 // reader is done with: a workbook's sheet trees once each sheet is read,
-// a text document's body once its layout tree is built.
+// a text document's body once its layout tree is built, DOCX and ODT.
 // Each document
 // converts under a budget that holding every tree at once would pass, to
 // the bytes the default budget writes.
@@ -122,10 +135,12 @@ func TestConvert_ReadTreesLeaveTheBudget(t *testing.T) {
 	}{
 		// Every tree held, the workbooks peak at 45 and 64 MB; each tree
 		// given back once read, at 35 and 38 MB. The body held, the
-		// document peaks at 23.5 MB; given back, at 19.2 MB.
+		// document peaks at 23.5 MB; given back, at 19.2 MB. The ODT's
+		// body held, it peaks at 26.3 MB; given back, at 21.9 MB.
 		"xlsx sheets": {formatXLSX, bigXLSX(t), 40 << 20},
 		"ods sheets":  {formatODS, []byte(bigODS()), 50 << 20},
 		"docx body":   {formatDOCX, bigDOCX(t), 21 << 20},
+		"odt body":    {formatODT, []byte(bigODT()), 24 << 20},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

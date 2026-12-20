@@ -143,6 +143,7 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 	// one style.
 	layout.ShareStyles(ctx, root, b.shared)
 	b.releaseTree()
+	b.releaseBody(body)
 	fittedLimit := 0.0
 	if b.single {
 		fittedLimit = opts.FittedPageLimit()

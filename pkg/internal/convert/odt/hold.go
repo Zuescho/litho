@@ -1,9 +1,12 @@
 package odt
 
 import (
+	"slices"
+
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/limits"
+	"github.com/gotenberg/litho/pkg/internal/odf"
 )
 
 // treeNodeCost is what one node of the layout tree costs the conversion's
@@ -86,3 +89,144 @@ func (b *builder) holdShared(st *css.Style) {
 	b.tree.adopted[st] = struct{}{}
 	b.chargeTree(limits.StyleCost, "computed styles")
 }
+
+// nodeLive is what a node of the content tree holds of the heap once the
+// parse has ended, its strings aside: its element, its name, its attribute
+// slots and its slot in its parent, an element counting as two nodes, its
+// start and its end. The parse is charged [limits.XMLElementCost] a node,
+// which covers the parse itself; a body dropped gives back this share
+// alone, so the account never falls faster than the heap.
+//
+// # Corpus evidence
+//
+//   - probe, odt: the content trees of the odt-report-l, odt-report-m and
+//     odt-report-s cost inputs, 103,955, 19,854 and 3,710 nodes, hold
+//     106.5, 108.7 and 119.6 bytes of live heap a node beside their text.
+const nodeLive = 96
+
+// releaseBody drops the body text, the office:text the layout tree is
+// built from, once the tree is finished, and gives back the share of the
+// memory budget its nodes held ([nodeLive]): the layout and its passes
+// read the layout tree, and the headers and footers they build read the
+// styles. It keeps what a header or a footer may still read: the forms a
+// control names and the declarations of the document's fields. The text
+// stays charged, since the layout tree keeps strings that share its
+// bytes.
+//
+// Some constructs read the body again while the pages are laid out: the
+// indexes, rebuilt after each layout, and a table formula, which reads
+// the body's tables and fields. A document whose body or master pages
+// hold an index to update, or whose master pages hold a table formula,
+// keeps its body. What the updated indexes take entries from is read
+// before the drop ([builder.needs]).
+func (b *builder) releaseBody(text *odf.Element) {
+	if text == nil || len(b.tocs) > 0 || mastersReadBody(odf.Section(b.pkg.Styles, "master-styles")) {
+		return
+	}
+	if b.updateIndexes {
+		b.needs()
+	}
+	// The body's formulas are computed: no formula reads the body again.
+	b.calc = nil
+	kids := text.Children
+	n := 0
+	for i, k := range kids {
+		if keptInBody(k) {
+			kids[n], kids[i] = kids[i], kids[n]
+			n++
+		}
+	}
+	dropped := odf.Element{Children: kids[n:]}
+	b.forgetBody(&dropped)
+	var after func()
+	if bodyReleased != nil {
+		after = bodyReleased(&dropped)
+	}
+	b.pkg.DropContentShare(&dropped, nodeLive)
+	clear(kids[n:])
+	text.Children = kids[:n]
+	if after != nil {
+		after()
+	}
+}
+
+// forgetBody lets go of the elements under root, the body's children
+// [builder.releaseBody] drops, that the builder's tables keep: the
+// anchors of linked drawings, the comments and the captions are looked up
+// by the element being built, and the body is built no more. The tables
+// keep the entries of the headers and footers.
+func (b *builder) forgetBody(root *odf.Element) {
+	// An entry is set just before the drawing it anchors is built.
+	b.linkAnchors = nil
+	var byElem map[*odf.Element]*commentEntry
+	if b.comments != nil {
+		byElem = b.comments.byElem
+		for _, ce := range byElem {
+			// The comments' elements serve their reading alone.
+			ce.el = nil
+		}
+	}
+	if len(byElem) == 0 && len(b.captions) == 0 {
+		return
+	}
+	stack := slices.Clone(root.Children)
+	for len(stack) > 0 {
+		e := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		delete(byElem, e)
+		delete(b.captions, e)
+		stack = append(stack, e.Children...)
+	}
+}
+
+// keptInBody reports a child of office:text that a header or a footer
+// may still read once the body is dropped: the forms its controls name
+// (ODF 1.3, Part 3, 13.2 office:forms) and the declarations of the
+// document's fields (7.4.1, 7.4.12, 7.4.13 and 7.4.14).
+func keptInBody(el *odf.Element) bool {
+	switch {
+	case el.Is(odf.NSOffice, "forms"):
+		return true
+	case el.Name.Space != odf.NSText:
+		return false
+	}
+	switch el.Name.Local {
+	case "sequence-decls", "variable-decls", "user-field-decls", "dde-connection-decls":
+		return true
+	}
+	return false
+}
+
+// mastersReadBody reports master pages, the master-styles element ms,
+// whose headers and footers read the body while the pages are laid out:
+// one holding a table formula or an index.
+func mastersReadBody(ms *odf.Element) bool {
+	if ms == nil {
+		return false
+	}
+	stack := []*odf.Element{ms}
+	for steps := 0; len(stack) > 0 && steps < odf.MaxElements; steps++ {
+		cur := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if cur.IsText() {
+			continue
+		}
+		if cur.Name.Space == odf.NSText {
+			switch cur.Name.Local {
+			case "table-of-content", "alphabetical-index", "bibliography", "illustration-index", "table-index", "object-index", "user-index":
+				return true
+			}
+		}
+		if _, ok := cur.Lookup(odf.NSTable, "formula"); ok {
+			return true
+		}
+		stack = append(stack, cur.Children...)
+	}
+	// Master pages past the walk's bound are not known not to read it.
+	return len(stack) > 0
+}
+
+// bodyReleased, when set by a test, is called with the element holding
+// the body's children [builder.releaseBody] drops before it drops them,
+// and what it returns once they are dropped.
+var bodyReleased func(dropped *odf.Element) func()

@@ -300,6 +300,14 @@ func (p *Package) parseEntry(ctx context.Context, name string, dst **Element, ho
 // caller holds no element of the content, nor anything that keeps one
 // alive: the content is garbage once el lets it go.
 func (p *Package) DropContent(el *Element) {
+	p.DropContentShare(el, limits.XMLElementCost)
+}
+
+// DropContentShare is [Package.DropContent] giving back share bytes of
+// each node's charge, at most [limits.XMLElementCost], for a caller whose
+// account must not fall faster than the heap the nodes held: the rest of
+// their charge stays held until the conversion ends.
+func (p *Package) DropContentShare(el *Element, share int64) {
 	if el == nil {
 		return
 	}
@@ -321,7 +329,7 @@ func (p *Package) DropContent(el *Element) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.content != nil {
-		p.content.Drop(nodes)
+		p.content.Drop(nodes * min(max(share, 0), limits.XMLElementCost) / limits.XMLElementCost)
 	}
 }
 
