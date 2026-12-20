@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
@@ -318,7 +320,8 @@ func (o Options) withDefaults() (Options, error) {
 			return o, fmt.Errorf("%w: base URL %q is not an absolute URL", typeset.ErrInvalidOptions, warn.Shown(o.BaseURL))
 		}
 	}
-	for name := range o.MediaFeatures {
+	// Sorted, so the same options name the same feature in the error.
+	for _, name := range slices.Sorted(maps.Keys(o.MediaFeatures)) {
 		if name == "" || name != strings.ToLower(name) {
 			return o, fmt.Errorf("%w: media feature %q is not a lowercase name", typeset.ErrInvalidOptions, warn.Shown(name))
 		}
