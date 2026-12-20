@@ -180,7 +180,7 @@ func (d *document) chunkPicture(src string) (*layout.Picture, string) {
 		d.warn(warn.PictureUnreadable, warn.Omitted, fmt.Sprintf("a picture of an imported HTML chunk is left out: its data: URL names %s and holds %s", format, cmp.Or(got, "an unknown format")))
 		return nil, ""
 	}
-	pic, err := ooxml.DecodePicture(d.ctx, data, d.fonts, "an HTML chunk's picture")
+	pic, note, err := ooxml.DecodePicture(d.ctx, data, d.fonts, "an HTML chunk's picture")
 	if err != nil {
 		switch {
 		case d.stop(err):
@@ -190,6 +190,9 @@ func (d *document) chunkPicture(src string) (*layout.Picture, string) {
 			d.warn(warn.PictureUnreadable, warn.Omitted, fmt.Sprintf("a picture of an imported HTML chunk does not decode: %v", err))
 		}
 		return nil, ""
+	}
+	if note != "" {
+		d.warn(warn.LimitReached, warn.Approximated, fmt.Sprintf("a picture of an imported HTML chunk is drawn reduced: %s", note))
 	}
 	d.pictures[key] = pic
 	return pic, key

@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"errors"
 	"image/color"
 	"image/jpeg"
 
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
@@ -171,8 +173,9 @@ func readJPEGFile(ctx context.Context, data []byte, o *Options, fn func(*Picture
 	if err != nil {
 		return Info{}, malformed("JPEG header", err)
 	}
-	if err := checkSize(ctx, cfg.Width, cfg.Height); err != nil {
-		return Info{}, err
+	tooLarge := checkSize(ctx, cfg.Width, cfg.Height)
+	if tooLarge != nil && !errors.Is(tooLarge, limits.ErrPictureTooLarge) {
+		return Info{}, tooLarge
 	}
 	m := readJPEGMeta(data, len(data))
 	n := 3
@@ -187,6 +190,19 @@ func readJPEGFile(ctx context.Context, data []byte, o *Options, fn func(*Picture
 	l := typeset.ImageLayout{Components: n, ICC: icc.forSpace(n), Invert: n == 4 && m.adobe}
 	if icc != nil && l.ICC == nil {
 		o.warn("the colour profile does not describe the JPEG's components")
+	}
+	if tooLarge != nil {
+		// The reduced picture is decoded, its CMYK samples inverted back
+		// where the Adobe marker says they are stored inverted.
+		pic, err := reducedSource(ctx, data, tooLarge, encodeOptions{no16: o.PDF14, icc: icc})
+		if err != nil {
+			return Info{}, err
+		}
+		pic.XDPI, pic.YDPI, pic.Orientation, pic.Title = m.jfifX, m.jfifY, m.exif.Orientation, m.exif.Title
+		if pic.XDPI == 0 {
+			pic.XDPI, pic.YDPI = m.exif.XDPI, m.exif.YDPI
+		}
+		return Info{Title: m.exif.Title}, fn(pic)
 	}
 	src, err := typeset.JPEGLayout(ctx, data, l)
 	if err != nil {

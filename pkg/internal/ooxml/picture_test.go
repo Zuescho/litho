@@ -30,29 +30,29 @@ func pngBytes(t testing.TB, w, h int) []byte {
 
 func TestDecodePicture(t *testing.T) {
 	t.Parallel()
-	pic, err := DecodePicture(context.Background(), pngBytes(t, 96, 48), nil, "p")
+	pic, _, err := DecodePicture(context.Background(), pngBytes(t, 96, 48), nil, "p")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if pic.Width != 72 || pic.Height != 36 || pic.Source == nil {
 		t.Errorf("picture = %v x %v", pic.Width, pic.Height)
 	}
-	emfPic, err := DecodePicture(context.Background(), []byte(oneInchEMF), nil, "p")
+	emfPic, _, err := DecodePicture(context.Background(), []byte(oneInchEMF), nil, "p")
 	if err != nil || emfPic.Vector == nil || emfPic.Width != 72 || emfPic.Height != 72 {
 		t.Errorf("EMF = %+v, %v; want a vector picture of 72 by 72", emfPic, err)
 	}
-	wmfPic, err := DecodePicture(context.Background(), []byte(oneInchWMF), nil, "p")
+	wmfPic, _, err := DecodePicture(context.Background(), []byte(oneInchWMF), nil, "p")
 	if err != nil || wmfPic.Vector == nil || wmfPic.Width != 72 || wmfPic.Height != 72 {
 		t.Errorf("WMF = %+v, %v; want a vector picture of 72 by 72", wmfPic, err)
 	}
 	cut := []byte(oneInchEMF)[:64]
-	if _, err := DecodePicture(context.Background(), cut, nil, "p"); err == nil || errors.Is(err, ErrUnsupportedPicture) {
+	if _, _, err := DecodePicture(context.Background(), cut, nil, "p"); err == nil || errors.Is(err, ErrUnsupportedPicture) {
 		t.Errorf("a cut EMF = %v, want a decoding error", err)
 	}
-	if _, err := DecodePicture(context.Background(), []byte("\x00\x01 not a picture"), nil, "p"); !errors.Is(err, ErrUnsupportedPicture) {
+	if _, _, err := DecodePicture(context.Background(), []byte("\x00\x01 not a picture"), nil, "p"); !errors.Is(err, ErrUnsupportedPicture) {
 		t.Errorf("unknown = %v", err)
 	}
-	svgPic, err := DecodePicture(context.Background(), []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20"/></svg>`), nil, "p")
+	svgPic, _, err := DecodePicture(context.Background(), []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20"/></svg>`), nil, "p")
 	if err != nil || svgPic.Vector == nil || svgPic.Width != 30 {
 		t.Errorf("SVG = %+v, %v", svgPic, err)
 	}
@@ -60,7 +60,7 @@ func TestDecodePicture(t *testing.T) {
 
 func TestCropped(t *testing.T) {
 	t.Parallel()
-	pic, err := DecodePicture(context.Background(), pngBytes(t, 100, 100), nil, "p")
+	pic, _, err := DecodePicture(context.Background(), pngBytes(t, 100, 100), nil, "p")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,18 +97,18 @@ const oneInchWMF = "\xd7\xcd\xc6\x9a\x00\x00\x00\x00\x00\x00\xa0\x05\xa0\x05\xa0
 func TestDecodePicture_IconAndJPEG2000(t *testing.T) {
 	t.Parallel()
 	ico := imagetest.ICO(imagetest.ICOImage{Width: 16, Height: 16, Bits: 32, Data: pngBytes(t, 16, 16)}, imagetest.ICOImage{Width: 48, Height: 48, Bits: 32, Data: pngBytes(t, 48, 48)})
-	pic, err := DecodePicture(context.Background(), ico, nil, "p")
+	pic, _, err := DecodePicture(context.Background(), ico, nil, "p")
 	if err != nil || pic.Source == nil || pic.Source.Width != 48 || pic.Width != 36 || pic.Height != 36 {
 		t.Fatalf("ICO = %+v, %v; want the 48-pixel image at 36pt", pic, err)
 	}
-	if _, err := DecodePicture(context.Background(), imagetest.ICOBomb(), nil, "p"); !errors.Is(err, ErrUnsupportedPicture) || !errors.Is(err, limits.ErrPictureTooLarge) {
+	if _, _, err := DecodePicture(context.Background(), imagetest.ICOBomb(), nil, "p"); !errors.Is(err, ErrUnsupportedPicture) || !errors.Is(err, limits.ErrPictureTooLarge) {
 		t.Errorf("an icon past the pixel cap: %v", err)
 	}
-	if _, err := DecodePicture(context.Background(), imagetest.ICOOutside(), nil, "p"); err == nil || errors.Is(err, ErrUnsupportedPicture) {
+	if _, _, err := DecodePicture(context.Background(), imagetest.ICOOutside(), nil, "p"); err == nil || errors.Is(err, ErrUnsupportedPicture) {
 		t.Errorf("an icon whose image lies outside it: %v, want an unreadable picture", err)
 	}
 	jp2 := imagetest.JPX(image.NewGray(image.Rect(0, 0, 4, 4)), imagetest.JPXOptions{})
-	if _, err := DecodePicture(context.Background(), jp2, nil, "p"); !errors.Is(err, ErrUnsupportedPicture) || !strings.Contains(err.Error(), "JPEG 2000") {
+	if _, _, err := DecodePicture(context.Background(), jp2, nil, "p"); !errors.Is(err, ErrUnsupportedPicture) || !strings.Contains(err.Error(), "JPEG 2000") {
 		t.Errorf("JPEG 2000: %v", err)
 	}
 }

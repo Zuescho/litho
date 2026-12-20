@@ -143,6 +143,9 @@ type resourceAccount struct {
 	// results by URL.
 	requests int
 	network  map[string]networkResult
+	// reduced holds the warnings of the pictures read reduced, read once
+	// every page is laid out.
+	reduced warnSink
 }
 
 // pictureResult is a decoded picture or why it failed.
@@ -447,12 +450,9 @@ func (r *resources) decodePicture(ctx context.Context, u string) (*layout.Pictur
 		return nil, pictureDataError{errEmptyPicture}
 	}
 	mem := limits.BudgetFrom(ctx)
-	err = mem.CheckPicture(cfg.Width, cfg.Height)
-	switch {
-	case errors.Is(err, limits.ErrPictureTooLarge):
-		return nil, fmt.Errorf("%w: %w", errTooManyPx, err)
-	case err != nil:
-		return nil, err
+	tooLarge := mem.CheckPicture(cfg.Width, cfg.Height)
+	if tooLarge != nil && !errors.Is(tooLarge, limits.ErrPictureTooLarge) {
+		return nil, tooLarge
 	}
 	pic := &layout.Picture{Width: float64(cfg.Width) * css.Pt, Height: float64(cfg.Height) * css.Pt}
 	orient := 1
@@ -472,6 +472,33 @@ func (r *resources) decodePicture(ctx context.Context, u string) (*layout.Pictur
 		icc = imagefile.Profile(data, imagefile.JPEG)
 	case "png":
 		icc = imagefile.Profile(data, imagefile.PNG)
+	}
+	var img image.Image
+	note := ""
+	// reduce reads the picture reduced, past the pixel cap or past what
+	// the budget holds decoded (imagefile.ReadReduced); a picture the
+	// budget cannot hold that cannot be read reduced is decoded as
+	// before, and the budget refuses it.
+	reduce := func(pastCap bool) error {
+		reduced, red, _, err := imagefile.ReadReduced(ctx, data)
+		switch {
+		case err == nil:
+			img, note = reduced, fmt.Sprintf("the image %s is drawn reduced: %s", shownURL(u), red.Note(ctx, pastCap))
+			return nil
+		case limits.Stops(err):
+			return err
+		case pastCap:
+			return fmt.Errorf("%w: %w: %w", errTooManyPx, tooLarge, err)
+		case errors.Is(err, imagefile.ErrUnreducible):
+			return nil
+		}
+		return pictureDataError{fmt.Errorf("reading the %s image reduced: %w", format, err)}
+	}
+	if tooLarge != nil {
+		if err := reduce(true); err != nil {
+			return nil, err
+		}
+		return r.encodePicture(ctx, pic, img, format, orient, icc, note)
 	}
 	if format == "jpeg" && orient == 1 && dctModel(cfg.ColorModel) && icc != nil {
 		// A JPEG that embeds a colour profile is kept as its bytes, its
@@ -507,13 +534,24 @@ func (r *resources) decodePicture(ctx context.Context, u string) (*layout.Pictur
 			return pic, nil
 		}
 	}
-	img, err := imagefile.Decode(ctx, data)
-	if err != nil {
-		if limits.Stops(err) {
-			return nil, err
+	if img == nil {
+		img, err = imagefile.Decode(ctx, data)
+		if err != nil {
+			if limits.Stops(err) {
+				return nil, err
+			}
+			return nil, pictureDataError{fmt.Errorf("decoding the %s image: %w", format, err)}
 		}
-		return nil, pictureDataError{fmt.Errorf("decoding the %s image: %w", format, err)}
 	}
+	return r.encodePicture(ctx, pic, img, format, orient, icc, note)
+}
+
+// encodePicture encodes img, a decoded picture of the format named format,
+// charged to ctx's budget, into pic: turned by the EXIF orientation orient,
+// its colours read through the profile icc when set. A note, when set, is
+// the warning that says the picture was read reduced.
+func (r *resources) encodePicture(ctx context.Context, pic *layout.Picture, img image.Image, format string, orient int, icc []byte, note string) (*layout.Picture, error) {
+	mem := limits.BudgetFrom(ctx)
 	oriented := img
 	if orient > 1 {
 		// A turned picture is encoded from the copy imagefile.OrientImage
@@ -523,7 +561,8 @@ func (r *resources) decodePicture(ctx context.Context, u string) (*layout.Pictur
 		if _, gray := img.(*image.Gray); gray {
 			model = color.GrayModel
 		}
-		charged, err := mem.ChargePicture(cfg.Width, cfg.Height, model)
+		b := img.Bounds()
+		charged, err := mem.ChargePicture(b.Dx(), b.Dy(), model)
 		if err != nil {
 			typeset.ReleaseImage(ctx, img)
 			return nil, err
@@ -536,6 +575,7 @@ func (r *resources) decodePicture(ctx context.Context, u string) (*layout.Pictur
 		}
 	}
 	var src *typeset.ImageSource
+	var err error
 	if icc != nil {
 		// A picture that embeds a colour profile keeps it as the stream of
 		// an ICCBased colour space (ISO 32000-1, 8.6.5.5; PNG 3rd edition,
@@ -550,6 +590,9 @@ func (r *resources) decodePicture(ctx context.Context, u string) (*layout.Pictur
 		return nil, fmt.Errorf("encoding the %s image: %w", format, err)
 	}
 	pic.Source = src
+	if note != "" {
+		r.reduced.add(typeset.Warning{Code: warn.LimitReached, Effect: warn.Approximated, Message: note})
+	}
 	return pic, nil
 }
 

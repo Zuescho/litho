@@ -474,7 +474,7 @@ func (d *document) loadPicture(part, id string) *layout.Picture {
 		d.warn(warn.PictureMissing, warn.Omitted, fmt.Sprintf("picture %s cannot be read: %v", warn.Shown(rel.Target), err))
 		return nil
 	}
-	pic, err := ooxml.DecodePicture(d.ctx, data, d.fonts, rel.Target)
+	pic, note, err := ooxml.DecodePicture(d.ctx, data, d.fonts, rel.Target)
 	if err != nil {
 		switch {
 		case d.stop(err):
@@ -484,6 +484,9 @@ func (d *document) loadPicture(part, id string) *layout.Picture {
 			d.warn(warn.PictureUnreadable, warn.Omitted, fmt.Sprintf("picture %s does not decode: %v", warn.Shown(rel.Target), err))
 		}
 		return nil
+	}
+	if note != "" {
+		d.warn(warn.LimitReached, warn.Approximated, fmt.Sprintf("picture %s is drawn reduced: %s", warn.Shown(rel.Target), note))
 	}
 	d.pictures[rel.Target] = pic
 	return pic

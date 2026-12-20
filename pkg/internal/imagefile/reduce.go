@@ -105,6 +105,31 @@ func Reduce(ctx context.Context, data []byte) (*typeset.ImageSource, Reduction, 
 	return src, red, nil
 }
 
+// ReducedPicture reads the PNG or JPEG file data reduced, as [Reduce]
+// does, for a converter that would otherwise leave it out: pastCap for a
+// picture past the pixel cap of ctx's budget, else one whose decode does
+// not fit the budget ([DecodeFits]). It returns the picture and the
+// warning that reports it, which names both sizes and the limit, or
+// Reduce's error.
+func ReducedPicture(ctx context.Context, data []byte, pastCap bool) (*typeset.ImageSource, string, error) {
+	src, red, err := Reduce(ctx, data)
+	if err != nil {
+		return nil, "", err
+	}
+	return src, red.Note(ctx, pastCap), nil
+}
+
+// Note words the reduction as a converter's warning: both sizes, and the
+// limit of ctx's budget the picture passed, the pixel cap for pastCap,
+// else the memory budget.
+func (r Reduction) Note(ctx context.Context, pastCap bool) string {
+	l := limits.BudgetFrom(ctx).Limits()
+	if pastCap {
+		return fmt.Sprintf("%s, past the limit of %d pixels", r, l.MaxImagePixels)
+	}
+	return fmt.Sprintf("%s, its decoded pixels past the memory budget of %d bytes", r, l.MaxConvertMemoryBytes)
+}
+
 // ReadReduced reads the picture of the PNG or JPEG file data averaged over
 // k by k boxes of pixels, k the smallest factor that leaves at most the
 // pixels ctx's budget lets a reduced picture keep

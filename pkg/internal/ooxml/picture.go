@@ -73,82 +73,94 @@ func PictureFormat(data []byte) string {
 // an ICO file draws its largest image (see [iconPicture]), SVG, EMF
 // and WMF draw as vectors with fonts, their drawing added to the
 // conversion's collector of picture warnings (see svg.Collect) under the
-// part name name. Any other format fails with [ErrUnsupportedPicture]; a
-// raster picture past the conversion's Limits.MaxImagePixels fails too. The decoded pixels are charged to the conversion's memory
-// budget before they are decoded, and a refused charge fails with the
-// budget's error.
-func DecodePicture(ctx context.Context, data []byte, fonts *text.Fonts, name string) (*layout.Picture, error) {
+// part name name. Any other format fails with [ErrUnsupportedPicture].
+// The decoded pixels are charged to the conversion's memory budget before
+// they are decoded, and a refused charge fails with the budget's error.
+//
+// A PNG or JPEG picture past the conversion's Limits.MaxImagePixels, is read reduced ([imagefile.ReducedPicture]) at its natural
+// size, and note says so for the caller's warning; note is "" otherwise.
+// A picture past the pixel cap that cannot be read reduced fails with
+// [ErrUnsupportedPicture], the error saying why.
+func DecodePicture(ctx context.Context, data []byte, fonts *text.Fonts, name string) (pic *layout.Picture, note string, err error) {
 	switch f := PictureFormat(data); f {
 	case "svg":
 		doc, err := svg.Parse(ctx, data, svg.Options{Fonts: fonts})
 		if err != nil {
-			return nil, fmt.Errorf("parsing the SVG picture: %w", err)
+			return nil, "", fmt.Errorf("parsing the SVG picture: %w", err)
 		}
 		svg.Collect(ctx, doc, svg.PictureLabel(name))
-		return vectorPicture(doc), nil
+		return vectorPicture(doc), "", nil
 	case "emf", "wmf":
 		mf, err := metafile.Parse(ctx, data, metafile.Options{Fonts: fonts})
 		if err != nil {
-			return nil, fmt.Errorf("drawing the %s picture: %w", metafile.Format(data), err)
+			return nil, "", fmt.Errorf("drawing the %s picture: %w", metafile.Format(data), err)
 		}
 		svg.Collect(ctx, mf, metafile.Label(data, name))
-		return &layout.Picture{Width: max(mf.Width, minPictureSide), Height: max(mf.Height, minPictureSide), Vector: mf.Draw, Held: &mf.Held}, nil
+		return &layout.Picture{Width: max(mf.Width, minPictureSide), Height: max(mf.Height, minPictureSide), Vector: mf.Draw, Held: &mf.Held}, "", nil
 	case "ico":
 		pic, err := iconPicture(ctx, data)
 		if errors.Is(err, limits.ErrPictureTooLarge) || errors.Is(err, imagefile.ErrUnsupported) {
-			return nil, fmt.Errorf("%w: %w", ErrUnsupportedPicture, err)
+			return nil, "", fmt.Errorf("%w: %w", ErrUnsupportedPicture, err)
 		}
-		return pic, err
+		return pic, "", err
 	case "jpeg 2000":
 		// LibreOffice and Chromium draw none.
-		return nil, fmt.Errorf("%w: JPEG 2000", ErrUnsupportedPicture)
+		return nil, "", fmt.Errorf("%w: JPEG 2000", ErrUnsupportedPicture)
 	case "":
-		return nil, fmt.Errorf("%w: unknown", ErrUnsupportedPicture)
+		return nil, "", fmt.Errorf("%w: unknown", ErrUnsupportedPicture)
 	}
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
-		return nil, fmt.Errorf("decoding the picture header: %w", err)
+		return nil, "", fmt.Errorf("decoding the picture header: %w", err)
 	}
 	mem := limits.BudgetFrom(ctx)
+	pic = &layout.Picture{Width: float64(cfg.Width) * css.Pt, Height: float64(cfg.Height) * css.Pt}
 	err = mem.CheckPicture(cfg.Width, cfg.Height)
 	switch {
 	case errors.Is(err, limits.ErrPictureTooLarge):
-		return nil, fmt.Errorf("%w: %w", ErrUnsupportedPicture, err)
+		src, note, rerr := imagefile.ReducedPicture(ctx, data, true)
+		switch {
+		case limits.Stops(rerr):
+			return nil, "", rerr
+		case rerr != nil:
+			return nil, "", fmt.Errorf("%w: %w: %w", ErrUnsupportedPicture, err, rerr)
+		}
+		pic.Source = src
+		return pic, note, nil
 	case err != nil:
-		return nil, err
+		return nil, "", err
 	}
-	pic := &layout.Picture{Width: float64(cfg.Width) * css.Pt, Height: float64(cfg.Height) * css.Pt}
 	if format == "jpeg" && (cfg.ColorModel == color.GrayModel || cfg.ColorModel == color.YCbCrModel || cfg.ColorModel == color.CMYKModel) {
 		src, err := typeset.JPEGImage(ctx, data)
 		if err != nil {
-			return nil, fmt.Errorf("reading the JPEG picture: %w", err)
+			return nil, "", fmt.Errorf("reading the JPEG picture: %w", err)
 		}
 		pic.Source = src
-		return pic, nil
+		return pic, "", nil
 	}
 	if format == "png" {
 		src, ok, err := typeset.PNGImage(ctx, data, nil)
 		if err != nil {
-			return nil, fmt.Errorf("reading the PNG picture: %w", err)
+			return nil, "", fmt.Errorf("reading the PNG picture: %w", err)
 		}
 		if ok {
 			pic.Source = src
-			return pic, nil
+			return pic, "", nil
 		}
 	}
 	img, err := imagefile.Decode(ctx, data)
 	if err != nil {
 		if limits.Stops(err) {
-			return nil, err
+			return nil, "", err
 		}
-		return nil, fmt.Errorf("decoding the %s picture: %w", format, err)
+		return nil, "", fmt.Errorf("decoding the %s picture: %w", format, err)
 	}
 	src, err := typeset.EncodeImage(ctx, img)
 	if err != nil {
-		return nil, fmt.Errorf("encoding the %s picture: %w", format, err)
+		return nil, "", fmt.Errorf("encoding the %s picture: %w", format, err)
 	}
 	pic.Source = src
-	return pic, nil
+	return pic, "", nil
 }
 
 // iconPicture returns the picture an ICO file draws: the largest image of

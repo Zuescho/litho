@@ -571,12 +571,12 @@ func (r *reader) decodePicture(img *odf.Element) *layout.Picture {
 		r.warn("picture-format", warn.PictureFormatUnsupported, warn.Omitted, "a picture in an unknown format is not drawn")
 		return nil
 	}
-	mem := limits.BudgetFrom(r.ctx)
-	if err := mem.CheckPicture(cfg.Width, cfg.Height); err != nil {
-		r.warn("picture-pixels", warn.LimitReached, warn.Omitted, fmt.Sprintf("a picture is not drawn: %v", err))
-		return nil
-	}
+	tooLarge := limits.BudgetFrom(r.ctx).CheckPicture(cfg.Width, cfg.Height)
 	pic := &layout.Picture{Width: float64(cfg.Width) * css.Pt, Height: float64(cfg.Height) * css.Pt}
+	if tooLarge != nil {
+		pic, _ = r.reducedPicture(pic, data, tooLarge)
+		return pic
+	}
 	if format == "jpeg" && (cfg.ColorModel == imgcolor.GrayModel || cfg.ColorModel == imgcolor.YCbCrModel || cfg.ColorModel == imgcolor.CMYKModel) {
 		src, err := typeset.JPEGImage(r.ctx, data)
 		if err != nil {
@@ -777,4 +777,29 @@ func splitRanges(v string) []string {
 // marks it as carrying no meaning ([odf.Decorative]).
 func (r *reader) decorative(el *odf.Element) bool {
 	return odf.Decorative(r.styles.Resolve(odf.ScopeContent, odf.FamilyGraphic, el.A(odf.NSDraw, "style-name"), odf.GraphicProps))
+}
+
+// reducedPicture reads the picture data reduced into pic
+// (imagefile.ReducedPicture): one past the pixel cap, which tooLarge
+// reports, or else one the memory budget cannot hold decoded. It returns
+// pic with a warning, or nil when the picture is left out with a warning
+// or stops the conversion; done is false only for a picture the budget
+// cannot hold that cannot be read reduced, which the caller decodes as
+// before, so that the budget refuses it.
+func (r *reader) reducedPicture(pic *layout.Picture, data []byte, tooLarge error) (_ *layout.Picture, done bool) {
+	src, note, err := imagefile.ReducedPicture(r.ctx, data, tooLarge != nil)
+	switch {
+	case err == nil:
+		pic.Source = src
+		r.warn("picture-reduced", warn.LimitReached, warn.Approximated, note)
+		return pic, true
+	case r.stop(err):
+	case tooLarge == nil && errors.Is(err, imagefile.ErrUnreducible):
+		return nil, false
+	case tooLarge != nil:
+		r.warn("picture-pixels", warn.LimitReached, warn.Omitted, fmt.Sprintf("a picture is not drawn: %v: %v", tooLarge, err))
+	default:
+		r.warn("picture-decode", warn.PictureUnreadable, warn.Omitted, fmt.Sprintf("a picture does not decode: %v", err))
+	}
+	return nil, true
 }

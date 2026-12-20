@@ -5,6 +5,7 @@ import (
 	"compress/zlib"
 	"context"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -210,11 +211,16 @@ func readPNG(ctx context.Context, data []byte, m pngMeta, o *Options) (*Picture,
 	if err != nil {
 		return nil, malformed("PNG header", err)
 	}
-	if err := checkSize(ctx, cfg.Width, cfg.Height); err != nil {
-		return nil, err
+	tooLarge := checkSize(ctx, cfg.Width, cfg.Height)
+	if tooLarge != nil && !errors.Is(tooLarge, limits.ErrPictureTooLarge) {
+		return nil, tooLarge
 	}
 	icc, reason := readProfile(m.icc, o.PDF14)
 	o.warn(reason)
+	if tooLarge != nil {
+		pic, err := reducedSource(ctx, data, tooLarge, encodeOptions{no16: o.PDF14, icc: icc})
+		return withPNGMeta(pic, err, m)
+	}
 	src, ok, err := keptPNG(ctx, data, cfg.ColorModel, icc)
 	if err != nil {
 		return nil, err
@@ -241,4 +247,14 @@ func readPNG(ctx context.Context, data []byte, m pngMeta, o *Options) (*Picture,
 		return nil, err
 	}
 	return &Picture{Source: src, Width: cfg.Width, Height: cfg.Height, XDPI: m.xdpi, YDPI: m.ydpi, Orientation: m.orientation}, nil
+}
+
+// withPNGMeta returns pic, read reduced, with the resolution and
+// orientation the chunks m state, or err.
+func withPNGMeta(pic *Picture, err error, m pngMeta) (*Picture, error) {
+	if err != nil {
+		return nil, err
+	}
+	pic.XDPI, pic.YDPI, pic.Orientation = m.xdpi, m.ydpi, m.orientation
+	return pic, nil
 }

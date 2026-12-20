@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -192,15 +193,15 @@ func (b *builder) decodePicture(href string, bin *odf.Element) *layout.Picture {
 		b.warn("picture-format", warn.PictureFormatUnsupported, warn.Omitted, "a picture in an unknown format is not drawn")
 		return nil
 	}
-	mem := limits.BudgetFrom(b.ctx)
-	if err := mem.CheckPicture(cfg.Width, cfg.Height); err != nil {
-		b.warn("picture-pixels", warn.LimitReached, warn.Omitted, fmt.Sprintf("a picture is not drawn: %v", err))
-		return nil
-	}
+	tooLarge := limits.BudgetFrom(b.ctx).CheckPicture(cfg.Width, cfg.Height)
 	pic := &layout.Picture{Width: float64(cfg.Width) * css.Pt, Height: float64(cfg.Height) * css.Pt}
 	if dx, dy, ok := office.Density(data); ok {
 		// Writer sizes a picture by the resolution it states.
 		pic.Width, pic.Height = float64(cfg.Width)*72/dx, float64(cfg.Height)*72/dy
+	}
+	if tooLarge != nil {
+		pic, _ = b.reducedPicture(pic, data, tooLarge)
+		return pic
 	}
 	if format == "jpeg" && dctModel(cfg.ColorModel) {
 		src, err := typeset.JPEGImage(b.ctx, data)
@@ -2415,4 +2416,29 @@ func (b *builder) shapeNode(c *odf.Element, pic *layout.Picture) *layout.Node {
 		b.warn("shape-transform", warn.ContentUnsupported, warn.Approximated, "a shape's draw:transform is not applied")
 	}
 	return b.node(&layout.Node{Kind: layout.Replaced, Style: st, Picture: pic, Role: "Figure"})
+}
+
+// reducedPicture reads the picture data reduced into pic
+// (imagefile.ReducedPicture): one past the pixel cap, which tooLarge
+// reports, or else one the memory budget cannot hold decoded. It returns
+// pic with a warning, or nil when the picture is left out with a warning
+// or stops the conversion; done is false only for a picture the budget
+// cannot hold that cannot be read reduced, which the caller decodes as
+// before, so that the budget refuses it.
+func (b *builder) reducedPicture(pic *layout.Picture, data []byte, tooLarge error) (_ *layout.Picture, done bool) {
+	src, note, err := imagefile.ReducedPicture(b.ctx, data, tooLarge != nil)
+	switch {
+	case err == nil:
+		pic.Source = src
+		b.warn("picture-reduced", warn.LimitReached, warn.Approximated, note)
+		return pic, true
+	case b.stop(err):
+	case tooLarge == nil && errors.Is(err, imagefile.ErrUnreducible):
+		return nil, false
+	case tooLarge != nil:
+		b.warn("picture-pixels", warn.LimitReached, warn.Omitted, fmt.Sprintf("a picture is not drawn: %v: %v", tooLarge, err))
+	default:
+		b.warn("picture-decode", warn.PictureUnreadable, warn.Omitted, fmt.Sprintf("a picture does not decode: %v", err))
+	}
+	return nil, true
 }

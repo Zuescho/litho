@@ -60,7 +60,7 @@ func TestDecodePicture_RefusesATIFFTileFarPastItsPage(t *testing.T) {
 	var before, after runtime.MemStats
 	runtime.GC()
 	runtime.ReadMemStats(&before)
-	_, err := DecodePicture(context.Background(), data, nil, "p")
+	_, _, err := DecodePicture(context.Background(), data, nil, "p")
 	runtime.ReadMemStats(&after)
 	if err == nil {
 		t.Error("a tile far past its page decodes")

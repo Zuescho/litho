@@ -234,7 +234,8 @@ func (k convertKind) name() string {
 //     reports none of them.
 //
 // Other caps cut what lies past them and the conversion goes on: a
-// picture past [models.Limits.MaxImagePixels], the resources of an HTML
+// picture past [models.Limits.MaxImagePixels], drawn reduced where its
+// format allows, else left out, the resources of an HTML
 // source past the counts of [WithResources], the rows and columns past a
 // sheet's size, the comments and index entries past the counts their
 // options state, the form fields past the counts of [WithFormFields], a
@@ -707,11 +708,15 @@ func presentationConfig(opts []PresentationOption) convertConfig {
 //
 // A source that is no image of these formats, or whose bytes do not read as
 // its format, fails with [ErrConvertMalformed]. A source past
-// [models.Limits.MaxConvertInputBytes], a picture past
-// [models.Limits.MaxImagePixels] and decoded pixels past
-// [models.Limits.MaxConvertMemoryBytes] fail with [ErrConvertInputTooLarge],
-// before any of its pixels is decoded; a TIFF file of more pages than
-// [models.Limits.MaxConvertPages] fails with [ErrConvertTooManyPages].
+// [models.Limits.MaxConvertInputBytes] fails with [ErrConvertInputTooLarge].
+// A PNG that is not interlaced or a JPEG past
+// [models.Limits.MaxImagePixels] is drawn reduced at its size on the
+// page, with a [models.WarningLimitReached] warning; a picture of another
+// format past it, and decoded pixels past
+// [models.Limits.MaxConvertMemoryBytes], fail with
+// [ErrConvertInputTooLarge], before any of its pixels is decoded. A TIFF
+// file of more pages than [models.Limits.MaxConvertPages] fails with
+// [ErrConvertTooManyPages].
 // An SVG file whose entities expand past 16 MiB, or that declares more
 // than 4,096 of them, fails with [ErrConvertInputTooLarge] before the
 // expansion is held; one whose entity references set off more than ten

@@ -115,7 +115,15 @@ type Limits struct {
 	// pixel of the budget, so a mask past it, which is read reduced to the
 	// size it is drawn at, still decodes. A
 	// [github.com/gotenberg/litho/pkg/pdf.Conversion] holds each picture of
-	// its source to it as well: a larger one is left out with a warning.
+	// its source to it as well. A larger PNG that is not interlaced, or a
+	// larger baseline or progressive JPEG, is drawn reduced: averaged over
+	// square boxes of pixels, the smallest that leave it within the cap,
+	// read a band of rows at a time or, for a JPEG, from the mean of each
+	// 8 by 8 block its file codes, so the whole picture is never held. It
+	// keeps its size on the page and is reported with a warning of code
+	// [WarningLimitReached] and effect [EffectApproximated]. A larger
+	// picture of another format, an interlaced PNG among them, is left out
+	// with a warning that says why.
 	// Default 100,000,000, at most 2^30.
 	MaxImagePixels int64 `json:"maxImagePixels"`
 

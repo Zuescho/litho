@@ -76,6 +76,13 @@ type Picture struct {
 	// TIFF page's ImageDescription (EXIF 2.32, 4.6.5; TIFF 6.0, section
 	// 8).
 	Title string
+	// Reduction says how a PNG or JPEG picture past the pixel cap, or
+	// whose decoded pixels the memory budget cannot hold, was read
+	// reduced ([ReadReduced]): Source then holds fewer pixels than Width
+	// by Height. It is the zero value for a picture read whole.
+	Reduction Reduction
+	// ReductionNote is the warning that reports Reduction, "" for none.
+	ReductionNote string
 }
 
 // Info is what a file states of itself as a whole.
@@ -100,7 +107,9 @@ type Info struct {
 // that budget while they live. Read returns an error wrapping
 // [ErrMalformed] for bytes that do not read as their format,
 // [ErrUnsupported] for a variant this package does not read, one
-// wrapping limits.ErrPictureTooLarge for a picture past the pixel cap,
+// wrapping limits.ErrPictureTooLarge for a picture past the pixel cap that
+// cannot be read reduced (a PNG or JPEG one is read reduced, and its
+// [Picture.Reduction] says so),
 // limits.ErrTooManyPages past o.MaxPictures, the budget's refusal, fn's
 // error, and ctx's error when ctx ends first. An SVG file is not read
 // here: it fails with [ErrUnsupported].
@@ -108,24 +117,36 @@ func Read(ctx context.Context, data []byte, f Format, o Options, fn func(*Pictur
 	if err := ctx.Err(); err != nil {
 		return Info{}, err
 	}
-	switch f {
-	case PNG:
+	if f == PNG {
 		return readPNGFile(ctx, data, &o, fn)
-	case JPEG:
+	}
+	if f == JPEG {
 		return readJPEGFile(ctx, data, &o, fn)
+	}
+	info, err := readOther(ctx, data, f, &o, fn)
+	if errors.Is(err, limits.ErrPictureTooLarge) {
+		err = fmt.Errorf("%w (%w: a %s picture is neither read by rows nor scaled by its decoder)", err, ErrUnreducible, f)
+	}
+	return info, err
+}
+
+// readOther is [Read] for a format other than PNG and JPEG: its pictures
+// are never read reduced.
+func readOther(ctx context.Context, data []byte, f Format, o *Options, fn func(*Picture) error) (Info, error) {
+	switch f {
 	case GIF:
 		return Info{}, readGIF(ctx, data, fn)
 	case WebP:
-		return readWebP(ctx, data, &o, fn)
+		return readWebP(ctx, data, o, fn)
 	case BMP:
 		return Info{}, readBMPFile(ctx, data, fn)
 	case TIFF:
-		return readTIFF(ctx, data, &o, fn)
+		return readTIFF(ctx, data, o, fn)
 	case JPEG2000:
-		return Info{}, readJPX(ctx, data, &o, fn)
+		return Info{}, readJPX(ctx, data, o, fn)
 	case ICO:
-		return Info{}, readICO(ctx, data, &o, fn)
-	case Unknown, SVG:
+		return Info{}, readICO(ctx, data, o, fn)
+	case PNG, JPEG, Unknown, SVG:
 	}
 	return Info{}, fmt.Errorf("%w: %s", ErrUnsupported, f)
 }
@@ -163,4 +184,25 @@ func malformed(what string, err error) error {
 		return fmt.Errorf("%s: %w", what, err)
 	}
 	return fmt.Errorf("%w: %s: %w", ErrMalformed, what, err)
+}
+
+// reducedSource reads the picture data reduced ([ReadReduced]) and writes
+// it with o, giving back what the reduced picture was charged once it is
+// written. tooLarge is the pixel cap's refusal for a picture past it, nil
+// for one the budget cannot hold decoded. A picture past the cap that
+// cannot be read reduced fails with tooLarge and the reason.
+func reducedSource(ctx context.Context, data []byte, tooLarge error, o encodeOptions) (*Picture, error) {
+	img, red, charged, err := ReadReduced(ctx, data)
+	if err != nil {
+		if tooLarge != nil && !limits.Stops(err) {
+			return nil, fmt.Errorf("%w: %w", tooLarge, err)
+		}
+		return nil, err
+	}
+	defer limits.BudgetFrom(ctx).Release(charged)
+	src, err := encode(ctx, img, o)
+	if err != nil {
+		return nil, err
+	}
+	return &Picture{Source: src, Width: red.Width, Height: red.Height, Reduction: red, ReductionNote: red.Note(ctx, tooLarge != nil)}, nil
 }

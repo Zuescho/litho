@@ -245,6 +245,9 @@ type prepared struct {
 	// svg collects the warnings of the SVG pictures, which the layout
 	// decodes too.
 	svg *svgState
+	// res is the account of the resources the document and its frames
+	// read, whose warnings join the document's once it is laid out.
+	res *resourceAccount
 	// pages resolves the page boxes and styles the layout asks for, fonts
 	// and b lay out and fill the page-margin boxes, the headers and the
 	// footers.
@@ -545,6 +548,7 @@ func prepareDoc(ctx context.Context, doc *dom.Node, o Options, fonts *text.Fonts
 		setup:     setup,
 		first:     sourceFirst,
 		svg:       &res.svg,
+		res:       res.resourceAccount,
 		pages:     newPageSetup(ctx, resolver, o, rtl, rootStyle),
 		fonts:     fonts,
 		b:         b,
@@ -651,6 +655,9 @@ func (p *prepared) assemble(res *layout.Result) (*typeset.Document, error) {
 		// size added joins what parsing found.
 		doc.Warnings = append(doc.Warnings, p.svg.images.Take()...)
 		doc.Warnings = append(doc.Warnings, p.svg.inline.Take()...)
+	}
+	if p.res != nil {
+		doc.Warnings = append(doc.Warnings, p.res.reduced.take()...)
 	}
 	if p.svg != nil {
 		for _, w := range p.svg.foreign.take() {

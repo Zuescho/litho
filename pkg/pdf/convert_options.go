@@ -602,11 +602,12 @@ func WithTabWidth(columns int) TextOption {
 // A conversion reads at most 32 MiB a file and 256 MiB of files in all, and
 // decodes at most 4096 distinct images, each within
 // [models.Limits.MaxImagePixels]; a resource past a cap is left out with a
-// warning. An image costs [models.Limits.MaxConvertMemoryBytes] 4 bytes a
-// pixel (8 for 16 bits a channel) while it is decoded, then its compressed
-// samples for as long as the conversion holds it; a JPEG written as it is
-// costs its file. A document whose images the budget cannot hold fails with
-// [ErrConvertInputTooLarge].
+// warning, but for a PNG or JPEG image past the pixel cap, which is drawn
+// reduced with one. An image costs [models.Limits.MaxConvertMemoryBytes] 4
+// bytes a pixel (8 for 16 bits a channel) while it is decoded, then its
+// compressed samples for as long as the conversion holds it; a JPEG written
+// as it is costs its file. A document whose images the budget cannot
+// hold fails with [ErrConvertInputTooLarge].
 func WithResources(fsys fs.FS) HTMLOption {
 	return htmlOption(func(c *convertConfig) { c.resources = fsys })
 }

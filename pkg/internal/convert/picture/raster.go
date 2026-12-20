@@ -5,6 +5,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/imagefile"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
 // raster places the picture p on a page of its own, tagged as a Figure.
@@ -20,6 +21,9 @@ func (c *converter) raster(ctx context.Context, p *imagefile.Picture) error {
 		return err
 	}
 	c.pages++
+	if p.ReductionNote != "" {
+		c.warn(warn.LimitReached, warn.Approximated, p.ReductionNote)
+	}
 	xdpi, ydpi := p.XDPI, p.YDPI
 	if xdpi <= 0 || ydpi <= 0 {
 		xdpi, ydpi = imagefile.DefaultDPI, imagefile.DefaultDPI
