@@ -353,11 +353,11 @@ func WithDedup() WriteOption {
 // plugin ([WithFilterPlugin]) claims one of its filters.
 //
 // An image past [models.Limits.MaxImagePixels] of [WithLimits] is read a row
-// at a time, four times over, and never held decoded where its filter is one
-// FlateDecode, LZWDecode or BrotliDecode without a predictor; another chain
-// is decoded whole within [models.Limits.MaxStreamBytes]. It gets the
-// re-encoding it gets under a larger budget, but for the Indexed form, which
-// it is not weighed as. A JPEG past it is left alone.
+// at a time, once for each encoding weighed, and never held decoded where
+// its filter is one FlateDecode, LZWDecode or BrotliDecode without a
+// predictor; another chain is decoded whole within
+// [models.Limits.MaxStreamBytes]. It gets the re-encoding it gets under a
+// larger budget. A JPEG past it is left alone.
 //
 // Like [WithObjectStreams] this applies to the full-rewrite path only, and to
 // an encrypted output too: the pass re-encodes each image before encryption

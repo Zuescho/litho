@@ -90,16 +90,18 @@ func compressByRows(ctx context.Context, src sampleSource, layout *predictorLayo
 // image budget, which it never holds decoded where the decoder streams its
 // chain: the samples are read through a stream, from a decoder that fails
 // on salvaged data as [DecodeWhole] refuses it, once for each candidate
-// encoding, compressed as they come and only counted, then once at the best
-// level, whose output is kept, and once more beside the decoding of that
-// output, which must give them back. A chain the decoder does not stream
-// is decoded whole under the stream budget, as [DecodeWhole] decodes it.
+// encoding, compressed as they come and only counted, then once for each
+// form at the best level, and once more beside the decoding of the output
+// kept, which must give them back. The colours of an Indexed form
+// ([indexedForm]) are gathered in one more reading, which stops at the
+// first colour past those an Indexed space holds. A chain the decoder does
+// not stream is decoded whole under the stream budget, as [DecodeWhole]
+// decodes it.
 //
-// The candidates and the choice are those of planRecompression, so the
-// re-encoding is the one it writes under a larger budget, but for the
-// Indexed form ([indexedForm]), which needs the colours of the whole image
-// and is not tried. An image whose FlateDecode a plugin claims is left as it
-// is: the check decodes the re-encoding with the built-in decoder.
+// The forms, their candidates and the choice are those of
+// planRecompression, so the re-encoding is the one it writes under a larger
+// budget. An image whose FlateDecode a plugin claims is left as it is: the
+// check decodes the re-encoding with the built-in decoder.
 func planRecompressionByRows(
 	ctx context.Context,
 	pending map[int]ast.PdfObject,
@@ -124,40 +126,218 @@ func planRecompressionByRows(
 	if err != nil {
 		return recompressionPlan{}, false, ctx.Err()
 	}
-	var layout *predictorLayout
-	screened := plain.n
-	if l := samplePredictorLayout(pending, s.Dict, width, height, intconv.Clamp(n)); l != nil {
-		var predicted byteCount
-		if _, err := countCompressed(ctx, src, l, &predicted); err != nil {
-			if ctxErr := ctx.Err(); ctxErr != nil {
-				return recompressionPlan{}, false, ctxErr
-			}
-		} else if predicted.n < screened {
-			layout, screened = l, predicted.n
+	forms := []rowForm{{
+		src:      src,
+		dict:     s.Dict,
+		layout:   samplePredictorLayout(pending, s.Dict, width, height, intconv.Clamp(n)),
+		screened: plain.n,
+	}}
+	if f, ok, err := indexedFormByRows(ctx, pending, s.Dict, src, n, width, height); err != nil {
+		return recompressionPlan{}, false, err
+	} else if ok {
+		forms = append(forms, f)
+	}
+
+	var (
+		best  rowForm
+		kept  []byte
+		dict  ast.PdfDict
+		after int64 = -1
+	)
+	for _, f := range forms {
+		layout, screened, err := f.screen(ctx)
+		if err != nil {
+			return recompressionPlan{}, false, err
+		}
+		if screened < 0 || screened > before+before/screenSlack {
+			continue
+		}
+		encoded, err := encodeByRows(ctx, f.src, layout)
+		if err != nil {
+			return recompressionPlan{}, false, ctx.Err()
+		}
+		d := candidateDict(f.dict, layout)
+		size, err := serializedSize(ctx, ast.NewStream(d, encoded))
+		if err != nil {
+			return recompressionPlan{}, false, ctx.Err()
+		}
+		if size < before && (after < 0 || size < after) {
+			best, kept, dict, after = f, encoded, d, size
+			best.layout = layout
 		}
 	}
-	if screened > before+before/screenSlack {
+	if after < 0 {
 		return recompressionPlan{}, false, nil
 	}
-	encoded, err := encodeByRows(ctx, src, layout)
-	if err != nil {
-		return recompressionPlan{}, false, ctx.Err()
-	}
-	dict := candidateDict(s.Dict, layout)
-	after, err := serializedSize(ctx, ast.NewStream(dict, encoded))
-	if err != nil {
-		return recompressionPlan{}, false, ctx.Err()
-	}
-	if after >= before {
-		return recompressionPlan{}, false, nil
-	}
-	if err := checkByRows(ctx, src, encoded, layout); err != nil {
+	if err := checkByRows(ctx, best.src, kept, best.layout); err != nil {
 		return recompressionPlan{}, false, ctx.Err()
 	}
 	return recompressionPlan{
-		source: source, dict: dict, encoded: encoded, saved: before - after,
-		layout: layout, streamed: true,
+		source: source, dict: dict, encoded: kept, saved: before - after,
+		layout: best.layout, indexed: best.indexed, streamed: true,
 	}, true, nil
+}
+
+// rowForm is a [sampleForm] whose samples are read through a stream:
+// [planRecompressionByRows] weighs it. screened is the size of its samples
+// compressed at zlib's default level without a predictor, or -1 when not
+// yet counted.
+type rowForm struct {
+	src      sampleSource
+	dict     ast.PdfDict
+	layout   *predictorLayout
+	indexed  *indexedPalette
+	screened int64
+}
+
+// screen is [screenLayouts] for f: the layout under which f's samples
+// compress smallest at zlib's default level, nil for no predictor, and that
+// size, or -1 when no layout encodes. The error is only ever the context's.
+func (f rowForm) screen(ctx context.Context) (*predictorLayout, int64, error) {
+	var (
+		best     *predictorLayout
+		screened = f.screened
+	)
+	if screened < 0 {
+		var plain byteCount
+		if _, err := countCompressed(ctx, f.src, nil, &plain); err == nil {
+			screened = plain.n
+		} else if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, -1, ctxErr
+		}
+	}
+	if f.layout != nil {
+		var predicted byteCount
+		if _, err := countCompressed(ctx, f.src, f.layout, &predicted); err == nil {
+			if screened < 0 || predicted.n < screened {
+				best, screened = f.layout, predicted.n
+			}
+		} else if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, -1, ctxErr
+		}
+	}
+	return best, screened, nil
+}
+
+// indexedFormByRows is [indexedForm] for samples read through src, n bytes
+// of them: the Indexed form, its samples read through a stream that maps
+// each row of src to its indices, or false when the image does not qualify.
+// The error is only ever the context's.
+func indexedFormByRows(
+	ctx context.Context,
+	pending map[int]ast.PdfObject,
+	dict ast.PdfDict,
+	src sampleSource,
+	n, width, height int64,
+) (rowForm, bool, error) {
+	basis, ok := indexedBasisOf(pending, dict)
+	if !ok || n != width*height*rgbComponents {
+		return rowForm{}, false, nil
+	}
+	set := newColorSet()
+	if err := eachRow(ctx, src, width*rgbComponents, func(row []byte) error {
+		if !set.add(row) {
+			return errTooManyColors
+		}
+		return nil
+	}); err != nil {
+		return rowForm{}, false, ctx.Err()
+	}
+	form := basis.form(dict, set.colors(), width)
+	return rowForm{
+		src:      indexSource(src, form.indexed),
+		dict:     form.dict,
+		layout:   form.layout,
+		indexed:  form.indexed,
+		screened: -1,
+	}, true, nil
+}
+
+// errTooManyColors stops the gathering of an image's colours at the first
+// colour past those an Indexed space holds.
+var errTooManyColors = errors.New("more colours than an Indexed space holds")
+
+// eachRow calls fn with each row of rowLen bytes of the samples src opens,
+// and fails when they are not whole rows, when fn fails, or when they are
+// salvaged.
+func eachRow(ctx context.Context, src sampleSource, rowLen int64, fn func(row []byte) error) error {
+	rc, err := src(ctx)
+	if err != nil {
+		return err
+	}
+	row := make([]byte, rowLen) // at most MaxStreamBytes: the samples decoded to n of them
+	err = func() error {
+		for {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			switch _, err := io.ReadFull(rc, row); {
+			case err == io.EOF:
+				return nil
+			case err != nil:
+				return err
+			}
+			if err := fn(row); err != nil {
+				return err
+			}
+		}
+	}()
+	if closeErr := rc.Close(); err == nil {
+		err = closeErr
+	}
+	return err
+}
+
+// indexSource returns the [sampleSource] of the indices into palette of the
+// samples src opens, a row at a time. A row of a colour missing from the
+// palette, or that the indices do not map back to, fails the read.
+func indexSource(src sampleSource, palette *indexedPalette) sampleSource {
+	return func(ctx context.Context) (io.ReadCloser, error) {
+		index, ok := palette.index()
+		if !ok {
+			return nil, errSamplesDiffer
+		}
+		rc, err := src(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return &indexReader{
+			ReadCloser: rc, palette: palette, index: index,
+			row: make([]byte, palette.width*rgbComponents),
+		}, nil
+	}
+}
+
+// indexReader reads the indices of the rows of samples its ReadCloser
+// reads, as [indexSource] describes.
+type indexReader struct {
+	io.ReadCloser
+	palette *indexedPalette
+	index   map[rgbColor]byte
+	row     []byte
+	pending []byte
+}
+
+// Read reads the next indices, mapping the next row when the last is read.
+func (r *indexReader) Read(p []byte) (int, error) {
+	for len(r.pending) == 0 {
+		switch _, err := io.ReadFull(r.ReadCloser, r.row); {
+		case err == io.EOF:
+			return 0, io.EOF
+		case err == io.ErrUnexpectedEOF:
+			return 0, errSamplesDiffer
+		case err != nil:
+			return 0, err
+		}
+		indices, ok := r.palette.indicesWith(r.index, r.row)
+		if !ok || !bytes.Equal(r.palette.expand(indices, 1), r.row) {
+			return 0, errSamplesDiffer
+		}
+		r.pending = indices
+	}
+	k := copy(p, r.pending)
+	r.pending = r.pending[k:]
+	return k, nil
 }
 
 // countCompressed counts into c the bytes [compressByRows] writes at zlib's

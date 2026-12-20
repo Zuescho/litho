@@ -89,7 +89,7 @@ type RecompressStats struct {
 // would hand every reader litho's reading of a damaged stream as if it were
 // the file's. Any other image past the image budget is read a row at a time
 // and never held decoded ([planRecompressionByRows]), to the re-encoding it
-// gets under a larger budget, the Indexed form aside.
+// gets under a larger budget.
 //
 // Re-encoded bytes are kept in memory up to the stream budget in total, a
 // cache of what that budget bounds, which derives from it as
@@ -403,7 +403,11 @@ func (p recompressionPlan) reencoder(
 	source, dict, layout, palette, want := p.source, p.dict, p.layout, p.indexed, len(p.encoded)
 	if p.streamed {
 		return func(ctx context.Context) ([]byte, error) {
-			encoded, err := encodeByRows(ctx, soundSource(dec, source, raw), layout)
+			src := soundSource(dec, source, raw)
+			if palette != nil {
+				src = indexSource(src, palette)
+			}
+			encoded, err := encodeByRows(ctx, src, layout)
 			if err != nil {
 				if ctxErr := ctx.Err(); ctxErr != nil {
 					return nil, ctxErr

@@ -37,7 +37,8 @@ func recompressOne(t *testing.T, dict ast.PdfDict, data []byte, cfg ImageRecompr
 // writes, its choice of predictor and its savings alike, and so does its
 // re-encoding redone at write time. The images cover unfiltered samples,
 // a streamed Flate, a chain decoded whole, a predicted source, 1-bit
-// samples, and a stream whose samples gain nothing from a predictor.
+// samples, and images of few colours, the colour-keyed one written in its
+// Indexed form.
 func TestRecompressImagesByRowsWritesTheWholeBytes(t *testing.T) {
 	t.Parallel()
 	const w, h = 61, 47
@@ -51,6 +52,16 @@ func TestRecompressImagesByRowsWritesTheWholeBytes(t *testing.T) {
 		bits[i] = byte(i * 37 % 251)
 	}
 	gray := ast.PdfDict{"ColorSpace": ast.PdfName("DeviceGray"), "BitsPerComponent": ast.PdfInt(1)}
+	few := make([]byte, 0, w*h*3)
+	seed := uint32(1)
+	for range w * h {
+		seed = seed*1664525 + 1013904223
+		c := byte(seed >> 24 % 5 * 50)
+		few = append(few, c, 255-c, c/2)
+	}
+	keyed := ast.PdfDict{"Mask": ast.PdfArray{
+		ast.PdfInt(0), ast.PdfInt(60), ast.PdfInt(150), ast.PdfInt(255), ast.PdfInt(0), ast.PdfInt(255),
+	}}
 	for name, c := range map[string]struct {
 		extra ast.PdfDict
 		data  []byte
@@ -61,13 +72,15 @@ func TestRecompressImagesByRowsWritesTheWholeBytes(t *testing.T) {
 		"predicted": {ast.PdfDict{"Filter": ast.PdfName("FlateDecode"), "DecodeParms": ast.PdfDict{
 			"Predictor": ast.PdfInt(12), "Colors": ast.PdfInt(3), "Columns": ast.PdfInt(w),
 		}}, zlibAt(t, zlib.NoCompression, predicted)},
-		"1 bit": {gray, bits},
+		"1 bit":             {gray, bits},
+		"few colours":       {nil, zlibAt(t, zlib.NoCompression, few)},
+		"few colours keyed": {keyed, few},
 	} {
 		dict := imageDict(w, h, c.extra)
 		wantStats, want := recompressOne(t, dict, c.data, ImageRecompression{})
 		gotStats, got := recompressOne(t, dict, c.data, ImageRecompression{Limits: models.Limits{MaxImagePixels: w*h - 1}})
 		_, lazy := recompressOne(t, dict, c.data, ImageRecompression{Limits: models.Limits{MaxImagePixels: w*h - 1, MaxStreamBytes: 1}})
-		if wantStats.Images != 1 || gotStats != wantStats || !bytes.Equal(got, want) || !bytes.Equal(lazy, want) {
+		if wantStats.Images != 1 || (name == "few colours keyed") != bytes.Contains(want, []byte("/Indexed")) || gotStats != wantStats || !bytes.Equal(got, want) || !bytes.Equal(lazy, want) {
 			t.Errorf("%s: by rows %+v, %d bytes, lazily %d; whole %+v, %d bytes", name, gotStats, len(got), len(lazy), wantStats, len(want))
 		}
 	}
