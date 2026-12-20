@@ -638,32 +638,37 @@ func (p reducePlan) samples(ctx context.Context, raw func(context.Context) ([]by
 // decoded rows through the stream budget of dec one at a time into
 // [resampleRows], so the image is never held decoded. A single Flate, LZW
 // or Brotli filter without a predictor streams; other chains decode under
-// the stream budget first. A stream that ends short or fails to decode
-// leaves the image as it is. Unlike [DecodeWhole] it cannot tell salvaged
-// data from whole data that ends where the rows end, since only an eager
-// decode reports it.
+// the stream budget first. The stream is read to its end past the rows, as
+// [DecodeWhole] decodes it, from a reader that fails on salvaged data as
+// DecodeWhole refuses it: a stream that ends short, fails to decode, or
+// decodes only by salvage leaves the image as it is.
 func (p reducePlan) streamSamples(ctx context.Context, raw func(context.Context) ([]byte, error), dec *filter.Decoder) ([]byte, bool, error) {
 	if dec == nil {
 		dec = filter.NewDecoder(nil, models.Limits{})
 	}
-	rc, err := dec.NewStreamReaderChecked(ctx, ast.NewLazyStream(p.source, raw))
+	rc, err := dec.NewSoundStreamReader(ctx, ast.NewLazyStream(p.source, raw))
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return nil, false, ctxErr
 		}
 		return nil, false, nil //nolint:nilerr // A stream that does not decode is left as it is, which is not a failed write.
 	}
-	defer rc.Close()                     //nolint:errcheck // A reader of decoded bytes holds nothing to flush.
 	row := make([]byte, p.width*p.comps) // at most MaxStreamBytes, checked by the plan
 	out, err := resampleRows(ctx, p.width, p.height, p.comps, p.targetWidth, p.targetHeight, func() ([]byte, error) {
 		_, err := io.ReadFull(rc, row)
 		return row, err
 	})
+	if err == nil {
+		_, err = io.Copy(io.Discard, rc)
+	}
+	if closeErr := rc.Close(); err == nil {
+		err = closeErr
+	}
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return nil, false, ctxErr
 		}
-		return nil, false, nil //nolint:nilerr // Short or damaged data is left as it is, as DecodeWhole leaves it.
+		return nil, false, nil //nolint:nilerr // Short, damaged or salvaged data is left as it is, as DecodeWhole leaves it.
 	}
 	return out, true, nil
 }

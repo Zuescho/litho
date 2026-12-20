@@ -488,3 +488,33 @@ func TestReduceImages_PastTheImageBudgetIsReadByRows(t *testing.T) {
 		}
 	}
 }
+
+// TestReduceImages_SalvagedDataPastTheImageBudgetIsKept: an image whose
+// Flate data decodes to its full rows only by salvage, its Adler-32
+// checksum cut off, is left as it is past the image budget, read by rows,
+// as it is within it, read whole.
+func TestReduceImages_SalvagedDataPastTheImageBudgetIsKept(t *testing.T) {
+	t.Parallel()
+	var flate bytes.Buffer
+	zw := zlib.NewWriter(&flate)
+	if _, err := zw.Write(noisyPhoto(300, 300, 3)); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	cut := flate.Bytes()[:flate.Len()-4]
+	d := imageDict(300, 300, ast.PdfDict{"Filter": ast.PdfName("FlateDecode")})
+	d["ColorSpace"] = ast.PdfName("DeviceRGB")
+	for _, lim := range []models.Limits{{}, {MaxImagePixels: 100 * 100}} {
+		alloc, trailer := reduceDoc("q 72 0 0 72 0 0 cm /Im10 Do Q", xobjects(map[string]int{"Im10": 10}), map[int]ast.PdfObject{10: ast.NewStream(d, cut)})
+		stats, err := ReduceImages(context.Background(), alloc, trailer, ImageReduction{MaxDPI: 100, Limits: lim})
+		if err != nil {
+			t.Fatal(err)
+		}
+		kept := streamAt(t, alloc, 10)
+		if stats.Kept[keptDamaged] != 1 || kept.Dict["Width"] != ast.PdfInt(300) {
+			t.Errorf("image budget %d: %+v, %v", lim.MaxImagePixels, stats, kept.Dict)
+		}
+	}
+}
