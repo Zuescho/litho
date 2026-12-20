@@ -57,8 +57,46 @@ func (c *TextCharge) Settle() error {
 	return nil
 }
 
+// Charged returns what the parse's strings were charged.
+func (c *TextCharge) Charged() int64 { return c.charged }
+
 // over returns the counted strings' excess over the elements' share and
 // what is charged already.
 func (c *TextCharge) over() int64 {
 	return c.text - c.elements*limits.XMLElementCost - c.charged
+}
+
+// Hold returns what the parse holds of the budget once it has ended, its
+// charge charged: the elements' and the strings' charges together.
+func (c *TextCharge) Hold(charged int64) *TreeHold {
+	return &TreeHold{mem: c.mem, held: charged, nodes: c.elements, text: c.text}
+}
+
+// TreeHold is what one parsed XML tree holds of a conversion's memory
+// budget while its nodes are dropped, part or all of it. The strings of a
+// dropped node may live on in the model, which keeps character data and
+// attribute values without charging them again, so the hold never falls
+// below the bytes of every string the parse made: it keeps the larger of
+// the live nodes' share ([limits.XMLElementCost] each) and those bytes, as
+// a parse of the live nodes holding every string would be charged, and
+// never more than the parse charged.
+//
+// A TreeHold is not safe for concurrent use.
+type TreeHold struct {
+	mem   *limits.Budget
+	held  int64
+	nodes int64
+	text  int64
+}
+
+// Drop gives back what the hold no longer needs once n more of its nodes
+// are garbage.
+func (h *TreeHold) Drop(n int64) {
+	h.nodes = max(h.nodes-n, 0)
+	keep := max(h.nodes*limits.XMLElementCost, h.text)
+	if keep >= h.held {
+		return
+	}
+	h.mem.Release(h.held - keep)
+	h.held = keep
 }

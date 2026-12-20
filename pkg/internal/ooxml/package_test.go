@@ -11,6 +11,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/limits"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 func TestOpen_Errors(t *testing.T) {
@@ -179,5 +180,61 @@ func TestOpenSource_CapsTheParsedParts(t *testing.T) {
 	}
 	if _, err := OpenSource(t.Context(), src, "", 0); err != nil {
 		t.Errorf("without a cap: %v", err)
+	}
+}
+
+// TestParseXMLReleasable_KeepsTheStringsCharged pins that a released
+// tree gives back its elements and never the bytes of its strings, which a
+// caller may keep: a part of many short runs gives most of its charge
+// back, one of a few long runs keeps what its text costs.
+func TestParseXMLReleasable_KeepsTheStringsCharged(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		runs, size int
+		givesBack  bool
+	}{
+		"short runs": {20_000, 5, true},
+		"long runs":  {8, 1 << 20, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			parts := minimalPackage()
+			// The text is of numbers, not one letter repeated, which would
+			// inflate past office.MaxInflateRatio.
+			var body strings.Builder
+			for i := range tc.runs {
+				var text strings.Builder
+				for j := 0; text.Len() < tc.size; j++ {
+					fmt.Fprintf(&text, "%08x", uint32(i*tc.size+j)*2654435761)
+				}
+				body.WriteString(`<w:p><w:r><w:t>` + text.String()[:tc.size] + `</w:t></w:r></w:p>`)
+			}
+			parts["word/document.xml"] = `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>` + body.String() + `</w:body></w:document>`
+			ctx, mem, end := limits.WithBudget(context.Background(), models.Limits{})
+			defer end()
+			p, err := Open(ctx, buildZip(t, parts))
+			if err != nil {
+				t.Fatal(err)
+			}
+			before := mem.Held()
+			_, release, err := p.ParseXMLReleasable(ctx, "word/document.xml", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			charged := mem.Held() - before
+			release()
+			release()
+			text := int64(tc.runs * tc.size)
+			held := mem.Held() - before
+			// The parse charges the elements by the package's thousands, so
+			// a part of few elements may be charged a little under its text:
+			// the release then gives back nothing.
+			if held < min(text, charged) {
+				t.Errorf("the budget holds %d bytes of the part after the release, under the %d bytes of text the caller may keep (%d charged)", held, text, charged)
+			}
+			if held > max(text, charged/4) || (tc.givesBack && held > charged/4) {
+				t.Errorf("the budget holds %d of the %d bytes the parse charged, %d bytes of text", held, charged, text)
+			}
+		})
 	}
 }

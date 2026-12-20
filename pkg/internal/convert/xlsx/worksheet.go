@@ -61,7 +61,7 @@ func baseColumnPadding(digit float64) float64 {
 // worksheet reads the worksheet part name into sh, the index-th sheet of
 // the book (ECMA-376 Part 1, 18.3.1.99 worksheet).
 func (r *reader) worksheet(name string, sh *sheet.Sheet, index int, printed bool) error {
-	root, err := r.pkg.ParseXML(r.ctx, name, understood)
+	root, release, err := r.pkg.ParseXMLReleasable(r.ctx, name, understood)
 	if err != nil {
 		if isMalformed(err) {
 			r.warn(warn.PartMalformed, warn.Omitted, fmt.Sprintf("sheet %q does not parse: it prints empty: %v", warn.Shown(sh.Name), err))
@@ -70,6 +70,11 @@ func (r *reader) worksheet(name string, sh *sheet.Sheet, index int, printed bool
 		}
 		return err
 	}
+	// The sheet's cells, drawings and setup are read into sh, which keeps
+	// no element of the tree, only strings: the elements are garbage once
+	// they are read, and leave the budget, so a book holds one sheet's
+	// elements at a time beside the strings it read.
+	defer release()
 	ws := &sheetReader{r: r, part: name, sh: sh, index: index, printed: printed}
 	return ws.read(root)
 }
