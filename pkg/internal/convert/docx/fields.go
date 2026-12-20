@@ -40,6 +40,94 @@ type field struct {
 	// read ([document.legacyResult]).
 	ff      *ooxml.Element
 	control *formfield.Control
+	// shows is set once the instruction of a MACROBUTTON or GOTOBUTTON
+	// field reaches its display text ([buttonText]), which prints; lead
+	// while the white space before that text is still skipped.
+	shows, lead bool
+}
+
+// maxButtonHead caps the instruction read to find the display text of a
+// MACROBUTTON or GOTOBUTTON field, its keyword and its first argument, a
+// macro or bookmark name. Anti-DoS guard, not spec-mandated: it keeps a
+// field split over many instrText runs from rescanning a long
+// instruction at each; Word's macro and bookmark names are far shorter.
+const maxButtonHead = 512
+
+// buttonText returns the display text of a MACROBUTTON (17.16.5.36) or
+// GOTOBUTTON (17.16.5.24) field instruction: what follows the keyword,
+// the first argument, a macro or bookmark name, quoted or not, and the
+// white space after it, as written, its inner spaces kept. ok is false
+// for another field, or while the instruction read so far ends before
+// the white space after the first argument.
+//
+// # Corpus evidence
+//
+//   - libreoffice/docx ooxmlexport/Unsupportedtextfields.docx: Word prints
+//     "Line 5" for GOTOBUTTON  l5 Line 5 at the margin, and "contacts
+//     ssss" for MACROBUTTON  AddToContacts contacts  ssss 60.01 points
+//     wide at 11 points, the advance of its two inner spaces; neither is
+//     a link.
+func buttonText(instr string) (string, bool) {
+	i := skipSpace(instr, 0)
+	j := i
+	for j < len(instr) && instr[j] != ' ' && instr[j] != '\t' {
+		j++
+	}
+	if kw := instr[i:j]; !strings.EqualFold(kw, "MACROBUTTON") && !strings.EqualFold(kw, "GOTOBUTTON") {
+		return "", false
+	}
+	i = skipSpace(instr, j)
+	if i == len(instr) {
+		return "", false
+	}
+	if instr[i] == '"' {
+		k := strings.IndexByte(instr[i+1:], '"')
+		if k < 0 {
+			return "", false
+		}
+		i += k + 2
+	} else {
+		for i < len(instr) && instr[i] != ' ' && instr[i] != '\t' {
+			i++
+		}
+	}
+	if i == len(instr) || instr[i] != ' ' && instr[i] != '\t' {
+		return "", false
+	}
+	return instr[skipSpace(instr, i):], true
+}
+
+// skipSpace returns the index of the first byte of s at or past i that
+// is neither a space nor a tab.
+func skipSpace(s string, i int) int {
+	for i < len(s) && (s[i] == ' ' || s[i] == '\t') {
+		i++
+	}
+	return i
+}
+
+// read adds a w:instrText's text to the instruction of f and returns
+// what of it prints: the display text of a MACROBUTTON or GOTOBUTTON
+// field ([buttonText]), "" for the instruction of any other.
+func (f *field) read(s string) string {
+	if !f.shows {
+		long := f.instr.Len() > maxButtonHead
+		f.instr.WriteString(s)
+		if long {
+			return ""
+		}
+		rest, ok := buttonText(f.instr.String())
+		if !ok {
+			return ""
+		}
+		f.shows, f.lead = true, true
+		s = rest
+	}
+	if f.lead {
+		s = strings.TrimLeft(s, " \t")
+		f.lead = s == ""
+	}
+	return s
 }
 
 // inTOC reports a run inside the result of an open TOC field (17.16.5.68).
@@ -69,10 +157,11 @@ func (s *story) top() *field {
 }
 
 // hiding reports whether run content is hidden: a field instruction is
-// being read, or the cached result of a field the converter computed.
+// being read, past the display text of a button field ([buttonText]), or
+// the cached result of a field the converter computed.
 func (s *story) hiding() bool {
 	for _, f := range s.open {
-		if !f.result || f.computed {
+		if !f.result && !f.shows || f.computed {
 			return true
 		}
 	}
@@ -89,6 +178,10 @@ func (d *document) fieldChar(s *story, c *ooxml.Element, st *css.Style, lang str
 	case "begin":
 		if len(s.open) >= maxOpenFields {
 			return
+		}
+		if f := s.top(); f != nil && f.shows {
+			// A field nested in a button's display text prints in it.
+			f.lead = false
 		}
 		s.open = append(s.open, &field{locked: fieldLocked(c), lang: lang, ff: c.Child(w, "ffData")})
 	case "separate":
@@ -117,6 +210,12 @@ func (d *document) fieldChar(s *story, c *ooxml.Element, st *css.Style, lang str
 // the converter computes.
 func (d *document) startResult(s *story, f *field, st *css.Style, sink *inlineSink) {
 	f.result = true
+	if f.shows {
+		// A button field prints its display text, whatever result it
+		// cached.
+		f.computed = true
+		return
+	}
 	instr := f.instr.String()
 	if hiddenField(instr) {
 		f.computed = true
@@ -143,8 +242,9 @@ func (d *document) startResult(s *story, f *field, st *css.Style, sink *inlineSi
 	}
 }
 
-// simpleField builds a w:fldSimple (17.16.19): its computed value, else
-// its cached result, a link for a HYPERLINK.
+// simpleField builds a w:fldSimple (17.16.19): its computed value or the
+// display text of a button field ([buttonText]), else its cached result,
+// a link for a HYPERLINK.
 func (d *document) simpleField(s *story, rp resolvedPara, ps *css.Style, lineMult float64, e *ooxml.Element, sink *inlineSink, depth int) {
 	instr := attrOr(e, "instr")
 	if hiddenField(instr) {
@@ -158,7 +258,15 @@ func (d *document) simpleField(s *story, rp resolvedPara, ps *css.Style, lineMul
 	if props.lang != nil {
 		lang = *props.lang
 	}
-	if v, ok := d.computeField(s, instr, lang, fieldLocked(e)); ok {
+	v, ok := buttonText(instr)
+	if ok {
+		if v == "" || boolOf(props.vanish) {
+			return
+		}
+	} else {
+		v, ok = d.computeField(s, instr, lang, fieldLocked(e))
+	}
+	if ok {
 		own := inlineOf(ps)
 		d.applyRun(&own, props, lineMult)
 		st := d.share(&own)

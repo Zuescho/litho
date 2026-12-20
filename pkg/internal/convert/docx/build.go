@@ -1965,6 +1965,9 @@ func (d *document) run(s *story, rp resolvedPara, ps *css.Style, lineMult float6
 		}
 	}
 	for _, c := range r.Kids() {
+		// shown is the display text of a button field an instrText holds
+		// ([buttonText]), set in the run as its text is.
+		var shown string
 		switch {
 		case c.Is(w, "fldChar"):
 			emit()
@@ -1972,16 +1975,21 @@ func (d *document) run(s *story, rp resolvedPara, ps *css.Style, lineMult float6
 			continue
 		case c.Is(w, "instrText"):
 			if f := s.top(); f != nil && !f.result {
-				f.instr.WriteString(c.Text)
+				shown = f.read(c.Text)
 			}
-			continue
+			if shown == "" {
+				continue
+			}
 		}
 		if hidden || s.hiding() {
 			continue
 		}
 		switch {
-		case c.Is(w, "t"):
-			t := wordText(c)
+		case c.Is(w, "t"), shown != "":
+			t := shown
+			if t == "" {
+				t = wordText(c)
+			}
 			if forced || !slots.split() {
 				buf.add(t)
 				break
