@@ -123,6 +123,18 @@ Never load embedded files, images, or binary streams into memory during parsing.
 - Every defensive cap is a named package-level const whose comment says it is an anti-DoS guard, not spec-mandated, and why its value is safe for real documents (see `maxPageTreeDepth`). No bare numeric limits, and no conceptual limit defined twice with divergent values.
 - A cap that bounds a resource a caller trades against what litho reads joins `models.Limits`, with a default equal to the const it replaces, a ceiling, and a test that lowers it through the public API. Code reads `Document.Limits` at run time, never the const. A cap derived from a budget keeps a documented relation to it (see `models.Limits`). A recursion guard that protects litho's own stack never joins it: no `recover` catches a Go stack overflow.
 
+### Cost and fallbacks
+
+litho works inside one envelope, `models.Limits`, and takes the cheapest path that fits it. Refusing a document is the last step, not the first.
+
+- **Fail last.** Before an operation refuses a document at a bound, it tries what costs less: release what is no longer needed, read by rows or by parts, keep intermediate bytes in the temporary directory, and only then lower the resolution of a picture or an effect. A bound with no cheaper path says so in its comment.
+- **The path depends on the document and the limits only.** Never on free memory, load, elapsed time or the timing of goroutines. A threshold is derived from `Limits`, so the same file under the same limits gives the same bytes on every machine (see [Deterministic output](#deterministic-output)).
+- **Change how, never what.** No content is dropped silently. What an operation leaves out or reduces, it reports: a `ConvertWarning`, a field of its report.
+- **Lossless before lossy.** A step that loses quality comes after every step that does not, and it is reported.
+- **A document under its bounds does not change.** A fallback acts only past a bound: adding one moves no byte of a document that fitted before.
+- **Abuse caps stay hard.** A cost cap bounds what a caller trades; an abuse cap protects the process. Decompression bombs, nesting depth, runaway counts and recursion guards refuse, as [Untrusted input](#untrusted-input) says. Say which of the two a new cap is.
+- **Measure it.** A fallback comes with a test that lowers its limit through the public API, and with the budget peak before and after (`make corpus-cost`).
+
 ### Panics and goroutines
 
 - Internal code never panics and never calls `recover()`. Every exported `pkg/pdf` entry point that processes document bytes installs a top-level `recover()` that logs the panic at Error and returns a wrapped sentinel.
