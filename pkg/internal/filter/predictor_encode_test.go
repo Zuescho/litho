@@ -3,6 +3,7 @@ package filter
 import (
 	"bytes"
 	"errors"
+	"io"
 	"testing"
 )
 
@@ -193,5 +194,85 @@ func TestWritePNGPredictorStopsOnWriterError(t *testing.T) {
 	}
 	if err := WritePNGPredictor(&buf, data[:7], 1, 8, 100); !errors.Is(err, ErrPredictorLayout) {
 		t.Fatalf("err = %v, want ErrPredictorLayout", err)
+	}
+}
+
+// TestPNGPredictorWriterMatchesEncodePNGPredictor pins that rows written to
+// a PNGPredictorWriter in pieces of any size, a row split across writes
+// among them, are predicted to the bytes EncodePNGPredictor returns, and
+// that the samples compress to what EncodeFlateSamples returns when they
+// are written twice through EncodeFlateSamplesFrom.
+func TestPNGPredictorWriterMatchesEncodePNGPredictor(t *testing.T) {
+	for _, tc := range []struct {
+		colors, bpc, columns, rows int
+	}{{1, 8, 7, 5}, {3, 8, 9, 40}, {4, 16, 5, 6}, {1, 1, 13, 6}, {32, 8, 2, 3}} {
+		rowBytes := (tc.columns*tc.colors*tc.bpc + 7) / 8
+		data := make([]byte, rowBytes*tc.rows)
+		for i := range data {
+			data[i] = byte(i*i/7 + i/rowBytes*3)
+		}
+		want, err := EncodePNGPredictor(data, tc.colors, tc.bpc, tc.columns)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, piece := range []int{1, 3, rowBytes, rowBytes + 1, len(data)} {
+			var buf bytes.Buffer
+			pw, err := NewPNGPredictorWriter(&buf, tc.colors, tc.bpc, tc.columns)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for off := 0; off < len(data); off += piece {
+				if _, err := pw.Write(data[off:min(off+piece, len(data))]); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := pw.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(buf.Bytes(), want) {
+				t.Errorf("%+v in pieces of %d: other bytes than EncodePNGPredictor", tc, piece)
+			}
+		}
+		rows := func(w io.Writer) error {
+			for off := 0; off < len(data); off += rowBytes {
+				if _, err := w.Write(data[off : off+rowBytes]); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+		for _, predictFirst := range []bool{false, true} {
+			wantEnc, wantParms, wantFits, err := EncodeFlateSamples(data, tc.columns, tc.colors, tc.bpc, -1, 0, predictFirst)
+			if err != nil {
+				t.Fatal(err)
+			}
+			enc, parms, fits, err := EncodeFlateSamplesFrom(rows, func(w io.Writer) error {
+				pw, err := NewPNGPredictorWriter(w, tc.colors, tc.bpc, tc.columns)
+				if err != nil {
+					return err
+				}
+				if err := rows(pw); err != nil {
+					return err
+				}
+				return pw.Close()
+			}, tc.columns, tc.colors, tc.bpc, -1, 0, predictFirst)
+			if err != nil || fits != wantFits || !bytes.Equal(enc, wantEnc) || (parms == nil) != (wantParms == nil) {
+				t.Errorf("%+v predictFirst %t: EncodeFlateSamplesFrom differs from EncodeFlateSamples (err %v)", tc, predictFirst, err)
+			}
+		}
+	}
+	var buf bytes.Buffer
+	pw, err := NewPNGPredictorWriter(&buf, 1, 8, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pw.Write([]byte{1, 2, 3, 4, 5}); err != nil {
+		t.Fatal(err)
+	}
+	if err := pw.Close(); !errors.Is(err, ErrPredictorLayout) {
+		t.Errorf("Close after a partial row: %v, want ErrPredictorLayout", err)
+	}
+	if _, err := NewPNGPredictorWriter(&buf, 1, 3, 4); !errors.Is(err, ErrPredictorLayout) {
+		t.Errorf("3 bits: %v, want ErrPredictorLayout", err)
 	}
 }

@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+
+	"github.com/gotenberg/litho/pkg/internal/intconv"
 )
 
 // maxPredictorColors caps the Colors a predictor encode accepts. Not a DoS
@@ -84,29 +86,112 @@ func predictorRowBytes(n, colors, bpc, columns int) (int, error) {
 // writePNGPredicted writes the predicted rows of data, whose layout
 // predictorRowBytes checked, to w.
 func writePNGPredicted(w io.Writer, data []byte, colors, bpc, rowBytes int) error {
-	bpp := max((colors*bpc+7)/8, 1)
-	rows := len(data) / rowBytes
+	p := newRowPredictor(colors, bpc, rowBytes)
 	prev := make([]byte, rowBytes)
-	// Each candidate holds its filter-type byte before the filtered row, so
-	// the chosen one is written in one call.
-	var candidates [5][]byte
-	for ft := range candidates {
-		candidates[ft] = make([]byte, rowBytes+1)
-		candidates[ft][0] = byte(ft) //nolint:gosec // ft ranges over the five PNG filter types.
-	}
-	for r := range rows {
+	for r := range len(data) / rowBytes {
 		cur := data[r*rowBytes : (r+1)*rowBytes]
-		best, bestScore := 0, -1
-		for ft := range candidates {
-			score := predictRow(candidates[ft][1:], cur, prev, bpp, byte(ft)) //nolint:gosec // ft ranges over the five PNG filter types.
-			if bestScore < 0 || score < bestScore {
-				best, bestScore = ft, score
-			}
-		}
-		if _, err := w.Write(candidates[best]); err != nil {
+		if err := p.write(w, cur, prev); err != nil {
 			return err
 		}
 		prev = cur
+	}
+	return nil
+}
+
+// rowPredictor chooses and writes the PNG filter of one row at a time.
+type rowPredictor struct {
+	bpp int
+	// Each candidate holds its filter-type byte before the filtered row, so
+	// the chosen one is written in one call.
+	candidates [5][]byte
+}
+
+// newRowPredictor returns a rowPredictor for rows of rowBytes bytes of
+// samples of colors components at bpc bits.
+func newRowPredictor(colors, bpc, rowBytes int) *rowPredictor {
+	p := &rowPredictor{bpp: max((colors*bpc+7)/8, 1)}
+	for ft := range p.candidates {
+		p.candidates[ft] = make([]byte, rowBytes+1)
+		p.candidates[ft][0] = byte(ft) //nolint:gosec // ft ranges over the five PNG filter types.
+	}
+	return p
+}
+
+// write writes to w the row cur, whose previous row is prev, through the
+// filter whose output has the least score.
+func (p *rowPredictor) write(w io.Writer, cur, prev []byte) error {
+	best, bestScore := 0, -1
+	for ft := range p.candidates {
+		score := predictRow(p.candidates[ft][1:], cur, prev, p.bpp, byte(ft)) //nolint:gosec // ft ranges over the five PNG filter types.
+		if bestScore < 0 || score < bestScore {
+			best, bestScore = ft, score
+		}
+	}
+	_, err := w.Write(p.candidates[best])
+	return err
+}
+
+// PNGPredictorWriter predicts the bytes written to it a row at a time and
+// writes the result to another writer: the bytes [WritePNGPredictor] writes
+// for the same rows, however the writes split them. It holds two rows.
+type PNGPredictorWriter struct {
+	w         io.Writer
+	p         *rowPredictor
+	cur, prev []byte
+	fill      int
+}
+
+// NewPNGPredictorWriter returns a [PNGPredictorWriter] writing to w rows of
+// columns samples of colors components at bpc bits, with the layouts
+// [EncodePNGPredictor] accepts.
+func NewPNGPredictorWriter(w io.Writer, colors, bpc, columns int) (*PNGPredictorWriter, error) {
+	switch bpc {
+	case 1, 2, 4, 8, 16:
+	default:
+		return nil, fmt.Errorf("%w: BitsPerComponent %d", ErrPredictorLayout, bpc)
+	}
+	if colors < 1 || colors > maxPredictorColors {
+		return nil, fmt.Errorf("%w: Colors %d", ErrPredictorLayout, colors)
+	}
+	// colors*bpc is at most 512, so a row of columns samples overflows no
+	// int once columns is held to what one row of 64 bits can count.
+	if columns < 1 || int64(columns) > (1<<62)/int64(colors*bpc) {
+		return nil, fmt.Errorf("%w: Columns %d", ErrPredictorLayout, columns)
+	}
+	rowBytes := intconv.Clamp((int64(columns)*int64(colors*bpc) + 7) / 8)
+	return &PNGPredictorWriter{
+		w: w, p: newRowPredictor(colors, bpc, rowBytes),
+		cur: make([]byte, rowBytes), prev: make([]byte, rowBytes),
+	}, nil
+}
+
+// Write predicts each row b completes and writes it, and returns the first
+// error the underlying writer returns.
+func (pw *PNGPredictorWriter) Write(b []byte) (int, error) {
+	n := 0
+	for len(b) > 0 {
+		k := copy(pw.cur[pw.fill:], b)
+		pw.fill += k
+		b = b[k:]
+		n += k
+		if pw.fill < len(pw.cur) {
+			break
+		}
+		if err := pw.p.write(pw.w, pw.cur, pw.prev); err != nil {
+			return n, err
+		}
+		pw.cur, pw.prev = pw.prev, pw.cur
+		pw.fill = 0
+	}
+	return n, nil
+}
+
+// Close reports [ErrPredictorLayout] when the bytes written end inside a
+// row, which [EncodePNGPredictor] refuses too. It does not close the
+// underlying writer.
+func (pw *PNGPredictorWriter) Close() error {
+	if pw.fill != 0 {
+		return fmt.Errorf("%w: %d bytes past the last whole row", ErrPredictorLayout, pw.fill)
 	}
 	return nil
 }

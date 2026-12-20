@@ -79,8 +79,24 @@ func CompressFlateFrom(write func(io.Writer) error, limit int) ([]byte, bool, er
 // decoded from a JPEG or JPEG 2000 photograph, which the prediction holds in
 // fewer bytes; the result is the same in either order.
 func EncodeFlateSamples(samples []byte, width, comps, bpc, limit, parmsCost int, predictFirst bool) ([]byte, ast.PdfDict, bool, error) {
+	return EncodeFlateSamplesFrom(func(w io.Writer) error {
+		_, err := w.Write(samples)
+		return err
+	}, func(w io.Writer) error {
+		return WritePNGPredictor(w, samples, comps, bpc, width)
+	}, width, comps, bpc, limit, parmsCost, predictFirst)
+}
+
+// EncodeFlateSamplesFrom is [EncodeFlateSamples] over samples that write
+// writes and that predict writes predicted, each called at most once and
+// stopping at the first error it is handed. A caller that cannot hold the
+// samples produces them twice, once for each, and the result is the bytes
+// EncodeFlateSamples returns for the same samples: zlib's output depends on
+// the bytes alone, and a [PNGPredictorWriter] predicts as
+// [WritePNGPredictor] does.
+func EncodeFlateSamplesFrom(write, predict func(io.Writer) error, width, comps, bpc, limit, parmsCost int, predictFirst bool) ([]byte, ast.PdfDict, bool, error) {
 	plainOf := func(limit int) ([]byte, bool, error) {
-		plain, fits, err := CompressFlate(samples, limit)
+		plain, fits, err := CompressFlateFrom(write, limit)
 		if err != nil {
 			return nil, false, fmt.Errorf("compressing the samples: %w", err)
 		}
@@ -89,9 +105,7 @@ func EncodeFlateSamples(samples []byte, width, comps, bpc, limit, parmsCost int,
 	// The rows are predicted as the compressor takes them, so a compression
 	// that stops at its limit stops the prediction with it.
 	packedOf := func(limit int) ([]byte, bool, error) {
-		packed, fits, err := CompressFlateFrom(func(w io.Writer) error {
-			return WritePNGPredictor(w, samples, comps, bpc, width)
-		}, limit)
+		packed, fits, err := CompressFlateFrom(predict, limit)
 		if err != nil {
 			return nil, false, fmt.Errorf("compressing the predicted samples: %w", err)
 		}
