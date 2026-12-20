@@ -79,12 +79,19 @@ func applyEncryption(ctx context.Context, alloc *writer.ObjAllocator, trailer as
 }
 
 // EncryptPendingObjects encrypts all string and stream objects in the allocator.
+//
+// The objects are taken in object-number order, and a dictionary's entries in
+// key order (see [encryptDict]): AES draws a random initialization vector for
+// every string and stream (ISO 32000-1, 7.6.2, Algorithm 1), so the order of
+// the draws is the document's, never a map's, and a fixed random source
+// writes the same bytes on every run.
 func EncryptPendingObjects(ctx context.Context, alloc *writer.ObjAllocator, enc *crypto.Encryptor) error {
-	for objNum, obj := range alloc.Pending() {
+	pending := alloc.Pending()
+	for _, objNum := range slices.Sorted(maps.Keys(pending)) {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		encrypted, err := encryptObject(ctx, obj, enc, objNum, 0)
+		encrypted, err := encryptObject(ctx, pending[objNum], enc, objNum, 0)
 		if err != nil {
 			return fmt.Errorf("encrypting object %d: %w", objNum, err)
 		}
@@ -223,7 +230,7 @@ func isParameters(p ast.PdfObject) bool {
 	return p != nil && !isNull
 }
 
-// encryptDict encrypts string values within a dictionary.
+// encryptDict encrypts string values within a dictionary, in key order.
 //
 // The /Contents of a signature dictionary stays in the clear: ISO 32000-2,
 // 7.6.2 lists it among the strings encryption does not apply to, since the
@@ -243,7 +250,8 @@ func isParameters(p ast.PdfObject) bool {
 func encryptDict(ctx context.Context, d ast.PdfDict, enc *crypto.Encryptor, objNum, genNum int) (ast.PdfDict, error) {
 	signature := parser.IsSignatureDict(d)
 	result := make(ast.PdfDict, len(d))
-	for k, v := range d {
+	for _, k := range slices.Sorted(maps.Keys(d)) {
+		v := d[k]
 		if signature && k == "Contents" {
 			result[k] = v
 			continue
