@@ -101,6 +101,13 @@ func (im *Images) convertPixels(ctx context.Context, label ast.PdfName, stream a
 	} else if ok {
 		return out, ImageConverted, nil
 	}
+	// Held whole, the samples padded to the image's rows and the converted
+	// ones each stay within the stream budget, as they do read by rows:
+	// past it, a short stream of many components would pad to up to 64
+	// bytes a pixel of the pixel budget.
+	if im.wholePastStreamBudget(w64, h64, sp.comps, bpc) {
+		return im.convertPixelsByRows(ctx, label, stream, sp, resources, page, inline, w64, h64)
+	}
 	raw, err := readRawSamples(ctx, im.doc, stream, width, height, sp.comps, bpc)
 	if err != nil {
 		return stream, ImageUnchanged, fmt.Errorf("%w: %w", ErrImageNotConverted, err)
@@ -191,11 +198,36 @@ func (im *Images) imageSides(ctx context.Context, dict ast.PdfDict) (int64, int6
 	return int64(w), int64(h), int64(w) > im.doc.Limits().MaxImagePixels/int64(h), nil
 }
 
+// wholePastStreamBudget reports whether converting an image of w x h
+// pixels of comps components at bpc bits whole would hold its samples,
+// padded to its rows, or the converted ones past the stream budget,
+// models.Limits.MaxStreamBytes, which [Images.convertPixelsByRows] holds
+// them to.
+func (im *Images) wholePastStreamBudget(w, h int64, comps, bpc int) bool {
+	outBytes := int64(1)
+	switch bpc {
+	case 1, 2, 4, 8:
+	case 16:
+		outBytes = 2
+	default:
+		return false // a depth Table 89 does not permit is refused as it is read
+	}
+	maxStream := im.doc.Limits().MaxStreamBytes
+	rowBytes := (w*int64(comps*bpc) + 7) / 8 // fits int: comps <= 32 (maxImageComponents), bpc <= 16 (the switch above); in int64, w <= MaxImagePixels
+	pixelBytes := int64(im.cfg.Components) * outBytes
+	return rowBytes > maxStream/h || w*pixelBytes > maxStream/h // in int64: w <= MaxImagePixels, Components <= 32 (NewImages)
+}
+
 // pastBudget returns the error of an image of w x h pixels refused at the
-// pixel budget, why naming what keeps it from being read by rows.
+// pixel budget, why naming what keeps it from being read by rows. An image
+// within the pixel budget comes to be read by rows for the bytes it would
+// hold whole ([Images.wholePastStreamBudget]), and its error says so.
 func (im *Images) pastBudget(w, h int64, why string) error {
 	if why != "" {
 		why = ", " + why
+	}
+	if lim := im.doc.Limits(); w > 0 && h > 0 && w <= lim.MaxImagePixels/h {
+		return fmt.Errorf("%w: %dx%d pixels, held whole past the stream budget of %d bytes%s", ErrImageNotConverted, w, h, lim.MaxStreamBytes, why)
 	}
 	return fmt.Errorf("%w: %dx%d pixels, past the image budget of %d%s", ErrImageNotConverted, w, h, im.doc.Limits().MaxImagePixels, why)
 }

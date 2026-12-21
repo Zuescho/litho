@@ -176,3 +176,27 @@ func TestConvertPixelsByRows_NeverHoldsTheImage(t *testing.T) {
 		t.Errorf("by rows allocated %d bytes, want under the %d converted bytes and a quarter of the whole conversion's", rows, w*h*4)
 	}
 }
+
+// TestConvertPixels_HoldsNoWholeImagePastTheStreamBudget pins that an image
+// within the pixel budget whose samples, padded to its rows, or converted
+// ones would pass the stream budget is converted by rows, which holds them
+// to it: a 1,024 by 1,024 RGB image of 16 bits and one byte of data once
+// padded to 6 MiB and converted to 8 MiB under a stream budget of 1 MiB,
+// and twelve colorants of 16 bits at the default pixel budget to 2.4 GB.
+//
+// Not parallel, so no other test allocates while the heap is measured.
+func TestConvertPixels_HoldsNoWholeImagePastTheStreamBudget(t *testing.T) {
+	const w, h = 1024, 1024
+	p := newTestPage(w, h, imageStream(w, h, familyRGB, 16, []byte{0x80}, nil))
+	runtime.GC()
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	outcome, err, _ := p.convertUnder(t, models.Limits{MaxStreamBytes: 1 << 20})
+	runtime.ReadMemStats(&after)
+	if outcome != ImageUnchanged || !errors.Is(err, ErrImageNotConverted) || !strings.Contains(err.Error(), "held whole past the stream budget") {
+		t.Errorf("%v, %v; want unchanged, ErrImageNotConverted past the stream budget", outcome, err)
+	}
+	if n := after.TotalAlloc - before.TotalAlloc; n > 1<<20 {
+		t.Errorf("refusing it allocated %d bytes", n)
+	}
+}
