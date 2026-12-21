@@ -113,12 +113,14 @@ func WithPassword(password string) OpenOption {
 // CropBox. A page that a photograph or a drawing covers as much goes to the
 // engine too.
 //
-// A page that shows one image within the MaxImagePixels of [WithLimits]
-// hands the engine that image, decoded at its own size. A page of several
-// images, such as a scan stored as strips or tiles, or of one image past that
-// budget, or an inline image or one drawn by a form XObject, hands it the
-// page drawn whole at 300 dpi over white paper, or at the lower resolution that fits MaxRenderPixels, as [Reader.RenderPage]
-// draws it. A page whose drawing leaves an image out fails with
+// The engine gets the page as a reader sees it. A page that shows one image,
+// upright and within the MaxImagePixels of [WithLimits], hands the engine that
+// image, decoded at its own size. A page of several images, such as a scan
+// stored as strips or tiles, or of one image past that budget, one that the
+// page's /Rotate or its own placement turns or mirrors, an inline image or one
+// drawn by a form XObject, hands it the page drawn whole at 300 dpi over white
+// paper, or at the lower resolution that fits MaxRenderPixels, as
+// [Reader.RenderPage] draws it. A page whose drawing leaves an image out fails with
 // [ErrOCRFailed].
 //
 // The page's own content decides whether it is a scan: text an annotation

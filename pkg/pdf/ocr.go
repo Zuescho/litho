@@ -55,9 +55,31 @@ func shownPictures(pictures []graphics.ImageBox, crop [4]float64) []graphics.Ima
 	return shown
 }
 
+// ocrUprightSkew is the slope, against the page's edges as a reader sees them,
+// up to which a picture's sides still count as upright: a tenth, about six
+// degrees. Not spec-mandated: a deskewed scan is set a degree or two askew, and
+// a quarter turn or a mirror is far past it.
+const ocrUprightSkew = 0.1
+
+// upright reports whether an image ctm places on a page turned clockwise by
+// rotate degrees shows as its samples are stored: unturned and unmirrored, its
+// first row at the top. An image's first row lies along the top of the unit
+// square (ISO 32000-1, 8.9.5.2), so both diagonal terms are positive once the
+// page is turned (7.7.3.3, Table 30). ctm is the whole matrix in force: a
+// negative height inside a content stream that flips the page's y axis is
+// upright, and one on its own shows the image upside down.
+func upright(ctm [6]float64, rotate int) bool {
+	// The image's width and height as vectors on the page.
+	wx, wy, hx, hy := ctm[0], ctm[1], ctm[2], ctm[3]
+	for range (rotate%360 + 360) % 360 / 90 {
+		wx, wy, hx, hy = wy, -wx, hy, -hx
+	}
+	return wx > 0 && hy > 0 && math.Abs(wy) <= ocrUprightSkew*wx && math.Abs(hx) <= ocrUprightSkew*hy
+}
+
 // runOCR hands the OCR engine what a scanned page shows. A page that draws
-// one image within [models.Limits.MaxImagePixels] hands over that image,
-// decoded. A page of several images, strips or tiles of one scan, of an
+// one image, [upright], within [models.Limits.MaxImagePixels] hands over that
+// image, decoded. A page of several images, of one turned or mirrored, strips or tiles of one scan, of an
 // image past the budget, or of one the page's own /XObject resources do not
 // name, an inline image or a form's, hands over the page drawn whole at
 // [ocrDPI] (see [Reader.ocrRender]), every image placed by its transform and
@@ -67,7 +89,7 @@ func shownPictures(pictures []graphics.ImageBox, crop [4]float64) []graphics.Ima
 // the engine would read it a second time.
 func (r *Reader) runOCR(ctx context.Context, pg *document.Page, pictures []graphics.ImageBox, withoutAnnotations bool) (string, error) {
 	name := ""
-	if shown := shownPictures(pictures, boxToRect(pg.ViewedBox())); len(shown) == 1 && shown[0].FormDepth == 0 && shown[0].Name != graphics.InlineImageName {
+	if shown := shownPictures(pictures, boxToRect(pg.ViewedBox())); len(shown) == 1 && shown[0].FormDepth == 0 && shown[0].Name != graphics.InlineImageName && upright(shown[0].CTM, pg.Rotate) {
 		budget := limits.WithDefaults(r.doc.Limits()).MaxImagePixels
 		for _, listed := range pdfimage.ExtractImages(ctx, r.doc, pg) {
 			if area := int64(listed.Width) * int64(listed.Height); listed.Filename == shown[0].Name && area > 0 && area <= budget {

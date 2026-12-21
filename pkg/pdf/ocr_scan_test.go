@@ -116,3 +116,48 @@ func TestOCR_AScanIsWhatItsPicturesCover(t *testing.T) {
 		})
 	}
 }
+
+// TestOCR_ALoneScanReachesTheEngineAsTheReaderSeesIt pins when a page of one
+// image hands over the image itself: only when the page's /Rotate and the
+// image's placement together show it as it is stored. Turned or mirrored, the
+// page is drawn instead.
+func TestOCR_ALoneScanReachesTheEngineAsTheReaderSeesIt(t *testing.T) {
+	t.Parallel()
+	const image, drawn = "20x20", "834x834"
+	for _, tc := range []struct {
+		name   string
+		rotate int
+		place  string
+		want   string
+	}{
+		{"upright", 0, "200 0 0 200 0 0 cm", image},
+		{"upright, wider than high", 0, "200 0 0 120 0 0 cm", image},
+		{"a degree askew", 0, "200 3.5 -3.5 200 0 0 cm", image},
+		{"/Rotate 90", 90, "200 0 0 200 0 0 cm", drawn},
+		{"/Rotate 180", 180, "200 0 0 200 0 0 cm", drawn},
+		{"/Rotate 270", 270, "200 0 0 200 0 0 cm", drawn},
+		{"/Rotate 360", 360, "200 0 0 200 0 0 cm", image},
+		{"turned by its matrix", 0, "0 200 -200 0 200 0 cm", drawn},
+		{"/Rotate 90 cancelled by the matrix", 90, "0 200 -200 0 200 0 cm", image},
+		{"/Rotate -90 cancelled by the matrix", -90, "0 -200 200 0 0 200 cm", image},
+		{"/Rotate 180 cancelled by the matrix", 180, "-200 0 0 -200 200 200 cm", image},
+		{"/Rotate 90 doubled by the matrix", 90, "0 -200 200 0 0 200 cm", drawn},
+		{"mirrored left to right", 0, "-200 0 0 200 200 0 cm", drawn},
+		{"a negative height alone, upside down", 0, "200 0 0 -200 0 200 cm", drawn},
+		{"a negative height on a page that runs top down", 0, "1 0 0 -1 0 200 cm 200 0 0 -200 0 200 cm", image},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ctx := context.Background()
+			data := picturePagePDF(fmt.Sprintf("/MediaBox [0 0 200 200] /Rotate %d", tc.rotate), "q "+tc.place+" /Gray Do Q")
+			r, err := Open(ctx, bytes.NewReader(data), int64(len(data)), WithOCREngine(&sizeOCR{}))
+			if err != nil {
+				t.Fatalf("Open: %v", err)
+			}
+			defer r.Close()
+			if text, err := r.ExtractText(ctx, 1); err != nil || text != tc.want {
+				t.Errorf("ExtractText = %q, %v; want %q", text, err, tc.want)
+			}
+		})
+	}
+}
