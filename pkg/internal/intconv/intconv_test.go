@@ -66,3 +66,40 @@ func TestAtoi(t *testing.T) {
 		}
 	}
 }
+
+// TestMulRefusesWhatAnIntCannotHold pins Mul at the 32-bit bound as well as
+// at the platform's: the products a 32-bit int wraps on, 0xFFFF x 0xFFFF
+// among them, are refused there, and a 64-bit build checks that bound
+// through mulWithin.
+func TestMulRefusesWhatAnIntCannotHold(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		factors      []int
+		want         int64
+		ok32, okHere bool
+	}{
+		{nil, 1, true, true},
+		{[]int{0, math.MaxInt32}, 0, true, true},
+		{[]int{math.MaxInt32, 0}, 0, true, true},
+		{[]int{1 << 15, 1 << 16}, 1 << 31, false, true},
+		{[]int{46340, 46340}, 46340 * 46340, true, true},
+		{[]int{46341, 46341}, 46341 * 46341, false, true},
+		{[]int{0xFFFF, 0xFFFF}, 0xFFFF * 0xFFFF, false, true},
+		{[]int{1 << 10, 1 << 10, 1 << 10, 2}, 1 << 31, false, true},
+		{[]int{1 << 10, 1 << 10, 1 << 10}, 1 << 30, true, true},
+		{[]int{-1, 2}, 0, false, false},
+		{[]int{2, -1}, 0, false, false},
+		{[]int{math.MaxInt, 2}, 0, false, false},
+	} {
+		got, ok := mulWithin(math.MaxInt32, tc.factors)
+		if ok != tc.ok32 || (ok && int64(got) != tc.want) || (!ok && got != 0) {
+			t.Errorf("mulWithin(MaxInt32, %v) = %d, %t; want %d, %t", tc.factors, got, ok, tc.want, tc.ok32)
+		}
+		okHere := tc.okHere && (tc.ok32 || math.MaxInt > math.MaxInt32)
+		got, ok = Mul(tc.factors...)
+		if ok != okHere || (ok && int64(got) != tc.want) || (!ok && got != 0) {
+			t.Errorf("Mul(%v) = %d, %t; want %d, %t", tc.factors, got, ok, tc.want, okHere)
+		}
+	}
+}

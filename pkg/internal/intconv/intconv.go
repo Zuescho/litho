@@ -60,3 +60,33 @@ func Atoi32(s string) (int, error) {
 	v, err := strconv.ParseInt(s, 10, 32)
 	return int(v), err // fits int: parsed at 32 bits
 }
+
+// Mul returns the product of factors and true when every factor is
+// non-negative and the product fits int; otherwise it returns 0 and false.
+// The product of no factors is 1.
+//
+// A size made of several values read from a file, a width times a height
+// times a channel count, wraps where int is 32 bits and not where it is 64:
+// the same document then allocates a short buffer, or slices at a wrong
+// offset, on one platform alone. Mul refuses on both the product a 32-bit
+// int cannot hold, so a caller that checks its result against its own
+// bounds afterwards decides alike on every platform up to that width.
+func Mul(factors ...int) (int, bool) {
+	return mulWithin(math.MaxInt, factors)
+}
+
+// mulWithin is [Mul] with its bound stated, so a test on a 64-bit platform
+// can check the 32-bit one.
+func mulWithin(limit int, factors []int) (int, bool) {
+	p := 1
+	for _, f := range factors {
+		if f < 0 {
+			return 0, false
+		}
+		if f != 0 && p > limit/f {
+			return 0, false
+		}
+		p *= f
+	}
+	return p, true
+}
