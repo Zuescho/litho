@@ -29,13 +29,13 @@ func matchTransparency(v compliance.Violation) bool {
 // appearances, Type 3 glyph descriptions, resources no content draws, and the
 // pages flattening refuses.
 //
-// Setting a /CA or /ca under 1, a blend mode other than Normal or Compatible,
-// or a soft mask opaque changes what a page shows, so it does so in
-// aggressive mode only. A run that keeps what a page shows
-// ([Options.PreserveContent]) leaves those keys, and an image's /SMask, as
-// they are, and their violations of ISO 19005-1, 6.4 stay in the residual;
-// it removes a transparency /Group in both modes. A key that already holds
-// the opaque value is left as it is in either mode.
+// It removes a transparency /Group in both modes, and in aggressive mode sets
+// every /CA or /ca under 1, blend mode other than Normal or Compatible, soft
+// mask and image /SMask opaque. A run that keeps what a page shows
+// ([Options.PreserveContent]) sets them opaque only where that alters nothing
+// a reader sees ([opaqueWhereUnseen]), and leaves them as they are elsewhere,
+// their violations of ISO 19005-1, 6.4 in the residual. A key that already
+// holds the opaque value is left as it is in either mode.
 //
 // # Corpus evidence
 //
@@ -54,18 +54,52 @@ func fixTransparency(ctx context.Context, alloc *writer.ObjAllocator, doc *docum
 	if err != nil {
 		return nil, fmt.Errorf("getting pages: %w", err)
 	}
+	entries := pageTreeEntries(ctx, alloc, doc, pages)
+	if !opts.PreserveContent {
+		n, err := opaqueEntries(ctx, alloc, doc, entries, &opaqueWalk{})
+		if err != nil || n == 0 {
+			return nil, err
+		}
+		return []string{normalizedLine(n)}, nil
+	}
+	var lines []string
+	groups, err := opaqueEntries(ctx, alloc, doc, entries, &opaqueWalk{groupsOnly: true})
+	if err != nil {
+		return nil, err
+	}
+	if groups > 0 {
+		lines = append(lines, fmt.Sprintf("removed %d transparency group(s)", groups))
+	}
+	n, err := opaqueWhereUnseen(ctx, alloc, doc, entries)
+	if err != nil {
+		return nil, err
+	}
+	if n > 0 {
+		lines = append(lines, normalizedLine(n))
+	}
+	return lines, nil
+}
 
+// normalizedLine is the report line of n transparency properties set opaque.
+func normalizedLine(n int) string {
+	return fmt.Sprintf("normalized %d transparency properties to opaque (CA/ca=1.0, BM=Normal, SMask=None)", n)
+}
+
+// opaqueEntries sets opaque the transparency of the pages of entries, as
+// [fixTransparency] describes, walk saying which of it, and returns how many
+// properties it changed.
+func opaqueEntries(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, entries []annotPageEntry, walk *opaqueWalk) (int, error) {
 	var totalFixed int
 
-	// Shared across the whole document. An object repaired once must never be
+	// Shared across the walk. An object repaired once must never be
 	// rebuilt from the stale original and written again: the second write would
 	// discard the first repair. Appearance streams are shared between
 	// annotations, and one form can be declared by several pages.
-	walk := &opaqueWalk{seen: make(map[int]bool), keep: opts.PreserveContent}
+	walk.seen = make(map[int]bool)
 
-	for _, entry := range pageTreeEntries(ctx, alloc, doc, pages) {
+	for _, entry := range entries {
 		if err := ctx.Err(); err != nil {
-			return nil, err
+			return 0, err
 		}
 
 		// The page object owns its own /Group, and an /ExtGState stored
@@ -122,24 +156,19 @@ func fixTransparency(ctx context.Context, alloc *writer.ObjAllocator, doc *docum
 		}
 	}
 
-	if totalFixed == 0 {
-		return nil, nil
-	}
-
-	if walk.keep {
-		// Only transparency groups were removed: the keys that would draw
-		// otherwise set opaque stay.
-		return []string{fmt.Sprintf("removed %d transparency group(s)", totalFixed)}, nil
-	}
-	return []string{fmt.Sprintf("normalized %d transparency properties to opaque (CA/ca=1.0, BM=Normal, SMask=None)", totalFixed)}, nil
+	return totalFixed, nil
 }
 
-// opaqueWalk is what one walk of [fixTransparency] shares: seen, the objects
-// it reached, and keep, set when the run may not change what a page shows
-// ([Options.PreserveContent]).
+// opaqueWalk is what one walk of [opaqueEntries] shares. Its zero value sets
+// every transparency it reaches opaque.
 type opaqueWalk struct {
+	// seen holds the objects the walk reached.
 	seen map[int]bool
-	keep bool
+	// groupsOnly removes transparency groups and changes nothing else.
+	groupsOnly bool
+	// states, when not nil, sets opaque only the graphics states no content
+	// applies, and leaves images as they are.
+	states *appliedStates
 }
 
 // fixPatternTransparency fixes transparency in the resources of every pattern a
@@ -386,7 +415,7 @@ func fixResourceTransparency(ctx context.Context, doc *document.Document, alloc 
 		return 0, 0, false
 	}
 
-	fixed, pending, dirty := fixExtGStateDict(ctx, doc, alloc, res, owner, walk.keep)
+	fixed, pending, dirty := fixExtGStateDict(ctx, doc, alloc, res, owner, walk)
 	fixed += fixXObjectTransparency(ctx, doc, alloc, res, walk, depth)
 	fixed += fixPatternTransparency(ctx, doc, alloc, res, walk, depth)
 	fixed += fixType3FontTransparency(ctx, doc, alloc, res, walk, depth)
@@ -513,8 +542,8 @@ func fixType3CharProcTransparency(ctx context.Context, doc *document.Document, a
 //     this rebuilt their indirect /Resources from the parsed copy.
 //   - pdfjs bug1019475_1, issue14864, issue14982, issue18894: the same at
 //     PDF/A-1b, 8 pages of issue14864 among them.
-func fixExtGStateDict(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, resources ast.PdfDict, owner ast.PdfDict, keep bool) (int, int, bool) {
-	if keep {
+func fixExtGStateDict(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, resources ast.PdfDict, owner ast.PdfDict, walk *opaqueWalk) (int, int, bool) {
+	if walk.groupsOnly {
 		return 0, 0, false
 	}
 	// Start from the owner's /Resources as queued, not the walk's parsed copy:
@@ -558,6 +587,9 @@ func fixExtGStateDict(ctx context.Context, doc *document.Document, alloc *writer
 		var gsRef ast.PdfIndirectRef
 		if ref, ok := gsEntry.(ast.PdfIndirectRef); ok {
 			gsRef = ref
+		}
+		if walk.states.applied(gsName, gsRef.ObjectNum) {
+			continue
 		}
 
 		// Alloc-aware for the same reason, and this is the load-bearing one:
@@ -727,7 +759,7 @@ func fixXObjectTransparency(ctx context.Context, doc *document.Document, alloc *
 
 		switch string(subtype) {
 		case "Image":
-			if _, ok := stream.Dict["SMask"]; ok && !walk.keep {
+			if _, ok := stream.Dict["SMask"]; ok && !walk.groupsOnly && walk.states == nil {
 				delete(newDict, "SMask")
 				modified = true
 				fixed++

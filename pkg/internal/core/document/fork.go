@@ -91,6 +91,23 @@ func (d *Document) Fork() *Document {
 	return f
 }
 
+// ForkStaged returns a fork of d ([Document.Fork]) that reads the objects of
+// staged, by object number, in place of those d holds there: the document a
+// writer that queued them would write, read before it writes it. A stream
+// among them holds its data as the file would once decrypted, which is how a
+// writer queues one. The fork keeps a map of its own; the objects are shared,
+// and the caller must not modify them while the fork is read.
+func (d *Document) ForkStaged(staged map[int]ast.PdfObject) *Document {
+	f := d.Fork()
+	objects := make(map[int]ast.PdfObject, len(staged))
+	if held := d.promoted.Load(); held != nil {
+		maps.Copy(objects, *held)
+	}
+	maps.Copy(objects, staged)
+	f.promoted.Store(&objects)
+	return f
+}
+
 // forkIndex copies the trailer dictionaries of idx, each distinct dictionary
 // once, so two fields naming one dictionary in idx name one copy. A file with
 // one cross-reference section has one trailer, which the parse stores in all

@@ -481,14 +481,14 @@ func (w *Writer) dropInvisiblePaint(ctx context.Context, method string) (undo fu
 // otherwise, as [Writer.FlattenTransparency] does before it flattens: it
 // writes the edits queued on the Writer first, then the drawing
 // ([Writer.bakeAnnotations]). ISO 19005-1, 6.4 forbids the transparency, and
-// what flattening leaves stays a violation, or is set opaque in aggressive
-// mode: a constant alpha of 0 then paints solid and a Multiply highlight
-// hides the text it marks. Drawn into the page,
-// the annotation is composited with what lies under it, and keeps its
-// dictionary with an appearance that paints nothing. An annotation a viewer
-// does not display loses its appearance with nothing drawn. lines says what
-// it did, for [models.RemediationReport.Fixed], and undo puts the Writer back
-// as it was. When it draws nothing it leaves the Writer as it was.
+// what flattening leaves stays a violation, or is set opaque where that
+// alters nothing seen, or in aggressive mode: a constant alpha of 0 then
+// paints solid and a Multiply highlight hides the text it marks. Drawn into
+// the page, the annotation is composited with what lies under it, and keeps
+// its dictionary with an appearance that paints nothing. An annotation a
+// viewer does not display loses its appearance with nothing drawn. lines says
+// what it did, for [models.RemediationReport.Fixed], and undo puts the Writer
+// back as it was. When it draws nothing it leaves the Writer as it was.
 func (w *Writer) bakeTransparentAnnotations(ctx context.Context, method string) (undo func(), lines []string, err error) {
 	noop := func() {}
 	if w.closed || w.remediation != "" {

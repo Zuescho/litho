@@ -237,3 +237,56 @@ func TestForkBesideConcurrentReads(t *testing.T) {
 		t.Error("a fork's trailer edit reached the parent")
 	}
 }
+
+// TestForkStaged checks that a staged fork reads the objects staged, over the
+// file's and over the ones an earlier staged fork read, those the file does
+// not hold included, and the file's for the rest, and that the parent reads
+// none of them.
+func TestForkStaged(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	data := unlistedObjectPDF()
+	d, err := NewDocument(ctx, bytes.NewReader(data), int64(len(data)), nil)
+	if err != nil {
+		t.Fatalf("NewDocument: %v", err)
+	}
+	page, added := ast.PdfIndirectRef{ObjectNum: 3}, ast.PdfIndirectRef{ObjectNum: 90}
+	if _, err := ResolveDict(ctx, d, page); err != nil {
+		t.Fatalf("resolving the page: %v", err)
+	}
+
+	f := d.ForkStaged(map[int]ast.PdfObject{
+		3:  ast.PdfDict{"Type": ast.PdfName("Page"), "Rotate": ast.PdfInt(90)},
+		90: ast.PdfDict{"First": ast.PdfInt(1)},
+	})
+	again := f.ForkStaged(map[int]ast.PdfObject{90: ast.PdfDict{"Second": ast.PdfInt(2)}})
+
+	for _, tc := range []struct {
+		name string
+		doc  *Document
+		ref  ast.PdfIndirectRef
+		key  ast.PdfName
+		want bool
+	}{
+		{"a staged object replaces the file's", f, page, "Rotate", true},
+		{"a staged object the file does not hold", f, added, "First", true},
+		{"an object the file alone holds", f, ast.PdfIndirectRef{ObjectNum: 2}, "Kids", true},
+		{"a second fork keeps what the first staged", again, page, "Rotate", true},
+		{"a second fork stages over it", again, added, "Second", true},
+		{"the first fork keeps its own", f, added, "Second", false},
+		{"the parent keeps the file's", d, page, "Rotate", false},
+	} {
+		dict, err := ResolveDict(ctx, tc.doc, tc.ref)
+		if err != nil {
+			t.Errorf("%s: %v", tc.name, err)
+			continue
+		}
+		if _, ok := dict[tc.key]; ok != tc.want {
+			t.Errorf("%s: %v, want /%s %v", tc.name, dict, tc.key, tc.want)
+		}
+	}
+	if dict, err := ResolveDict(ctx, d, added); err == nil && len(dict) > 0 {
+		t.Errorf("the parent reads %v, staged in its fork alone", dict)
+	}
+}

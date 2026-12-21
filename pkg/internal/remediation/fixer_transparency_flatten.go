@@ -69,12 +69,13 @@ func flattenedAny(lines []string) bool {
 // is never rasterised and keeps its marked content (ISO 32000-2, 14.6), so a
 // tagged PDF/A-1a page keeps its structure and its searchable text.
 //
-// What flattening leaves, [fixTransparency] sets opaque in aggressive mode
-// only: the appearances of annotations, which it does not reach, the
-// transparency a Type 3 glyph's description paints with, which stays text,
-// and every page it refuses or cannot read. Setting them opaque changes what
-// the page shows, so a run that keeps it ([Options.PreserveContent]) leaves
-// them as they are, the violations of ISO 19005-1, 6.4 left in the residual.
+// What flattening leaves, [fixTransparency] sets opaque: the appearances of
+// annotations, which it does not reach, the transparency a Type 3 glyph's
+// description paints with, which stays text, and every page it refuses or
+// cannot read. A run that keeps what a page shows ([Options.PreserveContent])
+// sets them opaque only where that changes nothing seen
+// ([opaqueWhereUnseen]), and leaves the others as they are, the violations of
+// ISO 19005-1, 6.4 left in the residual.
 // A page past its budgets is left to that fallback alone, the other pages
 // flattened.
 //
@@ -182,8 +183,8 @@ func flattenEachPage(ctx context.Context, alloc *writer.ObjAllocator, doc *docum
 
 // describeFlattening returns the report lines of a flattening: what it
 // composited, the text whose look it approximates, and the pages it refused,
-// which the opaque normalization takes unless keep, the run keeping what a
-// page shows ([Options.PreserveContent]), leaves them as they are.
+// which the opaque normalization takes, where that changes nothing seen when
+// keep, the run keeping what a page shows ([Options.PreserveContent]).
 func describeFlattening(report *flatten.Report, refused int, keep bool) []string {
 	if report == nil || len(report.Pages) == 0 {
 		return nil
@@ -212,7 +213,7 @@ func describeFlattening(report *flatten.Report, refused int, keep bool) []string
 	}
 	switch {
 	case refused > 0 && keep:
-		line += fmt.Sprintf("; %d page(s) refused, their transparency kept", refused)
+		line += fmt.Sprintf("; %d page(s) refused, their transparency set opaque only where that changes nothing seen", refused)
 	case refused > 0:
 		line += fmt.Sprintf("; %d page(s) refused, their transparency set opaque", refused)
 	}

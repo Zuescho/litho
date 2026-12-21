@@ -42,7 +42,7 @@ func TestFixTransparencyFlattenLeavesARefusedPageToTheFallback(t *testing.T) {
 		t.Fatalf("fixTransparencyFlatten: %v", err)
 	}
 	want := []string{
-		"flattened transparency on 1 page(s): 1 region(s) composited into images at 300 dpi, 0 text object(s) kept as text; 1 page(s) refused, their transparency kept",
+		"flattened transparency on 1 page(s): 1 region(s) composited into images at 300 dpi, 0 text object(s) kept as text; 1 page(s) refused, their transparency set opaque only where that changes nothing seen",
 	}
 	if !slices.Equal(fixes, want) {
 		t.Fatalf("fixes = %q, want %q", fixes, want)

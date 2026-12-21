@@ -3,6 +3,7 @@ package pdf
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"runtime"
 	"slices"
 	"strings"
@@ -54,9 +55,7 @@ func alphaPDF() []byte {
 // but its two renderings do not: it is drawn in bands at 300 dpi, draws as
 // the page flattened under the default budget does, and nothing more is
 // reported. Under 400,000 the page does not fit: it is composited at the
-// resolution that does, which the report names. The knockout group of
-// [transparentPDF] does not fit 400,000 pixels at any resolution tried: its
-// transparency is set opaque, as the report says.
+// resolution that does, which the report names.
 func TestRemediatePDFA1FlattensWithinTheRenderBudget(t *testing.T) {
 	t.Parallel()
 	takeHeavySlot(t)
@@ -133,6 +132,78 @@ func TestRemediatePDFA1KeepsTransparencyFlatteningLeaves(t *testing.T) {
 	}
 	if has64(opaque) {
 		t.Errorf("aggressive mode: transparency left: %v", opaque.ResidualViolations())
+	}
+}
+
+// unseenAlphaPDF is a page for each content of pages, 200 points a side, each
+// drawing with the one Type 3 font whose glyph paints white at half opacity:
+// over the white paper it draws the same opaque, over a colour it does not.
+// The font declares the graphics state /Spare, of a fill alpha of 0.5, which
+// no content applies.
+func unseenAlphaPDF(pages ...string) []byte {
+	objs := []string{
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		"",
+		"<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1000 1000] /FontMatrix [0.001 0 0 0.001 0 0] " +
+			"/CharProcs << /a 4 0 R >> /Encoding << /Type /Encoding /Differences [97 /a] >> /FirstChar 97 /LastChar 97 /Widths [1000] " +
+			"/Resources << /ExtGState << /H << /ca 0.5 >> /Spare << /ca 0.5 >> >> >> >>",
+		colorStream("", "1000 0 d0 /H gs 1 g 0 0 800 800 re f"),
+	}
+	var kids strings.Builder
+	for _, c := range pages {
+		fmt.Fprintf(&kids, "%d 0 R ", len(objs)+1)
+		objs = append(objs,
+			fmt.Sprintf("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents %d 0 R /Resources << /Font << /T3 3 0 R >> >> >>", len(objs)+2),
+			colorStream("", c))
+	}
+	objs[1] = fmt.Sprintf("<< /Type /Pages /Kids [%s] /Count %d >>", kids.String(), len(pages))
+	return colorFixturePDF(objs)
+}
+
+// TestRemediatePDFA1SetsUnseenTransparencyOpaque pins which transparency
+// flattening leaves a PDF/A-1 remediation sets opaque by default. Where no
+// reader sees the difference, a white glyph at half opacity over white paper,
+// all of it: the report says so in the aggressive mode's words, no violation
+// of ISO 19005-1, 6.4 is left, and the page draws as its source, in the same
+// bytes whatever the number of threads. Where two pages share the glyph and
+// one draws it over blue, or where the page does not render within the pixel
+// budget, the glyph keeps its alpha and the violation stays, and only the
+// graphics state no content applies is set opaque.
+func TestRemediatePDFA1SetsUnseenTransparencyOpaque(t *testing.T) {
+	takeHeavySlot(t)
+	const (
+		onPaper = "0 0 1 rg 0 0 200 10 re f BT /T3 100 Tf 20 20 Td (a) Tj ET"
+		onBlue  = "0 0 1 rg 0 0 200 200 re f BT /T3 100 Tf 20 20 Td (a) Tj ET"
+	)
+	prev := runtime.GOMAXPROCS(1)
+	defer runtime.GOMAXPROCS(prev)
+	for _, tc := range []struct {
+		name  string
+		pages []string
+		lim   models.Limits
+		set   string
+		left  int
+	}{
+		{"unseen", []string{onPaper}, models.Limits{}, "normalized 2 transparency properties to opaque", 0},
+		{"seen on a page sharing it", []string{onPaper, onBlue}, models.Limits{}, "normalized 1 transparency properties to opaque", 1},
+		{"past the render budget", []string{onPaper}, models.Limits{MaxRenderPixels: 30_000}, "normalized 1 transparency properties to opaque", 1},
+	} {
+		in := unseenAlphaPDF(tc.pages...)
+		out, report := remediateA1bUnder(t, in, tc.lim)
+		if !slicesContainPrefix(report.Fixed, tc.set) {
+			t.Errorf("%s: report %q, want %q", tc.name, report.Fixed, tc.set)
+		}
+		if v := slices.DeleteFunc(report.ResidualViolations(), func(v models.Violation) bool { return v.Clause != "6.4" }); len(v) != tc.left {
+			t.Errorf("%s: %d violations of 6.4 left, want %d: %v", tc.name, len(v), tc.left, v)
+		}
+		if d := pixelsApart(renderRGBA(t, openColorPDF(t, in), 72), renderRGBA(t, openColorPDF(t, out), 72), 2); d > 0 {
+			t.Errorf("%s: %.2f%% of the pixels differ from the source", tc.name, 100*d)
+		}
+		runtime.GOMAXPROCS(8)
+		if eight, _ := remediateA1bUnder(t, in, tc.lim); !bytes.Equal(out, eight) {
+			t.Errorf("%s: the output differs between thread counts", tc.name)
+		}
+		runtime.GOMAXPROCS(1)
 	}
 }
 

@@ -82,7 +82,7 @@ func TestFixExtGState_InlineChainWithoutOwnerIsNotCounted(t *testing.T) {
 		"ExtGState": ast.PdfDict{"GS0": ast.PdfDict{"ca": ast.PdfReal(0.5)}},
 	}
 
-	n, pending, dirty := fixExtGStateDict(context.Background(), doc, alloc, resources, nil, false)
+	n, pending, dirty := fixExtGStateDict(context.Background(), doc, alloc, resources, nil, &opaqueWalk{})
 	if n != 0 {
 		t.Errorf("an unwritable repair must count 0, got %d", n)
 	}

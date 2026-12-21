@@ -52,7 +52,7 @@ type Report struct {
 	// Flattened lists the descriptions of the pages [FlattenFixer] flattened,
 	// empty when it flattened none. A writer whose output regresses with
 	// them runs the remediation again with the fixer disabled, the
-	// transparency then left, or set opaque in aggressive mode, since the
+	// transparency then set opaque as [fixTransparency] says, since the
 	// flattening runs before the content tier and no rollback reaches it.
 	Flattened []string
 	// FlattenedImages counts the images the pages list fewer once
