@@ -3,6 +3,7 @@ package pdf
 import (
 	"bytes"
 	"context"
+	"crypto/aes"
 	"errors"
 	"fmt"
 	"io"
@@ -330,6 +331,19 @@ func craftEncrypted(t *testing.T, cfg models.EncryptConfig, edit func(ast.PdfDic
 	if err := h.Authenticate(cfg.UserPassword); err != nil {
 		t.Fatal(err)
 	}
+	if meta, ok := dict["EncryptMetadata"].(ast.PdfBool); ok && !bool(meta) && h.V == 5 {
+		// /Perms repeats the flag in its ninth byte (ISO 32000-2, 7.6.4.4.9,
+		// Algorithm 8, step f): set it to 'F' to match.
+		block, err := aes.NewCipher(h.EncryptionKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		perms := []byte(dict["Perms"].(ast.PdfString))
+		block.Decrypt(perms, perms)
+		perms[8] = 'F'
+		block.Encrypt(perms, perms)
+		dict["Perms"] = ast.PdfString(perms)
+	}
 	enc, encDict, err := crypto.KeepEncryptor(h)
 	if err != nil {
 		t.Fatal(err)
@@ -464,6 +478,21 @@ func TestWriter_KeepRefusesACryptFilterItCannotWrite(t *testing.T) {
 	}
 	if out := keptWriterEdit(func(w *Writer) error { return w.RotatePages(90) }, WithEncryptionRemoval())(t, openWith(t, src, "")); !opensWithoutAPassword(t, out) {
 		t.Error("the removal wrote an encrypted output")
+	}
+
+	// Streams in the clear beside enciphered strings: an object stream would
+	// hold those strings in the clear.
+	src = craftEncrypted(t, models.EncryptConfig{OwnerPassword: "o", Algorithm: models.EncryptAES128, Permissions: -1}, func(d ast.PdfDict) {
+		d["StmF"] = ast.PdfName("Identity")
+	})
+	w = NewWriter(openWith(t, src, ""))
+	t.Cleanup(func() { _ = w.Close() })
+	out.Reset()
+	if err := w.RotatePages(90); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.WriteTo(context.Background(), &out, WithFullRewrite(), WithObjectStreams()); !errors.Is(err, ErrUnsupportedEncryption) || out.Len() != 0 {
+		t.Errorf("WriteTo with object streams = %v, %d bytes; want ErrUnsupportedEncryption", err, out.Len())
 	}
 }
 

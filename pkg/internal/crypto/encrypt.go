@@ -156,11 +156,12 @@ func KeepEncryptor(h *Handler) (*Encryptor, ast.PdfDict, error) {
 	return &Encryptor{handler: h, kept: true}, cloneDirect(h.dict).(ast.PdfDict), nil
 }
 
-// StringsInTheClear reports whether the strings e writes stay as they are
-// while its streams are enciphered: /StrF Identity under another /StmF, or
-// the reverse.
-func (e *Encryptor) StringsInTheClear() bool {
-	return enciphers(e.handler.stmMethod) != enciphers(e.handler.strMethod)
+// ObjectStreamsExposeStrings reports whether e enciphers strings but writes
+// streams as they are, /StmF Identity under another /StrF: an object stream
+// would then hold in the clear the strings it packs, which a reader does not
+// decrypt on their own (ISO 32000-1, 7.6.1).
+func (e *Encryptor) ObjectStreamsExposeStrings() bool {
+	return !enciphers(e.handler.stmMethod) && enciphers(e.handler.strMethod)
 }
 
 // direct reports whether obj holds no indirect reference and no stream.

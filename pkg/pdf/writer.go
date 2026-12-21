@@ -4602,8 +4602,9 @@ func (w *Writer) copyFromPreSerialized(ctx context.Context, dst io.Writer) error
 //   - The source's encryption uses a security handler or crypt filter method
 //     litho cannot write, which is not the standard handler with RC4, AES or
 //     Identity filters, and neither [WithEncryptionRemoval] nor
-//     [WithEncryption] replaces it ([ErrUnsupportedEncryption]), or it keeps
-//     strings in the clear under [WithObjectStreams].
+//     [WithEncryption] replaces it ([ErrUnsupportedEncryption]), or it writes
+//     streams in the clear beside enciphered strings and [WithObjectStreams]
+//     would pack those strings into a stream.
 //   - A PDF/UA-1 remediation would keep a source encryption whose permissions
 //     bar extraction for accessibility ([ErrPDFUAForbidsBarringAccessibility]).
 //   - [WithEncryption] asks to encrypt the output of a PDF/A remediation

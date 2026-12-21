@@ -90,8 +90,8 @@ func finishRewrite(ctx context.Context, dst io.Writer, doc *document.Document, a
 		if kept, keptDict, err = crypto.KeepEncryptor(enc.Keep); err != nil {
 			return fmt.Errorf("keeping the source's encryption: %w", err)
 		}
-		if compact.PackObjectStreams && kept.StringsInTheClear() {
-			return fmt.Errorf("keeping the source's encryption: %w: object streams would hold strings its /StmF and /StrF encipher differently", crypto.ErrUnsupportedEncryption)
+		if compact.PackObjectStreams && kept.ObjectStreamsExposeStrings() {
+			return fmt.Errorf("keeping the source's encryption: %w: object streams under /StmF Identity would hold its enciphered strings in the clear", crypto.ErrUnsupportedEncryption)
 		}
 	}
 	if err := compact.subsetFonts(ctx, doc, alloc, trailer); err != nil {
