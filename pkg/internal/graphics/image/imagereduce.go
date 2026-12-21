@@ -189,14 +189,21 @@ func ReduceImageAt(ctx context.Context, doc *document.Document, name ast.PdfName
 // Samples are stretched to eight bits as unpackSamples stretches them.
 func accumulateImageRow(sums []uint64, row []byte, width, n, bpc, kx int) {
 	switch bpc {
-	case 8:
-		for i, v := range row[:width*n] { // fits int: width*n = rowBytes at 8 bits <= MaxStreamBytes, int64 check
-			sums[i/n/kx*n+i%n] += uint64(v)
-		}
-	case 16:
-		// The high byte alone, as unpackSamples reads a 16-bit sample.
-		for i := range width * n {
-			sums[i/n/kx*n+i%n] += uint64(row[2*i])
+	case 8, 16:
+		// The high byte alone of a 16-bit sample, as unpackSamples reads it.
+		step := bpc / 8
+		pixel := n * step // fits int: at most rowBytes
+		at := 0
+		for x := 0; x < width; x += kx {
+			box := sums[:n]
+			sums = sums[n:]
+			for range min(kx, width-x) {
+				samples := row[at : at+pixel]
+				at += pixel
+				for k := range box {
+					box[k] += uint64(samples[k*step])
+				}
+			}
 		}
 	default:
 		maxVal := byte(1<<bpc - 1)

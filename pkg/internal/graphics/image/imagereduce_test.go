@@ -3,6 +3,7 @@ package image
 import (
 	"bytes"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
@@ -62,6 +63,24 @@ func TestReduceImageAt_AveragesBoxesInTheColourSpace(t *testing.T) {
 				t.Errorf("Decode %v, want %v", d["Decode"], tc.decode)
 			}
 		})
+	}
+}
+
+// TestAccumulateImageRow_LastBoxIsNarrower pins the box each sample of a row
+// adds to where the columns of a box do not divide the row: columns 0 to 2
+// and 3 to 4, at each depth.
+func TestAccumulateImageRow_LastBoxIsNarrower(t *testing.T) {
+	t.Parallel()
+	for bpc, row := range map[int][]byte{
+		4:  {0x12, 0x34, 0x56, 0x78, 0x9a},
+		8:  {17, 34, 51, 68, 85, 102, 119, 136, 153, 170},
+		16: {17, 1, 34, 1, 51, 1, 68, 1, 85, 1, 102, 1, 119, 1, 136, 1, 153, 1, 170, 1},
+	} {
+		sums := []uint64{1, 0, 0, 0}
+		accumulateImageRow(sums, row, 5, 2, bpc, 3)
+		if want := []uint64{1 + 17 + 51 + 85, 34 + 68 + 102, 119 + 153, 136 + 170}; !slices.Equal(sums, want) {
+			t.Errorf("%d bits: sums %v, want %v", bpc, sums, want)
+		}
 	}
 }
 
