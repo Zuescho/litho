@@ -9,6 +9,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/filter"
+	"github.com/gotenberg/litho/pkg/internal/intconv"
 )
 
 // rawSamples are the samples of an image as its filters leave them: rows of
@@ -22,7 +23,14 @@ type rawSamples struct {
 }
 
 func (r rawSamples) rowBytes() int {
-	return (r.width*r.comps*r.bpc + 7) / 8
+	return packedBytes(r.width*r.comps, r.bpc) // fits int: readRawSamples refuses a row past int
+}
+
+// packedBytes returns the bytes n samples of bpc bits pack into, the last
+// byte padded. It forms no n x bpc, which passes a 32-bit int for a row of
+// more than 2^28 samples of 8 bits, rows a 64-bit int reads whole.
+func packedBytes(n, bpc int) int {
+	return n/8*bpc + (n%8*bpc+7)/8
 }
 
 // sample returns sample i of row, counted across the row's components.
@@ -48,6 +56,16 @@ func readRawSamples(ctx context.Context, doc *document.Document, stream ast.PdfS
 	default:
 		// ISO 32000-1, 8.9.5.1, Table 89 permits these depths only.
 		return rawSamples{}, fmt.Errorf("%d bits per component", bpc)
+	}
+	// The samples of a row, the rows, and the four components a pixel a
+	// JPEG may hold are formed in int below and after: past it, which a
+	// 32-bit int reaches first, the image is refused rather than read
+	// short.
+	perRow, okRow := intconv.Mul(width, comps)
+	_, okRows := intconv.Mul(packedBytes(perRow, bpc), height)
+	_, okJPEG := intconv.Mul(width, height, 4)
+	if !okRow || !okRows || !okJPEG {
+		return rawSamples{}, fmt.Errorf("%dx%d samples of %d components past the platform's int", width, height, comps)
 	}
 	r := rawSamples{width: width, height: height, comps: comps, bpc: bpc}
 	want := int64(r.rowBytes()) * int64(height)
@@ -77,7 +95,7 @@ func readRawSamples(ctx context.Context, doc *document.Document, stream ast.PdfS
 // (see pdfimage.DecodeImage). Empty data is left as it is, holding no sample
 // to convert.
 func (r rawSamples) padded() rawSamples {
-	need := r.rowBytes() * r.height
+	need := r.rowBytes() * r.height // fits int: readRawSamples refuses rows past int
 	if len(r.data) == 0 || len(r.data) >= need {
 		return r
 	}

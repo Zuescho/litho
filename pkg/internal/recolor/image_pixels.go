@@ -225,7 +225,7 @@ func (im *Images) convertedDict(dict ast.PdfDict, inline bool, bpc int, filter a
 // count that differs from the space's reads in the device space of that
 // count; a Lab JPEG keeps its space.
 func measureDCT(sp imageSpace, raw rawSamples) (imageSpace, rawSamples, error) {
-	pixels := raw.width * raw.height
+	pixels := raw.width * raw.height // fits int: width*height <= MaxImagePixels, checked by imageSides (not past)
 	if len(raw.data)%pixels != 0 {
 		return sp, raw, fmt.Errorf("the decoded JPEG is %d bytes, not whole pixels of %dx%d", len(raw.data), raw.width, raw.height)
 	}
@@ -299,7 +299,7 @@ func (im *Images) readMatte(ctx context.Context, label ast.PdfName, dict ast.Pdf
 // grayPlane returns the grey level of each pixel of img, rows top to bottom.
 func grayPlane(img image.Image) []uint8 {
 	b := img.Bounds()
-	out := make([]uint8, 0, b.Dx()*b.Dy())
+	out := make([]uint8, 0, b.Dx()*b.Dy()) // fits int: Dx*Dy <= MaxImagePixels, checked by validateImageDimensions (DecodeMask)
 	g, isGray := img.(*image.Gray)
 	for y := b.Min.Y; y < b.Max.Y; y++ {
 		if isGray {
@@ -417,7 +417,7 @@ func (im *Images) rewriteMasks(ctx context.Context, dict ast.PdfDict, matte *mat
 // reports whether any pixel is masked.
 func packStencil(plane *imgpaint.Alpha) ([]byte, bool) {
 	rowBytes := (plane.Width + 7) / 8
-	out := make([]byte, rowBytes*plane.Height)
+	out := make([]byte, rowBytes*plane.Height) // fits int: rowBytes <= Width, so rowBytes*Height <= len(plane.A) = W*H
 	masked := false
 	for y := range plane.Height {
 		for x := range plane.Width {
@@ -471,14 +471,18 @@ type pixelConverter struct {
 func (p *pixelConverter) run(ctx context.Context) ([]byte, error) {
 	r := p.raw
 	pixelBytes := p.tc * p.outBytes
-	out := make([]byte, r.width*r.height*pixelBytes)
+	size, ok := intconv.Mul(r.width, r.height, pixelBytes)
+	if !ok {
+		return nil, fmt.Errorf("%dx%d pixels of %d bytes past the platform's int", r.width, r.height, pixelBytes)
+	}
+	out := make([]byte, size)
 	p.start()
 	rowBytes := r.rowBytes()
 	for y := range r.height {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		p.convertRow(out[y*r.width*pixelBytes:(y+1)*r.width*pixelBytes], r.data[y*rowBytes:(y+1)*rowBytes], y)
+		p.convertRow(out[y*r.width*pixelBytes:(y+1)*r.width*pixelBytes], r.data[y*rowBytes:(y+1)*rowBytes], y) // fits int: y*width*pixelBytes < len(out) = width*height*pixelBytes, allocated above
 	}
 	return out, nil
 }
@@ -494,14 +498,14 @@ func (p *pixelConverter) start() {
 	// A pixel of fewer than 64 bits of samples is its own memo key; the
 	// preblended samples of a matted image depend on its opacity too, so it
 	// is converted pixel by pixel.
-	p.useMemo = p.matte == nil && r.comps*r.bpc < 64
+	p.useMemo = p.matte == nil && r.comps*r.bpc < 64 // fits int: comps <= 32 (maxImageComponents), bpc <= 16 (readRawSamples)
 	// The slot is the top shift bits of the hash.
 	p.shift = 64
 	if p.useMemo {
 		slotBits := min(memoBits, bits.Len64(uint64(r.width)*uint64(r.height)-1)) //nolint:gosec // width and height are positive.
 		p.shift -= slotBits
 		p.memoKeys = make([]uint64, 1<<slotBits)
-		p.memoVals = make([]byte, (1<<slotBits)*pixelBytes)
+		p.memoVals = make([]byte, (1<<slotBits)*pixelBytes) // fits int: slotBits <= memoBits (16), pixelBytes = tc*outBytes <= 64
 	}
 }
 
@@ -509,7 +513,7 @@ func (p *pixelConverter) start() {
 // components at outBytes bytes each. [pixelConverter.start] runs first.
 func (p *pixelConverter) convertRow(dst, row []byte, y int) {
 	r := p.raw
-	pixelBytes := p.tc * p.outBytes
+	pixelBytes := p.tc * p.outBytes // fits int: tc <= 32 (NewImages), outBytes <= 2
 	for x := range r.width {
 		var key uint64
 		for c := range r.comps {
@@ -522,13 +526,13 @@ func (p *pixelConverter) convertRow(dst, row []byte, y int) {
 			// an empty slot.
 			slot := int((key * memoMultiplier) >> p.shift) //nolint:gosec // fits int: below 1 << memoBits.
 			if p.memoKeys[slot] == key+1 {
-				copy(px, p.memoVals[slot*pixelBytes:(slot+1)*pixelBytes])
+				copy(px, p.memoVals[slot*pixelBytes:(slot+1)*pixelBytes]) // fits int: slot < 1<<memoBits (65536), pixelBytes <= 64
 				continue
 			}
 			p.convertPixel(p.values, p.in, p.res, y*r.width+x)
 			p.quantize(p.res, px)
 			p.memoKeys[slot] = key + 1
-			copy(p.memoVals[slot*pixelBytes:], px)
+			copy(p.memoVals[slot*pixelBytes:], px) // fits int: slot < 1<<memoBits (65536), pixelBytes <= 64
 			continue
 		}
 		p.convertPixel(p.values, p.in, p.res, y*r.width+x)
@@ -630,7 +634,7 @@ func (im *Images) convertJPXColour(ctx context.Context, label ast.PdfName, strea
 		return stream, ImageUnchanged, fmt.Errorf("%w: the decoded image is %dx%d, not %dx%d", ErrImageNotConverted, b.Dx(), b.Dy(), width, height)
 	}
 	b := img.Bounds()
-	samples := make([]byte, 0, width*height*3)
+	samples := make([]byte, 0, width*height*3) // fits int: width*height <= MaxImagePixels <= MaxInt/4, checked by dimensions
 	for y := b.Min.Y; y < b.Max.Y; y++ {
 		for x := b.Min.X; x < b.Max.X; x++ {
 			c := color.NRGBAModel.Convert(img.At(x, y)).(color.NRGBA)
@@ -718,7 +722,7 @@ func (im *Images) convertToIndexed(ctx context.Context, stream ast.PdfStream, sp
 	entries := 1 << bpc
 	values := decodeMaps(imageDecode(ctx, im.doc, dict, 1, sp.decodeDefault(bpc)), 1, bpc)[0]
 	tc := im.cfg.Components
-	table := make([]byte, entries*tc)
+	table := make([]byte, entries*tc) // fits int: entries = 1<<bpc <= 256, tc <= 32 (NewImages)
 	res := make([]float64, tc)
 	for i, v := range values {
 		conv.Convert([]float64{v}, res)
