@@ -5,6 +5,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
@@ -175,7 +176,9 @@ func (e *engine) markRuns(it *lineItem) []typeset.Text {
 		}
 		c := *sp.Text
 		c.DropGlyphs()
-		c.Glyphs = make([]typeset.Glyph, 0, len(centres)*len(sp.Text.Glyphs))
+		// The capacity is a hint: past int, the glyphs grow as appended.
+		size, _ := intconv.Mul(len(centres), len(sp.Text.Glyphs))
+		c.Glyphs = make([]typeset.Glyph, 0, size)
 		for _, x := range centres {
 			at := len(c.Glyphs)
 			c.AppendGlyphs(sp.Text, 0, len(sp.Text.Glyphs))
