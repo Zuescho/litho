@@ -1,6 +1,9 @@
 package slides
 
 import (
+	"strconv"
+	"strings"
+
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/shape"
@@ -132,6 +135,13 @@ func (b *builder) notesPage(s *Slide, n int) (*typeset.Page, *typeset.StructElem
 		frame = area
 	}
 	content, links, sect := b.slideContent(s, n, sw, sh)
+	if b.opts.Notes != models.NotesOnly {
+		// The slide printed on its own page: its picture here is one
+		// Figure, or a reader would hear every slide twice.
+		fig := &typeset.StructElem{Role: "Figure", Alt: thumbnailAlt(s, n)}
+		adopt(content, fig)
+		sect = &typeset.StructElem{Role: "Sect", Kids: []*typeset.StructElem{fig}}
+	}
 	pg := &typeset.Page{Width: pw, Height: ph}
 	place := typeset.Matrix{A: k, D: k, E: img.X, F: img.Y}
 	if b.opts.Notes == models.NotesOnly {
@@ -151,10 +161,17 @@ func (b *builder) notesPage(s *Slide, n int) (*typeset.Page, *typeset.StructElem
 	pg.Content = append(pg.Content, &typeset.Path{Ops: rectOps(frame), Stroke: &typeset.Stroke{Color: gray, Width: notesFrameWidth}})
 	if master {
 		// The notes master's other shapes, the slide number among them,
-		// resolve their fields for this slide.
+		// resolve their fields for this slide. They repeat on every notes
+		// page, as a running header or footer does: artifacts (ISO
+		// 32000-1, 14.8.2.2.2).
 		b.shapes, b.links = 0, nil
 		for _, sp := range b.doc.NotesShapes {
-			pg.Content = append(pg.Content, b.shape(sp, typeset.Identity, 0, sect)...)
+			if sp == nil {
+				continue
+			}
+			furniture := *sp
+			furniture.Decorative = true
+			pg.Content = append(pg.Content, b.shape(&furniture, typeset.Identity, 0, sect)...)
 		}
 		if !hasNotes {
 			// A slide without notes shows the master's empty notes box.
@@ -188,6 +205,22 @@ func (b *builder) notesPage(s *Slide, n int) (*typeset.Page, *typeset.StructElem
 		}
 	}
 	return pg, sect
+}
+
+// thumbnailAlt returns the description of the picture of the slide s,
+// numbered n, on its notes page: "Slide n", then the slide's title when it
+// has one. A name that is a slide's place, "Slide" and a number, is no
+// title.
+func thumbnailAlt(s *Slide, n int) string {
+	alt := "Slide " + strconv.Itoa(n)
+	t := strings.Join(strings.Fields(s.Name), " ")
+	if rest, ok := strings.CutPrefix(t, "Slide "); ok && strings.Trim(rest, "0123456789") == "" {
+		t = ""
+	}
+	if t != "" {
+		alt += ": " + t
+	}
+	return alt
 }
 
 // usable reports whether r is a box with an area within the page limits.

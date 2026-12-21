@@ -161,6 +161,59 @@ func TestConvert_NotesPage(t *testing.T) {
 	}
 }
 
+// TestConvert_NotesPageStructure locks what a reader hears of a notes page
+// printed after the slides: the slide's picture as one Figure, "Slide n"
+// and its title, not the slide a second time; the notes' paragraphs; the
+// notes master's slide number an artifact. Printed alone, the notes page
+// keeps the slide's own structure, the slide printed nowhere else.
+func TestConvert_NotesPageStructure(t *testing.T) {
+	num := box(305.88, 683.88, 234, 36, Paragraph{Runs: []Run{{Field: FieldSlideNumber, Text: "‹#›", Style: arial(12)}}, Style: arial(12)})
+	slide := func(name string) *Slide {
+		return &Slide{Name: name, Shapes: []*Shape{box(0, 0, 400, 100, para("Body", arial(20)))}, Notes: []Paragraph{para("Note", arial(20))}}
+	}
+	doc := &Document{
+		Width: 960, Height: 540, NotesWidth: 540, NotesHeight: 720,
+		NotesSlideBox: typeset.Rect{X: 90, Y: 54, Width: 360, Height: 270},
+		NotesTextBox:  typeset.Rect{X: 54, Y: 342, Width: 432, Height: 324},
+		NotesShapes:   []*Shape{num},
+		Slides:        []*Slide{slide("Plan"), slide("Slide 2")},
+	}
+	tree := func(e *typeset.StructElem) string {
+		var walk func(e *typeset.StructElem) string
+		walk = func(e *typeset.StructElem) string {
+			s := e.Role
+			if e.Alt != "" {
+				s += "(" + e.Alt + ")"
+			}
+			if len(e.Kids) > 0 {
+				parts := make([]string, len(e.Kids))
+				for i, k := range e.Kids {
+					parts[i] = walk(k)
+				}
+				s += "[" + strings.Join(parts, " ") + "]"
+			}
+			return s
+		}
+		return walk(e)
+	}
+	out := convert(t, doc, office.Options{Notes: models.NotesAfterSlides})
+	want := "[Sect[P] Sect[P] Sect[Figure(Slide 1: Plan) P] Sect[Figure(Slide 2) P]]"
+	if got := tree(out.Structure); !strings.HasSuffix(got, want) {
+		t.Errorf("after the slides: %s, want %s", got, want)
+	}
+	for _, pg := range out.Pages[2:] {
+		for _, r := range runs(pg) {
+			if strings.TrimSpace(r.text) != "" && r.text[0] >= '0' && r.text[0] <= '9' && r.parent != nil {
+				t.Errorf("slide number %q hangs from %s, want an artifact", r.text, r.parent.Role)
+			}
+		}
+	}
+	out = convert(t, doc, office.Options{Notes: models.NotesOnly})
+	if want := "[Sect[P P] Sect[P P]]"; !strings.HasSuffix(tree(out.Structure), want) {
+		t.Errorf("notes alone: %s, want %s", tree(out.Structure), want)
+	}
+}
+
 func TestConvert_Errors(t *testing.T) {
 	fonts := pinnedFonts(t)
 	ctx := context.Background()

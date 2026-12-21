@@ -71,9 +71,10 @@ func box(x, y, w, h float64, paras ...Paragraph) *Shape {
 
 // run is a text run placed on a page: its text, its origin, its size.
 type run struct {
-	text string
-	x, y float64
-	size float64
+	text   string
+	x, y   float64
+	size   float64
+	parent *typeset.StructElem
 }
 
 // runs returns the text runs of a page in page coordinates, y down, sorted
@@ -93,7 +94,7 @@ func runs(pg *typeset.Page) []run {
 				if len(v.Glyphs) > 0 {
 					x, y = apply(m, v.Origin.X+v.Glyphs[0].X, v.Origin.Y+v.GlyphY(0))
 				}
-				out = append(out, run{text: b.String(), x: x, y: y, size: v.Size * m.D})
+				out = append(out, run{text: b.String(), x: x, y: y, size: v.Size * m.D, parent: v.Parent})
 			case *typeset.Group:
 				t := v.Transform
 				if t == (typeset.Matrix{}) {
