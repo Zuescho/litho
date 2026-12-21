@@ -486,13 +486,8 @@ func parseINDEXBody(data []byte, pos, count int) (endPos int, entries [][]byte, 
 		return 0, nil, fmt.Errorf("%w: invalid offSize %d", ErrInvalidCFF, offSize)
 	}
 
-	// A count past the data cannot hold its offsets; checking it first keeps
-	// the product below from overflowing on a Card32 count.
-	if count > len(data) {
-		return 0, nil, ErrTruncated
-	}
-	offsetArraySize := (count + 1) * offSize
-	if pos+offsetArraySize > len(data) {
+	offsetArraySize, ok := intconv.Mul(count+1, offSize)
+	if count > len(data) || !ok || offsetArraySize > len(data)-pos {
 		return 0, nil, ErrTruncated
 	}
 
