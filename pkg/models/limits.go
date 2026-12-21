@@ -257,13 +257,15 @@ type Limits struct {
 	// only the pages it writes later than they come; HTML about 120 bytes a
 	// source byte in paragraphs of one line and 75 in paragraphs of several,
 	// some 250 KiB a full page; a DOCX some 220 KiB a full page and a few
-	// KiB a page of one line; a sheet about 1.3 to 1.7 KiB a cell; a picture 4
+	// KiB a page of one line; a sheet about 0.85 to 1.5 KiB a cell; a picture 4
 	// bytes a pixel (8 for 16 bits a channel) while it is decoded, then its
 	// compressed samples, and a JPEG written as it is its file. So the
 	// default holds a text source at the default MaxConvertInputBytes, and
 	// refuses an HTML source of more than about 8 MiB of paragraphs of one
 	// line, or 14 MiB of paragraphs of several, and a workbook of more
-	// than about 650,000 to 800,000 cells.
+	// than about 700,000 cells read from ODS; one read from XLSX or CSV
+	// passes the million structure elements its file may hold first, at
+	// about 800,000 to 900,000 cells.
 	// [github.com/gotenberg/litho/pkg/pdf.WithConvertLogger] logs the peak
 	// of the account of each conversion at Debug, which measures a caller's
 	// own documents. The Go heap a
@@ -303,7 +305,7 @@ type Limits struct {
 	// third larger than the PNG for a photograph and up to twenty times for
 	// a smooth gradient; a sheet some 180 bytes a cell, and a page of text
 	// some 5 KB. Default 1 GiB, which holds a workbook
-	// at the default MaxConvertMemoryBytes seven times over, at most 10^10
+	// at the default MaxConvertMemoryBytes six times over, at most 10^10
 	// bytes, the largest file a cross-reference table addresses.
 	MaxConvertOutputBytes int64 `json:"maxConvertOutputBytes"`
 }

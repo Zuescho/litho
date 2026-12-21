@@ -27,14 +27,13 @@ const MaxCells = 1_000_000
 //
 // # Corpus evidence
 //
-//   - probe, csv: 1,000,000 cells are refused a third of a second in,
-//     while read, where they took 62 seconds and 2.4 GiB before the
-//     composition refused them.
 //   - probe, xlsx, ods, csv: the generated sales workbooks of 320,034
-//     cells and the CSV of 300,032, sampled every 150 ms through their
-//     conversion, never hold more live heap after a collection than 0.81
-//     times the account; their real peak, the writing of the structure
-//     tree, 285, 322 and 245 MiB, is 0.66, 0.74 and 0.68 times it.
+//     cells and the CSV of 300,032 hold 173, 180 and 179 MiB of live heap
+//     after a collection once their pages are laid out, 0.60, 0.62 and
+//     0.74 times the account, and 173, 173 and 145 MiB at the most while
+//     the file is written, 0.61, 0.60 and 0.60 times it.
+//   - probe, csv: 1,000,000 cells hold 591 MiB once their pages are laid
+//     out, against an account of 796 MiB.
 const CellCost = cellModelCost + structElemCost
 
 // cellModelCost is what the model holds of one cell once the workbook is
@@ -51,17 +50,21 @@ const cellModelCost = 256
 
 // structElemCost is what one structure element of a page costs the
 // conversion's memory budget until the document is written: the element,
-// and its dictionary, its /K array and its entry in the file's objects,
-// which the writer builds for every element at once when it writes the
-// structure tree, the conversion's real peak.
+// what the writer records of it while the pages are written (the box it
+// paints, the element of each marked-content sequence) and what it keeps
+// of it to write the file (its place in the tree, its sequences, its
+// reference). The writer makes an element's dictionary only when the file
+// reaches it, so the dictionaries are not held.
 //
 // # Corpus evidence
 //
-//   - probe, xlsx: at that peak the live heap holds 623 B an element of a
-//     sales workbook of 320,034 cells, 401,601 elements, and 764 B an
-//     element of a sheet of 1,500 rows of four 1 KiB strings, 63,390
-//     elements for 6,000 cells, whose TD carry /ColSpan attributes.
-const structElemCost = 896
+//   - probe, xlsx: while the file is written, the live heap holds 451 B an
+//     element of a sales workbook of 320,034 cells, 401,573 elements, 437 B
+//     an element more than for the one of 80,000 cells, 100,445 elements,
+//     and 529 B an element of a sheet of 1,500 rows of four 1 KiB strings,
+//     63,391 elements for 6,000 cells, whose TD carry /ColSpan attributes,
+//     its fonts and page dictionaries included.
+const structElemCost = 512
 
 // elemAccount charges the structure elements the pages of a workbook
 // build past the one a cell's charge stands for ([CellCost]): a row cut

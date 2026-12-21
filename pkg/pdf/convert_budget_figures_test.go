@@ -37,8 +37,8 @@ func budgetPeak(t *testing.T, c func(logger *slog.Logger) *Conversion) (int64, i
 // [models.Limits.MaxConvertMemoryBytes] states for documents of plain
 // paragraphs: a text source about 3 bytes a source byte, under a page
 // selection too, HTML about 120 bytes a source byte and some 250 KiB a
-// full page, a DOCX some 220 KiB a full page, a sheet about 1.8 KiB a
-// cell. Each figure is held within a band around it: a change that moves
+// full page, a DOCX some 220 KiB a full page, a sheet about 0.85 to 1.5
+// KiB a cell. Each figure is held within a band around it: a change that moves
 // one out of its band changes what the documentation promises, and the
 // documentation with it.
 func TestConvert_BudgetFiguresHold(t *testing.T) {
@@ -110,5 +110,5 @@ func TestConvert_BudgetFiguresHold(t *testing.T) {
 	peak, _ = budgetPeak(t, func(l *slog.Logger) *Conversion {
 		return FromCSV(strings.NewReader(sheet), WithConvertFontDirs(dir), WithConvertLogger(l))
 	})
-	within("sheet, KiB a cell", float64(peak)/cells/1024, 1.2, 2.4)
+	within("sheet, KiB a cell", float64(peak)/cells/1024, 0.8, 1.4)
 }
