@@ -45,3 +45,33 @@ func TestRead_TableGridCap(t *testing.T) {
 		})
 	}
 }
+
+// TestRead_TableHeaderFlags locks the header row and column of a table to
+// the flags that select its template's first row and first column (ODF 1.3,
+// Part 3, 9.1.2 table:use-first-row-styles and
+// table:use-first-column-styles), as tblPr firstRow and firstCol set them
+// for a PresentationML table.
+func TestRead_TableHeaderFlags(t *testing.T) {
+	t.Parallel()
+	const grid = `<table:table-column table:number-columns-repeated="2"/>` +
+		`<table:table-row><table:table-cell/><table:table-cell/></table:table-row>`
+	for _, tc := range []struct {
+		attrs       string
+		row, column bool
+	}{
+		{``, false, false},
+		{` table:use-first-row-styles="true"`, true, false},
+		{` table:use-first-column-styles="true"`, false, true},
+		{` table:use-first-row-styles="true" table:use-first-column-styles="true"`, true, true},
+		{` table:use-first-row-styles="false"`, false, false},
+	} {
+		doc, _ := read(t, flat{body: page(`<draw:frame svg:width="8cm" svg:height="3cm"><table:table` + tc.attrs + `>` + grid + `</table:table></draw:frame>`)}.bytes())
+		tb := doc.Slides[0].Shapes[0].Table
+		if tb == nil {
+			t.Fatalf("%q: no table read", tc.attrs)
+		}
+		if tb.HeaderRow != tc.row || tb.HeaderColumn != tc.column {
+			t.Errorf("%q: header row %v, column %v; want %v, %v", tc.attrs, tb.HeaderRow, tb.HeaderColumn, tc.row, tc.column)
+		}
+	}
+}

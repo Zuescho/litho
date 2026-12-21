@@ -96,7 +96,15 @@ func (r *reader) table(t *odf.Element, box typeset.Rect, pc *pageCtx) *slides.Ta
 	}
 	fillSizes(heights, box.Height)
 	tmpl := r.template(t)
-	out := &slides.Table{ColumnWidths: cols}
+	// The flags that select the template's first row and first column
+	// say the table has a header row and a header column (9.1.2
+	// table:use-first-row-styles and table:use-first-column-styles), as
+	// tblPr firstRow and firstCol say it of a PresentationML table.
+	out := &slides.Table{
+		ColumnWidths: cols,
+		HeaderRow:    t.A(odf.NSTable, "use-first-row-styles") == "true",
+		HeaderColumn: t.A(odf.NSTable, "use-first-column-styles") == "true",
+	}
 	for i, row := range rows {
 		tr := slides.TableRow{Height: heights[i]}
 		for j := range n {
