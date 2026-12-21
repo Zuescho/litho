@@ -53,6 +53,8 @@ type renderer struct {
 	// shared is [Options.Shared], nil in the renderers of pattern cells and
 	// soft masks.
 	shared *Shared
+	// imagePixels is [Options.ImagePixels].
+	imagePixels int64
 	// stopOver and stopCoarse are [Options.StopOverBudget] and
 	// [Options.StopCoarseMasks].
 	stopOver, stopCoarse bool

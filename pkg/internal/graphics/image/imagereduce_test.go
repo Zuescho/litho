@@ -43,7 +43,7 @@ func TestReduceImageAt_AveragesBoxesInTheColourSpace(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			ctx, doc, stream := maskDoc(t, tc.dict, tc.data, 4)
-			got, ok, err := ReduceImageAt(ctx, doc, "I", stream, 2, 1)
+			got, ok, err := ReduceImageAt(ctx, doc, "I", stream, 2, 1, doc.Limits().MaxImagePixels)
 			if err != nil || !ok {
 				t.Fatalf("ReduceImageAt: %v, %v", ok, err)
 			}
@@ -86,7 +86,7 @@ func TestReduceImageAt_KeepsOrRefuses(t *testing.T) {
 	t.Parallel()
 	const img = "/Type /XObject /Subtype /Image /Width 4 /Height 2 /BitsPerComponent 8 "
 	ctx, doc, stream := maskDoc(t, img+"/ColorSpace /DeviceGray", make([]byte, 8), 8)
-	if got, ok, err := ReduceImageAt(ctx, doc, "I", stream, 1, 1); err != nil || ok || got.Dict == nil {
+	if got, ok, err := ReduceImageAt(ctx, doc, "I", stream, 1, 1, doc.Limits().MaxImagePixels); err != nil || ok || got.Dict == nil {
 		t.Errorf("within the budget: %v, %v", ok, err)
 	}
 	for _, dict := range []string{
@@ -95,7 +95,7 @@ func TestReduceImageAt_KeepsOrRefuses(t *testing.T) {
 		img + "/ColorSpace /Pattern",
 	} {
 		ctx, doc, stream := maskDoc(t, dict, make([]byte, 8), 4)
-		if _, ok, err := ReduceImageAt(ctx, doc, "I", stream, 2, 1); ok || !errors.Is(err, ErrImageTooLarge) {
+		if _, ok, err := ReduceImageAt(ctx, doc, "I", stream, 2, 1, doc.Limits().MaxImagePixels); ok || !errors.Is(err, ErrImageTooLarge) {
 			t.Errorf("%s: %v, %v", dict, ok, err)
 		}
 	}

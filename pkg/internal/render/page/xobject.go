@@ -355,12 +355,16 @@ func (r *renderer) image(s *scope, name ast.PdfName, stream ast.PdfStream) error
 		}))
 	}
 
-	// An image past the image budget is drawn from a reduced reading at
-	// about the resolution it is drawn at, as its masks are. One the
-	// reading refuses goes to the decoder as before, which refuses it past
-	// the budget, so an image within it is drawn as it always was.
+	// An image past the image budget, or [Options.ImagePixels], is drawn
+	// from a reduced reading at about the resolution it is drawn at, as its
+	// masks are. One the reading refuses goes to the decoder, which refuses
+	// it past the budget.
 	cols, rows := maskFootprint(toDevice)
-	if reduced, ok, err := pdfimage.ReduceImageAt(r.ctx, r.doc, name, stream, cols, rows); err == nil && ok {
+	maxPixels := limits.WithDefaults(r.doc.Limits()).MaxImagePixels
+	if r.imagePixels > 0 {
+		maxPixels = min(maxPixels, r.imagePixels)
+	}
+	if reduced, ok, err := pdfimage.ReduceImageAt(r.ctx, r.doc, name, stream, cols, rows, maxPixels); err == nil && ok {
 		stream, dict = reduced, reduced.Dict
 		r.report.ReducedImages++
 	}

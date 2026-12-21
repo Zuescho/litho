@@ -14,13 +14,14 @@ import (
 )
 
 // ReduceImageAt returns stream as it is, and false, while its Width x Height
-// fits the document's image budget, models.Limits.MaxImagePixels.
+// fits maxPixels, at most the document's image budget,
+// models.Limits.MaxImagePixels.
 //
-// Past the budget it reads the samples row by row and returns, and true, an
+// Past maxPixels it reads the samples row by row and returns, and true, an
 // unfiltered image of at most cols x rows pixels in the same colour space,
 // each pixel the mean of the box of source pixels it stands for, as
 // [DecodeMaskAt] reduces a mask: the resolution the caller draws the image
-// at, within the budget. An image fills the unit square whatever its pixels
+// at, within maxPixels. An image fills the unit square whatever its pixels
 // (ISO 32000-1, 8.9.5), so the reduced image draws the same picture,
 // coarser. The samples are stretched to 8 bits as the decoder stretches them
 // and averaged as numbers of the colour space (8.9.5.1), but for an Indexed
@@ -34,7 +35,7 @@ import (
 // /Matte, read against the image's own samples; a colour space litho cannot
 // describe; rows past the stream budget. Short data reads as the decoder
 // reads it: a sample it lacks is zero.
-func ReduceImageAt(ctx context.Context, doc *document.Document, name ast.PdfName, stream ast.PdfStream, cols, rows int) (ast.PdfStream, bool, error) {
+func ReduceImageAt(ctx context.Context, doc *document.Document, name ast.PdfName, stream ast.PdfStream, cols, rows int, maxPixels int64) (ast.PdfStream, bool, error) {
 	dict := stream.Dict
 	width, err := resolveInt(ctx, doc, dict, "Width")
 	if err != nil {
@@ -45,7 +46,7 @@ func ReduceImageAt(ctx context.Context, doc *document.Document, name ast.PdfName
 		return stream, false, err
 	}
 	lim := doc.Limits()
-	err = validateImageDimensions(width, height, lim.MaxImagePixels)
+	err = validateImageDimensions(width, height, maxPixels)
 	if !errors.Is(err, ErrImageTooLarge) {
 		return stream, false, err
 	}
@@ -88,7 +89,7 @@ func ReduceImageAt(ctx context.Context, doc *document.Document, name ast.PdfName
 	}
 	// The reduced samples stay within the stream budget too, as the samples
 	// of an image within the image budget do.
-	kx, ky := maskGrid(width, height, cols, rows, min(lim.MaxImagePixels, lim.MaxStreamBytes/int64(n)))
+	kx, ky := maskGrid(width, height, cols, rows, min(maxPixels, lim.MaxStreamBytes/int64(n)))
 	rw, rh := ceilDiv(width, kx), ceilDiv(height, ky)
 
 	rc, err := doc.NewStreamReaderChecked(ctx, stream)

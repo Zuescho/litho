@@ -242,6 +242,12 @@ type Options struct {
 	// area a reader holding the font's program may ink, which a caller
 	// reading where text paints needs whole.
 	SolidPlaceholders bool
+	// ImagePixels, when not 0, lowers the size past which an image is drawn
+	// from a reduced reading, at about the resolution the page draws it
+	// ([Report.ReducedImages]), below models.Limits.MaxImagePixels: a caller
+	// that compares pages at a low resolution then holds none of the image's
+	// own. One the reading cannot reduce is drawn whole.
+	ImagePixels int64
 	// StopOverBudget ends the render with an error wrapping [ErrStopped]
 	// at the first construct it counts in [TransparencyOverBudget], and
 	// StopCoarseMasks at the first soft mask it counts in
@@ -262,10 +268,10 @@ type Report struct {
 	// where the mask changes (see [renderer.maskGroup]). A mask that does not
 	// fit even so is counted in [TransparencyOverBudget].
 	CoarseMasks int
-	// ReducedImages counts the images past models.Limits.MaxImagePixels
-	// drawn from a reduced reading at about the resolution the page draws
-	// them, as their masks are. An image the reading cannot reduce
-	// is counted in [Skipped].
+	// ReducedImages counts the images past models.Limits.MaxImagePixels, or
+	// [Options.ImagePixels], drawn from a reduced reading at about the
+	// resolution the page draws them, as their masks are. An image past the
+	// first the reading cannot reduce is counted in [Skipped].
 	ReducedImages int
 	// SkippedImages counts the images, inline ones included, among those
 	// [Skipped] counts: left out because they or their masks do not decode,
@@ -467,6 +473,7 @@ func RenderGroup(ctx context.Context, doc *document.Document, pg *document.Page,
 		solid:       opts.SolidPlaceholders,
 		within:      opts.Within,
 		shared:      opts.Shared,
+		imagePixels: opts.ImagePixels,
 		stopOver:    opts.StopOverBudget,
 		stopCoarse:  opts.StopCoarseMasks,
 		forms:       newFormCache(),

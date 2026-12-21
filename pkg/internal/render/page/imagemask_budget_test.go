@@ -159,3 +159,33 @@ func TestMattedSoftMaskTakesImageDimensions(t *testing.T) {
 	// opaque it stays red.
 	expect(t, img, 3, map[[2]int]rgb{{20, 50}: {255, 127, 127}, {80, 50}: red})
 }
+
+// TestRenderReducesImagesPastImagePixels checks that [Options.ImagePixels]
+// draws an image past it from a reduced reading, and leaves one within it to
+// the decoder, the picture the same.
+func TestRenderReducesImagesPastImagePixels(t *testing.T) {
+	t.Parallel()
+	row := strings.Repeat("\x00", 200) + strings.Repeat("\xff", 200)
+	f := fixture{
+		page:    "/Resources << /XObject << /Im 5 0 R >> >>",
+		content: "q 100 0 0 100 0 0 cm /Im Do Q",
+		objs: []string{stream("/Type /XObject /Subtype /Image /Width 400 /Height 100 /ColorSpace /DeviceGray /BitsPerComponent 8",
+			strings.Repeat(row, 100))},
+	}
+	for _, tc := range []struct {
+		pixels  int64
+		reduced int
+	}{{0, 0}, {40_000, 0}, {39_999, 1}} {
+		doc, pg := open(t, f.bytes(), models.Limits{})
+		opts := f.options()
+		opts.ImagePixels = tc.pixels
+		c, report, err := Render(context.Background(), doc, pg, opts)
+		if err != nil {
+			t.Fatalf("%d pixels: %v", tc.pixels, err)
+		}
+		if report.ReducedImages != tc.reduced {
+			t.Errorf("%d pixels: %d images reduced, want %d", tc.pixels, report.ReducedImages, tc.reduced)
+		}
+		expect(t, c.Image(), 0, map[[2]int]rgb{{20, 50}: {}, {80, 50}: {255, 255, 255}})
+	}
+}
