@@ -750,3 +750,51 @@ func TestFlattenDrawsAGlyphTwoCharactersShare(t *testing.T) {
 		t.Errorf("the ToUnicode CMap holds %q, want code 1 named U+65E5, the character the value held, not the radical", raw)
 	}
 }
+
+// TestFlattenTurnsTheValueOfATurnedWidget pins that a widget turned by its /MK
+// /R (ISO 32000-1, Table 189) has its value laid out in the box of /Rect's
+// sides swapped, and that the form's /Matrix turns that box back onto /Rect:
+// a value laid out in /Rect as it stands ran across the widget and was cut.
+func TestFlattenTurnsTheValueOfATurnedWidget(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		r      int
+		bbox   [4]float64
+		matrix [6]float64
+	}{
+		{90, [4]float64{0, 0, 120, 20}, [6]float64{0, 1, -1, 0, 20, 0}},
+		{180, [4]float64{0, 0, 20, 120}, [6]float64{-1, 0, 0, -1, 20, 120}},
+		{-90, [4]float64{0, 0, 120, 20}, [6]float64{0, -1, 1, 0, 0, 120}},
+	} {
+		ctx, doc, alloc := flattenDoc(t, fmt.Sprintf(
+			"<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /V (Ada) /MK << /R %d >> /Rect [10 10 30 130] >>", tc.r))
+		if err := FlattenForm(ctx, alloc, doc); err != nil {
+			t.Fatalf("FlattenForm: %v", err)
+		}
+		page, _ := flattenedPage(t, alloc)
+		res, _ := page["Resources"].(ast.PdfDict)
+		xobjs, _ := res["XObject"].(ast.PdfDict)
+		var ap ast.PdfStream
+		for _, obj := range xobjs {
+			if ref, ok := obj.(ast.PdfIndirectRef); ok {
+				ap, _ = alloc.Pending()[ref.ObjectNum].(ast.PdfStream)
+			}
+		}
+		if ap.Dict == nil {
+			t.Fatalf("/R %d: the flatten drew no appearance", tc.r)
+		}
+		var bbox [4]float64
+		for i, v := range ap.Dict["BBox"].(ast.PdfArray) {
+			bbox[i] = document.Float(v)
+		}
+		var matrix [6]float64
+		m, _ := ap.Dict["Matrix"].(ast.PdfArray)
+		for i, v := range m {
+			matrix[i] = document.Float(v)
+		}
+		if bbox != tc.bbox || matrix != tc.matrix {
+			t.Errorf("/R %d: /BBox %v /Matrix %v, want %v and %v", tc.r, bbox, matrix, tc.bbox, tc.matrix)
+		}
+	}
+}

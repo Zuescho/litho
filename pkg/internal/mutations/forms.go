@@ -2050,6 +2050,13 @@ func formatFloat(v float64) string {
 
 // generatedWidgetAppearance measures the widget and draws its value into a form
 // XObject sized to match.
+//
+// A widget whose /MK /R turns it (ISO 32000-1, 12.5.6.19, Table 189) is laid
+// out upright in a box of /Rect's sides swapped for a quarter turn, and the
+// form's /Matrix turns that box counterclockwise by /R, so Algorithm 8.1
+// (12.5.5) maps it back onto /Rect with the value reading along the turned
+// widget, as a viewer builds it. Laid out in /Rect as it stands, the value of
+// a widget turned a quarter ran across it and was cut by its box.
 func generatedWidgetAppearance(
 	ctx context.Context,
 	doc *document.Document,
@@ -2068,7 +2075,50 @@ func generatedWidgetAppearance(
 	rect = document.ResolveRectangle(ctx, doc, rect)
 	width := math.Abs(document.Float(rect[2]) - document.Float(rect[0]))
 	height := math.Abs(document.Float(rect[3]) - document.Float(rect[1]))
-	return generatedAppearance(ctx, doc, alloc, catalogDict, annotDict, inheritedDA, fonts, width, height)
+	turn := widgetRotation(ctx, doc, annotDict)
+	if turn == 90 || turn == 270 {
+		width, height = height, width
+	}
+	ap, built, err := generatedAppearance(ctx, doc, alloc, catalogDict, annotDict, inheritedDA, fonts, width, height)
+	if built && turn != 0 {
+		ap.Dict["Matrix"] = rotationMatrix(turn, width, height)
+	}
+	return ap, built, err
+}
+
+// widgetRotation returns the widget's /MK /R, the degrees it is turned
+// counterclockwise on the page, as 0, 90, 180 or 270 (ISO 32000-1, Table 189).
+// A value that is not a multiple of 90, which the table rules out, reads as 0.
+func widgetRotation(ctx context.Context, doc *document.Document, annotDict ast.PdfDict) int {
+	mk, err := document.ResolveDict(ctx, doc, annotDict["MK"])
+	if err != nil || mk == nil {
+		return 0
+	}
+	r, err := document.ResolveInt(ctx, doc, mk["R"])
+	if err != nil || r%90 != 0 {
+		return 0
+	}
+	return int((r%360 + 360) % 360) // fits int: in [0, 360)
+}
+
+// rotationMatrix returns the /Matrix that turns a form whose box is [0 0 width
+// height] counterclockwise by turn degrees, a multiple of 90, keeping the
+// turned box at the origin's corner.
+func rotationMatrix(turn int, width, height float64) ast.PdfArray {
+	m := [6]float64{1, 0, 0, 1, 0, 0}
+	switch turn {
+	case 90:
+		m = [6]float64{0, 1, -1, 0, height, 0}
+	case 180:
+		m = [6]float64{-1, 0, 0, -1, width, height}
+	case 270:
+		m = [6]float64{0, -1, 1, 0, 0, width}
+	}
+	out := make(ast.PdfArray, len(m))
+	for i, v := range m {
+		out[i] = ast.PdfReal(v)
+	}
+	return out
 }
 
 // fieldChain reads the /Parent chain of the widget or field node annotObj,
