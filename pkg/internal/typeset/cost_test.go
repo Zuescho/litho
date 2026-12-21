@@ -3,6 +3,9 @@ package typeset
 import (
 	"runtime"
 	"testing"
+	"unsafe"
+
+	"github.com/gotenberg/litho/pkg/internal/limits"
 )
 
 // liveHeap returns the bytes the live objects hold, after a collection.
@@ -106,7 +109,7 @@ func TestContentCost_CountsNestedContentOnce(t *testing.T) {
 }
 
 // TestContentCost_LeavesARunToItsGlyphRunCharge charges a page of runs no
-// more than a third past what it holds: a run's struct is charged with
+// more than a third past what it holds at 64 bits: a run's struct is charged with
 // its glyphs ([TextHeld]), not again with the page's fragments.
 func TestContentCost_LeavesARunToItsGlyphRunCharge(t *testing.T) {
 	const n = 20_000
@@ -121,6 +124,11 @@ func TestContentCost_LeavesARunToItsGlyphRunCharge(t *testing.T) {
 		content = append(content, &Text{Face: face, Size: 10, Color: Color{A: 1}, Origin: Point{X: float64(i)}, Glyphs: g})
 	}
 	held := liveHeap() - before
+	// The charge counts a run at its 64-bit size, limits.RunCost, on every
+	// platform, so that a budget refuses the same documents everywhere;
+	// where pointers are 4 bytes a run holds less, and the bytes it would
+	// hold at 64 bits are what the charge is held to.
+	held += n * (limits.RunCost - int64(unsafe.Sizeof(Text{})))
 	pg := &Page{Content: content}
 	if cost := ContentCost(content) + TextHeld(pg); cost > held+held/3 {
 		t.Errorf("%d runs hold %d bytes, charged %d", n, held, cost)
