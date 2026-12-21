@@ -4,8 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"os"
+	"strings"
 	"sync"
 
 	"github.com/gotenberg/litho/pkg/pdf"
@@ -22,7 +25,8 @@ import (
 //
 // It deliberately does NOT compare page text or bookmarks. Dropping the text
 // extraction is what makes it cheap enough to run on a large corpus: the work
-// per fixture is two opens, one merge and one reopen.
+// per fixture is two opens, one merge and one reopen, and a second merge for
+// an encrypted input.
 //
 // Like [splitFeature] it derives its oracle from the input at run time, so
 // GoldenSource is "litho-self" and no reference files are needed. The manifest
@@ -39,6 +43,9 @@ import (
 //     files.
 //   - pdfjs: the feature runs on this 1200-fixture corpus, which is what
 //     makes dropping the text extraction worth it.
+//   - pdfjs: 54 inputs open encrypted with the empty password; a merge
+//     refuses each with [pdf.ErrEncryptionDropped], and the cell checks their
+//     catalogs on the merge written with [pdf.WithEncryptionRemoval].
 type mergeCatalogFeature struct {
 	cache sync.Map // pdfPath -> *cachedRun
 }
@@ -62,6 +69,10 @@ type mergeCatalogOutput struct {
 	SkipReason string `json:"skip_reason,omitempty"`
 	InputPages int    `json:"input_pages,omitempty"`
 	OutPages   int    `json:"out_pages,omitempty"`
+	// EncryptionError says how a merge of an encrypted source broke the rule
+	// for one: refused with [pdf.ErrEncryptionDropped] unless the caller
+	// chooses, in the clear with [pdf.WithEncryptionRemoval].
+	EncryptionError string `json:"encryption_error,omitempty"`
 
 	catalogFacts
 }
@@ -139,8 +150,19 @@ func runMergeCatalog(ctx context.Context, pdfPath string) (mergeCatalogOutput, e
 	}
 	defer src2.Close()
 
+	// A merge cannot keep the encryption of an encrypted source, so it is
+	// refused unless the caller says what the output carries: the cell holds
+	// it to that refusal, then merges in the clear and checks the catalog.
+	opts := []pdf.WriteOption{pdf.WithSignatureRemoval()}
+	var refusal string
+	if src.IsEncrypted() {
+		if err := pdf.Merge(ctx, []*pdf.Reader{src, src2}, io.Discard, opts...); !errors.Is(err, pdf.ErrEncryptionDropped) {
+			refusal = fmt.Sprintf("merging an encrypted source with neither WithEncryptionRemoval nor WithEncryption: %v, want ErrEncryptionDropped", err)
+		}
+		opts = append(opts, pdf.WithEncryptionRemoval())
+	}
 	var buf bytes.Buffer
-	if err := pdf.Merge(ctx, []*pdf.Reader{src, src2}, &buf, pdf.WithSignatureRemoval()); err != nil {
+	if err := pdf.Merge(ctx, []*pdf.Reader{src, src2}, &buf, opts...); err != nil {
 		return skip(fmt.Sprintf("litho cannot merge the input: %v", err), inputPages)
 	}
 
@@ -155,10 +177,14 @@ func runMergeCatalog(ctx context.Context, pdfPath string) (mergeCatalogOutput, e
 		return skip(fmt.Sprintf("output page count: %v", err), inputPages)
 	}
 
+	if src.IsEncrypted() && out.IsEncrypted() {
+		refusal += "; the merge written WithEncryptionRemoval is encrypted"
+	}
 	return mergeCatalogOutput{
-		InputPages:   inputPages,
-		OutPages:     outPages,
-		catalogFacts: readCatalogFacts(ctx, src, out),
+		InputPages:      inputPages,
+		OutPages:        outPages,
+		EncryptionError: strings.TrimPrefix(refusal, "; "),
+		catalogFacts:    readCatalogFacts(ctx, src, out),
 	}, nil
 }
 
@@ -178,6 +204,14 @@ func (f *mergeCatalogFeature) Compare(fixtureID string, output []byte) Verdict {
 		return Verdict{
 			FixtureID: fixtureID,
 			Reason:    fmt.Sprintf("page count: got %d, want %d", got.OutPages, want),
+		}
+	}
+
+	if got.EncryptionError != "" {
+		return Verdict{
+			FixtureID: fixtureID,
+			Reason:    got.EncryptionError,
+			Metrics:   catalogInvariantMetrics(got.catalogFacts),
 		}
 	}
 

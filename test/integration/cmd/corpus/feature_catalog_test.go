@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -178,5 +180,37 @@ func TestMergeCatalogFeature_Compare_CleanCarriesMetrics(t *testing.T) {
 	}
 	if v.Metrics["acroform_invented"] != 0 {
 		t.Errorf("acroform_invented = %d on a preserved form", v.Metrics["acroform_invented"])
+	}
+}
+
+// TestMergeCatalogFeature_EncryptedInputIsScoredInTheClear runs the cell on
+// trailer_2b, encrypted under AES-128: the merge without a choice is refused
+// with pdf.ErrEncryptionDropped, and the one written with
+// pdf.WithEncryptionRemoval is checked like any other.
+func TestMergeCatalogFeature_EncryptedInputIsScoredInTheClear(t *testing.T) {
+	t.Parallel()
+	f := newMergeCatalogFeature()
+	path := filepath.Join(lithoCorpusPDFs, "trailer_2b.pdf")
+	out, err := f.Run(context.Background(), path, "trailer_2b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := f.Compare("trailer_2b", out); !v.Match || v.Metrics["acroform_checked"] != 1 {
+		t.Errorf("verdict %+v, want a match with its catalog checked", v)
+	}
+}
+
+// TestMergeCatalogFeature_Compare_EncryptionErrorFails pins that a merge of an
+// encrypted source that broke the rule for one is a mismatch that names it.
+func TestMergeCatalogFeature_Compare_EncryptionErrorFails(t *testing.T) {
+	t.Parallel()
+	f := newMergeCatalogFeature()
+	out, _ := json.Marshal(mergeCatalogOutput{
+		InputPages:      2,
+		OutPages:        4,
+		EncryptionError: "merging an encrypted source with neither WithEncryptionRemoval nor WithEncryption: <nil>, want ErrEncryptionDropped",
+	})
+	if v := f.Compare("doc", out); v.Match || !strings.Contains(v.Reason, "ErrEncryptionDropped") {
+		t.Errorf("verdict %+v, want a mismatch naming the refusal", v)
 	}
 }

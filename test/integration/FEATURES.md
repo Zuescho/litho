@@ -78,6 +78,8 @@ One mismatch is accepted, a scenario that refused before shared images inside fo
 | `litho/html`                         |      |          |             |            |             |           |       |       |             |               |           |             | converter oracle: litho against Chromium on whole documents, `diff` only                                                        |
 | `litho/*` and fetched Office corpora |      |          |             |            |             |           |       |       |             |               |           |             | converter oracle: litho against Microsoft or LibreOffice on whole documents, workbooks and presentations, `diff` only           |
 
+A merge of an encrypted input must be refused with `ErrEncryptionDropped`, since the output cannot keep the input's encryption; the cell checks that refusal, then merges with `WithEncryptionRemoval` and checks the catalog of that output, which must be in the clear.
+
 `merge-catalog` runs on `pdfjs` because that is where the annotation shapes it
 guards against actually occur: measured across all 5171 corpus fixtures, 49
 pdfjs files carry an annotation that a field collector can mistake for a form
