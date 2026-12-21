@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"golang.org/x/text/encoding/charmap"
 
@@ -1527,6 +1528,12 @@ func generatedAppearance(
 				return ast.PdfStream{}, false, nil
 			}
 			return formXObject(boxOps, nil, width, height), true, nil
+		}
+		if fieldType == "Tx" && inheritedFieldFlags(ctx, doc, alloc, annotDict)&fieldFlagPassword != 0 {
+			// A password field echoes its value in an unreadable form, such as
+			// asterisks (ISO 32000-1, Table 228): one a character, as poppler
+			// 26.11.0 draws it.
+			text = strings.Repeat("*", utf8.RuneCountInString(text))
 		}
 		return textFieldAppearance(ctx, doc, alloc, catalogDict, annotDict, inheritedDA, fonts, boxOps, text, width, height)
 	case "Btn":

@@ -126,6 +126,30 @@ func TestFlattenDrawsATextFieldWithNoAppearance(t *testing.T) {
 	}
 }
 
+// TestFlattenMasksAPasswordField pins that the value of a password field is
+// drawn as asterisks, one a character, never as the password itself (ISO
+// 32000-1, Table 228).
+func TestFlattenMasksAPasswordField(t *testing.T) {
+	t.Parallel()
+
+	ctx, doc, alloc := flattenDoc(t,
+		"<< /Type /Annot /Subtype /Widget /FT /Tx /Ff 8192 /T (pin) /V <FEFF006800E9006C006C006F> /Rect [10 10 130 30] >>")
+	if err := FlattenForm(ctx, alloc, doc); err != nil {
+		t.Fatalf("FlattenForm: %v", err)
+	}
+
+	_, drawn := flattenedPage(t, alloc)
+	if len(drawn) != 1 {
+		t.Fatalf("the flatten drew %d appearances, want 1", len(drawn))
+	}
+	if strings.Contains(drawn[0], "llo") {
+		t.Errorf("the generated appearance draws the password: %q", drawn[0])
+	}
+	if !strings.Contains(drawn[0], "(*****) Tj") {
+		t.Errorf("the generated appearance does not draw one asterisk a character: %q", drawn[0])
+	}
+}
+
 // TestFlattenDrawsACheckedButton pins that a checked button leaves a mark.
 func TestFlattenDrawsACheckedButton(t *testing.T) {
 	t.Parallel()
