@@ -3,6 +3,8 @@ package varfont
 import (
 	"encoding/binary"
 	"fmt"
+
+	"github.com/gotenberg/litho/pkg/internal/intconv"
 )
 
 // Header sizes of the metrics variation tables (OpenType specification,
@@ -73,7 +75,8 @@ func parseMVAR(data []byte, coords []int16) (metricsVariations, error) {
 	if count == 0 {
 		return nil, nil
 	}
-	if recSize < mvarRecordSize || mvarHeaderSize+count*recSize > len(data) || storeAt == 0 || storeAt >= len(data) {
+	recordsSize, ok := intconv.Mul(count, recSize)
+	if !ok || recSize < mvarRecordSize || recordsSize > len(data)-mvarHeaderSize || storeAt == 0 || storeAt >= len(data) {
 		return nil, fmt.Errorf("%w: MVAR records past the table", ErrInvalid)
 	}
 	store, err := parseItemStore(data[storeAt:], coords)

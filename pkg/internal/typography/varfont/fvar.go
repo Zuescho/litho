@@ -4,6 +4,8 @@ import (
 	"encoding/binary"
 	"fmt"
 	"math"
+
+	"github.com/gotenberg/litho/pkg/internal/intconv"
 )
 
 // maxAxes caps the axes of one font: 64. Anti-DoS guard, not
@@ -85,8 +87,9 @@ func ParseFvar(data []byte) (*Axes, error) {
 	if instanceCount > 0 && instanceSize < instanceFixedSize+coordsSize {
 		return nil, fmt.Errorf("%w: fvar instance records of %d bytes for %d axes", ErrInvalid, instanceSize, axisCount)
 	}
-	instancesAt := axesAt + axisCount*axisSize
-	if axesAt < fvarHeaderSize || instancesAt+instanceCount*instanceSize > len(data) {
+	instancesAt := axesAt + axisCount*axisSize // fits int: at most 2^16 + maxAxes x 2^16
+	instancesSize, ok := intconv.Mul(instanceCount, instanceSize)
+	if !ok || axesAt < fvarHeaderSize || instancesAt+instancesSize > len(data) {
 		return nil, fmt.Errorf("%w: fvar records past the table", ErrInvalid)
 	}
 	a := &Axes{Axes: make([]Axis, axisCount)}

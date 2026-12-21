@@ -65,7 +65,8 @@ func parseItemStore(data []byte, coords []int16) (*itemStore, error) {
 	if coords != nil && axisCount != len(coords) {
 		return nil, fmt.Errorf("%w: item variation regions over %d axes of %d", ErrInvalid, axisCount, len(coords))
 	}
-	if regionListHeader+regionCount*axisCount*regionAxisSize > len(rl) {
+	regionsSize, ok := intconv.Mul(regionCount, axisCount, regionAxisSize)
+	if !ok || regionsSize > len(rl)-regionListHeader {
 		return nil, fmt.Errorf("%w: variation region list past its table", ErrInvalid)
 	}
 	s := &itemStore{scalars: make([]float64, regionCount), data: make([]itemData, count)}
@@ -124,10 +125,11 @@ func parseItemData(data []byte, at uint32, regionCount int) (itemData, error) {
 	}
 	d.rowSize = d.wordCount*2*short + (n-d.wordCount)*short
 	rowsAt := itemDataHeaderSize + 2*n
-	if rowsAt+d.itemCount*d.rowSize > len(b) {
+	rowsSize, ok := intconv.Mul(d.itemCount, d.rowSize)
+	if !ok || rowsSize > len(b)-rowsAt {
 		return itemData{}, fmt.Errorf("%w: %d delta sets past the table", ErrInvalid, d.itemCount)
 	}
-	d.rows = b[rowsAt : rowsAt+d.itemCount*d.rowSize]
+	d.rows = b[rowsAt : rowsAt+rowsSize]
 	return d, nil
 }
 
@@ -143,7 +145,7 @@ func (s *itemStore) delta(outer, inner int) float64 {
 	if inner >= d.itemCount {
 		return 0
 	}
-	row := d.rows[inner*d.rowSize:]
+	row := d.rows[inner*d.rowSize:] // fits int: inner < itemCount, and rows holds itemCount x rowSize bytes
 	var sum float64
 	at := 0
 	for i, r := range d.regions {
@@ -224,10 +226,11 @@ func parseDeltaSetIndexMap(data []byte, at uint32) (*deltaSetIndexMap, error) {
 	// variation data).
 	m.entrySize = int(entryFormat&0x30)>>4 + 1
 	m.innerBits = uint(entryFormat&0x0F) + 1
-	if m.count > len(b) || head+m.count*m.entrySize > len(b) {
+	size, ok := intconv.Mul(m.count, m.entrySize)
+	if !ok || size > len(b)-head {
 		return nil, fmt.Errorf("%w: %d delta-set index entries past the table", ErrInvalid, m.count)
 	}
-	m.data = b[head : head+m.count*m.entrySize]
+	m.data = b[head : head+size]
 	return m, nil
 }
 
@@ -243,7 +246,7 @@ func (m *deltaSetIndexMap) lookup(i int) (outer, inner int) {
 	}
 	i = min(i, m.count-1)
 	var e uint32
-	for _, c := range m.data[i*m.entrySize : (i+1)*m.entrySize] {
+	for _, c := range m.data[i*m.entrySize : (i+1)*m.entrySize] { // fits int: i < count, and data holds count x entrySize bytes
 		e = e<<8 | uint32(c)
 	}
 	outer = int(e >> m.innerBits)         // fits int: innerBits >= 1 leaves at most 31 bits
