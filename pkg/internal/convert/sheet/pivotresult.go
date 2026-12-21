@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 )
 
@@ -641,13 +642,16 @@ func (g *pivotAgg) result(fn PivotFunction) (Value, bool) {
 // the accumulated records of both.
 func (pr *pivotRun) results(rows, cols *pivotAxis) []*pivotAgg {
 	nr, nc := len(rows.entries), len(cols.entries)
-	if nr*nc > maxPivotResultCells || len(pr.p.Data) == 0 {
-		if nr*nc > maxPivotResultCells {
+	// Each axis may hold maxPivotEntries, so the cells may pass a 32-bit
+	// int: a product past it is past the cap too.
+	cells, ok := intconv.Mul(nr, nc)
+	if !ok || cells > maxPivotResultCells || len(pr.p.Data) == 0 {
+		if !ok || cells > maxPivotResultCells {
 			pr.overflow = true
 		}
 		return nil
 	}
-	aggs := make([]*pivotAgg, nr*nc)
+	aggs := make([]*pivotAgg, cells)
 	for i, r := range pr.recs {
 		// A context found done stops the sums: [builder.applyPivots]
 		// returns its error and drops the output.
@@ -667,7 +671,7 @@ func (pr *pivotRun) results(rows, cols *pivotAxis) []*pivotAgg {
 				if !ok {
 					continue
 				}
-				g := aggs[i*nc+j]
+				g := aggs[i*nc+j] // fits int: i < nr, so within nr*nc <= maxPivotResultCells
 				if g == nil {
 					g = &pivotAgg{}
 					aggs[i*nc+j] = g
