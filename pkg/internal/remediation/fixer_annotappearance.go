@@ -233,16 +233,14 @@ func fixAnnotAppearance(ctx context.Context, alloc *writer.ObjAllocator, doc *do
 //   - A Text annotation whose /Name is none of Table 172's: poppler 26.11.0
 //     draws an icon of its own for names Acrobat adds (Check, Circle, Cross,
 //     Star, RightArrow and others), where the synthesiser draws the Note.
-//   - A Line, Polygon, PolyLine or Ink for which the synthesiser draws
-//     nothing: a border of width 0 or an empty /C, which 12.5.4, Table 166
-//     and 12.5.2, Table 164 read as no stroke. PDF.js draws it one unit wide
-//     and black, and so does poppler 26.11.0 all but a Polygon.
-//   - A Square or Circle for which the synthesiser draws nothing and whose
-//     border is not of width 0: an empty /C, which both viewers draw black.
-//     One of width 0 with no interior colour draws nothing in either.
 //
-// When the synthesiser draws nothing for a text markup annotation, its
-// /QuadPoints do not read and no viewer draws it either: it keeps the blank
+// A Line, PolyLine or Ink of border width 0 is drawn as a hairline, and an
+// empty /C strokes black, as poppler 26.11.0 and PDF.js draw them. Where the
+// synthesiser draws nothing, a Polygon, Square or Circle of width 0 and no
+// interior colour among them, poppler draws nothing either, and the blank
+// form loses nothing.
+//
+// A text markup annotation whose /QuadPoints do not read keeps the blank
 // form, as do an empty FreeText with neither border nor /C and a widget
 // whose /MK paints nothing.
 //
@@ -257,8 +255,8 @@ func fixAnnotAppearance(ctx context.Context, alloc *writer.ObjAllocator, doc *do
 //     CrossHairs, each of which poppler 26.11.0 draws as its own icon.
 //   - verapdf PDF_A-2b__veraPDF_test_suite_6-3-3-t01-fail-d, -h, -o and their
 //     PDF/A-4 copies: a Line, a PolyLine and an Ink with /Border [0 0 0], which
-//     poppler draws one unit wide, lost 111, 216 and 268 pixels at 72 dpi to
-//     the blank form.
+//     poppler draws as hairlines, lost 111, 216 and 268 pixels at 72 dpi to
+//     the blank form; their Polygon (-g) draws nothing in poppler.
 func drawnAppearance(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, annotDict ast.PdfDict, subtype ast.PdfName) (ast.PdfDict, bool) {
 	if subtype == "Text" {
 		if name, err := document.ResolveName(ctx, doc, annotDict["Name"]); err == nil && name != "" && !textIconNames[name] {
@@ -276,12 +274,6 @@ func drawnAppearance(ctx context.Context, alloc *writer.ObjAllocator, doc *docum
 	}
 	app, ok := annot.SynthesizedAppearance(ctx, doc, annotDict)
 	if !ok {
-		switch subtype {
-		case "Line", "Polygon", "PolyLine", "Ink":
-			return nil, true
-		case "Square", "Circle":
-			return nil, !zeroWidthBorder(ctx, doc, annotDict)
-		}
 		return nil, false
 	}
 
@@ -344,30 +336,6 @@ func drawnAppearance(ctx context.Context, alloc *writer.ObjAllocator, doc *docum
 var textIconNames = map[ast.PdfName]bool{
 	"Comment": true, "Key": true, "Note": true, "Help": true,
 	"NewParagraph": true, "Paragraph": true, "Insert": true,
-}
-
-// zeroWidthBorder reports whether an annotation's border has width 0: /BS /W
-// when /BS is present, else the third number of /Border (ISO 32000-1, 12.5.4,
-// Tables 164 and 166). An absent border is one unit wide.
-func zeroWidthBorder(ctx context.Context, doc *document.Document, annotDict ast.PdfDict) bool {
-	if bs, err := document.ResolveDict(ctx, doc, annotDict["BS"]); err == nil && bs != nil {
-		w, err := document.ResolveObject(ctx, doc, bs["W"])
-		if err != nil || w == nil {
-			return false
-		}
-		f, ok := document.Number(w)
-		return ok && f == 0
-	}
-	border, err := document.ResolveArray(ctx, doc, annotDict["Border"])
-	if err != nil || len(border) < 3 {
-		return false
-	}
-	w, err := document.ResolveObject(ctx, doc, border[2])
-	if err != nil {
-		return false
-	}
-	f, ok := document.Number(w)
-	return ok && f == 0
 }
 
 // needsAppearance reports whether an annotation dict is missing an /AP /N

@@ -248,8 +248,8 @@ func TestSynthesizedAnnotations(t *testing.T) {
 			// /RD [left top right bottom] insets the square to x 30 to 50,
 			// y 60 to 90 (12.5.6.8); poppler ignores /RD.
 			"<< /Type /Annot /Subtype /Square /Rect [10 50 60 95] /F 4 /C [] /IC [0 0 1] /BS << /W 4 >> /RD [20 5 10 10] >>",
-			// A transparent /C strokes nothing (Table 164); poppler
-			// strokes black.
+			// An empty /C, transparent by Table 164, strokes black as
+			// poppler 26.11.0 and PDF.js stroke it.
 			"<< /Type /Annot /Subtype /Square /Rect [70 50 95 95] /F 4 /C [] /IC [1 0 0] /BS << /W 4 >> >>",
 			// A grey /C (Table 164); poppler strokes a grey Link black.
 			"<< /Type /Annot /Subtype /Link /Rect [5 5 45 25] /Border [0 0 4] /C [0.5] >>",
@@ -261,8 +261,8 @@ func TestSynthesizedAnnotations(t *testing.T) {
 	grey := rgb{128, 128, 128}
 	expect(t, img, 2, map[[2]int]rgb{
 		{20, 20}: paper, {40, 20}: blue, {40, 45}: paper,
-		{71, 20}: red,
-		{5, 85}:  grey, {25, 85}: paper,
+		{71, 20}: black, {80, 20}: red,
+		{5, 85}: grey, {25, 85}: paper,
 		{60, 88}: paper, {60, 78}: black, {75, 75}: black,
 	})
 }

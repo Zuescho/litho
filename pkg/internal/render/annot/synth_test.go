@@ -100,14 +100,48 @@ func TestSynthesizeSquare(t *testing.T) {
 	}
 }
 
+func TestSynthesizeEmptyBorderColourAndWidth(t *testing.T) {
+	t.Parallel()
+	// An empty /C strokes black, as poppler 26.11.0 and PDF.js draw it.
+	for _, dict := range []string{
+		"<< /Type /Annot /Subtype /Square /Rect [10 10 90 90] /C [] >>",
+		"<< /Type /Annot /Subtype /Circle /Rect [10 10 90 90] /C [] >>",
+		"<< /Type /Annot /Subtype /Line /Rect [10 10 90 90] /L [10 10 90 90] /C [] >>",
+		"<< /Type /Annot /Subtype /Polygon /Rect [10 10 90 90] /Vertices [10 10 90 10 50 90] /C [] >>",
+		"<< /Type /Annot /Subtype /Ink /Rect [10 10 90 90] /InkList [[10 10 90 90]] /C [] >>",
+	} {
+		_, c := synthOne(t, dict)
+		wantIn(t, c, "0 G", "1 w")
+	}
+	// A Line, PolyLine or Ink of width 0 is a hairline in /C.
+	for _, dict := range []string{
+		"<< /Type /Annot /Subtype /Line /Rect [10 10 90 90] /L [10 10 90 90] /C [1 0 0] /Border [0 0 0] >>",
+		"<< /Type /Annot /Subtype /PolyLine /Rect [10 10 90 90] /Vertices [10 10 90 10 50 90] /C [1 0 0] /BS << /W 0 >> >>",
+		"<< /Type /Annot /Subtype /Ink /Rect [10 10 90 90] /InkList [[10 10 90 90]] /C [1 0 0] /Border [0 0 0] >>",
+	} {
+		_, c := synthOne(t, dict)
+		wantIn(t, c, "1 0 0 RG", "0 w", " S\n")
+	}
+	// A Polygon, Square or Circle of width 0 strokes nothing.
+	for _, dict := range []string{
+		"<< /Type /Annot /Subtype /Polygon /Rect [10 10 90 90] /Vertices [10 10 90 10 50 90] /C [1 0 0] /Border [0 0 0] /IC [0 0 1] >>",
+		"<< /Type /Annot /Subtype /Square /Rect [10 10 90 90] /C [1 0 0] /Border [0 0 0] /IC [0 0 1] >>",
+	} {
+		_, c := synthOne(t, dict)
+		if strings.Contains(c, " S\n") || strings.Contains(c, " B\n") {
+			t.Errorf("content %q strokes a border of width 0", c)
+		}
+	}
+}
+
 func TestSynthesizeSquareRD(t *testing.T) {
 	t.Parallel()
-	// /RD [left top right bottom] insets the square; a transparent /C
-	// strokes nothing, so the fill reaches the inset box's edge.
-	_, c := synthOne(t, "<< /Type /Annot /Subtype /Square /Rect [10 10 90 90] /F 4 /C [] /IC [0.5] /RD [5 10 15 20] >>")
+	// /RD [left top right bottom] insets the square; with a border of
+	// width 0 nothing is stroked, so the fill reaches the inset box's edge.
+	_, c := synthOne(t, "<< /Type /Annot /Subtype /Square /Rect [10 10 90 90] /F 4 /C [1 0 0] /Border [0 0 0] /IC [0.5] /RD [5 10 15 20] >>")
 	wantIn(t, c, "0.5 g", "15 30 m 75 30 l 75 80 l 15 80 l h f")
 	if strings.Contains(c, " S\n") || strings.Contains(c, "B\n") {
-		t.Errorf("content %q strokes a transparent border", c)
+		t.Errorf("content %q strokes a border of width 0", c)
 	}
 	// An /RD wider than the rectangle is ignored.
 	_, c = synthOne(t, "<< /Type /Annot /Subtype /Square /Rect [10 10 90 90] /F 4 /IC [0 0 0 1] /Border [0 0 0] /RD [50 0 50 0] >>")

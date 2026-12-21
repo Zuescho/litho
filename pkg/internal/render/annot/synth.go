@@ -79,6 +79,10 @@ type drawing struct {
 	// multiply composites the drawing in the Multiply blend mode
 	// (ISO 32000-1, 11.3.5.2, Table 136).
 	multiply bool
+	// hairline strokes a border of width 0 as the thinnest line the device
+	// draws (8.4.3.2), as poppler 26.11.0 draws a Line, a PolyLine and an
+	// Ink of width 0.
+	hairline bool
 	// clip is the form's /BBox, in default user space.
 	clip geom.Rect
 }
@@ -320,7 +324,7 @@ func synthDrawing(ctx context.Context, doc *document.Document, dict ast.PdfDict,
 func synthGeometry(ctx context.Context, doc *document.Document, dict ast.PdfDict, subtype ast.PdfName, rect geom.Rect) (drawing, bool) {
 	b := readBorder(ctx, doc, dict)
 	d := drawing{
-		stroke: readColour(ctx, doc, dict["C"], black),
+		stroke: shapeStroke(ctx, doc, dict),
 		fill:   readColour(ctx, doc, dict["IC"], nil),
 		width:  b.width,
 		dash:   b.dash,
@@ -366,10 +370,11 @@ func synthLine(ctx context.Context, doc *document.Document, dict ast.PdfDict) (d
 	}
 	b := readBorder(ctx, doc, dict)
 	d := drawing{
-		stroke: readColour(ctx, doc, dict["C"], black),
-		fill:   readColour(ctx, doc, dict["IC"], nil),
-		width:  b.width,
-		dash:   b.dash,
+		stroke:   shapeStroke(ctx, doc, dict),
+		fill:     readColour(ctx, doc, dict["IC"], nil),
+		width:    b.width,
+		dash:     b.dash,
+		hairline: true,
 	}
 	if !d.strokes() {
 		return d, false
@@ -423,10 +428,11 @@ func synthPoly(ctx context.Context, doc *document.Document, dict ast.PdfDict, su
 	}
 	b := readBorder(ctx, doc, dict)
 	d := drawing{
-		stroke: readColour(ctx, doc, dict["C"], black),
-		fill:   readColour(ctx, doc, dict["IC"], nil),
-		width:  b.width,
-		dash:   b.dash,
+		stroke:   shapeStroke(ctx, doc, dict),
+		fill:     readColour(ctx, doc, dict["IC"], nil),
+		width:    b.width,
+		dash:     b.dash,
+		hairline: subtype == "PolyLine",
 	}
 	pts := points(v)
 	if subtype == "Polygon" {
@@ -469,7 +475,7 @@ func synthInk(ctx context.Context, doc *document.Document, dict ast.PdfDict) (dr
 		return drawing{}, false
 	}
 	b := readBorder(ctx, doc, dict)
-	d := drawing{stroke: readColour(ctx, doc, dict["C"], black), width: b.width, dash: b.dash}
+	d := drawing{stroke: shapeStroke(ctx, doc, dict), width: b.width, dash: b.dash, hairline: true}
 	if !d.strokes() {
 		return d, false
 	}
@@ -663,9 +669,10 @@ func (d *drawing) addInk(path geom.Path, fill []float64) {
 }
 
 // strokes reports whether the drawing strokes: a border of width 0 is not
-// drawn (ISO 32000-1, 12.5.4, Table 166), nor one of no colour (Table 164).
+// drawn (ISO 32000-1, 12.5.4, Table 166) unless drawn as a hairline, nor one
+// of no colour (Table 164).
 func (d *drawing) strokes() bool {
-	return d.stroke != nil && d.width > 0
+	return d.stroke != nil && (d.width > 0 || d.hairline)
 }
 
 // bounds returns the box the drawing's strokes and fills reach.
@@ -848,6 +855,17 @@ var (
 	white  = []float64{1}
 	yellow = []float64{1, 1, 0}
 )
+
+// shapeStroke reads the border colour /C of a Square, Circle, Line,
+// Polygon, PolyLine or Ink annotation. An empty array, which Table 164 reads
+// as transparent, strokes black as an absent one does: poppler 26.11.0 and
+// PDF.js both draw it so.
+func shapeStroke(ctx context.Context, doc *document.Document, dict ast.PdfDict) []float64 {
+	if c := readColour(ctx, doc, dict["C"], black); c != nil {
+		return c
+	}
+	return black
+}
 
 // readColour reads a colour array (ISO 32000-1, 12.5.2, Table 164): no
 // components is transparent and paints nothing (nil), 1, 3 and 4 are

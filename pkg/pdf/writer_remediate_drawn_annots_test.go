@@ -143,6 +143,12 @@ func TestWriter_RemediatePDFA_DrawsTheAnnotationAViewerDrew(t *testing.T) {
 		{name: "StrikeOut", profile: models.PDFA2b, annot: "/Subtype /StrikeOut /Rect [50 90 150 110] /QuadPoints [50 110 150 110 50 90 150 90]"},
 		{name: "Squiggly", profile: models.PDFA2b, annot: "/Subtype /Squiggly /Rect [50 90 150 110] /QuadPoints [50 110 150 110 50 90 150 90] /C [0 0.6 0]"},
 		{name: "Square half opaque", profile: models.PDFA2b, annot: "/Subtype /Square /Rect [50 50 150 120] /C [0 0 1] /IC [1 0 0] /CA 0.5"},
+		{name: "PolyLine of width 0", profile: models.PDFA2b, annot: "/Subtype /PolyLine /Rect [40 40 160 160] /Vertices [50 50 150 60 100 150] /C [1 0 0] /Border [0 0 0]"},
+		{name: "Line of width 0", profile: models.PDFA2b, annot: "/Subtype /Line /Rect [40 40 160 160] /L [50 50 150 150] /BS << /W 0 >>"},
+		{name: "Ink of width 0 and no colour", profile: models.PDFA2b, annot: "/Subtype /Ink /Rect [40 40 160 160] /InkList [[50 50 80 120 110 60 150 140]] /C [] /Border [0 0 0]"},
+		{name: "Line of no colour", profile: models.PDFA2b, annot: "/Subtype /Line /Rect [40 40 160 160] /L [50 50 150 150] /C []"},
+		{name: "Square of no colour", profile: models.PDFA2b, annot: "/Subtype /Square /Rect [50 50 150 120] /C []"},
+		{name: "Polygon of no colour", profile: models.PDFA2b, annot: "/Subtype /Polygon /Rect [40 40 160 160] /Vertices [50 50 150 60 100 150] /C [] /IC [0 0 1]"},
 		{name: "Text Note", profile: models.PDFA2b, annot: "/Subtype /Text /Rect [50 100 70 120]"},
 		{name: "Text Comment", profile: models.PDFA2b, annot: "/Subtype /Text /Rect [50 100 70 120] /Name /Comment /C [1 1 0]"},
 		{name: "Text Key", profile: models.PDFA4, annot: "/Subtype /Text /Rect [50 100 70 120] /Name /Key /C [0 0 0.5]"},
@@ -195,10 +201,7 @@ func TestWriter_RemediatePDFA_DrawsTheAnnotationAViewerDrew(t *testing.T) {
 //
 // A Stamp shows the stamp its /Name names, Draft by default (ISO 32000-1,
 // 12.5.6.12), which litho does not draw, and poppler draws its own icon for a
-// Text annotation's /Name outside Table 172, where litho draws the Note. A
-// line of width 0 or of an empty colour array draws
-// nothing by ISO 32000-1, 12.5.4 and 12.5.2, while poppler and PDF.js draw it
-// one unit wide and black; so do they a Square of an empty colour array.
+// Text annotation's /Name outside Table 172, where litho draws the Note.
 func TestWriter_RemediatePDFA_KeepsTheViolationOfADrawingItCannotMatch(t *testing.T) {
 	t.Parallel()
 
@@ -210,9 +213,6 @@ func TestWriter_RemediatePDFA_KeepsTheViolationOfADrawingItCannotMatch(t *testin
 		{"Stamp", models.PDFA4, "/Subtype /Stamp /Rect [50 50 150 120] /Name /Approved"},
 		{"Stamp of no name", models.PDFA2b, "/Subtype /Stamp /Rect [50 50 150 120]"},
 		{"Text of a name outside Table 172", models.PDFA2b, "/Subtype /Text /Rect [50 100 70 120] /Name /Check"},
-		{"PolyLine of width 0", models.PDFA2b, "/Subtype /PolyLine /Rect [40 40 160 160] /Vertices [50 50 150 60 100 150] /Border [0 0 0]"},
-		{"Line of no colour", models.PDFA2b, "/Subtype /Line /Rect [40 40 160 160] /L [50 50 150 150] /C []"},
-		{"Square of no colour", models.PDFA2b, "/Subtype /Square /Rect [50 50 150 120] /C []"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -229,8 +229,8 @@ func TestWriter_RemediatePDFA_KeepsTheViolationOfADrawingItCannotMatch(t *testin
 }
 
 // TestWriter_RemediatePDFA_StillBlanksAnAnnotationThatDrawsNothing pins the
-// other side: a Caret or a Sound annotation, a Square or an empty FreeText
-// whose border has width 0 and no interior colour, and a widget whose /MK
+// other side: a Caret or a Sound annotation, a Square, Circle, Polygon or
+// empty FreeText whose border has width 0 and no interior colour, and a widget whose /MK
 // paints nothing, which poppler does not draw without an appearance, still get the blank appearance 6.3.3 requires, and
 // the remediated file conforms.
 func TestWriter_RemediatePDFA_StillBlanksAnAnnotationThatDrawsNothing(t *testing.T) {
@@ -240,6 +240,8 @@ func TestWriter_RemediatePDFA_StillBlanksAnAnnotationThatDrawsNothing(t *testing
 		"/Subtype /Caret /Rect [50 50 70 70]",
 		"/Subtype /Sound /Rect [50 100 70 120] /Name /Speaker",
 		"/Subtype /Square /Rect [50 50 150 120] /Border [0 0 0]",
+		"/Subtype /Circle /Rect [50 50 150 120] /C [] /BS << /W 0 >>",
+		"/Subtype /Polygon /Rect [40 40 160 160] /Vertices [50 50 150 60 100 150] /C [1 0 0] /Border [0 0 0]",
 		"/Subtype /FreeText /Rect [50 50 150 120] /Border [0 0 0] /Contents ()",
 		"/Subtype /Widget /FT /Tx /T (a) /Rect [50 50 150 80]",
 		"/Subtype /Widget /FT /Sig /T (a) /Rect [50 50 150 80] /MK << >>",
