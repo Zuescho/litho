@@ -109,3 +109,57 @@ func TestSetFormFieldTextValueStaysAString(t *testing.T) {
 		t.Errorf("text /V = %q, want \"hello\"", document.DecodePdfString(got))
 	}
 }
+
+// TestSetFormFieldSetsEveryNodeOfTheName pins that two sibling fields sharing
+// one name, which the reader lists as one field with the states of both, are
+// both set: a state only one of them shows is taken, and each widget shows
+// the value or Off.
+//
+// # Corpus evidence
+//
+//   - pdfjs issue15096.pdf: two radio groups named Group1, one showing
+//     Choice1, the other Choice2; Choice1 was refused.
+func TestSetFormFieldSetsEveryNodeOfTheName(t *testing.T) {
+	t.Parallel()
+
+	body := "%PDF-1.7\n"
+	offs := map[int]int{}
+	add := func(num int, payload string) {
+		offs[num] = len(body)
+		body += fmt.Sprintf("%d 0 obj\n%s\nendobj\n", num, payload)
+	}
+	add(1, "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R 5 0 R] >> >>")
+	add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+	add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Annots [4 0 R 5 0 R] >>")
+	add(4, "<< /Type /Annot /Subtype /Widget /FT /Btn /Ff 49152 /T (Group1) /V /Choice2 /AS /Choice2 "+
+		"/AP << /N << /Choice2 6 0 R /Off 6 0 R >> >> /Rect [0 0 20 20] >>")
+	add(5, "<< /Type /Annot /Subtype /Widget /FT /Btn /Ff 49152 /T (Group1) /V /Choice2 /AS /Off "+
+		"/AP << /N << /Choice1 6 0 R /Off 6 0 R >> >> /Rect [30 0 50 20] >>")
+	add(6, "<< /Type /XObject /Subtype /Form /BBox [0 0 20 20] /Length 0 >>\nstream\n\nendstream")
+	xrefOffset := len(body)
+	var table strings.Builder
+	table.WriteString("xref\n0 7\n0000000000 65535 f \n")
+	for num := 1; num <= 6; num++ {
+		fmt.Fprintf(&table, "%010d 00000 n \n", offs[num])
+	}
+	data := []byte(body + table.String() + fmt.Sprintf("trailer\n<< /Size 7 /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n", xrefOffset))
+
+	ctx := context.Background()
+	doc, err := document.NewDocument(ctx, bytes.NewReader(data), int64(len(data)), nil)
+	if err != nil {
+		t.Fatalf("NewDocument: %v", err)
+	}
+	alloc := writer.NewObjAllocator(doc.HighestObjectNumber(ctx))
+	if err := SetFormField(ctx, alloc, doc, "Group1", "Choice1", FieldOptions{}); err != nil {
+		t.Fatalf("SetFormField: %v", err)
+	}
+	for num, as := range map[int]ast.PdfName{4: "Off", 5: "Choice1"} {
+		dict, ok := alloc.Pending()[num].(ast.PdfDict)
+		if !ok {
+			t.Fatalf("node %d was not written", num)
+		}
+		if dict["V"] != ast.PdfName("Choice1") || dict["AS"] != as {
+			t.Errorf("node %d holds /V %v /AS %v, want /Choice1 and /%s", num, dict["V"], dict["AS"], as)
+		}
+	}
+}

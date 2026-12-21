@@ -243,6 +243,9 @@ func setPageWidgetField(
 				continue
 			}
 
+			if err := checkFieldValue(ctx, doc, alloc, fieldDict, name, entries, val); err != nil {
+				return ast.PdfIndirectRef{}, false, false, err
+			}
 			if err := writeFieldValue(ctx, doc, alloc, ref, fieldDict, name, entries, val, look); err != nil {
 				return ast.PdfIndirectRef{}, false, false, err
 			}
@@ -436,15 +439,56 @@ func widgetFieldIdentity(ctx context.Context, doc *document.Document, alloc *wri
 // takes from its ancestors (ISO 32000-1, 12.7.3.1), which carry them down. It
 // reports whether it found the field, and whether the search stopped at its
 // depth bound below a field whose name begins targetName.
+//
+// Every node the name reaches is written: ISO 32000-1, 12.7.3.2 makes a fully
+// qualified name unique to one field, and a file that gives two nodes the
+// same name holds one field the reader lists once, with the states and
+// options of both (see the listing of the form). The value is checked against
+// that field: it is taken when one of its nodes takes it ([checkFieldValue]).
+//
+// # Corpus evidence
+//
+//   - pdfjs issue15096.pdf: two sibling radio groups named Group1, one
+//     showing Choice1 and the other Choice2; setting Choice1 was refused, and
+//     setting Choice2 left the other group's /V stale.
 func findAndSetField(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, fields ast.PdfArray, targetName string, val fieldValue, look *fieldAppearances) (bool, bool, error) {
 	fs := &fieldSearch{
 		target:   fieldname.NewTargets(targetName),
+		name:     targetName,
 		names:    fieldname.NewPartials(ctx, doc),
 		onPath:   make(map[int]bool),
 		searched: make(map[fieldSearchKey]bool),
 	}
-	found, err := findAndSetFieldAt(ctx, doc, alloc, fields, fs.target.Root(), fieldEntries{}, targetName, val, look, fs, 0)
-	return found, fs.cut, err
+	if err := findFieldAt(ctx, doc, alloc, fields, fs.target.Root(), fieldEntries{}, fs, 0); err != nil {
+		return false, fs.cut, err
+	}
+	if len(fs.matches) == 0 {
+		return false, fs.cut, nil
+	}
+	var refused error
+	for _, m := range fs.matches {
+		if refused = checkFieldValue(ctx, doc, alloc, m.dict, targetName, m.entries, val); refused == nil {
+			break
+		}
+	}
+	if refused != nil {
+		return false, fs.cut, refused
+	}
+	for _, m := range fs.matches {
+		if err := writeFieldValue(ctx, doc, alloc, m.ref, m.dict, targetName, m.entries, val, look); err != nil {
+			return false, fs.cut, err
+		}
+	}
+	return true, fs.cut, nil
+}
+
+// fieldMatch is a node a [findAndSetField] search found under the target's
+// name: the field at ref, or a direct one when ref is zero, its dictionary and
+// the entries it states or inherits.
+type fieldMatch struct {
+	ref     ast.PdfIndirectRef
+	dict    ast.PdfDict
+	entries fieldEntries
 }
 
 // fieldSearchKey keys one unit of a [findAndSetField] search: an indirect
@@ -462,9 +506,10 @@ type fieldSearchKey struct {
 
 // fieldSearch carries the state of one [findAndSetField] search.
 type fieldSearch struct {
-	// target is the name searched for, and names decodes the partial names
-	// the search compares with it.
+	// target is the name searched for, spelled name, and names decodes the
+	// partial names the search compares with it.
 	target fieldname.Targets
+	name   string
 	names  *fieldname.Partials
 	// onPath holds the fields, and the /Kids arrays written as objects of
 	// their own, on the current path: one reached again there closes a cycle.
@@ -474,6 +519,10 @@ type fieldSearch struct {
 	// cut is set when the search passes over a field below its depth bound:
 	// the target may lie there.
 	cut bool
+	// matches holds the nodes found under the target's name, and matched
+	// their object numbers.
+	matches []fieldMatch
+	matched map[int]bool
 }
 
 // firstSearch reports whether obj, reached under parent with the inherited
@@ -515,7 +564,8 @@ func (fs *fieldSearch) leave(obj ast.PdfObject) {
 	}
 }
 
-// findAndSetFieldAt is [findAndSetField] carrying the search's state. A /Kids
+// findFieldAt is [findAndSetField]'s search, carrying its state: it adds each
+// node named as the target to fs.matches. A /Kids
 // entry naming an ancestor is a cycle: unguarded, a field whose /Kids named
 // itself recursed until the goroutine stack was exhausted, which is a fatal
 // runtime error no recover() converts.
@@ -542,17 +592,17 @@ func (fs *fieldSearch) leave(obj ast.PdfObject) {
 // reads [fieldname.MaxTreeDepth], the depth the listing of the form reads, so
 // a field Reader.FormFields lists is one it finds. A field below it lies under
 // a parent whose name begins the target's, so passing over it sets fs.cut.
-func findAndSetFieldAt(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, fields ast.PdfArray, parentName fieldname.Cursor, parent fieldEntries, targetName string, val fieldValue, look *fieldAppearances, fs *fieldSearch, depth int) (bool, error) {
+func findFieldAt(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, fields ast.PdfArray, parentName fieldname.Cursor, parent fieldEntries, fs *fieldSearch, depth int) error {
 	for _, fieldObj := range fields {
 		if err := ctx.Err(); err != nil {
-			return false, fmt.Errorf("searching the form fields: %w", err)
+			return fmt.Errorf("searching the form fields: %w", err)
 		}
 		if !fs.firstSearch(fieldObj, parentName, parent) {
 			continue
 		}
 		if depth > fieldname.MaxTreeDepth {
 			fs.cut = true
-			return false, nil
+			return nil
 		}
 		var fieldRef ast.PdfIndirectRef
 		if ref, ok := fieldObj.(ast.PdfIndirectRef); ok {
@@ -563,7 +613,7 @@ func findAndSetFieldAt(ctx context.Context, doc *document.Document, alloc *write
 		if err != nil || fieldDict == nil {
 			// A parent is searched only while its name begins the target's.
 			doc.Logger.Debug("resolving form field dict failed",
-				slog.String("parent", warn.Shown(targetName[:parentName.Len()])),
+				slog.String("parent", warn.Shown(fs.name[:parentName.Len()])),
 				slog.Any("err", err),
 			)
 			continue
@@ -573,45 +623,50 @@ func findAndSetFieldAt(ctx context.Context, doc *document.Document, alloc *write
 		fullName := fs.target.Child(parentName, fs.names.Of(fieldObj, fieldDict))
 
 		if fs.target.Equal(fullName) {
-			if err := writeFieldValue(ctx, doc, alloc, fieldRef, fieldDict, targetName, entries, val, look); err != nil {
-				return false, err
+			if fieldRef.ObjectNum == 0 || !fs.matched[fieldRef.ObjectNum] {
+				if fieldRef.ObjectNum != 0 {
+					if fs.matched == nil {
+						fs.matched = make(map[int]bool)
+					}
+					fs.matched[fieldRef.ObjectNum] = true
+				}
+				fs.matches = append(fs.matches, fieldMatch{ref: fieldRef, dict: fieldDict, entries: entries})
 			}
-			return true, nil
+			continue
 		}
 
 		if !fs.target.Below(fullName) {
 			continue
 		}
 		if kidsObj, ok := fieldDict["Kids"]; ok {
-			found, err := searchKids(ctx, doc, alloc, fieldObj, kidsObj, fullName, entries, targetName, val, look, fs, depth)
-			if err != nil || found {
-				return found, err
+			if err := searchKids(ctx, doc, alloc, fieldObj, kidsObj, fullName, entries, fs, depth); err != nil {
+				return err
 			}
 		}
 	}
-	return false, nil
+	return nil
 }
 
 // searchKids searches the /Kids array kidsObj of the field fieldObj named
-// fullName, for [findAndSetFieldAt]: once per unit ([fieldSearchKey]), and not
-// at all when the field or the array is already on the path.
-func searchKids(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, fieldObj, kidsObj ast.PdfObject, fullName fieldname.Cursor, entries fieldEntries, targetName string, val fieldValue, look *fieldAppearances, fs *fieldSearch, depth int) (bool, error) {
+// fullName, for [findFieldAt]: once per unit ([fieldSearchKey]), and not at
+// all when the field or the array is already on the path.
+func searchKids(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, fieldObj, kidsObj ast.PdfObject, fullName fieldname.Cursor, entries fieldEntries, fs *fieldSearch, depth int) error {
 	if !fs.enter(fieldObj) {
-		return false, nil
+		return nil
 	}
 	defer fs.leave(fieldObj)
 	if !fs.enter(kidsObj) {
-		return false, nil
+		return nil
 	}
 	defer fs.leave(kidsObj)
 	if !fs.firstSearch(kidsObj, fullName, entries) {
-		return false, nil
+		return nil
 	}
 	// A /Kids that does not resolve holds no field to find.
 	if kidsArr, err := resolveArrayAllocFirst(ctx, alloc, doc, kidsObj); err == nil && kidsArr != nil {
-		return findAndSetFieldAt(ctx, doc, alloc, kidsArr, fullName, entries, targetName, val, look, fs, depth+1)
+		return findFieldAt(ctx, doc, alloc, kidsArr, fullName, entries, fs, depth+1)
 	}
-	return false, nil
+	return nil
 }
 
 // FlattenForm bakes form field appearances into page content and removes

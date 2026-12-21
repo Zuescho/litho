@@ -84,17 +84,13 @@ func (e fieldEntries) with(ctx context.Context, doc *document.Document, obj ast.
 // ref is zero, a field written directly in its parent's /Kids, which no update
 // can address.
 //
-// A value the field cannot hold returns [ErrFormFieldValue] and writes
-// nothing (see [checkFieldValue]).
+// The caller checks the value first ([checkFieldValue]).
 //
 // # Corpus evidence
 //
 //   - pdfjs checkbox-bad-appearance.pdf: a check box set to a string /V hid
 //     the whole form from litho's reader, on entirely well-formed input.
 func writeFieldValue(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, ref ast.PdfIndirectRef, dict ast.PdfDict, name string, e fieldEntries, val fieldValue, look *fieldAppearances) error {
-	if err := checkFieldValue(ctx, doc, alloc, dict, name, e, val); err != nil {
-		return err
-	}
 	newDict := make(ast.PdfDict, len(dict)+2)
 	maps.Copy(newDict, dict)
 	var state ast.PdfName
