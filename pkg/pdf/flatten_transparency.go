@@ -417,7 +417,7 @@ func (w *Writer) bakeAnnotations(ctx context.Context, o flattenOpts) (bakedAnnot
 // When it leaves out nothing it leaves the Writer as it was.
 func (w *Writer) dropInvisiblePaint(ctx context.Context, method string) (undo func(), lines []string, err error) {
 	noop := func() {}
-	if w.closed || w.refuseAfterRemediation(method) != nil {
+	if w.closed || w.remediation != "" {
 		// The remediation refuses the Writer, and says why.
 		return noop, nil, nil
 	}
@@ -488,7 +488,7 @@ func (w *Writer) dropInvisiblePaint(ctx context.Context, method string) (undo fu
 // as it was. When it draws nothing it leaves the Writer as it was.
 func (w *Writer) bakeTransparentAnnotations(ctx context.Context, method string) (undo func(), lines []string, err error) {
 	noop := func() {}
-	if w.closed || w.refuseAfterRemediation(method) != nil {
+	if w.closed || w.remediation != "" {
 		// The remediation refuses the Writer, and says why.
 		return noop, nil, nil
 	}
