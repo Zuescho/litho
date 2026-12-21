@@ -113,16 +113,18 @@ A PDF whose conversion converted an image and whose bytes name `DCTDecode` (or i
 
 The `mutate-*` features run one `pdf.Writer` mutation on every litho fixture, write the output, and check it against what the mutation promises. The oracle is the input itself, read by litho, so they need no golden. Every output is checked the same way, and each failed check feeds one cost metric:
 
-| Metric              | Fires when                                                                                                                          |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `write_failed`      | the mutation or the write returns an error the Writer does not document as a refusal                                                |
-| `reopen_failed`     | litho cannot open the output again, or read its page count                                                                          |
-| `qpdf_failed`       | `qpdf --check` reports a warning or error class, numbers and file name aside, that the input does not carry                         |
-| `pages_wrong`       | the page count is not the one the mutation promises                                                                                 |
-| `text_wrong`        | a page does not carry the text the mutation promises, read with every hidden category included                                      |
-| `ruleset_changed`   | at the fixture's profile, litho's failed-rule set on the output moves further from the input's than the mutation must move it       |
-| `promise_broken`    | `mutate-pages`, `mutate-autotag`, `mutate-flatten`, `mutate-sign`, `mutate-encrypt`: its own promise fails (see the Features table) |
-| `signature_invalid` | `mutate-sign`: the output does not hold one more signature, made by the run's key, that litho's verifier accepts                    |
+| Metric              | Fires when                                                                                                                                                                                                                                      |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `write_failed`      | the mutation or the write returns an error the Writer does not document as a refusal                                                                                                                                                            |
+| `reopen_failed`     | litho cannot open the output again, or read its page count                                                                                                                                                                                      |
+| `qpdf_failed`       | `qpdf --check` reports a warning or error class, numbers and file name aside, that the input does not carry                                                                                                                                     |
+| `pages_wrong`       | the page count is not the one the mutation promises                                                                                                                                                                                             |
+| `text_wrong`        | a page does not carry the text the mutation promises, read with every hidden category included                                                                                                                                                  |
+| `ruleset_changed`   | at the fixture's profile, litho's failed-rule set on the output moves further from the input's than the mutation must move it                                                                                                                   |
+| `promise_broken`    | every `mutate-*` but `mutate-encrypt`: an encrypted source's encryption rule fails (below); `mutate-stamp`, `mutate-pages`, `mutate-autotag`, `mutate-flatten`, `mutate-sign`, `mutate-encrypt`: its own promise fails (see the Features table) |
+| `signature_invalid` | `mutate-sign`: the output does not hold one more signature, made by the run's key, that litho's verifier accepts                                                                                                                                |
+
+An edit keeps the encryption of an encrypted source, so the output of every mutation but `mutate-encrypt` on one must be encrypted as the source is: it opens with the empty user password the corpus reads its inputs with, grants the same permissions under the same P entry and, with qpdf on PATH, `qpdf --show-encryption` reads the same revision, permissions and methods on both; its text and the other checks then read it decrypted. `mutate-pages` copies page 1 from a second Reader over the same file, and the Writer refuses content from another encrypted Reader with `ErrEncryptionDropped` unless the write says what the output carries: the cell checks that refusal on a write of its own, then writes with `WithEncryptionRemoval` and checks that output in the clear. Each failure counts `promise_broken`.
 
 A documented refusal (`ErrSignFullRewriteIncompatible` on an encrypted source, `ErrRedactionRefused` and `ErrRedactionIncomplete`) skips the PDF instead of failing it, so a mutation that starts refusing more shows as a drop in `matched`.
 

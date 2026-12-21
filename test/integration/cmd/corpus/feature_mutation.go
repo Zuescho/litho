@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"regexp"
@@ -40,7 +41,8 @@ const (
 	// metricPromiseBroken counts outputs that break the mutation's own
 	// promise: a flattened form that still has fields, an encrypted output
 	// that opens without its password or whose P entry breaks the reserved
-	// bits.
+	// bits, the output of an encrypted source that does not keep its
+	// encryption.
 	metricPromiseBroken = "promise_broken"
 	// metricSignatureInvalid counts signed outputs whose new signature litho's
 	// own verifier does not accept.
@@ -73,6 +75,11 @@ type mutationFailure struct {
 //     [pdf.WithHiddenText] so text an edit hides still counts (text_wrong);
 //   - the mutation's own promise holds (promise_broken, signature_invalid):
 //     see each spec;
+//   - the output of an encrypted source keeps its encryption, or, where the
+//     mutation took content from another encrypted Reader, the write is
+//     refused without a choice and is in the clear with
+//     [pdf.WithEncryptionRemoval] (promise_broken; see
+//     [mutationFeature.checkEncryption]);
 //   - at the fixture's profile, litho's failed-rule set on the output differs
 //     from the one on the input only as far as the mutation's [ruleAllowance]
 //     says it must (ruleset_changed). This is litho against litho: the
@@ -325,6 +332,9 @@ func (f *mutationFeature) mutate(ctx context.Context, pdfPath string) *mutationR
 	}
 	res.readable = true
 
+	if src.IsEncrypted() && f.spec.name != "encrypt" {
+		res.failures = append(res.failures, f.checkEncryption(ctx, in, src, out, res)...)
+	}
 	if pages != res.plan.pages {
 		res.failures = append(res.failures, mutationFailure{
 			Metric: metricPagesWrong,
@@ -350,8 +360,12 @@ func (f *mutationFeature) write(ctx context.Context, in *mutationInput, src *pdf
 		defer plan.release()
 	}
 	if err == nil {
+		opts := []pdf.WriteOption{pdf.WithSignatureRemoval()}
+		if plan.foreignEncrypted {
+			opts = append(opts, pdf.WithEncryptionRemoval())
+		}
 		var buf bytes.Buffer
-		if err = w.WriteTo(ctx, &buf, pdf.WithSignatureRemoval()); err == nil {
+		if err = w.WriteTo(ctx, &buf, opts...); err == nil {
 			plan.droppedSignatures = w.DroppedSignatures()
 			return buf.Bytes(), plan, "", nil
 		}
@@ -362,6 +376,94 @@ func (f *mutationFeature) write(ctx context.Context, in *mutationInput, src *pdf
 		}
 	}
 	return nil, plan, "", err
+}
+
+// checkEncryption checks the output of an encrypted source against the rule
+// the Writer documents for one: an edit keeps the source's encryption, so the
+// output is encrypted as the source is, opens with the password the source
+// opened with (none: the corpus reads its inputs with the empty user
+// password) and grants the same permissions under the same P entry; with
+// qpdf on PATH, qpdf --show-encryption reads the same revision, permissions
+// and methods on both. Pages taken from another encrypted Reader (see
+// [mutationPlan.foreignEncrypted]) are refused with [pdf.ErrEncryptionDropped]
+// unless the write chooses, so the cell checks that refusal on a write of its
+// own and the output written with [pdf.WithEncryptionRemoval] in the clear.
+// The content is compared after decryption by the spec's own checks.
+func (f *mutationFeature) checkEncryption(ctx context.Context, in *mutationInput, src, out *pdf.Reader, res *mutationResult) []mutationFailure {
+	var failures []mutationFailure
+	broken := func(format string, args ...any) {
+		failures = append(failures, mutationFailure{Metric: metricPromiseBroken, Detail: fmt.Sprintf(format, args...)})
+	}
+	if res.plan.foreignEncrypted {
+		if err := f.writeWithoutEncryptionChoice(ctx, in, src); !errors.Is(err, pdf.ErrEncryptionDropped) {
+			broken("content taken from an encrypted Reader, written with neither WithEncryptionRemoval nor WithEncryption: %v, want ErrEncryptionDropped", err)
+		}
+		if out.IsEncrypted() {
+			broken("the output written WithEncryptionRemoval is encrypted")
+		}
+		return failures
+	}
+	if !out.IsEncrypted() {
+		broken("the output of an encrypted source is not encrypted")
+		return failures
+	}
+	if got, want := out.Permissions(), src.Permissions(); got != want {
+		broken("the output grants %+v, the source %+v", got, want)
+	}
+	inP, inErr := encryptionPermissions(res.input)
+	outP, outErr := encryptionPermissions(res.output)
+	if inErr == nil && (outErr != nil || outP != inP) {
+		broken("the output's P entry %d (%v), the source's %d", outP, outErr, inP)
+	}
+	if f.qpdf != "" {
+		inEnc, inErr := qpdfShowEncryption(ctx, f.qpdf, res.input)
+		outEnc, outErr := qpdfShowEncryption(ctx, f.qpdf, res.output)
+		if inErr == nil && (outErr != nil || outEnc != inEnc) {
+			broken("qpdf --show-encryption reads %q (%v) on the output, %q on the source", outEnc, outErr, inEnc)
+		}
+	}
+	return failures
+}
+
+// writeWithoutEncryptionChoice applies the spec's mutation again on a Writer
+// over src and writes it with neither [pdf.WithEncryptionRemoval] nor
+// [pdf.WithEncryption], returning the write's error.
+func (f *mutationFeature) writeWithoutEncryptionChoice(ctx context.Context, in *mutationInput, src *pdf.Reader) error {
+	w := pdf.NewWriter(src)
+	defer w.Close()
+	plan, err := f.spec.apply(ctx, f, in, w)
+	if plan.release != nil {
+		defer plan.release()
+	}
+	if err != nil {
+		return err
+	}
+	return w.WriteTo(ctx, io.Discard, pdf.WithSignatureRemoval())
+}
+
+// qpdfShowEncryption returns what qpdf --show-encryption reads of data,
+// opened with the empty password: its revision, P entry, permissions and
+// methods, one a line.
+func qpdfShowEncryption(ctx context.Context, qpdf string, data []byte) (string, error) {
+	tmp, err := os.CreateTemp("", "litho-mutate-*.pdf")
+	if err != nil {
+		return "", fmt.Errorf("qpdf staging file: %w", err)
+	}
+	path := tmp.Name()
+	defer os.Remove(path)
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return "", fmt.Errorf("writing the qpdf staging file: %w", err)
+	}
+	if err := tmp.Close(); err != nil {
+		return "", fmt.Errorf("closing the qpdf staging file: %w", err)
+	}
+	out, err := exec.CommandContext(ctx, qpdf, "--show-encryption", path).Output() //nolint:gosec // qpdf from LookPath, path is our staging file
+	// qpdf exits 3 when it read the file with warnings, and still prints it.
+	if exitErr := (*exec.ExitError)(nil); err != nil && (!errors.As(err, &exitErr) || exitErr.ExitCode() != 3) {
+		return "", fmt.Errorf("running qpdf --show-encryption: %w", err)
+	}
+	return strings.TrimSpace(string(out)), nil
 }
 
 // openMutationOutput opens output, with password when the mutation encrypted

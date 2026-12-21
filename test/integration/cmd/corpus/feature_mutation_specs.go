@@ -108,6 +108,11 @@ type mutationPlan struct {
 	// droppedSignatures are the input's signatures the write left out (see
 	// [pdf.Writer.DroppedSignatures]), which the write fills.
 	droppedSignatures []models.DroppedSignature
+	// foreignEncrypted is set when the mutation took content from another
+	// encrypted Reader, which the Writer refuses to write unless told what
+	// the output carries: the cell writes it with
+	// [pdf.WithEncryptionRemoval] (see [mutationFeature.checkEncryption]).
+	foreignEncrypted bool
 	// cutLinks counts the Link annotations of page 1 that open another
 	// page, which a copy of page 1 alone leaves out (see [cutLinksRemove]).
 	cutLinks int
@@ -505,7 +510,8 @@ var mutationSpecs = []mutationSpec{
 		},
 	},
 	{
-		name: "redact",
+		name:         "redact",
+		extraMetrics: []string{metricPromiseBroken},
 		// Redact refuses content it cannot remove exactly, and WriteTo refuses
 		// an output that still holds a removed string (see [pdf.Writer.Redact]).
 		refusals: []error{pdf.ErrRedactionRefused, pdf.ErrRedactionIncomplete},
@@ -721,7 +727,7 @@ func applyPages(ctx context.Context, _ *mutationFeature, in *mutationInput, w *p
 	if err != nil {
 		return mutationPlan{}, fmt.Errorf("opening the copy source: %w", err)
 	}
-	plan := mutationPlan{release: func() { copySrc.Close() }}
+	plan := mutationPlan{release: func() { copySrc.Close() }, foreignEncrypted: copySrc.IsEncrypted()}
 	annots, err := copySrc.ExtractAnnotations(ctx, 1)
 	if err != nil {
 		return plan, fmt.Errorf("reading the annotations of page 1: %w", err)

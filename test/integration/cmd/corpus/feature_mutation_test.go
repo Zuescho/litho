@@ -117,6 +117,55 @@ func TestMutationFeatures_CleanDocumentPassesEveryCheck(t *testing.T) {
 	}
 }
 
+// TestMutationFeatures_EncryptedSourcesPassEveryCheck runs every mutation
+// that needs no signer on the two encrypted litho fixtures, trailer_2b under
+// AES-128 and encperm_ua1 under RC4: each output keeps the source's
+// encryption, or, for the page copy from a second encrypted Reader, is
+// refused without a choice and written in the clear with removal.
+func TestMutationFeatures_EncryptedSourcesPassEveryCheck(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"trailer_2b.pdf", "encperm_ua1.pdf"} {
+		data, err := os.ReadFile(filepath.Join(lithoCorpusPDFs, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, spec := range mutationSpecs {
+			if spec.needsSigner {
+				continue
+			}
+			t.Run(name+"/"+spec.name, func(t *testing.T) {
+				t.Parallel()
+				for _, v := range runMutationFixtures(t, newMutationFeature(spec), data, "PDF_A-2b") {
+					if v.Skipped || v.Metrics[metricPromiseBroken] != 0 || v.Metrics[metricWriteFailed] != 0 {
+						t.Errorf("%s: skipped=%t reason %q, want no broken promise and no failed write", v.FixtureID, v.Skipped, v.Reason)
+					}
+				}
+			})
+		}
+	}
+}
+
+// TestMutationFeature_EncryptionDroppedBreaksThePromise plants a mutation that
+// writes an encrypted source in the clear, which the rule for an edit of an
+// encrypted source forbids.
+func TestMutationFeature_EncryptionDroppedBreaksThePromise(t *testing.T) {
+	t.Parallel()
+	data, err := os.ReadFile(filepath.Join(lithoCorpusPDFs, "trailer_2b.pdf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec := specNamed(t, "stamp")
+	apply := spec.apply
+	spec.apply = func(ctx context.Context, f *mutationFeature, in *mutationInput, w *pdf.Writer) (mutationPlan, error) {
+		w.RemoveEncryption()
+		return apply(ctx, f, in, w)
+	}
+	v := runMutationFixtures(t, newMutationFeature(spec), data, "PDF_A-2b")[0]
+	if v.Metrics[metricPromiseBroken] != 1 || !strings.Contains(v.Reason, "not encrypted") {
+		t.Errorf("verdict %+v, want promise_broken naming an output that is not encrypted", v)
+	}
+}
+
 // TestMutationFeature_PDFLevelFailureCountsOnTheAnchorOnly plants a plan that
 // promises one page too many. The page count does not depend on the profile,
 // so only the PDF's first fixture counts it, and the other still validates.
