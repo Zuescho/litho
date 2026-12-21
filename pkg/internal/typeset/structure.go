@@ -355,6 +355,9 @@ func (st *structState) write(ctx context.Context, w *docWriter, v Version) ([]wr
 		}
 	}
 	elems := &elemWriter{st: st, v: v, kept: kept, refs: refs, nsRef: nsRef, dict: ast.PdfDict{}}
+	if v == Version20 {
+		elems.citers = st.citers()
+	}
 	elems.at, elems.marks = st.marked()
 	elems.boxes = st.bboxes()
 	st.boxes = nil
@@ -433,6 +436,25 @@ func (st *structState) role(i int, v Version, kept map[*StructElem]bool) (string
 	return e.Role, false
 }
 
+// citers returns, per Note element, the indices in preorder of the
+// elements whose links lead to it, nil when no link leads to a note.
+func (st *structState) citers() map[*StructElem][]int {
+	var citers map[*StructElem][]int
+	for i, e := range st.order {
+		// refers holds an element once, so a citer is listed once.
+		for _, t := range st.refers[e] {
+			if t.Role != "Note" {
+				continue
+			}
+			if citers == nil {
+				citers = map[*StructElem][]int{}
+			}
+			citers[t] = append(citers[t], i)
+		}
+	}
+	return citers
+}
+
 // elemWriter makes the dictionaries of the elements of a structure tree
 // and its parent tree as the file is written (see [structState.write]).
 type elemWriter struct {
@@ -446,6 +468,9 @@ type elemWriter struct {
 	at    []int
 	marks []structItem
 	boxes []elemBox
+	// citers holds, per note, the elements that cite it
+	// ([structState.citers]), nil for a file that is not PDF 2.0.
+	citers map[*StructElem][]int
 	// dict and kids are the last element's dictionary and /K, written and
 	// let go before the next is made, whose storage the next reuses.
 	dict ast.PdfDict
@@ -554,6 +579,13 @@ func (ew *elemWriter) object(_ context.Context, i int) (ast.PdfObject, error) {
 		for _, t := range st.refers[e] {
 			if i, ok := st.index(t); ok {
 				to = append(to, refs.elem(i))
+			}
+		}
+		if role == "FENote" {
+			// ISO 14289-2, 8.2.5.14: an FENote names, by /Ref, every
+			// element whose /Ref cites it, as they name it.
+			for _, c := range ew.citers[e] {
+				to = append(to, refs.elem(c))
 			}
 		}
 		if len(to) > 0 {

@@ -287,6 +287,39 @@ func TestPruneStructureKeepsTheGridOfATable(t *testing.T) {
 	}
 }
 
+// TestWriteVersion20NoteNamesItsCitation locks that a PDF 2.0 file's
+// FENote names in its /Ref the link that leads to it, as the link names
+// the note (ISO 14289-2, 8.2.5.14): a note whose mark is the citation's
+// text has no number of its own linking back.
+//
+// # Corpus evidence
+//
+//   - litho/docx endnotes: a custom-mark endnote's FENote named none of the
+//     links citing it.
+func TestWriteVersion20NoteNamesItsCitation(t *testing.T) {
+	t.Parallel()
+	link := &typeset.StructElem{Role: "Link"}
+	note := &typeset.StructElem{Role: "Note"}
+	p := &typeset.StructElem{Role: "P", Kids: []*typeset.StructElem{link, note}}
+	root := &typeset.StructElem{Role: "Document", Lang: "en", Kids: []*typeset.StructElem{p}}
+	mark := run(t, sans, 12, typeset.Point{X: 40, Y: 60}, "*")
+	mark.Parent = link
+	body := run(t, sans, 10, typeset.Point{X: 40, Y: 700}, "Note text")
+	body.Parent = note
+	pg := letter(mark, body)
+	pg.Links = []typeset.Link{{Rect: typeset.Rect{X: 40, Y: 50, Width: 8, Height: 12}, Dest: &typeset.Dest{Page: 1, Elem: note}, Parent: link}}
+	doc := &typeset.Document{Metadata: typeset.Metadata{Title: "Notes", Lang: "en"}, Structure: root, Pages: []*typeset.Page{pg}}
+	out := string(writeVersion(t, doc, typeset.Version20))
+	fe := regexp.MustCompile(`(\d+) 0 obj\s*<<[^>]*?/Ref \[(\d+) 0 R\][^>]*?/S /FENote`).FindStringSubmatch(out)
+	if fe == nil {
+		t.Fatal("the FENote names no citation")
+	}
+	cite := regexp.MustCompile(`(?s)\b` + fe[2] + ` 0 obj(.*?)endobj`).FindStringSubmatch(out)
+	if cite == nil || !strings.Contains(cite[1], "/S /Link") || !strings.Contains(cite[1], "/Ref ["+fe[1]+" 0 R]") {
+		t.Errorf("the FENote names %s 0 R, not the Link that names it", fe[2])
+	}
+}
+
 // TestWriteVersion20KeepsTableOfContents locks that a PDF 2.0 file writes a
 // TOC and its TOCI in the default standard structure namespace, the PDF
 // 1.7 one (ISO 32000-2, 14.8.6.1), so the TOC holds its Caption as ISO
