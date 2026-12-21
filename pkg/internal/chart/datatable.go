@@ -157,7 +157,7 @@ func (rd *renderer) drawDataTable(d *dim, t *dataTable) {
 		vals := rd.data(ts.s.Values)
 		for j := range n {
 			x0 := d.inner.X + float64(float64(j)*colW)
-			if txt := vals.label(j, rd.c.Locale); txt != "" {
+			if txt := rd.tableText(vals, j); txt != "" {
 				cell(txt, x0, x0+colW, y, alignCenter, 0)
 			}
 			col := j + 1
@@ -175,4 +175,20 @@ func (rd *renderer) drawDataTable(d *dim, t *dataTable) {
 			}
 		}
 	}
+}
+
+// tableText returns point j of the series values vals as its data table
+// cell shows it: a number as a data label shows it ([renderer.valueText]),
+// so Office narrows a General value to [officeGeneralChars] characters.
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/xlsx O14ISOStrict/Excel/xl8galry.xlsx: the data table of
+//     the chart on page 17 prints 971.648037629967, 1010.66381958525 and
+//     926.700928129913 as 971.6480376, 1010.66382 and 926.7009281 in Excel.
+func (rd *renderer) tableText(vals Data, j int) string {
+	if j >= 0 && j < len(vals.Values) && vals.Values[j].Kind == Number {
+		return rd.valueText(vals.Format, vals.Values[j].Number)
+	}
+	return vals.label(j, rd.c.Locale)
 }

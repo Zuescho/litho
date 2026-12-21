@@ -617,6 +617,27 @@ func TestRender_OfficeDataTableLeavesOutItsFill(t *testing.T) {
 	}
 }
 
+// TestRender_OfficeDataTableNarrowsGeneral writes a General number of a
+// data table's cell in at most eleven characters under Office's rules, as
+// a data label, and whole under LibreOffice's.
+func TestRender_OfficeDataTableNarrowsGeneral(t *testing.T) {
+	for _, tc := range []struct {
+		office bool
+		want   string
+	}{{false, "971.648037629967"}, {true, "971.6480376"}} {
+		c := barChart(971.648037629967, 2)
+		c.Groups[0].Series[0].Categories = Data{Values: strs("Q1", "Q2"), Cached: true}
+		c.DataTable = &DataTable{Style: TextStyle{Size: 8, Color: typeset.Black}}
+		if tc.office {
+			c.Rules = OfficeRules
+		}
+		got := texts(Render(context.Background(), ahem(t), c, chartRect))
+		if !slices.Contains(got, tc.want) {
+			t.Errorf("office %v: texts %q lack %q", tc.office, got, tc.want)
+		}
+	}
+}
+
 func TestRender_CustomLabelFields(t *testing.T) {
 	c := barChart(1.5, 2)
 	c.Groups[0].Series[0].Categories = Data{Values: strs("Q1", "Q2"), Cached: true}
