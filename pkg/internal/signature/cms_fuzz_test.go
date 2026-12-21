@@ -4,6 +4,8 @@ import (
 	"crypto/x509"
 	"testing"
 	"time"
+
+	"github.com/gotenberg/litho/internal/pkitest"
 )
 
 // A signature's /Contents is attacker-controlled. The lexer bounds it at
@@ -11,8 +13,8 @@ import (
 // below must report a malformed blob rather than panic or read past its input.
 //
 // pkg/internal/compliance carries its own, independent CMS reader with
-// FuzzParseCMSSignature and FuzzBERToDER beside it. This package's readers are
-// a separate implementation doing full SignerInfo verification plus OCSP and
+// FuzzParseCMSSignature beside it, and pkg/internal/ber the converter both read
+// BER through. This package's readers are a separate implementation doing full SignerInfo verification plus OCSP and
 // RFC 3161 timestamps, and had no fuzz target: the earlier census enumerated
 // EXPORTED []byte entry points, and all six of these are unexported.
 //
@@ -116,8 +118,8 @@ func FuzzParseOCSPResponse(f *testing.F) {
 // from the exported VerifySignatures.
 //
 // Both inputs are attacker controlled and mutually independent. der is the
-// signature dictionary's /Contents (verify.go:137, der := []byte(sig.Contents))
-// and content is the concatenation of the two ByteRange chunks read back out of
+// signature dictionary's /Contents, which VerifySignatures reads through
+// derContents, and content is the concatenation of the two ByteRange chunks read back out of
 // the file, so nothing makes one agree with the other.
 //
 // The certificates are parsed from the SAME blob rather than pinned to a test
@@ -135,7 +137,14 @@ func FuzzVerifyCMSSignature(f *testing.F) {
 		f.Add(s, []byte{})
 	}
 
-	f.Fuzz(func(_ *testing.T, der, content []byte) {
+	key, cert := testSigningCert(f)
+	content := []byte("the signed byte range")
+	inBER := pkitest.ToBER(f, buildSignedCMS(f, key, cert, content))
+	f.Add(inBER, content)
+	f.Add(inBER[:len(inBER)/2], content)
+
+	f.Fuzz(func(_ *testing.T, contents, content []byte) {
+		der := derContents(contents)
 		// A parse failure leaves certs nil, which is the shape
 		// VerifySignatures itself handles at its len(certs) == 0 check.
 		certs, _ := parsePKCS7Certificates(der)

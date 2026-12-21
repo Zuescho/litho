@@ -24,28 +24,6 @@ func FuzzDecode(f *testing.F) {
 	})
 }
 
-// FuzzToDER feeds arbitrary bytes to [toDER] and asserts it never panics and
-// that its output is a fixed point.
-func FuzzToDER(f *testing.F) {
-	data, err := os.ReadFile(filepath.Join("testdata", "aes256.p12"))
-	if err != nil {
-		f.Fatal(err)
-	}
-	f.Add(data)
-	f.Add(data[:len(data)/2])
-	f.Add([]byte{0x30, 0x80, 0x04, 0x01, 0x00, 0x00, 0x00})
-	f.Fuzz(func(t *testing.T, data []byte) {
-		der, err := toDER(data)
-		if err != nil {
-			return
-		}
-		again, err := toDER(der)
-		if err != nil || string(again) != string(der) {
-			t.Fatalf("toDER is not idempotent: %v", err)
-		}
-	})
-}
-
 // FuzzRC2 feeds arbitrary keys and blocks to the RC2 decrypter and asserts it
 // never panics.
 func FuzzRC2(f *testing.F) {

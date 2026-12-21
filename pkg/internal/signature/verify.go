@@ -126,6 +126,8 @@ func parsePDFDate(s string) (time.Time, error) {
 //     tokens verify; the eleventh, pdfjs bug854315.pdf's, embeds a
 //     certificate crypto/x509 does not parse, and its chain verdict stays
 //     what it was.
+//   - pdfjs issue15033.pdf and issue16553.pdf: the SignedData is BER, and
+//     OpenSSL 4.1.0 and poppler's pdfsig verify both signatures.
 //   - pdfjs issue15813.pdf and issue8047.pdf: the two document timestamps,
 //     whose HashValid was false while their token was checked as a
 //     SignedData over the signed bytes, verify now.
@@ -165,9 +167,9 @@ func VerifySignatures(ctx context.Context, doc *document.Document, roots *x509.C
 		evaluateMDP(mdpCtx, doc, sig, updates, &result)
 
 		// /Contents in a signature dict is stored as a hex string in
-		// the PDF, but the lexer has already decoded it into raw DER
+		// the PDF, but the lexer has already decoded it into raw
 		// bytes by the time this code reads sig.Contents.
-		der := []byte(sig.Contents)
+		der := derContents([]byte(sig.Contents))
 
 		certs, err := parsePKCS7Certificates(der)
 		if err != nil {

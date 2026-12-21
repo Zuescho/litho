@@ -433,7 +433,7 @@ func (w *sigWalk) value(vObj ast.PdfObject) (models.Signature, bool) {
 		// Use the digest algorithm the signature actually declares rather
 		// than assuming SHA-256, so DocumentHash is meaningful for
 		// SHA-384/512 (and legacy) signatures.
-		sig.DocumentHash = w.digest(digestKey{byteRange: sig.ByteRange, digest: cmsDigestHash([]byte(sig.Contents))})
+		sig.DocumentHash = w.digest(digestKey{byteRange: sig.ByteRange, digest: cmsDigestHash(derContents([]byte(sig.Contents)))})
 	}
 
 	if isRef {

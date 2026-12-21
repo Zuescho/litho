@@ -14,6 +14,9 @@ import (
 	"encoding/asn1"
 	"fmt"
 	"math/big"
+	"slices"
+
+	"github.com/gotenberg/litho/pkg/internal/ber"
 )
 
 // CMS / PKCS#7 algorithm OIDs.
@@ -29,6 +32,34 @@ var (
 
 	oidAttrMessageDigest = asn1.ObjectIdentifier{1, 2, 840, 113549, 1, 9, 4}
 )
+
+// maxBERContents caps the bytes of a BER SignedData [derContents] re-encodes,
+// its padding aside. Anti-DoS guard, not spec-mandated: a SignedData carrying a
+// certificate chain and a timestamp runs to tens of kilobytes. A DER one is
+// read where it lies, whatever its size.
+const maxBERContents = 1 << 20
+
+// derContents returns contents, a signature's /Contents, in the DER the readers
+// of this package take. RFC 5652, 2 lets a SignedData be BER, and a streaming
+// signer writes indefinite lengths and strings in chunks, which encoding/asn1
+// rejects. The re-encoding leaves the octets a signature is made over or of as
+// they are: a messageDigest and a signature value joined of their chunks, and
+// signed attributes in the DER encoding RFC 5652, 5.4 has digested, so what was
+// tampered with still does not verify.
+//
+// The zero bytes that pad a /Contents to the room left for it (ISO 32000-1,
+// 12.8.1) stay out of the re-encoded value. Contents that do not re-encode are
+// returned as they are, for the reader to refuse and say why.
+func derContents(contents []byte) []byte {
+	if len(bytes.TrimRight(contents, "\x00")) > maxBERContents {
+		return contents
+	}
+	der, _, err := ber.ToDER(contents)
+	if err != nil {
+		return contents
+	}
+	return der
+}
 
 // algorithmIdentifier is the minimal AlgorithmIdentifier needed to read a
 // digest or signature OID.
@@ -146,6 +177,27 @@ func reTagSet(fullBytes []byte) []byte {
 	return out
 }
 
+// sortedTagSet is [reTagSet] with the attributes in the order DER gives the
+// elements of a SET OF (X.690, 11.6), nil when they do not read or are in that
+// order already.
+func sortedTagSet(signedAttrs asn1.RawValue) []byte {
+	attrs, err := rawElements(signedAttrs.Bytes)
+	if err != nil {
+		return nil
+	}
+	byDER := func(a, b asn1.RawValue) int { return compareDER(a.FullBytes, b.FullBytes) }
+	if slices.IsSortedFunc(attrs, byDER) {
+		return nil
+	}
+	slices.SortStableFunc(attrs, byDER)
+	header := len(signedAttrs.FullBytes) - len(signedAttrs.Bytes)
+	out := reTagSet(signedAttrs.FullBytes)[:header]
+	for _, a := range attrs {
+		out = append(out, a.FullBytes...)
+	}
+	return out
+}
+
 // signedAttrValue returns the first value of the signed attribute with the
 // given OID. The attributes live in the [0] IMPLICIT content of
 // SignedAttributes; each Attribute is a SEQUENCE the parser walks in turn.
@@ -260,7 +312,16 @@ func verifyCMSSignature(der, content []byte, certs []*x509.Certificate) (*x509.C
 	if err != nil {
 		return signer, err
 	}
-	if err := signer.CheckSignature(sigAlg, signedPayload, si.Signature); err != nil {
+	err = signer.CheckSignature(sigAlg, signedPayload, si.Signature)
+	if err != nil && len(si.SignedAttrs.Bytes) > 0 {
+		// The signature is over the DER encoding of the attributes, which a
+		// SignedData that is not DER may hold in another order (RFC 5652, 5.4).
+		if sorted := sortedTagSet(si.SignedAttrs); sorted != nil &&
+			signer.CheckSignature(sigAlg, sorted, si.Signature) == nil {
+			return signer, nil
+		}
+	}
+	if err != nil {
 		return signer, fmt.Errorf("%w: %v", ErrSignatureInvalid, err)
 	}
 	return signer, nil

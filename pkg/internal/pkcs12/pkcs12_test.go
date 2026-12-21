@@ -11,6 +11,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/gotenberg/litho/pkg/internal/ber"
 )
 
 // fixture is a store testdata/gen.sh writes with OpenSSL, and its password.
@@ -167,7 +169,7 @@ func TestDecodeRefuses(t *testing.T) {
 		{"a store over MaxSize", make([]byte, MaxSize+1), ErrLimit},
 		{"an iteration count over the cap", withMACIterations(t, der, maxIterations+1), ErrLimit},
 		{"a zero iteration count", withMACIterations(t, der, 0), ErrMalformed},
-		{"a nesting over the cap", bytes.Repeat([]byte{0x30, 0x80}, maxBERDepth+2), ErrLimit},
+		{"a nesting over the cap", bytes.Repeat([]byte{0x30, 0x80}, ber.MaxDepth+2), ErrLimit},
 	} {
 		if _, err := Decode(tc.data, "litho-test"); !errors.Is(err, tc.want) {
 			t.Errorf("%s: %v, want %v", tc.name, err, tc.want)

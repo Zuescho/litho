@@ -3,6 +3,8 @@ package compliance
 import (
 	"encoding/asn1"
 	"errors"
+
+	"github.com/gotenberg/litho/pkg/internal/ber"
 )
 
 // maxCMSBlobSize bounds the /Contents blob litho will hand to the ASN.1
@@ -67,7 +69,7 @@ func parseCMSSignature(blob []byte) (cmsSignatureInfo, error) {
 	// RFC 5652 allows BER, and a streaming signer writes indefinite lengths
 	// that encoding/asn1 rejects, while veraPDF reads them. Rewrite the
 	// lengths before decoding.
-	der, err := berToDER(blob)
+	der, _, err := ber.ToDER(blob)
 	if err != nil {
 		return info, errCMSUnparseable
 	}
