@@ -297,7 +297,19 @@ func resolveInfoMetadata(ctx context.Context, doc *document.Document) map[string
 // XMP fills the fields /Info lacks and overrides the rest, except that a
 // non-empty /Info value of a standard Info field (Title, Author, Subject,
 // Keywords, Creator, Producer, CreationDate, ModDate) wins over its XMP
-// counterpart.
+// counterpart. When the trailer's /Info does not resolve to a dictionary,
+// the fields it would hold are recovered from the Info dictionaries in the
+// file's bytes ([scanRawInfoFields]).
+//
+// # Corpus evidence
+//
+//   - pdfjs issue12402.pdf, bug808084.pdf: the scan filled an Author, a
+//     Subject and Keywords the trailer's Info leaves empty, which pdf.js
+//     shows empty.
+//   - pdfjs comments.pdf, highlights.pdf, bug867484.pdf, endchar.pdf,
+//     issue2761.pdf: an imported page's Info dictionary sits beside the
+//     document's; a rewrite that wrote it uncompressed let the scan take
+//     its Author and Title for the document's.
 func Metadata(ctx context.Context, doc *document.Document) (map[string]string, error) {
 	info := resolveInfoMetadata(ctx, doc)
 	xmp := resolveXMPMetadata(ctx, doc)
@@ -325,19 +337,17 @@ func Metadata(ctx context.Context, doc *document.Document) (map[string]string, e
 		metadata[k] = v
 	}
 
-	// Scan the raw file for Info fields that may exist in older Info
-	// dict versions. Incremental updates occasionally point /Info at a
-	// stale object (e.g. a number left by a rewriter) or drop fields
-	// entirely; the raw scan recovers Title, Author, Subject, Keywords,
-	// Creator, Producer and CreationDate from the bytes of older Info dicts
-	// when the in-memory metadata map is missing them. ModDate is scanned
-	// too, but on different terms: a date the document itself states wins,
-	// and only when none does is the newest scanned value taken.
-	//
-	// The full list matters to anyone testing a write: every one of these
-	// survives in a superseded object after an incremental update, so an
-	// assertion that a field was PRESERVED passes whatever the writer did.
-	scanRawInfoFields(ctx, doc, metadata)
+	// A trailer /Info that does not resolve to a dictionary, missing, a
+	// stale number left by a rewriter or a free object, leaves the values
+	// in the bytes of the Info dictionaries the file still holds: the raw
+	// scan recovers them. A trailer naming a dictionary answered the
+	// question, and the scan stays out: pdf.js, poppler and Acrobat show
+	// that dictionary alone, so a field an incremental update removed or
+	// emptied stays gone, and a value written by another producer beside
+	// it, an imported page's Info among them, is not taken for it.
+	if info == nil {
+		scanRawInfoFields(ctx, doc, metadata)
+	}
 
 	// Catalog /Lang: the document-level language tag (per ISO 32000-2, 14.9.2).
 	if _, hasLang := metadata["Language"]; !hasLang {

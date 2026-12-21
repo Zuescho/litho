@@ -20,7 +20,7 @@ func modDatePDF(infoRef string, infoBody string) []byte {
 		infoBody,
 		// A superseded /Info left behind by an earlier revision, stating a
 		// later timestamp than the current one.
-		"<< /Producer (old revision) /ModDate (D:20240101000000Z) >>",
+		"<< /Producer (old revision) /Author (old author) /ModDate (D:20240101000000Z) >>",
 	}
 
 	var buf bytes.Buffer
@@ -129,5 +129,26 @@ func TestModDateRecoveryPicksTheNewest(t *testing.T) {
 	meta := metadataOf(t, buf.Bytes())
 	if meta["ModDate"] != "D:20240101000000Z" {
 		t.Errorf("ModDate = %q, want the newest leftover D:20240101000000Z", meta["ModDate"])
+	}
+}
+
+// TestStatedInfoKeepsTheRawScanOut pins that a trailer /Info naming a
+// dictionary is the whole answer: a field it does not state is not taken from
+// another Info-shaped dictionary in the bytes, a superseded revision's or an
+// imported page's, as pdf.js, poppler and Acrobat show none.
+//
+// # Corpus evidence
+//
+//   - pdfjs tracemonkey.pdf and seven files built on it: an imported figure's
+//     Info gave the document an Author and a Title "states" pdf.js does not
+//     show.
+func TestStatedInfoKeepsTheRawScanOut(t *testing.T) {
+	t.Parallel()
+
+	meta := metadataOf(t, modDatePDF("4 0 R",
+		"<< /Producer (current) /ModDate (D:20200313075328Z) >>"))
+
+	if meta["Producer"] != "current" || meta["Author"] != "" {
+		t.Errorf("Producer = %q, Author = %q; want the stated Producer and no Author", meta["Producer"], meta["Author"])
 	}
 }
