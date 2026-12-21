@@ -112,6 +112,14 @@ func fixAnnotAppearance(ctx context.Context, alloc *writer.ObjAllocator, doc *do
 			}
 
 			if needsAppearance(ctx, doc, annotDict) {
+				// ISO 19005-1 requires an appearance of a widget alone (6.9
+				// t2): its 6.5.3 tests constrain an /AP that is present. The
+				// fixer runs there for a widget, and a blank form given to
+				// every other annotation on the way erased what viewers drew
+				// for it, with no rule asking for one.
+				if compliance.PDFAPart(profile) == 1 && subtype != "Widget" {
+					continue
+				}
 				// A variable-text field with a value has no appearance because
 				// the viewer builds one from /V and /DA (ISO 32000-1, 12.7.3.3).
 				// A blank form satisfies ISO 19005-2, 6.3.3 by replacing that
