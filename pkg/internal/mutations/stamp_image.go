@@ -14,6 +14,9 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/core/writer"
+	pdfimage "github.com/gotenberg/litho/pkg/internal/graphics/image"
+	"github.com/gotenberg/litho/pkg/internal/imagefile"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/models"
 )
 
@@ -116,6 +119,9 @@ func StampImage(
 	case "image/jpeg":
 		imgStream, pxW, pxH, err = buildJPEGXObject(opts.Data)
 	case "image/png":
+		if err := checkStampPixels(opts.Data, limits.WithDefaults(doc.Limits()).MaxImagePixels); err != nil {
+			return err
+		}
 		imgStream, pxW, pxH, err = buildPNGXObject(alloc, opts.Data)
 	default:
 		return fmt.Errorf("unsupported image mime type %q", opts.MimeType)
@@ -274,6 +280,23 @@ func readJPEGDimensions(data []byte) (width, height, components int, err error) 
 		i += segLen
 	}
 	return 0, 0, 0, fmt.Errorf("no SOF marker in JPEG")
+}
+
+// checkStampPixels refuses, wrapping [ErrInvalidImage] and
+// [pdfimage.ErrImageTooLarge], a PNG whose header states more pixels than
+// maxPixels, the document's image pixel cap, before it is decoded: decoding
+// holds about twelve bytes a pixel. The header is read as
+// [imagefile.DecodeConfig] reads it, so a size past what image/png decodes
+// where int is 32 bits meets the same cap there.
+func checkStampPixels(data []byte, maxPixels int64) error {
+	cfg, _, err := imagefile.DecodeConfig(data)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrInvalidImage, err)
+	}
+	if px := int64(cfg.Width) * int64(cfg.Height); px > maxPixels {
+		return fmt.Errorf("%w: %w: a %d by %d PNG, past %d pixels", ErrInvalidImage, pdfimage.ErrImageTooLarge, cfg.Width, cfg.Height, maxPixels)
+	}
+	return nil
 }
 
 // buildPNGXObject decodes a PNG into an Image XObject. The color channels

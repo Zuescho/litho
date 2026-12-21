@@ -1008,7 +1008,10 @@ var (
 	// by [Reader.DecodeImage] and an image's Decode function when the image
 	// declares more than
 	// [github.com/gotenberg/litho/pkg/models.Limits.MaxImagePixels] pixels, or
-	// its decoded samples take more than four bytes a pixel of that budget.
+	// its decoded samples take more than four bytes a pixel of that budget;
+	// and, wrapped alongside [ErrInvalidImage], by [Writer.WriteTo] for a PNG
+	// given to [Writer.StampImage] whose header states more pixels than that
+	// cap.
 	ErrImageTooLarge = pdfimage.ErrImageTooLarge
 
 	// ErrSchematronRuleSkipped is returned by [Reader.ValidateFacturX]
