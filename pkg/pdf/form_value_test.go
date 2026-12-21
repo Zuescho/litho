@@ -207,3 +207,39 @@ func TestRadioValueShowsOneButton(t *testing.T) {
 		}
 	}
 }
+
+// TestFormFieldValueTakesAStateAsFormFieldsListsIt pins that a check box whose
+// on state a producer names in UTF-16BE takes that state as
+// [Reader.FormFields] lists it, decoded, and reads it back the same: the name
+// written is the one its appearance dictionary holds, so the widget shows it.
+func TestFormFieldValueTakesAStateAsFormFieldsListsIt(t *testing.T) {
+	t.Parallel()
+
+	const mark = "0 g 5 5 10 10 re f"
+	src := buildPDF([]string{
+		"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>",
+		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Annots [4 0 R] >>",
+		"<< /Type /Annot /Subtype /Widget /FT /Btn /T (yes) /Rect [72 700 92 720] /P 3 0 R /AS /Off" +
+			" /AP << /N << /#FE#FF0o0D 5 0 R /Off 5 0 R >> >> >>",
+		fmt.Sprintf("<< /Type /XObject /Subtype /Form /BBox [0 0 20 20] /Length %d >>\nstream\n%s\nendstream", len(mark), mark),
+	})
+	before := formFields(t, src)["yes"]
+	if !slices.Equal(before.States, []string{"はい"}) {
+		t.Fatalf("States = %q, want [はい]", before.States)
+	}
+
+	w := NewWriter(openBytes(t, src))
+	defer w.Close()
+	w.SetFormField("yes", "はい")
+	var out bytes.Buffer
+	if err := w.WriteTo(context.Background(), &out); err != nil {
+		t.Fatalf("WriteTo: %v", err)
+	}
+	if got := formFields(t, out.Bytes())["yes"].Value; got != "はい" {
+		t.Errorf("Value = %q, want はい", got)
+	}
+	if !bytes.Contains(out.Bytes(), []byte("/AS /#FE#FF0o0D")) {
+		t.Error("the widget does not show the state its appearance dictionary names")
+	}
+}

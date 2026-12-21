@@ -8,6 +8,7 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
@@ -96,6 +97,7 @@ func writeFieldValue(ctx context.Context, doc *document.Document, alloc *writer.
 	}
 	newDict := make(ast.PdfDict, len(dict)+2)
 	maps.Copy(newDict, dict)
+	var state ast.PdfName
 	switch {
 	case e.ft == "Btn":
 		// A button field's value is a NAME: the on state chosen from its
@@ -103,7 +105,8 @@ func writeFieldValue(ctx context.Context, doc *document.Document, alloc *writer.
 		// a string, as this once did for every type, produced a checkbox whose
 		// /V was `(LITHOPROBE)` instead of `/LITHOPROBE`, and litho's own form
 		// reader then listed no field at all.
-		newDict["V"] = ast.PdfName(val.values[0])
+		state = buttonStateName(ctx, doc, alloc, dict, val.values[0])
+		newDict["V"] = state
 	case val.list:
 		arr := make(ast.PdfArray, len(val.values))
 		for i, v := range val.values {
@@ -121,7 +124,7 @@ func writeFieldValue(ctx context.Context, doc *document.Document, alloc *writer.
 	}
 	switch {
 	case e.ft == "Btn":
-		setButtonAppearanceStates(ctx, doc, alloc, newDict, val.values[0])
+		setButtonAppearanceStates(ctx, doc, alloc, newDict, string(state))
 	case ref.ObjectNum > 0 && drawsTextAppearance(e):
 		// The widgets read the value from the field written above.
 		return drawFieldAppearances(ctx, doc, alloc, name, newDict, look)
@@ -237,7 +240,14 @@ func checkFieldValue(ctx context.Context, doc *document.Document, alloc *writer.
 		if len(states) == 0 || slices.Contains(states, value) {
 			return nil
 		}
-		return refuse("no widget shows that state; it takes Off or one of %s", strings.Join(states, ", "))
+		shown := make([]string, len(states))
+		for i, s := range states {
+			shown[i] = shownStateName(ast.PdfName(s))
+		}
+		if slices.Contains(shown, value) {
+			return nil
+		}
+		return refuse("no widget shows that state; it takes Off or one of %s", strings.Join(shown, ", "))
 	case "Ch":
 		if e.ff&fieldFlagCombo != 0 && e.ff&fieldFlagEdit != 0 {
 			return nil
@@ -269,6 +279,45 @@ func buttonStates(ctx context.Context, doc *document.Document, alloc *writer.Obj
 		}
 	}
 	return states
+}
+
+// buttonStateName returns the name of the state value names among the on
+// states the widgets of the button field dict show ([buttonStates]): the
+// state spelled value, or else the one [shownStateName] reads as value, the
+// way [models.FormField.States] lists it. Any other value is the name spelled
+// value.
+func buttonStateName(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, dict ast.PdfDict, value string) ast.PdfName {
+	if value == "Off" {
+		return ast.PdfName(value)
+	}
+	states := buttonStates(ctx, doc, alloc, dict)
+	if slices.Contains(states, value) {
+		return ast.PdfName(value)
+	}
+	for _, s := range states {
+		if shownStateName(ast.PdfName(s)) == value {
+			return ast.PdfName(s)
+		}
+	}
+	return ast.PdfName(value)
+}
+
+// shownStateName returns the text an appearance state's name stands for, as
+// [github.com/gotenberg/litho/pkg/pdf.Reader.FormFields] reports it: the name
+// itself when its bytes are UTF-8, else the bytes decoded as a text string
+// (ISO 32000-1, 7.9.2.2), which is how a producer that names a state in
+// UTF-16BE writes it.
+//
+// # Corpus evidence
+//
+//   - pdfjs issue19753.pdf: names the on state of its check boxes in
+//     UTF-16BE. FormFields listed it as "はい", and setting a check box to
+//     that state was refused as one no widget shows.
+func shownStateName(name ast.PdfName) string {
+	if utf8.ValidString(string(name)) {
+		return string(name)
+	}
+	return document.DecodePdfString(ast.PdfString(name))
 }
 
 // fieldWidget is a widget of a field: its object and dictionary. The object
