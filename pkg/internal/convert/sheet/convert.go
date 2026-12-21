@@ -244,6 +244,9 @@ func Convert(ctx context.Context, doc *Document, fonts *text.Fonts, opts office.
 			return nil, fmt.Errorf("%w: more than %d", limits.ErrTooManyPages, limit)
 		}
 	}
+	if err := checkStructFloor(ctx, pages); err != nil {
+		return nil, err
+	}
 	if sparse {
 		b.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("the book prints %d pages by Excel's rule, more than %d; the %d that hold nothing are left out", full, limit, full-held))
 	}

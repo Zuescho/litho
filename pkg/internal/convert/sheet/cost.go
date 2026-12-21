@@ -1,7 +1,10 @@
 package sheet
 
 import (
+	"context"
+	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
@@ -109,4 +112,107 @@ func (a *elemAccount) add(kids []*typeset.StructElem) error {
 	charged := max(a.built-a.credit, 0)
 	a.built += n
 	return a.mem.ChargeUnits(max(a.built-a.credit, 0)-charged, structElemCost, "structure elements")
+}
+
+// checkStructFloor fails when the pages planned, before any is laid out,
+// are sure to build more than [typeset.MaxStructElems] structure
+// elements, the cap the written document is held to: a workbook past it
+// is refused with the cap's error at once, not once its pages are laid
+// out, which takes seconds and gigabytes for a million cells. It counts
+// what every page builds at the least ([pageStructFloor]) and the
+// Document element over them. ctx's error stops it.
+func checkStructFloor(ctx context.Context, pages []*pagePlan) error {
+	n := int64(1)
+	for _, p := range pages {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		n += pageStructFloor(p)
+		if n > typeset.MaxStructElems {
+			return fmt.Errorf("%w: more than %d structure elements", typeset.ErrLimitExceeded, typeset.MaxStructElems)
+		}
+	}
+	return nil
+}
+
+// pageStructFloor returns the fewest structure elements the page p
+// builds: its Table when it prints a cell surely shown, a TR for every
+// row holding one and an element for each ([builder.tagTable]; the
+// structure the layout engine builds, which stays when the page's cells
+// cannot be tagged, has a TD for every cell drawn as well). A cell is
+// surely shown when it prints, uncovered by a merge, in a row and a column
+// that print, and holds a number other than 0 under the General format or
+// a text under a format of one section, upright and not left out of the
+// print: what a cell's format, a zero, a conditional format or turned
+// text may show as nothing is not counted, so the count never passes the
+// elements the page builds. A page of notes counts nothing.
+func pageStructFloor(p *pagePlan) int64 {
+	g := p.sp.g
+	if p.notes != nil || g.cond != nil {
+		return 0
+	}
+	colBands := bandsOf(p.repCols, p.cols)
+	var cells, rows int64
+	for _, rb := range bandsOf(p.repRows, p.rows) {
+		for r := rb.first; r <= rb.last; r++ {
+			row := g.rows[r]
+			if row == nil || g.rowHidden(r) || g.rowHeight(r) <= 0 {
+				continue
+			}
+			n := int64(0)
+			for _, cb := range colBands {
+				i, _ := slices.BinarySearchFunc(row.Cells, cb.first, func(c Cell, col int) int { return c.Column - col })
+				for ; i < len(row.Cells) && row.Cells[i].Column <= cb.last; i++ {
+					if surelyShown(g, r, &row.Cells[i]) {
+						n++
+					}
+				}
+			}
+			if n > 0 {
+				cells += n
+				rows++
+			}
+		}
+	}
+	if cells == 0 {
+		return 0
+	}
+	return 1 + rows + cells
+}
+
+// bandsOf returns the bands a page prints, the repeated one first, nil for
+// none, and the page's own without the rows or columns the repeated band
+// holds already.
+func bandsOf(rep *band, own band) []band {
+	if rep == nil {
+		return []band{own}
+	}
+	out := []band{*rep}
+	if own.first < rep.first {
+		out = append(out, band{own.first, min(own.last, rep.first-1)})
+	}
+	if own.last > rep.last {
+		out = append(out, band{max(own.first, rep.last+1), own.last})
+	}
+	return out
+}
+
+// surelyShown reports a cell at row r that its page draws, whatever its
+// format makes of it: see [pageStructFloor].
+func surelyShown(g *grid, r int, c *Cell) bool {
+	if _, ok := g.covered[[2]int{r, c.Column}]; ok || g.colHidden(c.Column) || g.colWidth(c.Column) <= 0 {
+		return false
+	}
+	st := g.baseStyle(r, c.Column, c)
+	if st.Unprinted || st.Align.Rotation != 0 || st.Align.Stacked {
+		return false
+	}
+	switch c.Value.Kind {
+	case Number:
+		return c.Value.Number != 0 && generalCode(st.Format)
+	case Text:
+		return c.Value.Text != "" && !strings.Contains(st.Format, ";")
+	case Empty, Bool, Error:
+	}
+	return false
 }
