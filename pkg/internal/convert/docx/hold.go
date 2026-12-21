@@ -16,14 +16,15 @@ import (
 //
 // # Corpus evidence
 //
-//   - probe, docx: the tree of 20,000 empty paragraphs holds 683 bytes of
+//   - probe, docx: the tree of 20,000 empty paragraphs holds 764 bytes of
 //     live heap a paragraph; of 20,000 plain runs, twenty a paragraph,
-//     618 bytes a run, a paragraph's share included; of a table of
-//     10,000 rows of two cells, each a paragraph of one run, 1,332 bytes
-//     a cell (TestTreeHold_CoversTheTree).
+//     630 to 685 bytes a run, a paragraph's share included; of a table of
+//     10,000 rows of two cells, each a paragraph of one run, 1,423 bytes
+//     a cell, a node's title and alternate text included
+//     (TestTreeHold_CoversTheTree).
 const (
-	paraNodeCost = 768
-	runNodeCost  = 640
+	paraNodeCost = 832
+	runNodeCost  = 672
 )
 
 // treeHold is what the tree the converter builds holds of the

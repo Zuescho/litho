@@ -1140,7 +1140,7 @@ func (d *document) textBox(s *story, content *ooxml.Element, w, h float64, ss oo
 	}
 	n := &layout.Node{Kind: layout.Element, Style: bs, Children: kids}
 	if office.HasText(kids) {
-		n.Role, n.Alt = "Div", alt
+		n.Role, n.Title = "Div", alt
 		return n
 	}
 	if alt == "" {

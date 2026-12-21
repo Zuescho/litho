@@ -301,13 +301,13 @@ func TestDrawings_Describe(t *testing.T) {
 		t.Errorf("figures %+v, want the titled and the boxed picture", figs)
 	}
 	divs := role(b.root, "Div")
-	if len(divs) != 1 || divs[0].Kind != layout.Element || len(role(divs[0], "P")) != 2 {
+	if len(divs) != 1 || divs[0].Kind != layout.Element || divs[0].Alt != "" || len(role(divs[0], "P")) != 2 {
 		t.Errorf("text box %+v, want a Div holding its two paragraphs", divs)
 	}
 	// The description of a box that shows text is its Div's title, which
 	// hides none of the paragraphs, as an Alt would.
-	if len(divs) == 1 && divs[0].Alt != "Contact card" {
-		t.Errorf("text box title %q, want its description", divs[0].Alt)
+	if len(divs) == 1 && divs[0].Title != "Contact card" {
+		t.Errorf("text box title %q, want its description", divs[0].Title)
 	}
 }
 

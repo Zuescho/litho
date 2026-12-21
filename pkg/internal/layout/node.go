@@ -186,11 +186,11 @@ type Node struct {
 	// Alt describes a Replaced node, or a Role Figure or Link, for a reader
 	// who cannot see it. A link without one is described by the text it
 	// shows (typeset.Link Contents).
-	//
-	// On a node of Role Div it is the element's title instead
-	// (typeset.StructElem Title), which names the element and hides none
-	// of its content, as an Alt would.
 	Alt string
+	// Title is the title of the structure element the node starts
+	// (typeset.StructElem Title), "" for none: it names the element and,
+	// unlike Alt, replaces none of its content.
+	Title string
 	// ActualText replaces the text of the node's subtree for a reader of
 	// the structure tree (typeset.StructElem ActualText): the characters a
 	// run of glyphs stands for when the glyphs' own codes do not say it, as
