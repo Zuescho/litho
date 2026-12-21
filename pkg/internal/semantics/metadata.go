@@ -462,9 +462,18 @@ func scanRawInfoField(ctx context.Context, raw []byte, key string, visit func(st
 		}
 		// The sibling-key check is broad enough to admit Info dicts
 		// whose other entries have been stripped; tightening it would
-		// miss legitimate values on minimalist producers.
+		// miss legitimate values on minimalist producers. The window
+		// stops at the objects on either side: an outline item's /Title
+		// written next to the Info object is no Info value.
 		contextStart := max(0, absIdx-500)
-		context := raw[contextStart:min(len(raw), absIdx+500)]
+		if end := bytes.LastIndex(raw[contextStart:absIdx], []byte("endobj")); end != -1 {
+			contextStart += end + len("endobj")
+		}
+		contextEnd := min(len(raw), absIdx+500)
+		if end := bytes.Index(raw[absIdx:contextEnd], []byte("endobj")); end != -1 {
+			contextEnd = absIdx + end
+		}
+		context := raw[contextStart:contextEnd]
 		if !hasInfoSibling(context, key) {
 			continue
 		}

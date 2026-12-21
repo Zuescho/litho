@@ -166,11 +166,13 @@ func TestScanRawInfoFieldNeedsAnotherInfoKey(t *testing.T) {
 		key  string
 		want []string
 	}{
-		"outline item":           {raw: "9 0 obj\n<< /Title (A1) /Parent 8 0 R /Dest (A1) >>\nendobj\n", key: "Title"},
-		"annotation":             {raw: "5 0 obj\n<< /Type /Annot /Subtype /Text /CreationDate (D:20250224172738) /Rect [0 0 1 1] >>\nendobj\n", key: "CreationDate"},
-		"longer name":            {raw: "<< /Title (A1) /ProducerName (x) >>", key: "Title"},
-		"superseded Info":        {raw: "3 0 obj\n<< /Title (Old) /Producer (tool) >>\nendobj\n", key: "Title", want: []string{"Old"}},
-		"superseded Info, dated": {raw: "3 0 obj\n<< /CreationDate (D:2020) /Author (me) >>\nendobj\n", key: "CreationDate", want: []string{"D:2020"}},
+		"outline item":             {raw: "9 0 obj\n<< /Title (A1) /Parent 8 0 R /Dest (A1) >>\nendobj\n", key: "Title"},
+		"annotation":               {raw: "5 0 obj\n<< /Type /Annot /Subtype /Text /CreationDate (D:20250224172738) /Rect [0 0 1 1] >>\nendobj\n", key: "CreationDate"},
+		"longer name":              {raw: "<< /Title (A1) /ProducerName (x) >>", key: "Title"},
+		"superseded Info":          {raw: "3 0 obj\n<< /Title (Old) /Producer (tool) >>\nendobj\n", key: "Title", want: []string{"Old"}},
+		"superseded Info, dated":   {raw: "3 0 obj\n<< /CreationDate (D:2020) /Author (me) >>\nendobj\n", key: "CreationDate", want: []string{"D:2020"}},
+		"outline item after Info":  {raw: "3 0 obj\n<< /Producer (tool) >>\nendobj\n9 0 obj\n<< /Title (A1) /Parent 8 0 R >>\nendobj\n", key: "Title"},
+		"outline item before Info": {raw: "9 0 obj\n<< /Title (A1) /Parent 8 0 R >>\nendobj\n3 0 obj\n<< /Producer (tool) >>\nendobj\n", key: "Title"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
