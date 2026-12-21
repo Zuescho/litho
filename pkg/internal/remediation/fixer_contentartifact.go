@@ -103,6 +103,9 @@ func fixContentArtifact(ctx context.Context, alloc *writer.ObjAllocator, doc *do
 	tree := readUntaggedTree(ctx, alloc, doc)
 	namers := contentsNamers(ctx, alloc, doc, pages)
 	var read []*untaggedPage
+	// rest lists the pages with content that hold nothing to repair, whose
+	// margin lines the furniture pass may read.
+	var rest []int
 	for pi, page := range pages {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
@@ -126,6 +129,7 @@ func fixContentArtifact(ctx context.Context, alloc *writer.ObjAllocator, doc *do
 		}
 		scan, ok := scanUnmarkedContent(ctx, doc, data, res)
 		if !ok {
+			rest = append(rest, pi)
 			continue
 		}
 		up := readUntaggedPage(ctx, alloc, doc, page, pi, scan)
@@ -142,7 +146,22 @@ func fixContentArtifact(ctx context.Context, alloc *writer.ObjAllocator, doc *do
 		return nil, nil
 	}
 
-	untaggedFurniture(read)
+	// The pages with nothing to repair are read only when a margin line
+	// could be furniture: a running head must repeat on most pages that
+	// show text, theirs among them.
+	var others []marginPage
+	if hasFurnitureCandidate(read) {
+		for _, pi := range rest {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			page := pages[pi]
+			if mp, shows := readMarginPage(ctx, alloc, doc, page, livePageDict(ctx, alloc, doc, page), pi); shows {
+				others = append(others, mp)
+			}
+		}
+	}
+	untaggedFurniture(read, others)
 	blocks := untaggedBlocks(ctx, read, tree)
 	if err := ctx.Err(); err != nil {
 		return nil, err

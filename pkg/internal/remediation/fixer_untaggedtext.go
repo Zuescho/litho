@@ -8,14 +8,17 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/core/writer"
 	"github.com/gotenberg/litho/pkg/internal/graphics"
+	"github.com/gotenberg/litho/pkg/internal/graphics/content"
 	"github.com/gotenberg/litho/pkg/internal/heuristics"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/typography"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 // untaggedFurnitureTol is how far, in points, the repeats of a running header
@@ -117,6 +120,16 @@ type untaggedPage struct {
 	// unregistered reports a page the /ParentTree holds no entry for yet:
 	// [placeUntaggedBlocks] gives it one, from the elements' /Pg and /K.
 	unregistered bool
+	// band holds the lines the page sets in its margin bands outside its
+	// untagged runs, its tagged and artifact text ([marginLines]).
+	band []heuristics.Line
+}
+
+// marginPage is a page that shows text and holds nothing to repair: the lines
+// it sets in its margin bands count among the repeats of a running head.
+type marginPage struct {
+	index int
+	lines []heuristics.Line
 }
 
 // readUntaggedPage reads the text of the runs scan found on page, and where
@@ -134,11 +147,7 @@ func readUntaggedPage(ctx context.Context, alloc *writer.ObjAllocator, doc *docu
 		}
 	}
 
-	x0, y0, x1, y1 := pageBoxCorners(page.ViewedBox())
-	machine := graphics.NewMachine([4]float64{x0, y0, x1, y1})
-	machine.IgnoreOCVisibility = true
-	machine.Staged = alloc.Pending()
-	elements, attr, err := typography.ExtractElementsAttributed(ctx, doc, machine, page, scan.ops)
+	elements, attr, err := typography.ExtractElementsAttributed(ctx, doc, untaggedMachine(alloc, page), page, scan.ops)
 	if err != nil || len(attr.PageOps) != len(elements) {
 		// What the runs show cannot be read, so none of them can be told
 		// from decoration: the text runs stay as they are.
@@ -277,6 +286,10 @@ func readUntaggedPage(ctx context.Context, alloc *writer.ObjAllocator, doc *docu
 			a.runes++
 		}
 	}
+	up.band = marginLines(elements, page, func(k int) bool {
+		op := attr.PageOps[k]
+		return elements[k].MCID >= 0 || op < 0 || op >= len(opRun) || opRun[op] < 0
+	})
 	for _, pl := range places {
 		up.places = append(up.places, *pl)
 	}
@@ -316,28 +329,151 @@ func readUntaggedPage(ctx context.Context, alloc *writer.ObjAllocator, doc *docu
 	return up
 }
 
+// untaggedMachine returns the graphics machine the untagged-text reads run
+// page through: its viewed box clips, optional content is read whether shown
+// or not, and the objects alloc stages are read as staged.
+func untaggedMachine(alloc *writer.ObjAllocator, page *document.Page) *graphics.Machine {
+	x0, y0, x1, y1 := pageBoxCorners(page.ViewedBox())
+	machine := graphics.NewMachine([4]float64{x0, y0, x1, y1})
+	machine.IgnoreOCVisibility = true
+	machine.Staged = alloc.Pending()
+	return machine
+}
+
+// marginLines returns the lines of text the elements keep picks set wholly in
+// the top or bottom margin band of an upright, unrotated page, by
+// [heuristics.MarginEdge]: glyphs whose baselines sit within readingLineTol of
+// each other share a line, its text joined from left to right, whitespace
+// dropped. A line longer than maxFurnitureRunes is body text and is left out.
+func marginLines(elements []models.TextElement, page *document.Page, keep func(k int) bool) []heuristics.Line {
+	bottom, top, boxOK := cropYRange(page)
+	if !boxOK || page.Rotate != 0 {
+		return nil
+	}
+	type part struct {
+		x    float64
+		text string
+	}
+	type line struct {
+		l     heuristics.Line
+		y     float64
+		parts []part
+		runes int
+	}
+	var lines []line
+	for k, el := range elements {
+		if !keep(k) || el.Vertical || math.Abs(el.Angle) > uprightAngle {
+			continue
+		}
+		edge, offset := heuristics.MarginEdge(el.Y, el.Y, bottom, top)
+		if edge == heuristics.EdgeNone {
+			continue
+		}
+		text := strings.Join(strings.Fields(el.Text), "")
+		if text == "" {
+			continue
+		}
+		li := slices.IndexFunc(lines, func(l line) bool {
+			return l.l.Edge == edge && math.Abs(l.y-el.Y) <= readingLineTol
+		})
+		if li < 0 {
+			lines = append(lines, line{l: heuristics.Line{Edge: edge, Offset: offset}, y: el.Y})
+			li = len(lines) - 1
+		}
+		l := &lines[li]
+		if l.runes += utf8.RuneCountInString(text); l.runes <= maxFurnitureRunes {
+			l.parts = append(l.parts, part{el.X, text})
+		}
+	}
+	out := make([]heuristics.Line, 0, len(lines))
+	for _, l := range lines {
+		if l.runes > maxFurnitureRunes {
+			continue
+		}
+		slices.SortStableFunc(l.parts, func(a, b part) int { return cmp.Compare(a.x, b.x) })
+		var b strings.Builder
+		for _, p := range l.parts {
+			b.WriteString(p.text)
+		}
+		l.l.Text = b.String()
+		out = append(out, l.l)
+	}
+	return out
+}
+
+// readMarginPage reads the margin lines of a page that holds nothing to
+// repair, and reports whether it shows text.
+func readMarginPage(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, page *document.Page, pageDict ast.PdfDict, pi int) (marginPage, bool) {
+	mp := marginPage{index: pi}
+	data, err := liveContentBytes(ctx, alloc, doc, pageDict["Contents"])
+	if err != nil || len(data) == 0 {
+		return mp, false
+	}
+	ops, err := content.ParseStreamData(ctx, data, content.ForRepair())
+	if err != nil {
+		return mp, false
+	}
+	elements, err := typography.ExtractElements(ctx, doc, untaggedMachine(alloc, page), page, ops)
+	if err != nil || len(elements) == 0 {
+		return mp, false
+	}
+	mp.lines = marginLines(elements, page, func(int) bool { return true })
+	for i := range mp.lines {
+		mp.lines[i].Page = pi
+	}
+	return mp, true
+}
+
+// hasFurnitureCandidate reports whether a run of pages could be furniture: a
+// text run to tag set in a margin band.
+func hasFurnitureCandidate(pages []*untaggedPage) bool {
+	for _, up := range pages {
+		for _, r := range up.runs {
+			if r.mark == markTag && r.edge != heuristics.EdgeNone && !r.long {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // untaggedFurniture marks as running headers and footers the text runs that
 // are page furniture, by auto-tagging's rule (see [tagging.AutoTag]): a run
 // set wholly in the top or bottom margin band of an upright page
 // ([heuristics.MarginEdge]) whose text, digits compared as equal, repeats
 // within untaggedFurnitureTol points of one distance from that edge on a
-// strict majority of the pages read that show text, or of those of its hand,
-// the left-hand or the right-hand pages, or that reads as its page's own
+// strict majority of the document's pages that show text, or of those of its
+// hand, the left-hand or the right-hand pages, or that reads as its page's own
 // number ([heuristics.IsPageNumber]). Taking content for furniture hides it
 // from assistive technology, so a line that repeats elsewhere on the page, or
 // only on some pages, stays content.
 //
+// A repeat counts wherever the line shows, tagged, an artifact or untagged:
+// others holds the margin lines of the pages that show text and hold nothing
+// to repair, and each page read adds those it sets outside its untagged runs.
+// So a title left untagged on a few pages and shown on no other stays
+// content, and a running footer the producer tagged as content on some pages
+// is furniture where it left it untagged. What the producer tagged stays
+// tagged.
+//
 // Repetition and position decide, not the producer: Chromium's header and
 // footer templates repeat at one place on every page and its page number
 // reads as one, while the untagged body of a page does neither.
-func untaggedFurniture(pages []*untaggedPage) {
+func untaggedFurniture(pages []*untaggedPage, others []marginPage) {
 	var lines []heuristics.Line
 	type at struct{ page, run int }
 	// members holds, per line, the runs it gathers: a template sets a line
 	// in several runs, the page number apart from the words around it.
 	var members [][]at
-	textPages := 0
+	textPages := len(others)
 	var textPagesOf [2]int
+	for _, mp := range others {
+		textPagesOf[mp.index%2]++
+		for _, l := range mp.lines {
+			lines = append(lines, l)
+			members = append(members, nil)
+		}
+	}
 	for pi, up := range pages {
 		if up.showsText {
 			textPages++
@@ -372,6 +508,19 @@ func untaggedFurniture(pages []*untaggedPage) {
 				b.WriteString(up.runs[m.run].text)
 			}
 			lines[k].Text = b.String()
+		}
+		// The page's tagged and artifact margin lines repeat what other
+		// pages leave untagged, but for the line an untagged run shares.
+		runLines := lines[first:]
+		for _, l := range up.band {
+			if slices.ContainsFunc(runLines, func(rl heuristics.Line) bool {
+				return rl.Edge == l.Edge && math.Abs(rl.Offset-l.Offset) <= readingLineTol
+			}) {
+				continue
+			}
+			l.Page = up.index
+			lines = append(lines, l)
+			members = append(members, nil)
 		}
 	}
 	if len(lines) == 0 {

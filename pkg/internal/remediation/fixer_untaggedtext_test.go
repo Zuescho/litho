@@ -338,3 +338,48 @@ func TestFixContentArtifact_OutOfFlowReadByPosition(t *testing.T) {
 		t.Errorf("pass drawn first: Document reads MCIDs %q, want %q", got, want)
 	}
 }
+
+// TestFixContentArtifact_FurnitureCountsEveryPage pins that a margin line
+// repeated on a minority of a document's pages stays content even when only
+// those pages hold untagged text: the pages whose text is all tagged count
+// among the pages a running head must repeat on.
+func TestFixContentArtifact_FurnitureCountsEveryPage(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	tagged := "/P <</MCID 0>> BDC BT /F1 12 Tf 72 500 Td (Body of the page) Tj ET EMC"
+	loose := tagged + " BT /F1 14 Tf 72 760 Td (Summary) Tj ET"
+	doc, alloc := newTestDoc(t, partlyTaggedPDF(false, loose, loose, tagged, tagged, tagged))
+	if _, err := fixContentArtifact(ctx, alloc, doc, Options{}, nil, "PDF/UA-1"); err != nil {
+		t.Fatalf("fixContentArtifact: %v", err)
+	}
+	for _, objNum := range []int{10, 11} {
+		if got, want := pageMarks(ctx, t, doc, alloc, objNum), "BDC:P0 Tj EMC BDC:P1 Tj EMC"; got != want {
+			t.Errorf("page %d reads %q, want %q", objNum, got, want)
+		}
+	}
+}
+
+// TestFixContentArtifact_FurnitureCountsTaggedRepeats pins that a footer
+// shown on every page is furniture where the producer left it untagged, even
+// though it tagged it as content on most pages: its repeats count wherever it
+// shows. What the producer tagged stays tagged.
+func TestFixContentArtifact_FurnitureCountsTaggedRepeats(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	footer := "BT /F1 9 Tf 72 30 Td (Course notes v3) Tj ET"
+	taggedFooter := "/P <</MCID 0>> BDC BT /F1 12 Tf 72 500 Td (Body of the page) Tj ET " + footer + " EMC"
+	looseFooter := "/P <</MCID 0>> BDC BT /F1 12 Tf 72 500 Td (Body of the page) Tj ET EMC " + footer
+	doc, alloc := newTestDoc(t, partlyTaggedPDF(false, looseFooter, looseFooter, taggedFooter, taggedFooter, taggedFooter))
+	if _, err := fixContentArtifact(ctx, alloc, doc, Options{}, nil, "PDF/UA-1"); err != nil {
+		t.Fatalf("fixContentArtifact: %v", err)
+	}
+	for objNum, want := range map[int]string{
+		10: "BDC:P0 Tj EMC BDC:Artifact/Footer Tj EMC",
+		11: "BDC:P0 Tj EMC BDC:Artifact/Footer Tj EMC",
+		12: "BDC:P0 Tj Tj EMC",
+	} {
+		if got := pageMarks(ctx, t, doc, alloc, objNum); got != want {
+			t.Errorf("page %d reads %q, want %q", objNum, got, want)
+		}
+	}
+}
