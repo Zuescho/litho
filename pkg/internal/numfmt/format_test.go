@@ -126,6 +126,9 @@ func TestApply_Calc(t *testing.T) {
 		{"d-mmm-yy", num(1), "31-Dec-99"},
 		{"d-mmm-yy", num(0), "30-Dec-99"},
 		{"@", num(12.5), "12.5"},
+		{`"Value: "@`, num(1234.5), "1234.5"},
+		{`"Value: "@`, txt("text"), "Value: text"},
+		{"@*.", num(-1234.5), "-1234.5"},
 		{`"x"@"y"`, txt("mid"), "xmidy"},
 		{"General", Value{Kind: Bool, Number: 1}, "TRUE"},
 		{"General", Value{Kind: Bool}, "FALSE"},
@@ -1036,6 +1039,23 @@ func TestApply_FifteenDigits(t *testing.T) {
 		}
 		if got := narrowGeneral(tc.v, tc.n); got != tc.calcs {
 			t.Errorf("narrowGeneral(%v, %d) = %q, want %q", tc.v, tc.n, got, tc.calcs)
+		}
+	}
+}
+
+// TestApply_NumberInATextSectionHasNoFill shows a number in a format of a
+// text section alone without the section's fill, and text with it.
+func TestApply_NumberInATextSectionHasNoFill(t *testing.T) {
+	f, err := Parse("@*.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range []*Format{f, f.Excel()} {
+		if r := e.Apply(Value{Kind: Number, Number: 1234.5}); r.Fill != 0 || r.Text != "1234.5" {
+			t.Errorf("number: %q fill %q, want 1234.5 and no fill", r.Text, r.Fill)
+		}
+		if r := e.Apply(Value{Kind: Text, Text: "text"}); r.Fill != '.' {
+			t.Errorf("text: fill %q, want '.'", r.Fill)
 		}
 	}
 }

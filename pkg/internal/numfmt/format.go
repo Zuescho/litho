@@ -533,12 +533,23 @@ func (s *section) number(x float64, first bool) Result {
 		return s.date(x, first)
 	case secText:
 		// A number in a text section shows in the standard format, with
-		// the decimal separator of the section's locale.
+		// the decimal separator of the section's locale, without the
+		// section's literals and fill.
+		//
+		// # Corpus evidence
+		//
+		//   - litho/xlsx numfmt_custom: Excel prints 1234.5, -1234.5 and 0
+		//     in "@*." and in "Value: "@ as 1234.5, -1234.5 and 0, at the
+		//     cell's left, and the text "text" as "text...." and
+		//     "Value: text".
+		//   - probe, ods: LibreOffice prints 1234.5 in the text styles
+		//     "Value: "@ and @ with a fill of "." as 1234.5 at the cell's
+		//     left.
 		g := generalString(x)
 		if s.loc != nil {
 			g = strings.Replace(g, ".", s.loc.decimal, 1)
 		}
-		return s.text(g)
+		return Result{Text: g}
 	case secLiteral:
 	}
 	r := s.text("")
