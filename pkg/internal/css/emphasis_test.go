@@ -1,6 +1,10 @@
 package css
 
-import "testing"
+import (
+	"strings"
+	"testing"
+	"unicode/utf8"
+)
 
 // TestEmphasis_Properties locks the values of the emphasis properties as
 // Chromium 156 computes them (CSS Text Decoration 3, 3).
@@ -50,5 +54,26 @@ func TestEmphasis_ColorIsCurrentColor(t *testing.T) {
 	}
 	if got := c.of("s").TextEmphasisMark; got != "•" {
 		t.Errorf("span mark %q, want the inherited dot", got)
+	}
+}
+
+// TestEmphasis_MarkHoldsAtMostAStreamSafeCluster pins that a string mark
+// keeps its first character and no more than 30 characters that extend
+// it, the run of non-starters the Stream-Safe Text Format of UAX #15
+// allows: the layout draws the mark over every character it emphasises,
+// so a mark of 100,000 combining marks once made a line of 100 characters
+// hold 10 million glyphs.
+func TestEmphasis_MarkHoldsAtMostAStreamSafeCluster(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name, mark, want string
+	}{
+		{"combining marks", "x" + strings.Repeat("\u0301", 100_000), "x" + strings.Repeat("\u0301", maxMarkExtenders)},
+		{"joined", "a" + strings.Repeat("\u200db", 100_000), "a" + strings.Repeat("\u200db", maxMarkExtenders/2)},
+		{"thirty marks", "x" + strings.Repeat("\u0301", 30) + "y", "x" + strings.Repeat("\u0301", 30)},
+	} {
+		if got := styleOf(t, "text-emphasis-style: '"+c.mark+"'").TextEmphasisMark; got != c.want {
+			t.Errorf("%s: mark of %d characters, want %d", c.name, utf8.RuneCountInString(got), utf8.RuneCountInString(c.want))
+		}
 	}
 }

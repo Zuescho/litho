@@ -92,16 +92,27 @@ func (e emphasisShape) mark(wm WritingMode) string {
 	return m[0]
 }
 
+// maxMarkExtenders caps the characters that extend an emphasis mark's
+// first character: the 30 non-starters in a row that the Stream-Safe Text
+// Format of UAX #15, section 13, allows. The mark is drawn over every
+// character it emphasises, so a string of a million combining marks would
+// otherwise be repeated a million times a character.
+const maxMarkExtenders = 30
+
 // firstGrapheme returns the first character of s with the marks,
-// joiners and variation selectors that extend it: the first grapheme
-// cluster of UAX #29 for the strings an emphasis mark takes.
+// joiners and variation selectors that extend it, at most
+// [maxMarkExtenders] of them: the first grapheme cluster of UAX #29 for
+// the strings an emphasis mark takes.
 func firstGrapheme(s string) string {
 	r, n := utf8.DecodeRuneInString(s)
 	if r == utf8.RuneError {
 		return ""
 	}
 	joined := false
-	for n < len(s) {
+	for extenders := 0; n < len(s); extenders++ {
+		if extenders == maxMarkExtenders {
+			return s[:n]
+		}
 		c, w := utf8.DecodeRuneInString(s[n:])
 		switch {
 		case unicode.In(c, unicode.Mn, unicode.Me, unicode.Mc), unicode.Is(unicode.Variation_Selector, c):
