@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/detmath"
+	"github.com/gotenberg/litho/pkg/internal/numeric"
 )
 
 // figureSpace is what a "?" placeholder without a digit shows.
@@ -58,6 +59,12 @@ type mantissa struct {
 	// intHash reports a '#' among the integer placeholders.
 	intHash bool
 }
+
+// maxDecimalExponent bounds the decimal exponent of a number a format
+// writes in scientific notation: 400, past the ±324 of every finite
+// float64. Not a DoS guard: it keeps the exponent of a value the format's
+// percent scaling made infinite within an int.
+const maxDecimalExponent = 400
 
 // analyse returns the layout of the number section's tokens.
 func (s *section) analyse() mantissa {
@@ -129,12 +136,16 @@ func (s *section) fixed(x float64, first bool) Result {
 	if m.exp < len(s.toks) && x != 0 {
 		n := max(m.intDigits, 1)
 		step := 1
-		e0 := int(math.Floor(detmath.Log10(x)))
+		// A finite x has a decimal exponent within ±324. One the % scaling
+		// made infinite saturates at the bound alike on every platform,
+		// where int(+Inf) is the platform's to choose and an engineering
+		// exponent formed from it wraps.
+		e0 := numeric.ClampInt(math.Floor(detmath.Log10(x)), -maxDecimalExponent, maxDecimalExponent)
 		if m.intDigits > 1 && m.intHash {
 			// Engineering notation: the exponent is a multiple of the
 			// integer placeholders.
 			step = m.intDigits
-			e = floorDiv(e0, step) * step
+			e = floorDiv(e0, step) * step // fits int: |e0| <= maxDecimalExponent, step a placeholder count
 		} else {
 			e = e0 - (n - 1)
 		}
