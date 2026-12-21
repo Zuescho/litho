@@ -2779,6 +2779,10 @@ func (w *Writer) remediateConfig(opts []RemediateOption) (remediateOpts, remedia
 // does at its default resolution. Each page keeps its look, the transparent
 // regions composited into opaque images and the text kept as text.
 //
+// A page past the render pixel budget is composited in bands, or at a lower
+// resolution, as [models.Limits.MaxRenderPixels] says.
+// [models.RemediationReport.Fixed] names a resolution below 300 dpi.
+//
 // What flattening leaves is set opaque, which changes how it draws. That
 // covers annotation appearances, Type 3 glyphs that paint with transparency
 // and a page it refuses. [models.RemediationReport.Fixed] says which. A

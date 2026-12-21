@@ -184,7 +184,7 @@ func describeFlattening(report *flatten.Report, refused int) []string {
 	if report == nil || len(report.Pages) == 0 {
 		return nil
 	}
-	var regions, kept, approximated, jpeg, coarse int
+	var regions, kept, approximated, jpeg, coarse, lowered int
 	dpi := 0.0
 	for _, p := range report.Pages {
 		regions += p.Regions
@@ -194,6 +194,9 @@ func describeFlattening(report *flatten.Report, refused int) []string {
 		jpeg += p.JPEG
 		if p.Regions > 0 && (dpi == 0 || p.DPI < dpi) {
 			dpi = p.DPI
+		}
+		if p.Regions > 0 && p.DPI < flatten.DefaultDPI {
+			lowered++
 		}
 	}
 	line := fmt.Sprintf(flattenedPrefix+" on %d page(s)", len(report.Pages))
@@ -209,6 +212,9 @@ func describeFlattening(report *flatten.Report, refused int) []string {
 	lines := []string{line}
 	if approximated > 0 {
 		lines = append(lines, fmt.Sprintf("flattening drew %d text object(s) opaque that painted with or under transparency", approximated))
+	}
+	if lowered > 0 {
+		lines = append(lines, fmt.Sprintf("flattening composited %d page(s) below %d dpi, down to %.0f dpi, past the render pixel budget", lowered, flatten.DefaultDPI, dpi))
 	}
 	if coarse > 0 {
 		lines = append(lines, fmt.Sprintf("flattening composited %d soft mask(s) at a coarser resolution, past the render pixel budget", coarse))
