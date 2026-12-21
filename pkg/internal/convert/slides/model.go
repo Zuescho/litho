@@ -1099,6 +1099,11 @@ type Table struct {
 	// fills (ECMA-376 Part 1, 20.1.4.2.25 tblBg), a translucent cell
 	// fill showing it through.
 	Background *Fill
+	// HeaderRow makes the first row's cells header cells heading their
+	// columns, and HeaderColumn the first column's cells below it header
+	// cells heading their rows (ECMA-376 Part 1, 21.1.3.15 tblPr firstRow
+	// and firstCol).
+	HeaderRow, HeaderColumn bool
 }
 
 // TableRow is one row of a table.

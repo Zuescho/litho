@@ -137,6 +137,7 @@ func (r *reader) table(c *shapeCtx, tbl *ooxml.Element) (*slides.Table, error) {
 	for _, f := range []string{"firstRow", "firstCol", "lastRow", "lastCol", "bandRow", "bandCol"} {
 		ts.flags[f] = boolAttr(pr, f, false)
 	}
+	t.HeaderRow, t.HeaderColumn = ts.flags["firstRow"], ts.flags["firstCol"]
 	fc := &fillCtx{sc: c.sc, part: c.part}
 	background, hasBackground := r.fillOf(fc, pr)
 	if !hasBackground {

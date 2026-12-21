@@ -135,6 +135,12 @@ func (b *builder) table(s *Shape, parent *typeset.StructElem) []typeset.Fragment
 				}
 			}
 			td := &typeset.StructElem{Role: "TD"}
+			switch {
+			case r == 0 && t.HeaderRow:
+				td.Role, td.Scope = "TH", typeset.ScopeColumn
+			case c == 0 && t.HeaderColumn:
+				td.Role, td.Scope = "TH", typeset.ScopeRow
+			}
 			if c1-c > 1 {
 				td.ColSpan = c1 - c
 			}

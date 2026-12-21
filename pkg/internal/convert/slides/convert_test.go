@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -316,6 +317,46 @@ func TestConvert_Structure(t *testing.T) {
 	for i := range want {
 		if roles[i] != want[i] {
 			t.Errorf("role %d %q, want %q", i, roles[i], want[i])
+		}
+	}
+}
+
+// TestConvert_TableHeaders locks the header cells of a table whose style
+// sets its first row and first column apart: the first row's cells TH
+// heading their columns, the first column's below it TH heading their
+// rows; a table without the flags keeps TD alone.
+func TestConvert_TableHeaders(t *testing.T) {
+	cell := func(s string) TableCell {
+		return TableCell{Text: &TextBody{Paragraphs: []Paragraph{para(s, arial(10))}, Wrap: true}}
+	}
+	for _, tc := range []struct {
+		name     string
+		row, col bool
+		want     string
+	}{
+		{"plain", false, false, "TD TD|TD TD"},
+		{"first row", true, false, "TH2 TH2|TD TD"},
+		{"first row and column", true, true, "TH2 TH2|TH1 TD"},
+	} {
+		tbl := &Shape{Kind: KindTable, Box: typeset.Rect{Width: 200, Height: 40}, Table: &Table{
+			ColumnWidths: []float64{100, 100}, HeaderRow: tc.row, HeaderColumn: tc.col,
+			Rows: []TableRow{{Height: 20, Cells: []TableCell{cell("a"), cell("b")}}, {Height: 20, Cells: []TableCell{cell("c"), cell("d")}}},
+		}}
+		out := convert(t, deck(&Slide{Shapes: []*Shape{tbl}}), office.Options{})
+		var rows []string
+		for _, tr := range out.Structure.Kids[0].Kids[0].Kids {
+			var cells []string
+			for _, c := range tr.Kids {
+				s := c.Role
+				if c.Scope != typeset.ScopeNone {
+					s += strconv.Itoa(int(c.Scope))
+				}
+				cells = append(cells, s)
+			}
+			rows = append(rows, strings.Join(cells, " "))
+		}
+		if got := strings.Join(rows, "|"); got != tc.want {
+			t.Errorf("%s: cells %s, want %s", tc.name, got, tc.want)
 		}
 	}
 }
