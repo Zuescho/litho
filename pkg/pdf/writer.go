@@ -2871,7 +2871,9 @@ func (w *Writer) remediateFlattening(ctx context.Context, target remediationTarg
 // pages, decoration and untagged images are marked as artifacts (ISO 14289-1,
 // 7.1). Text it cannot tag faithfully, on pages that share one content stream
 // or have no /ParentTree entry, or in glyphs that map to no character, stays
-// untagged and its finding stays in Residual.
+// untagged and its finding stays in Residual. A repair that leaves a reader of the structure less text than
+// the source gave, past [models.RegressionTolerance.MaxTextDropRatio], is a
+// regression.
 //
 // Its output is a full rewrite or an incremental update as
 // [Writer.RemediatePDFA] describes.
@@ -2896,7 +2898,7 @@ func (w *Writer) RemediatePDFUA(ctx context.Context, profile models.PDFUAProfile
 	revalidate := func(ctx context.Context, r *Reader) ([]error, error) {
 		return r.ValidatePDFUA(ctx, profile)
 	}
-	target := remediationTarget{method: "RemediatePDFUA", accessibilityClause: pdfuaAccessibilityClause(profile)}
+	target := remediationTarget{method: "RemediatePDFUA", accessibilityClause: pdfuaAccessibilityClause(profile), structureText: true}
 	return w.remediate(ctx, target, cfg.tolerance, revalidate, func(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, disabled []string) (*remediation.Report, error) {
 		return remediation.RemediatePDFUA(ctx, doc, alloc, profile, remOpts.WithDisabled(disabled))
 	})
@@ -2922,7 +2924,7 @@ func (w *Writer) RemediateWTPDF(ctx context.Context, profile models.WTPDFProfile
 	revalidate := func(ctx context.Context, r *Reader) ([]error, error) {
 		return r.ValidateWTPDF(ctx, profile)
 	}
-	return w.remediate(ctx, remediationTarget{method: "RemediateWTPDF"}, cfg.tolerance, revalidate, func(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, disabled []string) (*remediation.Report, error) {
+	return w.remediate(ctx, remediationTarget{method: "RemediateWTPDF", structureText: true}, cfg.tolerance, revalidate, func(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, disabled []string) (*remediation.Report, error) {
 		return remediation.RemediateWTPDF(ctx, doc, alloc, profile, remOpts.WithDisabled(disabled))
 	})
 }
@@ -3155,6 +3157,11 @@ type integritySnap struct {
 	// ([WithInvisibleText]), as a remediation that flattened transparency
 	// measures it: see [Writer.remediate].
 	invisible bool
+	// tree reports that pageTree is read: the characters of each page
+	// outside every artifact but a pagination one, see
+	// [probeIntegrityText].
+	tree     bool
+	pageTree []int
 }
 
 // probeIntegrity samples the observable surface area of a document: its
@@ -3162,7 +3169,9 @@ type integritySnap struct {
 // and the total number of image references. Per-page extraction failures
 // (missing fonts, OCR-only pages, decode errors) count as zero rather than
 // aborting the probe. The baseline may suffer the same failures, and the
-// comparison only needs relative movement between baseline and post.
+// comparison only needs relative movement between baseline and post. When
+// tree is set it reads the text a reader of the structure is given as well
+// (see [probeIntegrityText]).
 //
 // The text counted includes artifact text ([WithArtifacts]). An artifact is
 // still drawn on the page (ISO 32000-1, 14.8.2.2), so marking text as one, as
@@ -3194,14 +3203,22 @@ type integritySnap struct {
 //     veraPDF's copy at PDF/A-1a and 1b, after which the code selects
 //     .notdef. Weighed as lost text in bytes, it rolled back all eight CMap
 //     repairs at both levels.
-func probeIntegrity(ctx context.Context, r *Reader) (integritySnap, error) {
-	return probeIntegrityText(ctx, r, false)
+func probeIntegrity(ctx context.Context, r *Reader, tree bool) (integritySnap, error) {
+	return probeIntegrityText(ctx, r, false, tree)
 }
 
 // probeIntegrityText is [probeIntegrity], counting invisible text too when
-// invisible is set.
-func probeIntegrityText(ctx context.Context, r *Reader, invisible bool) (integritySnap, error) {
-	snap := integritySnap{invisible: invisible}
+// invisible is set, and, when tree is set, the text a reader of the structure
+// is given as well: the characters of each page outside every artifact but a
+// pagination one (/Type /Pagination, ISO 32000-1, 14.8.2.2.2), the running
+// headers, footers and page numbers auto-tagging and the content-artifact fixer
+// mark as such. Assistive technology reads the structure tree and skips
+// artifacts (ISO 14289-1, 7.1), so text a remediation moves into a plain
+// artifact is text a reader loses, though a viewer still draws it; text it
+// moves into page furniture is what a reader of the structure skips on every
+// page by design, and is kept in the count.
+func probeIntegrityText(ctx context.Context, r *Reader, invisible, tree bool) (integritySnap, error) {
+	snap := integritySnap{invisible: invisible, tree: tree}
 	pages, err := r.PageCount(ctx)
 	if err != nil {
 		return snap, fmt.Errorf("page count: %w", err)
@@ -3223,6 +3240,18 @@ func probeIntegrityText(ctx context.Context, r *Reader, invisible bool) (integri
 		}
 		snap.textLen += n
 		snap.pageText = append(snap.pageText, n)
+		if tree {
+			treeOpts := []ExtractTextOption{withPaginationArtifacts(), withUnvaluedMarked()}
+			if invisible {
+				treeOpts = append(treeOpts, WithInvisibleText())
+			}
+			treeText, treeErr := r.extractText(ctx, p, shared, treeOpts...)
+			n := 0
+			if treeErr == nil {
+				n = utf8.RuneCountInString(treeText)
+			}
+			snap.pageTree = append(snap.pageTree, n)
+		}
 		images, imagesErr := r.ExtractImages(ctx, p)
 		if imagesErr == nil {
 			snap.imageCount += len(images)
@@ -3329,6 +3358,10 @@ type remediationTarget struct {
 	// run ends once each of them has run a round that repaired nothing on
 	// the output standing.
 	engines int
+	// structureText makes the integrity probe weigh the text a reader of the
+	// structure is given (see [probeIntegrityText]): set for the PDF/UA and
+	// WTPDF targets, whose fixers tag content and mark artifacts.
+	structureText bool
 }
 
 // engineCount returns the number of engines the rounds of t alternate
@@ -3474,6 +3507,7 @@ func (p *pairedRemediation) run(ctx context.Context, alloc *writer.ObjAllocator,
 // accessibility clause of the PDF/UA profile.
 func (p *pairedRemediation) target(t remediationTarget) remediationTarget {
 	t.accessibilityClause = pdfuaAccessibilityClause(p.pdfua)
+	t.structureText = true
 	t.rounds = maxPairRemediationRounds
 	t.engines = 2
 	t.begin = p.begin
@@ -3700,6 +3734,14 @@ func evaluateRegression(baseline, post integritySnap, tol models.RegressionToler
 			return fmt.Sprintf("extracted text dropped from %d to %d characters (min %d)", baseline.textLen, post.textLen, minText)
 		}
 	}
+	if len(baseline.pageTree) > 0 && len(baseline.pageTree) == len(post.pageTree) {
+		for i, base := range baseline.pageTree {
+			minText := int(float64(base) * (1.0 - tol.MaxTextDropRatio))
+			if base > 0 && post.pageTree[i] < minText {
+				return fmt.Sprintf("text outside artifacts of page %d dropped from %d to %d characters (min %d)", i+1, base, post.pageTree[i], minText)
+			}
+		}
+	}
 	if baseline.imageCount > 0 {
 		minImg := int(float64(baseline.imageCount) * (1.0 - tol.MaxImageDropRatio))
 		if post.imageCount < minImg {
@@ -3832,7 +3874,7 @@ func (w *Writer) remediate(
 		return nil, fmt.Errorf("remediation canceled: %w", err)
 	}
 
-	baseline, baseErr := probeIntegrity(ctx, w.reader)
+	baseline, baseErr := probeIntegrity(ctx, w.reader, target.structureText)
 	if baseErr != nil {
 		// Treat an unreadable source as a zero baseline: the user asked
 		// litho to fix a broken PDF, so refusing at the door defeats the
@@ -3944,7 +3986,7 @@ func (w *Writer) remediate(
 	// page: the baseline counts each composite as the images it replaced.
 	// Any other loss still regresses.
 	if len(report.Flattened) > 0 && baseErr == nil {
-		rebased, err := probeIntegrityText(ctx, w.reader, true)
+		rebased, err := probeIntegrityText(ctx, w.reader, true, baseline.tree)
 		if err := ctx.Err(); err != nil {
 			restorePreState()
 			return nil, fmt.Errorf("remediation canceled: %w", err)
@@ -4008,7 +4050,7 @@ func (w *Writer) remediate(
 		}
 		defer r2.Close()
 
-		probe, probeErr := probeIntegrityText(ctx, r2, baseline.invisible)
+		probe, probeErr := probeIntegrityText(ctx, r2, baseline.invisible, baseline.tree)
 		if probeErr != nil {
 			doc.Logger.Debug("remediate: post probe failed", slog.Any("err", probeErr))
 			return tmpPath, nil, integritySnap{}, attemptBroken, nil
@@ -4393,7 +4435,7 @@ func (w *Writer) remediationRound(
 	unflattened := baseline
 	var rebased *integritySnap
 	if len(rep.Flattened) > 0 && baseline.pageCount > 0 {
-		snap, err := probeIntegrityText(ctx, w.reader, true)
+		snap, err := probeIntegrityText(ctx, w.reader, true, baseline.tree)
 		if err == nil {
 			snap.imageCount = max(0, snap.imageCount-rep.FlattenedImages)
 			baseline, rebased = snap, &snap
@@ -4493,7 +4535,7 @@ func (w *Writer) writeRound(
 	}
 	defer r3.Close()
 
-	post, err := probeIntegrityText(ctx, r3, baseline.invisible)
+	post, err := probeIntegrityText(ctx, r3, baseline.invisible, baseline.tree)
 	if err != nil {
 		temps.remove(tmpPath)
 		return "", nil, "output failed the integrity probe", nil

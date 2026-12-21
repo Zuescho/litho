@@ -924,6 +924,20 @@ type extractTextOpts struct {
 	// markUnvalued reads every glyph whose code has no Unicode value as
 	// U+FFFD ([withUnvaluedMarked]).
 	markUnvalued bool
+	// keepPagination reads the text of pagination artifacts while other
+	// artifacts are left out ([withPaginationArtifacts]).
+	keepPagination bool
+}
+
+// withPaginationArtifacts reads the text of the artifacts whose property list
+// names /Type /Pagination, the running headers, footers and page numbers (ISO
+// 32000-1, 14.8.2.2.2), where the default extraction leaves every artifact
+// out. Remediation's integrity probe uses it, see [probeIntegrityText]. It is
+// unexported: a caller reads artifacts all or none.
+func withPaginationArtifacts() ExtractTextOption {
+	return func(o *extractTextOpts) {
+		o.keepPagination = true
+	}
 }
 
 // withUnvaluedMarked reads as U+FFFD every code of a Type 0 font that no
@@ -1128,6 +1142,7 @@ func (r *Reader) textExtraction(page *document.Page, o extractTextOpts) (*graphi
 	// having to pre-configure OCs.
 	machine.IgnoreOCVisibility = true
 	machine.MarkUnvaluedText = o.markUnvalued
+	machine.KeepPagination = o.keepPagination
 
 	// Build the extraction config. WithHiddenText disables all stripping;
 	// the granular options override individual flags.

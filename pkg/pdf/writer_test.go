@@ -3523,6 +3523,20 @@ func TestEvaluateRegression(t *testing.T) {
 			wantOK:   true,
 		},
 		{
+			name:     "text moved into plain artifacts drops the structure text",
+			baseline: integritySnap{pageCount: 1, textLen: 1000, pageText: []int{1000}, tree: true, pageTree: []int{1000}},
+			post:     integritySnap{pageCount: 1, textLen: 1000, pageText: []int{1000}, tree: true, pageTree: []int{250}},
+			tol:      models.DefaultRegressionTolerance,
+			wantOK:   false,
+		},
+		{
+			name:     "structure text kept",
+			baseline: integritySnap{pageCount: 1, textLen: 1000, pageText: []int{1000}, tree: true, pageTree: []int{900}},
+			post:     integritySnap{pageCount: 1, textLen: 1000, pageText: []int{1000}, tree: true, pageTree: []int{1000}},
+			tol:      models.DefaultRegressionTolerance,
+			wantOK:   true,
+		},
+		{
 			name:     "image drop within tolerance",
 			baseline: integritySnap{pageCount: 1, textLen: 0, imageCount: 4},
 			post:     integritySnap{pageCount: 1, textLen: 0, imageCount: 2},

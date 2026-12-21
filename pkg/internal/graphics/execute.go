@@ -1097,18 +1097,16 @@ func handleBDC(ctx context.Context, m *Machine, state *State, op content.Operati
 	// /Artifact marks headers, footers, page numbers, and watermarks.
 	// When artifact stripping is enabled, the enclosed content is
 	// excluded from text extraction.
-	if mcState.Tag == "Artifact" {
-		mcState.IsArtifact = true
-		if m.StripArtifacts {
-			state.SkipExtraction = true
-		}
-	}
+	mcState.IsArtifact = mcState.Tag == "Artifact"
 
 	if len(op.Operands) >= 2 {
 		applyBDCOptionalContent(m, state, &mcState, op.Operands[1])
 		if props := m.propertyList(ctx, op.Operands[1]); props != nil {
 			applyBDCProperties(&mcState, props)
 		}
+	}
+	if m.stripsArtifact(mcState) {
+		state.SkipExtraction = true
 	}
 
 	m.MarkedContent = append(m.MarkedContent, mcState)
@@ -1175,6 +1173,11 @@ func applyBDCOptionalContent(m *Machine, state *State, mcState *MarkedContentSta
 // applyBDCProperties extracts MCID, ActualText/Alt, Lang, and expansion
 // text from a BDC properties dict.
 func applyBDCProperties(mcState *MarkedContentState, props ast.PdfDict) {
+	// A pagination artifact names its type in its property list (ISO
+	// 32000-1, 14.8.2.2.1, Table 330).
+	if t, ok := props["Type"].(ast.PdfName); ok && t == "Pagination" && mcState.IsArtifact {
+		mcState.IsPagination = true
+	}
 	if mcidObj, ok := props["MCID"]; ok {
 		if mcidInt, isInt := mcidObj.(ast.PdfInt); isInt {
 			mcState.MCID = intconv.Clamp(mcidInt)
@@ -1212,11 +1215,18 @@ func handleBMC(_ context.Context, m *Machine, state *State, op content.Operation
 	}
 	if mcState.Tag == "Artifact" {
 		mcState.IsArtifact = true
-		if m.StripArtifacts {
+		if m.stripsArtifact(mcState) {
 			state.SkipExtraction = true
 		}
 	}
 	m.MarkedContent = append(m.MarkedContent, mcState)
+}
+
+// stripsArtifact reports whether the extraction leaves out what the sequence
+// mc holds: an artifact while [Machine.StripArtifacts] is set, a pagination
+// artifact excepted while [Machine.KeepPagination] is.
+func (m *Machine) stripsArtifact(mc MarkedContentState) bool {
+	return mc.IsArtifact && m.StripArtifacts && (!mc.IsPagination || !m.KeepPagination)
 }
 
 func handleEMC(_ context.Context, m *Machine, state *State, _ content.Operation) {
@@ -1265,7 +1275,7 @@ func syncSkipExtraction(m *Machine, state *State) {
 		if mc.IsHiddenOC && !m.IgnoreOCVisibility {
 			skip = true
 		}
-		if mc.IsArtifact && m.StripArtifacts {
+		if m.stripsArtifact(mc) {
 			skip = true
 		}
 	}

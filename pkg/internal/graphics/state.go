@@ -143,6 +143,7 @@ type MarkedContentState struct {
 	MCID          int
 	IsHiddenOC    bool
 	IsArtifact    bool   // True when the block is tagged /Artifact
+	IsPagination  bool   // True when the block is an /Artifact whose property list names /Type /Pagination
 	Language      string // /Lang tag for TTS language override (BCP 47)
 	ExpansionText string // /E tag for abbreviation/acronym expansion
 }
@@ -153,6 +154,7 @@ type Machine struct {
 	MarkedContent      []MarkedContentState
 	IgnoreTextOps      bool
 	StripArtifacts     bool // When true, text inside /Artifact marked content is discarded
+	KeepPagination     bool // When true with StripArtifacts, text inside a pagination artifact (/Type /Pagination) is kept
 	IgnoreOCVisibility bool // When true, optional-content layer visibility does not drive SkipExtraction; the machine still records IsHiddenOC for callers that care.
 	PendingActualText  string
 	OCConfigOn         map[int]bool

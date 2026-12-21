@@ -58,7 +58,7 @@ func probeSnap(t *testing.T, data []byte) integritySnap {
 			t.Errorf("Close: %v", err)
 		}
 	})
-	snap, err := probeIntegrity(ctx, r)
+	snap, err := probeIntegrity(ctx, r, false)
 	if err != nil {
 		t.Fatalf("probeIntegrity: %v", err)
 	}

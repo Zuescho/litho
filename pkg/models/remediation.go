@@ -125,6 +125,13 @@ type RegressionTolerance struct {
 	// [github.com/gotenberg/litho/pkg/pdf.Reader.ExtractText], so emptying a
 	// few pages of a long document counts; when AllowPageLoss lets the page
 	// count change, against the sum across all pages. Defaults to 0.1 (10%).
+	//
+	// A PDF/UA or WTPDF remediation also weighs, page by page, the text a
+	// reader of the structure tree is given: the text outside every artifact
+	// but a pagination one, a running header, footer or page number (ISO
+	// 32000-1, 14.8.2.2). Text a repair moves into any other artifact is
+	// still drawn, yet assistive technology skips it, so past this ratio the
+	// remediation regresses as it does for text removed.
 	MaxTextDropRatio float64 `json:"maxTextDropRatio"`
 	// MaxImageDropRatio is the largest acceptable fraction of
 	// [github.com/gotenberg/litho/pkg/pdf.Reader.ExtractImages] entries that
