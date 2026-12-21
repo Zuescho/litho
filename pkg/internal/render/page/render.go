@@ -120,6 +120,17 @@ type Options struct {
 	// reader, and a caller compositing for an output device names the
 	// device's. A /CS the page names stands.
 	DefaultGroupSpace ast.PdfObject
+	// Window, when not empty, draws only those device pixels of the page:
+	// the raster, and [Options.Within], cover the window, its (0, 0) the
+	// window's top-left pixel, and every raster at its size is held to the
+	// render pixel budget at the window's size. The window lies within the
+	// page's pixels, or the render fails with [ErrInvalidOptions]. A pixel
+	// draws as the same pixel of the whole page does but for the rounding of
+	// the device matrix moved by the window's corner, and a soft mask drawn
+	// coarse ([Report.CoarseMasks]) is sampled on a grid of the window's own:
+	// a caller that cannot hold the page's rasters draws it a window at a
+	// time.
+	Window image.Rectangle
 	// Within, when not nil, marks the device pixels the caller reads: one
 	// value per pixel of the page, 1 at those and 0 elsewhere. The render
 	// skips painting the others, which it leaves unpainted or partly painted,
@@ -362,6 +373,16 @@ func RenderGroup(ctx context.Context, doc *document.Document, pg *document.Page,
 		return nil, report, err
 	}
 	budget := limits.WithDefaults(doc.Limits()).MaxRenderPixels
+	if win := opts.Window; !win.Empty() {
+		if !win.In(image.Rect(0, 0, g.Width, g.Height)) {
+			return nil, report, fmt.Errorf("%w: window %v outside the %dx%d page", ErrInvalidOptions, win, g.Width, g.Height)
+		}
+		if win != image.Rect(0, 0, g.Width, g.Height) {
+			g.Matrix[4] -= float64(win.Min.X)
+			g.Matrix[5] -= float64(win.Min.Y)
+			g.Width, g.Height = win.Dx(), win.Dy()
+		}
+	}
 	if w := opts.Within; w != nil && (w.Width != g.Width || w.Height != g.Height || len(w.A) != g.Width*g.Height) { // fits int: reached only when sides equal Within's, a NewMask under MaxRenderPixels
 		return nil, report, fmt.Errorf("%w: a %dx%d Within on a %dx%d page", ErrInvalidOptions, w.Width, w.Height, g.Width, g.Height)
 	}
