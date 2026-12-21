@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"io"
+
+	"github.com/gotenberg/litho/pkg/internal/crypto"
 )
 
 // Revision returns the document as it stood when the file ended at byte end:
@@ -38,11 +40,27 @@ func (d *Document) Revision(ctx context.Context, end int64) (*Document, error) {
 	}
 	rev.Filters = d.Filters
 	rev.CMYKProfile = d.CMYKProfile
-	if rev.IsEncrypted && !rev.Authenticated && d.Authenticated &&
-		d.Crypto != nil && rev.Crypto != nil && d.Crypto.SameParameters(rev.Crypto) {
-		rev.Crypto = d.Crypto
-		rev.Authenticated = true
-		rev.resetParsedObjectCaches()
+	if d.Authenticated {
+		rev.AdoptSecurityHandler(d.Crypto)
 	}
 	return rev, nil
+}
+
+// AdoptSecurityHandler authenticates d, encrypted and not authenticated yet,
+// with h, the authenticated handler of another file, and reports whether it
+// did. It does when both carry the same encryption parameters and first /ID
+// string ([crypto.Handler.SameParameters]): the file key derives from a
+// password and those values alone (ISO 32000-1, 7.6.3.3, Algorithm 2; ISO
+// 32000-2, 7.6.4.3, Algorithm 2.A), so h's key is the one d needs. A file
+// litho wrote under a source's own encryption is one, as is an earlier
+// revision of the same file. Like [Document.Authenticate], it must be called
+// during setup, before d is used concurrently.
+func (d *Document) AdoptSecurityHandler(h *crypto.Handler) bool {
+	if !d.IsEncrypted || d.Authenticated || d.Crypto == nil || h == nil || !h.Authenticated || !h.SameParameters(d.Crypto) {
+		return false
+	}
+	d.Crypto = h
+	d.Authenticated = true
+	d.resetParsedObjectCaches()
+	return true
 }

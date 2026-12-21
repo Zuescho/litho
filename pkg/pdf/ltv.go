@@ -82,7 +82,7 @@ func (w *Writer) appendValidationData(ctx context.Context, data []byte, opts ...
 	for _, o := range opts {
 		o(&cfg)
 	}
-	base, err := w.reader.reopenBytes(ctx, data)
+	base, err := w.reader.reopenBytes(ctx, data, w.reopenSigned())
 	if err != nil {
 		return nil, fmt.Errorf("reopening the signed document: %w", err)
 	}

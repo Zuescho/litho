@@ -294,18 +294,20 @@ var (
 	ErrWriterClosed = errors.New("writer closed; create a new Writer")
 
 	// ErrSignFullRewriteIncompatible is returned by [Writer.WriteTo] when
-	// [Writer.Sign] is combined with encryption or decryption of the output.
+	// [Writer.Sign] or [Writer.Timestamp] is combined with a new encryption or
+	// a decryption of the output.
 	//
 	// It applies when Sign is combined with [Writer.Encrypt],
-	// [Writer.RemoveEncryption] or [WithEncryption]. It also applies with an
-	// encrypted source, a remediated one included, or one a [Pipeline] split or
-	// merged and reopened in the clear.
+	// [Writer.RemoveEncryption], [WithEncryption] or [WithEncryptionRemoval].
+	// It also applies with an encrypted source whose output keeps no
+	// encryption of it: a PDF/A remediation, which writes in the clear, or a
+	// [Pipeline] that merged it with other documents and reopened the result
+	// in the clear.
 	//
-	// Signing covers a ByteRange of the existing bytes via an incremental
-	// update. The incremental update of an encrypted file would append the
-	// signature dictionary's strings in plaintext where its security handler
-	// requires ciphertext (ISO 32000-1, 7.6.1). Encrypted-then-signed output is
-	// permitted by the spec but not yet implemented.
+	// The signature of an encrypted document covers its encrypted bytes (ISO
+	// 32000-1, 12.8.1), so it goes on the output under the source's own
+	// encryption, in an incremental update encrypted under the source's key
+	// (ISO 32000-1, 7.5.6), and this error does not apply to it.
 	//
 	// A full rewrite does not return it, despite the name. Full rewrites are
 	// [WithFullRewrite], an edit that forces one ([Writer.DeletePages],

@@ -10,20 +10,18 @@ import (
 	"github.com/gotenberg/litho/pkg/plugins"
 )
 
-// TestWriterRefusesToSignAnEncryptedSourceAfterARemediation pins that a
-// remediation does not lift the refusal to sign an encrypted source, whatever
-// was queued before it and however many rounds it kept.
+// TestWriterSignsAnEncryptedSourceAfterARemediation pins what a remediation
+// does to a signature asked for on an encrypted source, whatever was queued
+// before it and however many rounds it kept.
 //
-// The signature of an encrypted document is written in that document: its
-// ByteRange covers the bytes of the file (ISO 32000-1, 12.8.1), and the strings
-// of its signature dictionary are encrypted under the file's key like every
-// other string (ISO 32000-1, 7.6.1). litho cannot write that update. A
-// remediation reads a decrypted copy of the source when an edit is queued
-// before it or when it keeps a later round, and the refusal read the document
-// the Writer edits, so it fired on the source alone and the signed output was
-// the decrypted copy: a signature the caller asked for on the encrypted
-// document went on a document they never asked to decrypt.
-func TestWriterRefusesToSignAnEncryptedSourceAfterARemediation(t *testing.T) {
+// A remediation reads a decrypted copy of the source when an edit is queued
+// before it or when it keeps a later round. A signature asked for on the
+// encrypted document goes on that document: the output is the remediated
+// rewrite under the source's encryption, signed in an update on top, never the
+// decrypted copy. A PDF/A remediation writes its output in the clear (ISO
+// 19005-2, 6.1.3), a decryption the caller did not ask for beside the
+// signature, so it is refused.
+func TestWriterSignsAnEncryptedSourceAfterARemediation(t *testing.T) {
 	t.Parallel()
 
 	const userPw = "secret"
@@ -36,6 +34,7 @@ func TestWriterRefusesToSignAnEncryptedSourceAfterARemediation(t *testing.T) {
 
 	for _, tc := range []struct {
 		name  string
+		signs bool
 		write func(ctx context.Context, t *testing.T, r *Reader, signer plugins.Signer, out *bytes.Buffer) error
 	}{
 		{
@@ -64,7 +63,8 @@ func TestWriterRefusesToSignAnEncryptedSourceAfterARemediation(t *testing.T) {
 			},
 		},
 		{
-			name: "Sign, an edit, then a PDF/UA-1 remediation",
+			name:  "Sign, an edit, then a PDF/UA-1 remediation",
+			signs: true,
 			write: func(ctx context.Context, t *testing.T, r *Reader, signer plugins.Signer, out *bytes.Buffer) error {
 				w := NewWriter(r)
 				defer w.Close()
@@ -77,7 +77,8 @@ func TestWriterRefusesToSignAnEncryptedSourceAfterARemediation(t *testing.T) {
 			},
 		},
 		{
-			name: "a remediation keeping a later round",
+			name:  "a remediation keeping a later round",
+			signs: true,
 			write: func(ctx context.Context, t *testing.T, r *Reader, signer plugins.Signer, out *bytes.Buffer) error {
 				w := NewWriter(r)
 				defer w.Close()
@@ -121,6 +122,13 @@ func TestWriterRefusesToSignAnEncryptedSourceAfterARemediation(t *testing.T) {
 			signer := newCMSTestSigner(t)
 			var out bytes.Buffer
 			err = tc.write(ctx, t, r, signer, &out)
+			if tc.signs {
+				if err != nil {
+					t.Fatalf("the write returned %v", err)
+				}
+				checkSignedUnderEncryption(t, out.Bytes(), userPw, r, 1)
+				return
+			}
 			if !errors.Is(err, ErrSignFullRewriteIncompatible) {
 				t.Fatalf("the write returned %v, want ErrSignFullRewriteIncompatible", err)
 			}
@@ -134,22 +142,35 @@ func TestWriterRefusesToSignAnEncryptedSourceAfterARemediation(t *testing.T) {
 	}
 }
 
-// TestWriter_SignEncryptedSource_ReturnsIncompatible covers the one arm of the
-// sign-compatibility guard that no caller action produces.
-//
-// TestWriter_SignWithFullRewriteOps_ReturnsIncompatible exercises the arms a
-// caller reaches by doing something to a plaintext document: Encrypt,
-// RemoveEncryption, WithEncryption. This one is reached by the SOURCE alone.
-// [Writer.WriteTo] also refuses when the source is encrypted, so signing an
-// untouched encrypted file is rejected while the caller has requested no
-// encryption or decryption at all, and the error names operations they never
-// asked for.
+// checkSignedUnderEncryption checks data opens with password under the
+// encryption of src and holds want signatures, each verifying.
+func checkSignedUnderEncryption(t *testing.T, data []byte, password string, src *Reader, want int) {
+	t.Helper()
+	r := openEncrypted(t, data, password, src)
+	results, err := r.VerifySignatures(context.Background(), nil)
+	if err != nil {
+		t.Fatalf("VerifySignatures: %v", err)
+	}
+	if len(results) != want {
+		t.Fatalf("%d signatures, want %d", len(results), want)
+	}
+	for _, v := range results {
+		if !v.HashValid {
+			t.Errorf("signature %s does not verify: %s", v.FieldName, v.ErrorMessage)
+		}
+	}
+}
+
+// TestWriter_SignEncryptedSourceInTheClear_ReturnsIncompatible covers the arm
+// of the sign-compatibility guard the source reaches: an encrypted source whose
+// output would not keep its encryption. The signature belongs in the encrypted
+// document, and [WithEncryptionRemoval] asks for a decrypted one.
 //
 // The document must be AUTHENTICATED, and that is the precondition below rather
 // than an assumption: an unauthenticated encrypted source is refused earlier by
 // [ErrEncryptedNotAuthenticated], which would make this test pass against the
 // wrong guard entirely.
-func TestWriter_SignEncryptedSource_ReturnsIncompatible(t *testing.T) {
+func TestWriter_SignEncryptedSourceInTheClear_ReturnsIncompatible(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
@@ -170,7 +191,7 @@ func TestWriter_SignEncryptedSource_ReturnsIncompatible(t *testing.T) {
 	w.Sign(&mockSigner{})
 
 	var out bytes.Buffer
-	err = w.WriteTo(ctx, &out)
+	err = w.WriteTo(ctx, &out, WithEncryptionRemoval())
 	if !errors.Is(err, ErrSignFullRewriteIncompatible) {
 		t.Errorf("WriteTo = %v, want errors.Is(err, ErrSignFullRewriteIncompatible)", err)
 	}

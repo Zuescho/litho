@@ -423,8 +423,9 @@ func signedFile(ctx context.Context, alloc *writer.ObjAllocator, doc *document.D
 
 // incrementalConfig returns the configuration of an update appending the
 // objects alloc holds to doc: its trailer without /Prev and /Size, which the
-// writer sets, and a cross-reference stream when xrefStream asks for one or
-// doc's last section is one.
+// writer sets, a cross-reference stream when xrefStream asks for one or doc's
+// last section is one, and the objects encrypted under doc's key when doc is
+// encrypted (see [IncrementalEncryption]).
 func incrementalConfig(doc *document.Document, alloc *writer.ObjAllocator, xrefStream bool) (writer.IncrementalConfig, error) {
 	startXRef, err := document.FindStartXRef(doc.RawReader(), doc.FileSize())
 	if err != nil {
@@ -441,6 +442,10 @@ func incrementalConfig(doc *document.Document, alloc *writer.ObjAllocator, xrefS
 	if _, ok := doc.Index.Trailer["Type"]; ok {
 		useXRefStream = true
 	}
+	encrypt, err := IncrementalEncryption(doc, trailer)
+	if err != nil {
+		return writer.IncrementalConfig{}, err
+	}
 	return writer.IncrementalConfig{
 		Source:          doc.RawReader(),
 		SourceSize:      doc.FileSize(),
@@ -449,6 +454,7 @@ func incrementalConfig(doc *document.Document, alloc *writer.ObjAllocator, xrefS
 		Trailer:         trailer,
 		UseXRefStream:   useXRefStream,
 		Generation:      doc.ObjectGeneration,
+		Encrypt:         encrypt,
 	}, nil
 }
 

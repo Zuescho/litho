@@ -3,8 +3,12 @@ package pdf
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"testing"
+	"testing/cryptotest"
+	"time"
 
+	"github.com/gotenberg/litho/internal/pkitest"
 	"github.com/gotenberg/litho/pkg/models"
 )
 
@@ -143,5 +147,159 @@ func TestWriterEditsAnEncryptedFileInPlace(t *testing.T) {
 				t.Error("the update holds the new title in the clear")
 			}
 		})
+	}
+}
+
+// checkSignatures verifies every signature of r and checks there are want of
+// them, each covering its revision, and each with the signing time its
+// dictionary was given, which reads back only if the update encrypted it.
+func checkSignatures(t *testing.T, r *Reader, want int) {
+	t.Helper()
+	results, err := r.VerifySignatures(context.Background(), nil)
+	if err != nil {
+		t.Fatalf("VerifySignatures: %v", err)
+	}
+	if len(results) != want {
+		t.Fatalf("%d signatures, want %d", len(results), want)
+	}
+	for _, v := range results {
+		if !v.HashValid {
+			t.Errorf("signature %s does not verify: %s", v.FieldName, v.ErrorMessage)
+		}
+		if v.SigningTime != "D:20261221120000Z" {
+			t.Errorf("signature %s reads its /M as %q", v.FieldName, v.SigningTime)
+		}
+	}
+}
+
+// signingTime is the /M every signature of these tests carries.
+var signingTime = time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
+
+// TestWriterSignsAnEncryptedFileInPlace pins that a signature on an encrypted
+// file, a second one and an edit of a signed one are incremental updates
+// encrypted under the file's own key: the strings of the signature dictionary
+// are encrypted, its /Contents is not (ISO 32000-2, 7.6.2), and every earlier
+// signature still verifies.
+func TestWriterSignsAnEncryptedFileInPlace(t *testing.T) {
+	t.Parallel()
+
+	for _, shape := range encryptedUpdateShapes() {
+		t.Run(shape.name, func(t *testing.T) {
+			t.Parallel()
+			src := encryptedFormPDF(t, shape)
+			srcReader := openBytesWithPassword(t, src, shape.password)
+			signer := newCMSTestSigner(t)
+
+			signed := updateOf(t, src, shape.password, func(w *Writer) {
+				w.Sign(signer, WithSigningTime(signingTime), WithSignatureReason("approved"))
+			})
+			checkSignatures(t, openEncrypted(t, signed, shape.password, srcReader), 1)
+			if bytes.Contains(signed[len(src):], []byte("approved")) {
+				t.Error("the update holds the signature's /Reason in the clear")
+			}
+
+			twice := updateOf(t, signed, shape.password, func(w *Writer) {
+				w.Sign(signer, WithSigningTime(signingTime), WithSignatureField("Second"))
+			})
+			checkSignatures(t, openEncrypted(t, twice, shape.password, srcReader), 2)
+
+			edited := updateOf(t, signed, shape.password, editTitleAndCountry)
+			checkSignatures(t, checkEdited(t, edited, shape.password, srcReader), 1)
+		})
+	}
+}
+
+// TestWriterSignsAnEncryptedFileAfterARewrite pins that a signature asked for
+// beside an edit that rewrites an encrypted file goes on that rewrite, under
+// the file's encryption: the rewrite is written, read back with the source's
+// key, and signed in an update on top.
+func TestWriterSignsAnEncryptedFileAfterARewrite(t *testing.T) {
+	t.Parallel()
+
+	shape := encryptedUpdateShape{name: "AES-256 user password", alg: models.EncryptAES256, user: "user", password: "user"}
+	src := encryptedFormPDF(t, shape)
+	srcReader := openBytesWithPassword(t, src, shape.password)
+	for _, tc := range []struct {
+		name  string
+		queue func(w *Writer)
+		opts  []WriteOption
+	}{
+		{name: "WithFullRewrite", opts: []WriteOption{WithFullRewrite()}},
+		{name: "a form flattened", queue: func(w *Writer) { w.FlattenForm() }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			w := NewWriter(openBytesWithPassword(t, src, shape.password))
+			defer w.Close()
+			if tc.queue != nil {
+				tc.queue(w)
+			}
+			w.Sign(newCMSTestSigner(t), WithSigningTime(signingTime))
+			var out bytes.Buffer
+			if err := w.WriteTo(context.Background(), &out, tc.opts...); err != nil {
+				t.Fatalf("WriteTo: %v", err)
+			}
+			checkSignatures(t, openEncrypted(t, out.Bytes(), shape.password, srcReader), 1)
+		})
+	}
+}
+
+// TestWriterSignsAnEncryptedFileTheSameWay pins that a signed update of an
+// encrypted file is the same bytes on every run under the same randomness.
+func TestWriterSignsAnEncryptedFileTheSameWay(t *testing.T) {
+	for _, alg := range []models.EncryptAlgorithm{models.EncryptRC4_128, models.EncryptAES128, models.EncryptAES256} {
+		shape := encryptedUpdateShape{alg: alg, user: "user", password: "user"}
+		var first []byte
+		for run := range 3 {
+			t.Run(fmt.Sprintf("algorithm %d run %d", alg, run), func(t *testing.T) {
+				cryptotest.SetGlobalRandom(t, 1)
+				src := encryptedFormPDF(t, shape)
+				signer := newCMSTestSigner(t)
+				out := updateOf(t, src, shape.password, func(w *Writer) {
+					w.Sign(signer, WithSigningTime(signingTime))
+					w.SetFormField("country", "DE")
+				})
+				if run == 0 {
+					first = out
+				} else if !bytes.Equal(out, first) {
+					t.Error("the output differs from the first run's")
+				}
+			})
+		}
+	}
+}
+
+// TestWriterTimestampsAnEncryptedFile pins that a PAdES B-LTA signature of an
+// encrypted file, its validation data and the document timestamp over both,
+// goes in three updates under the file's encryption, and that each verifies.
+func TestWriterTimestampsAnEncryptedFile(t *testing.T) {
+	t.Parallel()
+
+	pki := pkitest.New(t)
+	signer, err := NewSigner(pki.Leaf, pki.LeafKey, pki.Intermediate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shape := encryptedUpdateShape{alg: models.EncryptAES256, user: "user", password: "user"}
+	src := encryptedFormPDF(t, shape)
+	out := updateOf(t, src, shape.password, func(w *Writer) {
+		w.Sign(signer, WithPAdES(), WithTimestampAuthority(pki.TSAURL()), WithLTV())
+		w.Timestamp(pki.TSAURL())
+	})
+	r := openEncrypted(t, out, shape.password, openBytesWithPassword(t, src, shape.password))
+	results, err := r.VerifySignatures(context.Background(), pki.Roots())
+	if err != nil {
+		t.Fatalf("VerifySignatures: %v", err)
+	}
+	if len(results) != 2 {
+		t.Fatalf("%d signatures, want 2", len(results))
+	}
+	for _, v := range results {
+		if !v.HashValid || !v.CertChainValid || !v.HasDSS {
+			t.Errorf("%s: hash %v, chain %v, DSS %v: %s", v.FieldName, v.HashValid, v.CertChainValid, v.HasDSS, v.ErrorMessage)
+		}
+	}
+	if !results[0].LTVEnabled {
+		t.Errorf("the signature under the document timestamp is not LTV-enabled: %s", results[0].RevocationInfo)
 	}
 }

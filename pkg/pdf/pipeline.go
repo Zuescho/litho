@@ -54,9 +54,11 @@ import (
 // A Split or Merge stage reopens its output in the clear, and that document
 // still counts as encrypted when a [Reader] it was made from was: the source,
 // a Reader merged into it, or an earlier stage's output made from one. A
-// [Writer.Sign] after it fails with [ErrSignFullRewriteIncompatible], as it
-// does on the encrypted source itself. To sign the result, write the
-// pipeline, reopen its output and sign that.
+// [Writer.Sign] after a Split signs the output under the source's encryption,
+// as it signs the encrypted source itself. After a Merge of an encrypted
+// document, whose output keeps no single source's encryption, it fails with
+// [ErrSignFullRewriteIncompatible]. To sign that result, write the pipeline,
+// reopen its output and sign that.
 //
 // A remediation is the last edit, as on any [Writer]: an Apply stage after
 // the one that remediates may only call [Writer.Sign], and a Split or Merge

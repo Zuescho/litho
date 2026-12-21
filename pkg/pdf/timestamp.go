@@ -46,7 +46,9 @@ func WithTimestampField(name string) TimestampOption {
 //
 // Timestamp registers the timestamp as [Writer.Sign] registers a signature,
 // so it may be called after a remediation, and [Writer.WriteTo] refuses it
-// beside an encryption or a decryption with [ErrSignFullRewriteIncompatible].
+// beside a new encryption or a decryption with
+// [ErrSignFullRewriteIncompatible]. An encrypted source is timestamped under
+// its own encryption, as [Writer.Sign] signs it.
 // With a signature too, the signature comes first, then the validation data
 // [WithLTV] adds, then the document timestamp. The authority is reached as
 // [WithTimestampAuthority] describes, and one that gives no usable token
@@ -165,7 +167,7 @@ func (w *Writer) appendSignature(ctx context.Context, data []byte, step *signing
 	for _, o := range opts {
 		o(&cfg)
 	}
-	base, err := w.reader.reopenBytes(ctx, data)
+	base, err := w.reader.reopenBytes(ctx, data, w.reopenSigned())
 	if err != nil {
 		return nil, fmt.Errorf("reopening the signed document: %w", err)
 	}
@@ -189,8 +191,8 @@ func (w *Writer) appendSignature(ctx context.Context, data []byte, step *signing
 
 // reopenBytes opens data, a document written from r's, as [Reader.reopenFile]
 // opens a file.
-func (r *Reader) reopenBytes(ctx context.Context, data []byte) (*Reader, error) {
-	next, err := Open(ctx, bytes.NewReader(data), int64(len(data)), r.reopenOptions()...)
+func (r *Reader) reopenBytes(ctx context.Context, data []byte, opts ...OpenOption) (*Reader, error) {
+	next, err := Open(ctx, bytes.NewReader(data), int64(len(data)), append(r.reopenOptions(), opts...)...)
 	if err != nil {
 		return nil, err
 	}

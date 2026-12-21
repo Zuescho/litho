@@ -142,8 +142,9 @@
 // [Reader.ExtractSignatures] and [Reader.VerifySignatures] inspect existing
 // signatures. [Writer.Sign] queues a new signature; [Writer.WriteTo] produces a
 // signed incremental update, on top of the full rewrite when the output is
-// one. An encrypted source, or an encrypted output, is not signed:
-// [ErrSignFullRewriteIncompatible].
+// one. An encrypted source is signed under its own encryption, in an update
+// encrypted under its key; an output encrypted anew or decrypted is not
+// signed: [ErrSignFullRewriteIncompatible].
 //
 // [NewSigner], [ParseSignerPEM] and [ParseSignerPKCS12] (a .p12 or .pfx key
 // store) return a [github.com/gotenberg/litho/pkg/plugins.Signer] that signs

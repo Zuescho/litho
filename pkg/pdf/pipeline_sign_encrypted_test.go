@@ -10,18 +10,18 @@ import (
 	"github.com/gotenberg/litho/pkg/plugins"
 )
 
-// TestPipelineRefusesToSignAfterRestructuringAnEncryptedSource pins that a
-// [Pipeline] refuses to sign a document derived from an encrypted source, as
-// [Writer.WriteTo] refuses to sign an encrypted source, however many Split and
-// Merge stages lie between the source and the signature.
+// TestPipelineSignsAfterRestructuringAnEncryptedSource pins that a [Pipeline]
+// signs a document derived from an encrypted source under that source's
+// encryption, however many Split stages lie between the source and the
+// signature, and refuses where the output cannot keep it.
 //
-// A Split or a Merge writes the current document to an intermediate file in the
-// clear and reopens it as the next stage's document, and the refusal read that
-// document alone: a signature asked for on the encrypted source went on a
-// decrypted copy the caller never asked for, where a Writer on the same source
-// refuses. A Merge brings the pages of every Reader it is given into the
-// document, so an encrypted Reader merged into a plaintext one counts too.
-func TestPipelineRefusesToSignAfterRestructuringAnEncryptedSource(t *testing.T) {
+// A Split writes the current document to an intermediate file in the clear and
+// reopens it as the next stage's document. The signature asked for on the
+// encrypted source goes on the output under the source's encryption, never on
+// that decrypted copy. A Merge brings the pages of every Reader it is given
+// into the document, and its output keeps no single source's encryption, so a
+// signature after one is refused, as it is after a decryption.
+func TestPipelineSignsAfterRestructuringAnEncryptedSource(t *testing.T) {
 	t.Parallel()
 
 	const userPw = "secret"
@@ -36,22 +36,26 @@ func TestPipelineRefusesToSignAfterRestructuringAnEncryptedSource(t *testing.T) 
 
 	for _, tc := range []struct {
 		name  string
+		signs bool
 		build func(enc, other *Reader, signer plugins.Signer) *Pipeline
 	}{
 		{
-			name: "a split",
+			name:  "a split",
+			signs: true,
 			build: func(enc, _ *Reader, signer plugins.Signer) *Pipeline {
 				return NewPipeline().Open(enc).Split([]int{1, 2}).Apply(sign(signer))
 			},
 		},
 		{
-			name: "two splits",
+			name:  "two splits",
+			signs: true,
 			build: func(enc, _ *Reader, signer plugins.Signer) *Pipeline {
 				return NewPipeline().Open(enc).Split([]int{1, 2}).Split([]int{1}).Apply(sign(signer))
 			},
 		},
 		{
-			name: "an edit, then a split",
+			name:  "an edit, then a split",
+			signs: true,
 			build: func(enc, _ *Reader, signer plugins.Signer) *Pipeline {
 				return NewPipeline().Open(enc).
 					Apply(func(_ context.Context, w *Writer) error {
@@ -91,7 +95,8 @@ func TestPipelineRefusesToSignAfterRestructuringAnEncryptedSource(t *testing.T) 
 			},
 		},
 		{
-			name: "a split, then Sign and an edit in one stage",
+			name:  "a split, then Sign and an edit in one stage",
+			signs: true,
 			build: func(enc, _ *Reader, signer plugins.Signer) *Pipeline {
 				return NewPipeline().Open(enc).Split([]int{1}).
 					Apply(func(_ context.Context, w *Writer) error {
@@ -123,6 +128,13 @@ func TestPipelineRefusesToSignAfterRestructuringAnEncryptedSource(t *testing.T) 
 			signer := newCMSTestSigner(t)
 			var out bytes.Buffer
 			_, err = tc.build(enc, other, signer).WriteTo(ctx, &out)
+			if tc.signs {
+				if err != nil {
+					t.Fatalf("WriteTo returned %v", err)
+				}
+				checkSignedUnderEncryption(t, out.Bytes(), userPw, enc, 1)
+				return
+			}
 			if !errors.Is(err, ErrSignFullRewriteIncompatible) {
 				t.Fatalf("WriteTo returned %v, want ErrSignFullRewriteIncompatible", err)
 			}

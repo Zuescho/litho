@@ -2673,17 +2673,22 @@ func (w *Writer) RemoveAttachment(name string) {
 // signature covers the result either way. The signer runs once, in WriteTo.
 // The files a remediation writes to revalidate its output are never signed.
 //
-// Signing is not compatible with encryption, on the source or on the output,
-// or with decryption. [Writer.WriteTo] rejects them with
-// [ErrSignFullRewriteIncompatible]. The signature of an encrypted document
-// covers its encrypted bytes (ISO 32000-1, 12.8.1). Its signature
-// dictionary's strings are encrypted under the document's key like every other
-// string (ISO 32000-1, 7.6.1), an update litho cannot write.
+// An encrypted source is signed under its own encryption. The update is
+// encrypted under the source's key, its trailer repeats the source's /Encrypt
+// and first /ID string (ISO 32000-1, 7.5.6), and the strings of the signature
+// dictionary are encrypted like every other string but its /Contents, which
+// stays in the clear (ISO 32000-2, 7.6.2). The ByteRange digest is over the
+// encrypted bytes (ISO 32000-1, 12.8.1). The output opens with the source's
+// passwords, and a signature the source already carries still verifies.
 //
 // The source decides. A remediation of an encrypted source works on a
-// decrypted copy, and signing is refused after it all the same, since the
-// caller asked to sign the encrypted document, not that copy. So does a
-// [Pipeline] stage after a Split or a Merge of an encrypted document. To sign a
+// decrypted copy, and a [Pipeline] stage after a Split of an encrypted
+// document works on one too: the signature goes on the output rewritten under
+// the source's encryption, never on that copy. Signing is not compatible with
+// a new encryption or a decryption of the output ([Writer.Encrypt],
+// [WithEncryption], [Writer.RemoveEncryption], [WithEncryptionRemoval], a
+// PDF/A remediation of an encrypted source, a [Pipeline] Merge of one), which
+// [Writer.WriteTo] rejects with [ErrSignFullRewriteIncompatible]. To sign a
 // decrypted document, write it, reopen the output and sign that.
 //
 // opts set the optional entries of the signature dictionary, the signing time
@@ -4665,23 +4670,21 @@ func (w *Writer) copyFromPreSerialized(ctx context.Context, dst io.Writer) error
 //     PDF/A-1 remediation with a cross-reference stream
 //     ([ErrPDFA1ForbidsObjectStreams]).
 //
-// Signing ([Writer.Sign]) is incompatible with encryption and decryption
-// ([Writer.Encrypt], [Writer.RemoveEncryption], [WithEncryption]). Combining
-// them returns [ErrSignFullRewriteIncompatible] instead of silently dropping
-// the requested operation.
+// Signing ([Writer.Sign]) is incompatible with a new encryption and with
+// decryption ([Writer.Encrypt], [Writer.RemoveEncryption], [WithEncryption],
+// [WithEncryptionRemoval]). Combining them returns
+// [ErrSignFullRewriteIncompatible] instead of silently dropping the requested
+// operation.
 //
 // A full rewrite is signed. That covers [WithFullRewrite], an edit or a
 // remediation whose output is a full rewrite, and a source litho repaired on
 // reading. WriteTo writes that output and signs it in an incremental update on
 // top (see [Writer.Sign]).
 //
-// Signing an encrypted source returns the same error even when the caller asks
-// for nothing else. It does so after a remediation too, although the
-// remediation works on a decrypted copy. It does so in a [Pipeline] after a
-// Split or a Merge of an encrypted document, which the pipeline reopens in the
-// clear. The signature of an encrypted document belongs in its encrypted bytes,
-// which litho cannot write (see [Writer.Sign]). Encrypted-then-signed output is
-// permitted by the specification but not yet implemented.
+// Signing an encrypted source keeps its encryption (see [Writer.Sign]). It
+// returns the same error when the output would not keep it: after a PDF/A
+// remediation, which writes in the clear, and in a [Pipeline] after a Merge of
+// an encrypted document.
 //
 // After [Writer.Redact], WriteTo checks the output against every removed string
 // before writing a byte. It returns [ErrRedactionRefused] or
@@ -4759,10 +4762,11 @@ func (w *Writer) WriteTo(ctx context.Context, dst io.Writer, opts ...WriteOption
 			return fmt.Errorf("%w (%s): WithEncryption after Writer.%s", ErrPDFUAForbidsBarringAccessibility, w.accessibilityClause, w.remediation)
 		}
 	}
-	// Signing an encrypted source is also rejected (see signsEncrypted). A
-	// full rewrite the caller, an edit or a remediation asks for is not: its
-	// output is signed on top, see writeSignedRewrite.
-	if (w.signer != nil || w.timestamp != nil) && (w.encryptCfg != nil || encrypt != nil || w.decrypt || w.signsEncrypted()) {
+	// Signing an encrypted source whose output does not keep its encryption
+	// is also rejected (see signsEncrypted). A full rewrite the caller, an
+	// edit or a remediation asks for is not: its output is signed on top, see
+	// writeSignedRewrite.
+	if (w.signer != nil || w.timestamp != nil) && (w.encryptCfg != nil || encrypt != nil || w.decrypt || (w.signsEncrypted() && w.keptEncryption(cfg) == nil)) {
 		return ErrSignFullRewriteIncompatible
 	}
 	if err := w.refuseDroppingForeignEncryption(cfg, encrypt); err != nil {
@@ -4805,7 +4809,7 @@ func (w *Writer) WriteTo(ctx context.Context, dst io.Writer, opts ...WriteOption
 		first = &steps[0]
 	}
 	write := w.writeToInternal
-	if first != nil && (cfg.fullRewrite || w.signsARewrite()) {
+	if first != nil && (cfg.fullRewrite || w.signsARewrite() || w.rewritesUnderKeptEncryption(cfg)) {
 		write = w.writeSignedRewrite
 	}
 	// A failed write leaves the record as the remediation left it, since a
@@ -4875,6 +4879,23 @@ func (w *Writer) signsARewrite() bool {
 	return w.forceRewrite || w.sourceDamaged()
 }
 
+// rewritesUnderKeptEncryption reports whether the output of a write with cfg
+// keeps an encryption the document the Writer edits does not carry: that
+// document is a copy a remediation, a staged edit or a [Pipeline] wrote in
+// the clear from an encrypted source. An update appended to it would be in
+// the clear, so the output is a full rewrite under the source's handler.
+func (w *Writer) rewritesUnderKeptEncryption(cfg writeOpts) bool {
+	return w.keptEncryption(cfg) != nil && !w.reader.doc.IsEncrypted
+}
+
+// reopenSigned returns the option a document the Writer wrote is read back
+// with to be signed: under the encryption it keeps of its source, that
+// source's handler opens it, which no password the Reader keeps could (see
+// [withSecurityHandler]).
+func (w *Writer) reopenSigned() OpenOption {
+	return withSecurityHandler(w.source.keptEncryption())
+}
+
 // signsEncrypted reports whether the document a signature is asked for is
 // encrypted: the source the Writer was built on, or the document it edits. A
 // source a [Pipeline] reopened after a Split or a Merge of an encrypted
@@ -4884,13 +4905,13 @@ func (w *Writer) signsARewrite() bool {
 // ByteRange covers the bytes of the file (ISO 32000-1, 12.8.1), and every
 // string of an encrypted file is encrypted under the file's key (ISO 32000-1,
 // 7.6.1), those of the signature dictionary included: only the signature value
-// in its /Contents is exempt (ISO 32000-2, 7.6.2). litho has no encryptor bound
-// to a source's security handler, so its incremental update would write those
-// strings in the clear where a reader decrypts them into noise.
+// in its /Contents is exempt (ISO 32000-2, 7.6.2). So a signature of such a
+// document goes on an output that keeps its encryption, and [Writer.WriteTo]
+// refuses it where the output keeps none (see [Writer.keptEncryption]).
 //
 // The source decides, not the document the Writer edits. A remediation edits
 // a decrypted copy when an edit was queued before it or when it keeps a later
-// round, and the refusal that read that copy let a signature asked for on the
+// round, and a refusal that read that copy let a signature asked for on the
 // encrypted document go on a document the caller never asked to decrypt,
 // depending on what was queued and on how many rounds the remediation kept.
 // A pipeline's Split and Merge stages edit a decrypted copy the same way, so
@@ -4901,10 +4922,10 @@ func (w *Writer) signsARewrite() bool {
 //
 //   - All corpora: litho opens 86 encrypted files, 84 of which remediate at
 //     PDF/A-2b and PDF/UA-1. With a metadata edit queued before the
-//     remediation, all 168 of those remediations were signed, and without one
-//     164 were refused and 2 signed: pdfjs issue5909_original.pdf and
-//     issue7303.pdf at PDF/A-2b, whose remediation keeps a later round. All
-//     336 are refused now.
+//     remediation, all 168 of those remediations were signed on the decrypted
+//     copy, and without one 164 were refused and 2 signed: pdfjs
+//     issue5909_original.pdf and issue7303.pdf at PDF/A-2b, whose remediation
+//     keeps a later round.
 func (w *Writer) signsEncrypted() bool {
 	return w.source.derivesFromEncrypted() || w.reader.doc.IsEncrypted
 }
@@ -4982,7 +5003,7 @@ func (w *Writer) writeSignedRewrite(ctx context.Context, dst io.Writer, step *si
 		return fmt.Errorf("writing the document to sign: %w", writeErr)
 	}
 
-	base, err := w.reader.reopenFile(ctx, path)
+	base, err := w.reader.reopenFile(ctx, path, w.reopenSigned())
 	if err != nil {
 		return fmt.Errorf("reopening the document to sign: %w", err)
 	}
@@ -5206,7 +5227,7 @@ func (w *Writer) writeToInternal(ctx context.Context, dst io.Writer, step *signi
 	if len(w.redactions) > 0 {
 		cfg.fullRewrite = true
 	}
-	if keep != nil && !w.reader.doc.IsEncrypted && step == nil {
+	if w.rewritesUnderKeptEncryption(cfg) && step == nil {
 		cfg.fullRewrite = true
 	}
 
@@ -5280,7 +5301,7 @@ func (w *Writer) writeToInternal(ctx context.Context, dst io.Writer, step *signi
 		} else {
 			maps.Copy(overrides, w.rewriteOverrides)
 		}
-		return step.fail(ctx, mutations.WriteWithSignature(ctx, dst, w.reader.doc, step.signer, step.info, overrides, mutFuncs, cfg.xrefStream, w.mediaBoxDefault(cfg)))
+		return step.fail(ctx, keptEncryptionError(mutations.WriteWithSignature(ctx, dst, w.reader.doc, step.signer, step.info, overrides, mutFuncs, cfg.xrefStream, w.mediaBoxDefault(cfg))))
 	}
 
 	if cfg.fullRewrite || w.forceRewrite {

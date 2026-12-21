@@ -62,6 +62,20 @@ type openOpts struct {
 	cmyk      []byte        // nil unless WithDefaultCMYKProfile was supplied
 	limits    models.Limits // zero fields keep their defaults (WithLimits)
 	strict    bool          // refuse salvaged stream data (WithStrictStreams)
+	// handler is the security handler of the document litho wrote the
+	// opened one from under its own encryption (see withSecurityHandler).
+	handler *crypto.Handler
+}
+
+// withSecurityHandler opens a document litho wrote under the encryption of a
+// document read with h, its handler, with h's file key, when no password
+// opens it: the caller's password is not kept (see
+// [Reader.adoptConfiguration]), and the key is the same (see
+// [document.Document.AdoptSecurityHandler]). A nil h changes nothing.
+func withSecurityHandler(h *crypto.Handler) OpenOption {
+	return func(o *openOpts) {
+		o.handler = h
+	}
 }
 
 // WithLogger injects a structured logger for debug-level diagnostic output.
@@ -695,7 +709,7 @@ func Open(ctx context.Context, r io.ReaderAt, size int64, opts ...OpenOption) (_
 	}
 
 	if doc.IsEncrypted {
-		if !doc.Authenticated {
+		if !doc.Authenticated && !doc.AdoptSecurityHandler(o.handler) {
 			err = doc.Authenticate(o.password)
 			if err != nil {
 				if errors.Is(err, crypto.ErrInvalidPassword) {
@@ -795,12 +809,12 @@ func (r *Reader) keptEncryption() *crypto.Handler {
 }
 
 // reopenFile opens path, a file litho wrote from r's document, with the
-// reading configuration r was opened with (see adoptConfiguration). The
+// reading configuration r was opened with (see adoptConfiguration) and opts. The
 // remediation gates judge their output through it, and a judge that dropped
 // the caller's schemas, leniency or filter plugins would report residuals the
 // caller's own reader does not see.
-func (r *Reader) reopenFile(ctx context.Context, path string) (*Reader, error) {
-	next, err := OpenFile(ctx, path, r.reopenOptions()...)
+func (r *Reader) reopenFile(ctx context.Context, path string, opts ...OpenOption) (*Reader, error) {
+	next, err := OpenFile(ctx, path, append(r.reopenOptions(), opts...)...)
 	if err != nil {
 		return nil, err
 	}
