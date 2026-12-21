@@ -119,8 +119,10 @@ func TestFixAnnotFlagsRemovesAnnotationsThatNeverShow(t *testing.T) {
 	if !hasFix(fixes, "removed NoView Square annotation", "does not print", "page 1") {
 		t.Errorf("fixes = %q, want a removal of the unprinted NoView annotation reported", fixes)
 	}
-	if !hasFix(fixes, "added /F flag to 3 annotations") {
-		t.Errorf("fixes = %q, want the flag repair of the three kept annotations reported", fixes)
+	// The NoView annotation that prints now shows on screen too; the one with
+	// ToggleNoView showed there already.
+	if !hasFix(fixes, "added /F flag to 3 annotations, 1 of them hidden on screen until now") {
+		t.Errorf("fixes = %q, want the flag repair of the three kept annotations reported, with the one the file hid on screen", fixes)
 	}
 
 	again, err := fixAnnotFlags(ctx, alloc, doc, Options{}, nil, "PDF/A-2b")

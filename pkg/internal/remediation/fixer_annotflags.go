@@ -52,7 +52,8 @@ func matchAnnotFlags(v compliance.Violation) bool {
 //
 // Every other annotation but a pop-up gets Print set and the four flags
 // cleared. One that shows in print alone, NoView with Print, then shows on
-// screen too, and one that shows on screen alone then prints.
+// screen too, and one that shows on screen alone then prints. The line
+// reporting the flags says how many of them the file hid on screen.
 //
 // # Corpus evidence
 //
@@ -103,6 +104,9 @@ func fixAnnotFlags(ctx context.Context, alloc *writer.ObjAllocator, doc *documen
 		removed          []mutations.RemovedAnnotation
 		removedWidgets   = make(map[int]bool)
 		flagged, unowned int
+		// unveiled counts the flagged annotations the file kept off the
+		// screen, which now show there.
+		unveiled int
 	)
 	for si := range sheets {
 		if err := ctx.Err(); err != nil {
@@ -113,7 +117,7 @@ func fixAnnotFlags(ctx context.Context, alloc *writer.ObjAllocator, doc *documen
 		kept := make(ast.PdfArray, 0, len(sh.annots))
 		dropped := false
 		var inlineFixed map[int]ast.PdfDict
-		inlineFlagged, inlineUnowned := 0, 0
+		inlineFlagged, inlineUnowned, inlineUnveiled := 0, 0, 0
 		for i, annotObj := range sh.annots {
 			dict := sh.dicts[i]
 			if dict == nil {
@@ -130,7 +134,7 @@ func fixAnnotFlags(ctx context.Context, alloc *writer.ObjAllocator, doc *documen
 				continue
 			}
 
-			repaired, flags, popup := repairKeptAnnot(dict, sh.subtypes[i], plan)
+			repaired, flags, popup, shown := repairKeptAnnot(dict, sh.subtypes[i], plan)
 			if repaired == nil {
 				kept = append(kept, annotObj)
 				continue
@@ -140,6 +144,7 @@ func fixAnnotFlags(ctx context.Context, alloc *writer.ObjAllocator, doc *documen
 				kept = append(kept, annotObj)
 				flagged += boolToCount(flags)
 				unowned += boolToCount(popup)
+				unveiled += boolToCount(shown)
 				continue
 			}
 
@@ -155,6 +160,7 @@ func fixAnnotFlags(ctx context.Context, alloc *writer.ObjAllocator, doc *documen
 			inlineFixed[i] = repaired
 			inlineFlagged += boolToCount(flags)
 			inlineUnowned += boolToCount(popup)
+			inlineUnveiled += boolToCount(shown)
 		}
 
 		landed := false
@@ -167,6 +173,7 @@ func fixAnnotFlags(ctx context.Context, alloc *writer.ObjAllocator, doc *documen
 		if landed {
 			flagged += inlineFlagged
 			unowned += inlineUnowned
+			unveiled += inlineUnveiled
 		}
 	}
 
@@ -187,7 +194,10 @@ func fixAnnotFlags(ctx context.Context, alloc *writer.ObjAllocator, doc *documen
 	if unowned > 0 {
 		fixes = append(fixes, fmt.Sprintf("removed /Popup from %d annotations whose pop-up was removed", unowned))
 	}
-	if flagged > 0 {
+	switch {
+	case unveiled > 0:
+		fixes = append(fixes, fmt.Sprintf("added /F flag to %d annotations, %d of them hidden on screen until now", flagged, unveiled))
+	case flagged > 0:
 		fixes = append(fixes, fmt.Sprintf("added /F flag to %d annotations", flagged))
 	}
 	return fixes, nil
@@ -202,12 +212,14 @@ func boolToCount(b bool) int {
 }
 
 // repairKeptAnnot returns the annotation dictionary a kept annotation takes,
-// nil when it stays as it is, and whether its flags were repaired and its
-// /Popup dropped. A pop-up the plan removes leaves the /Popup of its parent,
+// nil when it stays as it is, whether its flags were repaired and its /Popup
+// dropped, and whether the repair shows on screen an annotation the flags kept
+// off it: Hidden, or NoView without ToggleNoView (ISO 32000-1, 12.5.3, Table
+// 165). A pop-up the plan removes leaves the /Popup of its parent,
 // and every annotation but a pop-up gets Print set and the forbidden flags
 // cleared. A pop-up needs no /F (ISO 19005-2 to ISO 19005-4, 6.3.2 test 1),
 // and its flags are left as they are.
-func repairKeptAnnot(dict ast.PdfDict, subtype ast.PdfName, plan removalPlan) (ast.PdfDict, bool, bool) {
+func repairKeptAnnot(dict ast.PdfDict, subtype ast.PdfName, plan removalPlan) (ast.PdfDict, bool, bool, bool) {
 	var out ast.PdfDict
 	edit := func() {
 		if out == nil {
@@ -223,7 +235,7 @@ func repairKeptAnnot(dict ast.PdfDict, subtype ast.PdfName, plan removalPlan) (a
 		unowned = true
 	}
 
-	flagged := false
+	flagged, shown := false, false
 	if subtype != "Popup" {
 		currentF := 0
 		fObj, hasF := dict["F"]
@@ -234,9 +246,11 @@ func repairKeptAnnot(dict ast.PdfDict, subtype ast.PdfName, plan removalPlan) (a
 			edit()
 			out["F"] = ast.PdfInt((currentF | annotFlagPrint) &^ annotFlagsForbidden)
 			flagged = true
+			shown = currentF&annotFlagHidden != 0 ||
+				(currentF&annotFlagNoView != 0 && currentF&annotFlagToggleNoView == 0)
 		}
 	}
-	return out, flagged, unowned
+	return out, flagged, unowned, shown
 }
 
 // annotSheet is one page's /Annots as [fixAnnotFlags] reads it, alloc first:
