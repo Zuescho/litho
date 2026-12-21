@@ -298,7 +298,7 @@ func blankInlineSamples(
 func clearNativeSamples(box graphics.ImageBox, zones []heuristics.Zone, samples []byte, w, h int, black []byte) error {
 	n := len(black)
 	blanked, err := forCoveredSamples(box, zones, w, h, func(px, py int) {
-		i := (py*w + px) * n
+		i := (py*w + px) * n // fits int: samples holds w x h x n bytes
 		copy(samples[i:i+n], black)
 	})
 	if err != nil {
@@ -352,7 +352,7 @@ func blankInlineIndexed(
 	default:
 		return nil, fmt.Errorf("%w: its colour table is %T", ErrImageNotDecodable, cs[3])
 	}
-	if want := (int(hival) + 1) * n; len(table) > want {
+	if want := (int(hival) + 1) * n; len(table) > want { // fits int: hival <= 255 (maxIndexedHival), n <= 4 (deviceSpaceComponents)
 		table = table[:want]
 	}
 
@@ -368,7 +368,9 @@ func blankInlineIndexed(
 		return nil, fmt.Errorf("%w: an indexed image at %v bits a sample", ErrImageNotDecodable, stream.Dict["BitsPerComponent"])
 	}
 	width, height := int(w), int(h)
-	rowBytes := (width*depth + 7) / 8
+	// Formed by whole bytes of eight pixels, width*depth would pass a
+	// 32-bit int for a width past 2^28 that the pixel budget admits.
+	rowBytes := width/8*depth + (width%8*depth+7)/8 // fits int: at most width, depth <= 8
 
 	lut, err := indexDecodeTable(stream.Dict["Decode"], depth)
 	if err != nil {
@@ -397,21 +399,21 @@ func blankInlineIndexed(
 	if len(indices) == 0 {
 		return nil, fmt.Errorf("%w: its data holds no index", ErrImageNotDecodable)
 	}
-	if need := rowBytes * height; len(indices) < need {
+	if need := rowBytes * height; len(indices) < need { // fits int: rowBytes <= width, so rowBytes*height <= w*h <= MaxImagePixels (checked above)
 		// An index the data lacks is zero, as the image decoder reads any
 		// sample short data lacks (see pdfimage.DecodeImage).
 		padded := make([]byte, need)
 		copy(padded, indices)
 		indices = padded
 	}
-	samples := make([]byte, width*height*n)
+	samples := make([]byte, width*height*n) // fits int: w*h <= MaxImagePixels <= MaxInt/4 (checked above), n <= 4
 	maxVal := byte(1<<depth - 1)
 	for y := range height {
 		row := y * rowBytes
 		for x := range width {
 			out := samples[(y*width+x)*n:][:n]
 			index := int(lut[filter.BitSample(indices[row:row+rowBytes], x, depth, maxVal)])
-			if entry := index * n; entry+n <= len(table) {
+			if entry := index * n; entry+n <= len(table) { // fits int: index is a byte of the [256]byte lut (<= 255), n <= 4
 				copy(out, table[entry:entry+n])
 			}
 		}
