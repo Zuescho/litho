@@ -43,7 +43,10 @@ func ShownText(nodes []*layout.Node) string {
 				if sb.Len() > 0 {
 					sb.WriteByte(' ')
 				}
+				// The text after it is another word: a caption beside
+				// a picture reads apart from its description.
 				sb.WriteString(n.Alt)
+				sb.WriteByte(' ')
 			}
 		case n.Kind == layout.LineBreak:
 			sb.WriteByte(' ')

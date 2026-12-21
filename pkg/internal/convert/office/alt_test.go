@@ -37,6 +37,9 @@ func TestShownText(t *testing.T) {
 	if got := ShownText([]*layout.Node{p(art), p(bare), p(txt("see"), pic)}); got != "Homer was sleeping see A red square" {
 		t.Errorf("ShownText of replaced nodes = %q, want their Alt", got)
 	}
+	if got := ShownText([]*layout.Node{p(pic, txt("Figure 1: Sales"))}); got != "A red square Figure 1: Sales" {
+		t.Errorf("ShownText of a picture and its caption = %q, want them apart", got)
+	}
 	long := ShownText([]*layout.Node{p(txt(strings.Repeat("é", MaxAltText)))})
 	if len(long) > MaxAltText || !strings.HasPrefix(long, "éé") || strings.ContainsRune(long, '�') {
 		t.Errorf("long text cut to %d bytes", len(long))
