@@ -13,6 +13,8 @@ import (
 // the caption frame's one paragraph holding the picture's frame and a
 // figure sequence. A table caption, a caption frame of two pictures, a
 // described picture and the option off give the picture nothing more.
+// The caption frame itself carries no description, so the caption is not
+// read again as the frame's.
 func TestConvert_CaptionedPictures(t *testing.T) {
 	pic := func(title string) string {
 		return `<draw:frame draw:name="Image1" text:anchor-type="as-char" svg:width="2cm" svg:height="1cm"><draw:image xlink:href="Pictures/a.png"/>` + title + `</draw:frame>`
@@ -41,6 +43,11 @@ func TestConvert_CaptionedPictures(t *testing.T) {
 			walkNodes(root, func(n *layout.Node) {
 				if n.Kind == layout.Replaced && n.Role == "Figure" {
 					got = append(got, n.Alt)
+				}
+				// The caption frame is a Div: a description on it would
+				// read the caption a second time, after the picture's.
+				if n.Kind != layout.Replaced && n.Alt != "" {
+					t.Errorf("%s (option %v): a %s described %q", tc.name, on, n.Role, n.Alt)
 				}
 			})
 			want := tc.want
