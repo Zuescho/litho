@@ -254,6 +254,21 @@ func (r *reader) document(body *odf.Element) *sheet.Document {
 	for _, l := range r.linked {
 		r.linkAxisFormats(l.chart, l.visible)
 	}
+	if len(r.linked) > 0 {
+		// Calc drops the default cell style's limit of decimals for the
+		// General format once a chart of the document is loaded.
+		//
+		// # Corpus evidence
+		//
+		//   - libreoffice/ods sc/tdf141914.ods, whose default cell style
+		//     limits General to 2 decimals and whose third sheet holds a
+		//     chart, prints 0.13505 and 0.75805 in General as 0.1351 and
+		//     0.7581 (narrowed to the column), not 0.14 and 0.76.
+		//   - probe, ods: that file with its chart's sheet removed prints
+		//     17.6028206551877 in General as 17.6; with any chart object
+		//     in its place, as 17.60282066.
+		r.doc.LimitGeneral = false
+	}
 	if pilots != nil {
 		r.pivotButtons(pilots)
 	}

@@ -440,6 +440,37 @@ func TestRead_Drawings(t *testing.T) {
 	}
 }
 
+// TestRead_ChartLiftsGeneralDecimals locks that a document holding a
+// chart shows General numbers without its default cell style's limit of
+// decimals, as Calc does once the chart loads.
+func TestRead_ChartLiftsGeneralDecimals(t *testing.T) {
+	manifest := `<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0">` +
+		`<manifest:file-entry manifest:full-path="/" manifest:media-type="application/vnd.oasis.opendocument.spreadsheet"/>` +
+		`<manifest:file-entry manifest:full-path="Object 1/" manifest:media-type="application/vnd.oasis.opendocument.chart"/></manifest:manifest>`
+	styles := `<office:document-styles ` + nsDecl + `><office:styles><style:default-style style:family="table-cell">` +
+		`<style:table-cell-properties style:decimal-places="2"/></style:default-style></office:styles></office:document-styles>`
+	content := func(chart bool) string {
+		frame := ""
+		if chart {
+			frame = `<draw:frame svg:width="2in" svg:height="1in"><draw:object xlink:href="./Object 1"/></draw:frame>`
+		}
+		return `<office:document-content ` + nsDecl + `><office:body><office:spreadsheet><table:table table:name="S">` +
+			`<table:table-row><table:table-cell office:value-type="float" office:value="0.13505">` + frame + `</table:table-cell></table:table-row>` +
+			`</table:table></office:spreadsheet></office:body></office:document-content>`
+	}
+	chartDoc := `<office:document-content ` + nsDecl + ` xmlns:chart="urn:oasis:names:tc:opendocument:xmlns:chart:1.0">` +
+		`<office:body><office:chart><chart:chart chart:class="chart:bar" svg:width="2in" svg:height="1in"><chart:plot-area>` +
+		`<chart:series chart:values-cell-range-address="S.A1:S.A1"/></chart:plot-area></chart:chart></office:chart></office:body></office:document-content>`
+	for _, chart := range []bool{false, true} {
+		data := zipOf(t, "mimetype", "application/vnd.oasis.opendocument.spreadsheet", "META-INF/manifest.xml", manifest,
+			"styles.xml", styles, "content.xml", content(chart), "Object 1/content.xml", chartDoc)
+		doc, _ := read(t, data)
+		if doc.LimitGeneral == chart {
+			t.Errorf("chart %v: limit %v %d", chart, doc.LimitGeneral, doc.GeneralDecimals)
+		}
+	}
+}
+
 // TestRead_SVGPictureByItsContent locks that a picture is told SVG as
 // [imagefile.Sniff] tells it, whatever its opening: an XML declaration,
 // comments and a DOCTYPE whose internal subset declares an entity it
