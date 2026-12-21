@@ -1738,6 +1738,9 @@ func (k *inlineSink) closeFrame(f *linkFrame) {
 		k.addComment(f)
 		return
 	}
+	for _, n := range f.nodes {
+		office.LinkedBox(n)
+	}
 	k.add(&layout.Node{Kind: layout.Element, Style: wrapperStyle(f.nodes[0].Style), Href: f.href, Role: "Link", Children: f.nodes})
 }
 

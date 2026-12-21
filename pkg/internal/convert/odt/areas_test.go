@@ -888,6 +888,38 @@ func TestConvert_TextBoxesReadAsText(t *testing.T) {
 	}
 }
 
+// TestConvert_LinkedTextBoxIsAFigure locks a text box a hyperlink holds:
+// a Figure described by its text, as a Link holds no paragraph (ISO 32005,
+// Table 5), where an unlinked box is a Div of its paragraphs.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odt odfexport/shapes-hyperlink.odt: the linked "Text box"
+//     frame was a Link holding a Div of a P, which fails PDF/UA-2.
+func TestConvert_LinkedTextBoxIsAFigure(t *testing.T) {
+	body := `<text:p><draw:a xlink:type="simple" xlink:href="https://example.com/"><draw:frame text:anchor-type="as-char" svg:width="6cm" svg:height="2cm"><draw:text-box>` +
+		`<text:p>Dummy text</text:p></draw:text-box></draw:frame></draw:a></text:p>`
+	res := convertDoc(t, doc{body: body}.pack(t), office.Options{})
+	var tree func(*typeset.StructElem) string
+	tree = func(e *typeset.StructElem) string {
+		s := e.Role
+		if e.Alt != "" {
+			s += "(" + e.Alt + ")"
+		}
+		if len(e.Kids) > 0 {
+			parts := make([]string, len(e.Kids))
+			for i, k := range e.Kids {
+				parts[i] = tree(k)
+			}
+			s += "[" + strings.Join(parts, " ") + "]"
+		}
+		return s
+	}
+	if got := tree(res.Structure); !strings.Contains(got, "Link[Figure(Dummy text)") || strings.Contains(got, "Div") {
+		t.Errorf("structure %s, want the Link holding a Figure described by the box's text", got)
+	}
+}
+
 // TestConvert_DrawingsDescribed locks what a reader hears of a drawing: a
 // picture's svg:title, a text box's paragraphs in a Div, a shape's
 // svg:desc, and nothing of an undescribed shape without text, an

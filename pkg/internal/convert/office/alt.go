@@ -67,6 +67,20 @@ func ShownText(nodes []*layout.Node) string {
 	return out
 }
 
+// LinkedBox makes n, a box a hyperlink holds, a Figure described by the
+// text it shows when it is a Div of that text: a Link holds inline content
+// alone, never a paragraph (ISO 32000-2, 14.8.4.4.2; ISO 32005, Table 5),
+// and the link stays on the whole box as drawn.
+func LinkedBox(n *layout.Node) {
+	if n.Role != "Div" {
+		return
+	}
+	n.Role = "Figure"
+	if n.Alt == "" {
+		n.Alt = ShownText(n.Children)
+	}
+}
+
 // HasText reports whether nodes hold text other than white space: the text
 // a box shows as text, which a reader reads in the box's structure. A
 // replaced node, a picture or text drawn as outlines, holds none.

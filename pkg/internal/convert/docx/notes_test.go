@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
+	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
@@ -470,5 +471,23 @@ func TestNotes_EachPageGivesBackTheFirstLayout(t *testing.T) {
 	twice, _ := held("eachPage")
 	if twice-once > int64(runs)/10 {
 		t.Errorf("numbered on each page, the conversion holds %d bytes, %d past the %d numbered once, whose pages' runs cost %d", twice, twice-once, once, runs)
+	}
+}
+
+// TestInlineSink_LinkedTextBoxIsAFigure locks a text box a hyperlink
+// holds: a Figure described by its text, as a Link holds no paragraph
+// (ISO 32005, Table 5).
+func TestInlineSink_LinkedTextBoxIsAFigure(t *testing.T) {
+	t.Parallel()
+	box := &layout.Node{Kind: layout.Element, Style: &css.Style{}, Role: "Div", Children: []*layout.Node{
+		{Kind: layout.Element, Children: []*layout.Node{{Kind: layout.Text, Text: "In the box"}}},
+	}}
+	k := &inlineSink{}
+	k.openLink("https://example.com/")
+	k.add(box)
+	k.closeLink()
+	segs := k.finish()
+	if len(segs[0].nodes) != 1 || segs[0].nodes[0].Role != "Link" || box.Role != "Figure" || box.Alt != "In the box" {
+		t.Errorf("box %s %q, want a Figure described by its text in the Link", box.Role, box.Alt)
 	}
 }
