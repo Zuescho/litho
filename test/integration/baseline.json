@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-21T12:23:36Z",
+  "captured_at": "2026-12-21T16:21:12Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -99841,12 +99841,12 @@
           }
         },
         "imagedecode": {
-          "matched": 430,
-          "mismatched": 28,
+          "matched": 428,
+          "mismatched": 30,
           "skipped": 902,
           "metrics": {
-            "decode_failed": 32,
-            "images_match": 9780
+            "decode_failed": 35,
+            "images_match": 9777
           }
         },
         "merge-catalog": {
