@@ -116,7 +116,7 @@ func decodeDCT(ctx context.Context, data []byte, parms, dict ast.PdfDict, maxSam
 
 	switch m := img.(type) {
 	case *image.Gray:
-		out := make([]byte, 0, w*h)
+		out := make([]byte, 0, w*h) // fits int: w*h <= len(m.Pix), the *image.Gray image/jpeg allocated (stdlib pixelBufferLength checks overflow)
 		for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
 			off := m.PixOffset(bounds.Min.X, y)
 			out = append(out, m.Pix[off:off+w]...)
@@ -132,7 +132,7 @@ func decodeDCT(ctx context.Context, data []byte, parms, dict ast.PdfDict, maxSam
 		// YUVK transform yields CMYK from YUV as 255 minus RGB and passes K
 		// through, and applies no inversion otherwise. A PDF producer that
 		// embeds an inverted JPEG says so with a /Decode array.
-		out := make([]byte, 0, w*h*4)
+		out := make([]byte, 0, w*h*4) // fits int: w*h*4 <= len(m.Pix), the *image.CMYK image/jpeg allocated
 		for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
 			off := m.PixOffset(bounds.Min.X, y)
 			for _, v := range m.Pix[off : off+w*4] {
@@ -142,7 +142,13 @@ func decodeDCT(ctx context.Context, data []byte, parms, dict ast.PdfDict, maxSam
 		return out, nil
 
 	case *image.YCbCr:
-		out := make([]byte, 0, w*h*3)
+		// Subsampled chroma keeps the frame's own buffer under 3 bytes a
+		// pixel, so the RGB samples may pass an int its pixels do not.
+		size, ok := intconv.Mul(w, h, 3)
+		if !ok {
+			return nil, fmt.Errorf("%w: DCTDecode: %dx%d RGB samples", ErrDecompressionBomb, w, h)
+		}
+		out := make([]byte, 0, size)
 		for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
 			for x := bounds.Min.X; x < bounds.Max.X; x++ {
 				r, g, b, _ := m.At(x, y).RGBA()
@@ -153,7 +159,7 @@ func decodeDCT(ctx context.Context, data []byte, parms, dict ast.PdfDict, maxSam
 
 	default:
 		// Generic fallback: convert pixel-by-pixel to RGB.
-		out := make([]byte, 0, w*h*3)
+		out := make([]byte, 0, w*h*3) // fits int: image/jpeg's other type is *image.RGBA: w*h*4 = len(Pix) (Gray, YCbCr, CMYK have their own cases)
 		for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
 			for x := bounds.Min.X; x < bounds.Max.X; x++ {
 				r, g, b, _ := img.At(x, y).RGBA()
