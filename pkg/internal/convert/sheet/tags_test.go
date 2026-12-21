@@ -104,6 +104,56 @@ func TestConvert_TableHeaders(t *testing.T) {
 	}
 }
 
+// TestConvert_MergeCutByAPageBreak locks the tagging of a merge a manual
+// page break cuts: each page paints its text, and the page that holds
+// its first row tags it, the next painting it as an artifact, so a reader
+// hears it once.
+//
+// # Corpus evidence
+//
+//   - litho/xlsx merged_cells: A15:B18 under a break before row 17 was
+//     tagged on both pages.
+func TestConvert_MergeCutByAPageBreak(t *testing.T) {
+	sh := &Sheet{Name: "S", Page: a4(), Rows: []Row{
+		{Index: 0, Cells: []Cell{textCell(0, "Across", nil), textCell(2, "x", nil)}},
+		{Index: 3, Cells: []Cell{textCell(2, "y", nil)}},
+	}}
+	sh.Merges = []Range{{FirstRow: 0, LastRow: 3, FirstColumn: 0, LastColumn: 1}}
+	sh.Page.RowBreaks = []int{2}
+	out := convert(t, newDoc(sh), office.Options{})
+	if len(out.Pages) != 2 {
+		t.Fatalf("%d pages, want 2", len(out.Pages))
+	}
+	for i, pg := range out.Pages {
+		var tagged, painted int
+		var walk func([]typeset.Fragment)
+		walk = func(frags []typeset.Fragment) {
+			for _, f := range frags {
+				switch v := f.(type) {
+				case *typeset.Group:
+					walk(v.Content)
+				case *typeset.Text:
+					var b strings.Builder
+					for gi := range v.Glyphs {
+						b.WriteString(v.GlyphText(gi))
+					}
+					if b.String() != "Across" {
+						continue
+					}
+					painted++
+					if v.Parent != nil && inTree(out.Structure, v.Parent) {
+						tagged++
+					}
+				}
+			}
+		}
+		walk(pg.Content)
+		if want := min(1, 1-i); painted != 1 || tagged != want {
+			t.Errorf("page %d paints the merge's text %d times and tags it %d times, want 1 and %d", i+1, painted, tagged, want)
+		}
+	}
+}
+
 // TestConvert_TableIsRegular locks the structure of a printed page: a
 // Table of a TR for every printed row that holds content, holding a
 // cell for every printed column, a merge one cell with its spans, a run

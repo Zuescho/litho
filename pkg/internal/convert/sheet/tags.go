@@ -185,7 +185,11 @@ func (b *pageBuilder) tagTable(table *layout.Node, root *typeset.StructElem, fra
 		}
 	}
 	remap := map[*typeset.StructElem]*typeset.StructElem{tbl: nil}
+	b.dropRepeatedMerges(elems, target, rows, cols, links, remap)
 	for i := range nodes {
+		if _, gone := remap[elems[i]]; gone {
+			continue
+		}
 		el := cellAt[target[i]]
 		remap[elems[i]] = el
 		if el != nil {
@@ -199,6 +203,53 @@ func (b *pageBuilder) tagTable(table *layout.Node, root *typeset.StructElem, fra
 		}
 	}
 	tbl.Kids = trs
+}
+
+// dropRepeatedMerges maps to nil, in remap, the cell elements whose
+// content belongs to a merge that starts on another page, with their
+// descendants: a merge cut by a page break prints its content on each
+// page it spans, and the page that holds its first row and column tags
+// it, the others painting it as an artifact (ISO 32000-1, 14.8.2.2.2: a
+// pagination artifact). A cell holding a link stays: a link annotation
+// needs its Link element (ISO 14289-1, 7.18.5).
+func (b *pageBuilder) dropRepeatedMerges(elems []*typeset.StructElem, target [][2]int, rows, cols []int, links []typeset.Link, remap map[*typeset.StructElem]*typeset.StructElem) {
+	if len(b.g.merges) == 0 {
+		return
+	}
+	onPage := make(map[[2]int]bool, len(rows)+len(cols))
+	for _, r := range rows {
+		onPage[[2]int{r, -1}] = true
+	}
+	for _, c := range cols {
+		onPage[[2]int{-1, c}] = true
+	}
+	var gone map[*typeset.StructElem]bool
+	for i := range elems {
+		k := target[i]
+		if _, merged := b.g.merges[k]; !merged || onPage[[2]int{k[0], -1}] && onPage[[2]int{-1, k[1]}] {
+			continue
+		}
+		sub := map[*typeset.StructElem]bool{}
+		stack := []*typeset.StructElem{elems[i]}
+		for len(stack) > 0 {
+			e := stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			sub[e] = true
+			stack = append(stack, e.Kids...)
+		}
+		if slices.ContainsFunc(links, func(l typeset.Link) bool { return sub[l.Parent] }) {
+			continue
+		}
+		if gone == nil {
+			gone = map[*typeset.StructElem]bool{}
+		}
+		for e := range sub {
+			gone[e] = true
+		}
+	}
+	for e := range gone {
+		remap[e] = nil
+	}
 }
 
 // headerCells returns the printed cells of rows and cols that head a
