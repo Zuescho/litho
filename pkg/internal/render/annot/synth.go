@@ -143,6 +143,34 @@ func SynthesizedBox(ctx context.Context, doc *document.Document, dict ast.PdfDic
 	return ink, path, true
 }
 
+// SynthesizedAppearance returns the appearance [Collect] builds under
+// [Options.Synthesize] for the annotation dict when the file holds no
+// appearance stream for it, read whatever its flags. Its Stream draws in
+// default user space over BBox; when it paints with transparency, its
+// resources hold the transparency group as a direct stream, which a file must
+// write as an indirect object (ISO 32000-1, 7.3.8.1). It returns false when
+// dict has an appearance stream, when its /Rect does not read, or when no
+// appearance is synthesised for it.
+func SynthesizedAppearance(ctx context.Context, doc *document.Document, dict ast.PdfDict) (Appearance, bool) {
+	if _, _, _, has := normalAppearance(ctx, doc, dict); has {
+		return Appearance{}, false
+	}
+	rect, ok := readRect(ctx, doc, dict["Rect"])
+	if !ok {
+		return Appearance{}, false
+	}
+	subtype, err := document.ResolveName(ctx, doc, dict["Subtype"])
+	if err != nil {
+		doc.Logger.Debug("unreadable annotation /Subtype", slog.Any("err", err))
+	}
+	app, ok := synthesize(ctx, doc, dict, subtype, rect)
+	if !ok {
+		return Appearance{}, false
+	}
+	app.Subtype = subtype
+	return app, true
+}
+
 // noRotate reports whether the synthesised appearance of the annotation dict
 // stays upright as its page turns: a Text annotation's icon, which behaves as
 // if the NoRotate flag were set (ISO 32000-1, 12.5.6.4), or an annotation

@@ -4,12 +4,14 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"slices"
 
 	"github.com/gotenberg/litho/pkg/internal/compliance"
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/core/writer"
 	"github.com/gotenberg/litho/pkg/internal/fieldname"
+	"github.com/gotenberg/litho/pkg/internal/render/annot"
 )
 
 // matchAnnotAppearance matches PDF/A appearance-dictionary violations for
@@ -26,10 +28,12 @@ func matchAnnotAppearance(v compliance.Violation) bool {
 // fixAnnotAppearance synthesizes a minimal /AP /N Form XObject for every
 // annotation that lacks one. Popup and Link annotations are exempt, as are
 // zero-area ones under ISO 19005-2/3/4 §6.3.3 t1, whose test opens with
-// "width == 0 && height == 0". The generated XObject is a blank Form
-// with the annotation's /Rect as its /BBox, which satisfies the spec's
-// requirement that "Every annotation shall have at least one appearance
-// dictionary" without altering the visible page content.
+// "width == 0 && height == 0". This satisfies the spec's requirement that
+// "Every annotation shall have at least one appearance dictionary" without
+// altering what a viewer draws: a markup annotation a viewer draws from its
+// own entries gets that drawing, one whose drawing cannot be matched keeps no
+// appearance and its violation (see [drawnAppearance]), and every other one
+// gets a blank Form with the annotation's /Rect as its /BBox.
 //
 // PDF/A-1 states the requirement on the widget instead, and states it
 // unconditionally: ISO 19005-1 §6.9 t2 is keyed to veraPDF's PDWidgetAnnot
@@ -62,7 +66,7 @@ func fixAnnotAppearance(ctx context.Context, alloc *writer.ObjAllocator, doc *do
 	var pages []annotPageEntry
 	collectPageRefs(ctx, alloc, doc, pagesObj, &pages, make(map[int]bool))
 
-	var count int
+	var count, built int
 	for _, pe := range pages {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
@@ -131,6 +135,18 @@ func fixAnnotAppearance(ctx context.Context, alloc *writer.ObjAllocator, doc *do
 				if rendersOwnValue(ctx, doc, annotDict, subtype) {
 					continue
 				}
+				switch drawn, keep := drawnAppearance(ctx, alloc, doc, annotDict, subtype); {
+				case keep:
+					// No appearance that draws what a viewer drew can be
+					// written: the annotation stays as it is, and its
+					// violation stays a residual.
+					continue
+				case drawn != nil:
+					alloc.AllocAt(annotRef.ObjectNum, drawn)
+					count++
+					built++
+					continue
+				}
 				bbox := normalizeBBox(rect)
 				apRef := allocateBlankForm(alloc, bbox)
 
@@ -177,7 +193,139 @@ func fixAnnotAppearance(ctx context.Context, alloc *writer.ObjAllocator, doc *do
 	if count == 0 {
 		return nil, nil
 	}
-	return []string{fmt.Sprintf("added /AP appearance to %d annotation(s)", count)}, nil
+	fixes := []string{fmt.Sprintf("added /AP appearance to %d annotation(s)", count)}
+	if built > 0 {
+		fixes = append(fixes, fmt.Sprintf("drew the /AP appearance of %d annotation(s) from their own entries", built))
+	}
+	return fixes, nil
+}
+
+// drawnAppearance decides what an annotation with no appearance stream gets
+// in place of the blank form, which satisfies ISO 19005-2, 6.3.3 by erasing
+// whatever a viewer drew for it.
+//
+// Viewers synthesise an appearance for the markup annotations whose look ISO
+// 32000-1 defines by the dictionary alone: Square and Circle (12.5.6.8), Line
+// (12.5.6.7), Polygon and PolyLine (12.5.6.9), the text markup types
+// (12.5.6.10) and Ink (12.5.6.13). For them it returns the annotation with the
+// appearance litho's renderer synthesises written into /AP /N (see
+// [annot.SynthesizedAppearance]). That drawing may lie outside /Rect, which
+// producers leave stale and viewers ignore when they synthesise: /Rect and the
+// form's /BBox both become the union of the two, so Algorithm 8.1 (12.5.5) maps
+// the form onto itself and nothing is clipped. An opacity below 1 and a
+// Highlight's Multiply blend are painted through a transparency group, which
+// ISO 19005-2, 6.2.10 permits.
+//
+// It returns keep true, leaving the annotation without an appearance and its
+// violation a residual, where a viewer draws what no written appearance can
+// match:
+//
+//   - A Text, FreeText, Stamp or FileAttachment annotation shows an icon, a
+//     stamp or a text frame each viewer draws its own way (12.5.6.4, 12.5.6.6,
+//     12.5.6.12, 12.5.6.15), and litho's own Text icon written into the file
+//     would replace every viewer's.
+//   - A Line, Polygon, PolyLine or Ink for which the synthesiser draws
+//     nothing: a border of width 0 or an empty /C, which 12.5.4, Table 166
+//     and 12.5.2, Table 164 read as no stroke. PDF.js draws it one unit wide
+//     and black, and so does poppler 26.11.0 all but a Polygon.
+//   - A Square or Circle for which the synthesiser draws nothing and whose
+//     border is not of width 0: an empty /C, which both viewers draw black.
+//     One of width 0 with no interior colour draws nothing in either.
+//
+// When the synthesiser draws nothing for a text markup annotation, its
+// /QuadPoints do not read and no viewer draws it either: it keeps the blank
+// form.
+//
+// Every other subtype, Caret and Sound among them, keeps the blank form.
+//
+// # Corpus evidence
+//
+//   - litho/pdf annotdrawn_2b.pdf: a PolyLine whose /Vertices lie outside its
+//     /Rect lost its 643 pixels at 72 dpi under poppler to the blank form.
+//   - verapdf PDF_A-2b__veraPDF_test_suite_6-3-3-t01-fail-d, -h, -o and their
+//     PDF/A-4 copies: a Line, a PolyLine and an Ink with /Border [0 0 0], which
+//     poppler draws one unit wide, lost 111, 216 and 268 pixels at 72 dpi to
+//     the blank form.
+func drawnAppearance(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, annotDict ast.PdfDict, subtype ast.PdfName) (ast.PdfDict, bool) {
+	switch subtype {
+	case "Text", "FreeText", "Stamp", "FileAttachment":
+		return nil, true
+	case "Square", "Circle", "Line", "Polygon", "PolyLine", "Ink",
+		"Highlight", "Underline", "StrikeOut", "Squiggly":
+	default:
+		return nil, false
+	}
+	app, ok := annot.SynthesizedAppearance(ctx, doc, annotDict)
+	if !ok {
+		switch subtype {
+		case "Line", "Polygon", "PolyLine", "Ink":
+			return nil, true
+		case "Square", "Circle":
+			return nil, !zeroWidthBorder(ctx, doc, annotDict)
+		}
+		return nil, false
+	}
+
+	// The synthesiser's box already holds /Rect for every subtype drawn here;
+	// the union keeps /Rect from shrinking should that change.
+	boxArray := ast.PdfArray{
+		ast.PdfReal(min(app.BBox.Min.X, app.Rect.Min.X)), ast.PdfReal(min(app.BBox.Min.Y, app.Rect.Min.Y)),
+		ast.PdfReal(max(app.BBox.Max.X, app.Rect.Max.X)), ast.PdfReal(max(app.BBox.Max.Y, app.Rect.Max.Y)),
+	}
+
+	formDict := make(ast.PdfDict, len(app.Stream.Dict)+1)
+	maps.Copy(formDict, app.Stream.Dict)
+	formDict["BBox"] = boxArray
+	formDict["FormType"] = ast.PdfInt(1)
+	if xobjects, ok := app.Resources["XObject"].(ast.PdfDict); ok {
+		// A stream is an indirect object in a file (ISO 32000-1, 7.3.8.1):
+		// the transparency group the drawing paints into is written as one.
+		resources := maps.Clone(app.Resources)
+		named := make(ast.PdfDict, len(xobjects))
+		// Sorted, so the objects are numbered the same on every run.
+		for _, name := range slices.Sorted(maps.Keys(xobjects)) {
+			obj := xobjects[name]
+			if s, isStream := obj.(ast.PdfStream); isStream {
+				obj = alloc.Alloc(s)
+			}
+			named[name] = obj
+		}
+		resources["XObject"] = named
+		formDict["Resources"] = resources
+	}
+	form := app.Stream
+	form.Dict = formDict
+	formRef := alloc.Alloc(form)
+
+	out := make(ast.PdfDict, len(annotDict)+1)
+	maps.Copy(out, annotDict)
+	out["Rect"] = slices.Clone(boxArray)
+	out["AP"] = ast.PdfDict{"N": formRef}
+	return out, false
+}
+
+// zeroWidthBorder reports whether an annotation's border has width 0: /BS /W
+// when /BS is present, else the third number of /Border (ISO 32000-1, 12.5.4,
+// Tables 164 and 166). An absent border is one unit wide.
+func zeroWidthBorder(ctx context.Context, doc *document.Document, annotDict ast.PdfDict) bool {
+	if bs, err := document.ResolveDict(ctx, doc, annotDict["BS"]); err == nil && bs != nil {
+		w, err := document.ResolveObject(ctx, doc, bs["W"])
+		if err != nil || w == nil {
+			return false
+		}
+		f, ok := document.Number(w)
+		return ok && f == 0
+	}
+	border, err := document.ResolveArray(ctx, doc, annotDict["Border"])
+	if err != nil || len(border) < 3 {
+		return false
+	}
+	w, err := document.ResolveObject(ctx, doc, border[2])
+	if err != nil {
+		return false
+	}
+	f, ok := document.Number(w)
+	return ok && f == 0
 }
 
 // needsAppearance reports whether an annotation dict is missing an /AP /N

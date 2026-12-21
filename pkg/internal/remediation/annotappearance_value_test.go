@@ -183,9 +183,12 @@ func TestAnnotAppearanceLeavesAFreeTextAlone(t *testing.T) {
 	}
 }
 
-// TestAnnotAppearanceStillFixesAnEmptyFreeText pins that an annotation with no
-// text still receives the appearance 6.3.3 requires.
-func TestAnnotAppearanceStillFixesAnEmptyFreeText(t *testing.T) {
+// TestAnnotAppearanceLeavesAnEmptyFreeTextAlone pins that a free text
+// annotation with no text keeps no appearance either: a viewer still draws its
+// frame from /BS or /Border and its background from /C (ISO 32000-1,
+// 12.5.6.6), which a blank form would erase, and litho builds no free text
+// appearance. The 6.3.3 violation stays a residual.
+func TestAnnotAppearanceLeavesAnEmptyFreeTextAlone(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
@@ -199,12 +202,10 @@ func TestAnnotAppearanceStillFixesAnEmptyFreeText(t *testing.T) {
 	if _, err := fixAnnotAppearance(ctx, alloc, doc, Options{}, nil, ""); err != nil {
 		t.Fatalf("fixAnnotAppearance: %v", err)
 	}
-	queued, ok := alloc.Pending()[4].(ast.PdfDict)
-	if !ok {
-		t.Fatalf("the empty annotation was not rewritten: %T", alloc.Pending()[4])
-	}
-	if _, gained := queued["AP"]; !gained {
-		t.Error("an annotation with no text draws nothing, so it should still receive an appearance")
+	if queued, ok := alloc.Pending()[4].(ast.PdfDict); ok {
+		if _, gained := queued["AP"]; gained {
+			t.Error("an empty free text annotation was given a blank appearance, erasing the frame a viewer draws")
+		}
 	}
 }
 
