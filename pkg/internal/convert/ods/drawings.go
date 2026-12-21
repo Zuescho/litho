@@ -271,10 +271,16 @@ type linkedChart struct {
 // hold, a series' the format of its first value cell, a series none of
 // whose values shows, its cells all hidden under visible, holding
 // General; General wins a tie with another format, and of two others the
-// first series' wins.
+// first series' wins. An axis of a percent-stacked group takes Calc's
+// percent format, 0%, whatever the cells hold (chart2's
+// ExplicitValueProvider::getExplicitNumberFormatKeyForAxis, for a scale of
+// AxisType PERCENT).
 //
 // # Corpus evidence
 //
+//   - libreoffice/ods sc/tdf121612.ods: the value axis of a percent-stacked
+//     area chart over currency cells, linked to its source, prints 0% to
+//     100% in LibreOffice.
 //   - probe, ods: chart2/tdf146463.ods, fourteen series a row in currency
 //     cells, with 1, 2, 3, 4 and 7 rows left visible by the filter prints
 //     its value axis in General (43.5, 500); with 8, 9, 10, 12, 13 and 14
@@ -282,6 +288,10 @@ type linkedChart struct {
 func (r *reader) linkAxisFormats(c *chart.Chart, visible bool) {
 	for i, a := range c.Axes {
 		if a == nil || !a.SourceLinked || a.Kind != chart.ValueAxis {
+			continue
+		}
+		if percentAxis(c, i) {
+			a.Format = "0%"
 			continue
 		}
 		counts := map[string]int{}
@@ -318,6 +328,17 @@ func (r *reader) linkAxisFormats(c *chart.Chart, visible bool) {
 		}
 		a.Format = best
 	}
+}
+
+// percentAxis reports whether a percent-stacked group of c is drawn
+// against its axis i.
+func percentAxis(c *chart.Chart, i int) bool {
+	for _, g := range c.Groups {
+		if g.YAxis == i && g.Grouping == chart.PercentStacked {
+			return true
+		}
+	}
+	return false
 }
 
 // seriesFormat returns the format of the first cell of the range ref, ""

@@ -71,6 +71,31 @@ func TestLinkAxisFormats(t *testing.T) {
 	}
 }
 
+// TestLinkAxisFormats_PercentStacked formats a linked value axis of a
+// percent-stacked group in 0%, whatever its series' cells hold.
+func TestLinkAxisFormats_PercentStacked(t *testing.T) {
+	money := &sheet.Style{Format: `#,##0.00 "€"`}
+	sh := &sheet.Sheet{Name: "S", Rows: []sheet.Row{{Index: 0, Cells: []sheet.Cell{{Column: 0, Style: money, Value: sheet.Value{Kind: sheet.Number, Number: 1}}}}}}
+	for _, tt := range []struct {
+		grouping chart.Grouping
+		want     string
+	}{
+		{chart.PercentStacked, "0%"},
+		{chart.Stacked, `#,##0.00 "€"`},
+	} {
+		g := &chart.Group{YAxis: 1, Grouping: tt.grouping, Series: []*chart.Series{{Values: chart.Data{Ref: "S.A1:S.A1"}}}}
+		c := &chart.Chart{Groups: []*chart.Group{g}, Axes: []*chart.Axis{
+			{Kind: chart.CategoryAxis, SourceLinked: true},
+			{Kind: chart.ValueAxis, SourceLinked: true, Format: "0.00 %"},
+		}}
+		r := &reader{doc: &sheet.Document{Sheets: []*sheet.Sheet{sh}}}
+		r.linkAxisFormats(c, true)
+		if got := c.Axes[1].Format; got != tt.want {
+			t.Errorf("grouping %v: format %q, want %q", tt.grouping, got, tt.want)
+		}
+	}
+}
+
 // TestStackDrawings checks that a sheet's drawings are drawn in Calc's
 // layers, the background first, each by draw:z-index (see
 // [stackDrawings]), and in the order read when one states none.
