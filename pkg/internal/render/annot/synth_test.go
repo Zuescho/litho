@@ -66,7 +66,20 @@ func TestSynthesizeOnlyWhenAsked(t *testing.T) {
 
 func TestSynthesizeUndrawableTypes(t *testing.T) {
 	t.Parallel()
-	for _, subtype := range []string{"FreeText", "Stamp", "FileAttachment", "Sound", "Widget", "Caret", "Movie"} {
+	// A FreeText holding text needs its font; a widget with no /MK or a
+	// value shows what a font draws.
+	for _, dict := range []string{
+		"<< /Type /Annot /Subtype /FreeText /Rect [10 10 90 90] /F 4 /C [1 0 0] /Contents (Hi) >>",
+		"<< /Type /Annot /Subtype /Widget /FT /Tx /V (Hi) /Rect [10 10 90 90] /F 4 /MK << /BC [1 0 0] >> >>",
+		"<< /Type /Annot /Subtype /Widget /FT /Btn /AS /Yes /Rect [10 10 90 90] /F 4 /MK << /BC [1 0 0] >> >>",
+		"<< /Type /Annot /Subtype /Widget /FT /Btn /Ff 65536 /Rect [10 10 90 90] /F 4 /MK << /BC [1 0 0] /CA (Go) >> >>",
+		"<< /Type /Annot /Subtype /Widget /Rect [10 10 90 90] /F 4 /MK << /BC [1 0 0] >> >>",
+	} {
+		if r := skipped(t, dict); r != ReasonNoAppearance {
+			t.Errorf("%s: reason %v, want no-appearance", dict, r)
+		}
+	}
+	for _, subtype := range []string{"Stamp", "Sound", "Widget", "Caret", "Movie"} {
 		dict := fmt.Sprintf("<< /Type /Annot /Subtype /%s /Rect [10 10 90 90] /F 4 /C [1 0 0] >>", subtype)
 		if r := skipped(t, dict); r != ReasonNoAppearance {
 			t.Errorf("%s: reason %v, want no-appearance", subtype, r)
@@ -273,6 +286,87 @@ func TestSynthesizeTextIcon(t *testing.T) {
 	_, c = synthOne(t, "<< /Type /Annot /Subtype /Text /Rect [0 0 24 24] /CA 0.25 >>")
 	if c != "/GS0 gs /Fm0 Do" {
 		t.Errorf("content %q, want the group painted through GS0", c)
+	}
+}
+
+func TestSynthesizeFileAttachmentIcon(t *testing.T) {
+	t.Parallel()
+	// The icon fills /Rect: its square stretches over it (12.5.5).
+	a, c := synthOne(t, "<< /Type /Annot /Subtype /FileAttachment /Rect [10 10 58 34] >>")
+	want := geom.Rect{Min: geom.Point{X: 10, Y: 10}, Max: geom.Point{X: 58, Y: 34}}
+	if a.BBox != want {
+		t.Errorf("BBox %v, want /Rect %v", a.BBox, want)
+	}
+	// The stroke scales with the smaller side; no /C paints no background.
+	wantIn(t, c, "0 G", "1.5 w")
+	if strings.Contains(c, " rg") {
+		t.Errorf("content %q paints a background with no /C", c)
+	}
+
+	// Each name of Table 187 draws its own symbol; an unknown name and no
+	// name draw the PushPin.
+	symbols := map[string]string{}
+	for _, name := range []string{"PushPin", "Paperclip", "Graph", "Tag"} {
+		_, c := synthOne(t, "<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 24 24] /Name /"+name+" >>")
+		for other, oc := range symbols {
+			if oc == c {
+				t.Errorf("%s draws as %s", name, other)
+			}
+		}
+		symbols[name] = c
+	}
+	if _, c := synthOne(t, "<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 24 24] /Name /Bogus >>"); c != symbols["PushPin"] {
+		t.Errorf("an unknown name: content %q, want the PushPin icon", c)
+	}
+
+	// A dark /C takes a white symbol.
+	_, c = synthOne(t, "<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 24 24] /Name /Paperclip /C [1 0 0] >>")
+	wantIn(t, c, "1 G", "1 0 0 rg")
+}
+
+func TestSynthesizeEmptyFreeText(t *testing.T) {
+	t.Parallel()
+	// The frame is stroked in /DA's colour inside /Rect and filled with /C;
+	// /IC is not read.
+	_, c := synthOne(t, "<< /Type /Annot /Subtype /FreeText /Rect [10 10 90 50] /DA (/Helv 12 Tf 0.5 g 1 0 0 rg) /C [0 0 1] /IC [0 1 0] /BS << /W 2 >> >>")
+	wantIn(t, c, "1 0 0 RG", "0 0 1 rg", "2 w", "11 11 m 89 11 l 89 49 l 11 49 l h B")
+	if strings.Contains(c, "0 1 0") {
+		t.Errorf("content %q reads /IC", c)
+	}
+	// No /DA strokes black.
+	_, c = synthOne(t, "<< /Type /Annot /Subtype /FreeText /Rect [10 10 90 50] /Contents () >>")
+	wantIn(t, c, "0 G", "1 w", " S")
+	// No border and no /C draws nothing.
+	if r := skipped(t, "<< /Type /Annot /Subtype /FreeText /Rect [10 10 90 50] /Border [0 0 0] >>"); r != ReasonNoAppearance {
+		t.Errorf("reason %v, want nothing drawn", r)
+	}
+}
+
+func TestSynthesizeEmptyFieldBox(t *testing.T) {
+	t.Parallel()
+	// /BG fills /Rect; /BC strokes inside it at the /BS width.
+	_, c := synthOne(t, "<< /Type /Annot /Subtype /Widget /FT /Tx /Rect [10 10 90 30] /BS << /W 2 >> /MK << /BC [1 0 0] /BG [0.9] >> >>")
+	wantIn(t, c, "0.9 g", "1 0 0 RG", "2 w", "11 11 m 89 11 l 89 29 l 11 29 l h S")
+	// With neither /BS nor /Border no border is drawn, as poppler draws it.
+	_, c = synthOne(t, "<< /Type /Annot /Subtype /Widget /FT /Tx /Rect [10 10 90 30] /MK << /BC [1 0 0] /BG [0.9] >> >>")
+	if strings.Contains(c, " S") {
+		t.Errorf("content %q strokes a border no /BS or /Border states", c)
+	}
+	// A beveled border lightens /BC on the top and left, darkens it on the
+	// bottom and right; an inset one swaps them.
+	_, c = synthOne(t, "<< /Type /Annot /Subtype /Widget /FT /Tx /Rect [10 10 90 30] /BS << /W 2 /S /B >> /MK << /BC [1 0 0] >> >>")
+	wantIn(t, c, "1 0.5 0.5 rg 10 10 m 10 30 l", "0.5 0 0 rg 10 10 m 90 10 l")
+	_, c = synthOne(t, "<< /Type /Annot /Subtype /Widget /FT /Tx /Rect [10 10 90 30] /BS << /W 2 /S /I >> /MK << /BC [1 0 0] >> >>")
+	wantIn(t, c, "0.5 0 0 rg 10 10 m 10 30 l", "1 0.5 0.5 rg 10 10 m 90 10 l")
+	// An inherited /FT, an off check box, a bare push button and a
+	// signature field draw their box.
+	for _, dict := range []string{
+		"<< /Type /Annot /Subtype /Widget /Parent << /FT /Ch >> /Rect [10 10 90 30] /BS << >> /MK << /BC [0] >> >>",
+		"<< /Type /Annot /Subtype /Widget /FT /Btn /AS /Off /Rect [10 10 30 30] /MK << /BG [1 1 0] >> >>",
+		"<< /Type /Annot /Subtype /Widget /FT /Btn /Ff 65536 /Rect [10 10 90 30] /MK << /BG [0.8] >> >>",
+		"<< /Type /Annot /Subtype /Widget /FT /Sig /Rect [10 10 90 30] /MK << /BG [0.8] >> >>",
+	} {
+		synthOne(t, dict)
 	}
 }
 

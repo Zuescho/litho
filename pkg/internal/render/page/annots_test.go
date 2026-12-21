@@ -185,14 +185,14 @@ func TestAnnotationWithoutAppearance(t *testing.T) {
 	// its /Name (ISO 32000-1, 12.5.6.4, Table 172), 24 units square from the
 	// upper-left corner of /Rect whatever its size, its background /C: the
 	// icon spans user x 60 to 84, y 56 to 80, past the /Rect. A FreeText
-	// needs a font: nothing is drawn, and it is counted. The square is drawn
+	// holding text needs a font: nothing is drawn, and it is counted. The square is drawn
 	// from its dictionary.
 	img, report := draw(t, fixture{
 		page: "/Annots [5 0 R 6 0 R 7 0 R]",
 		objs: []string{
 			"<< /Type /Annot /Subtype /Text /Rect [60 60 80 80] /F 4 /C [1 0 0] >>",
 			"<< /Type /Annot /Subtype /Square /Rect [10 10 30 30] /F 4 /IC [1 0 0] /Border [0 0 0] >>",
-			"<< /Type /Annot /Subtype /FreeText /Rect [10 60 40 90] /F 4 /C [0 0 1] /DA (/Helv 12 Tf 0 g) >>",
+			"<< /Type /Annot /Subtype /FreeText /Rect [10 60 40 90] /F 4 /C [0 0 1] /DA (/Helv 12 Tf 0 g) /Contents (Hi) >>",
 		},
 	})
 	if report.Unsupported[UnsupportedAnnotation] != 1 || report.Synthesized != 2 {

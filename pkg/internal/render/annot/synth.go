@@ -84,11 +84,13 @@ type drawing struct {
 }
 
 // border is an annotation's border style: its width and dash array (ISO
-// 32000-1, 12.5.4), and whether /BS /S is /U.
+// 32000-1, 12.5.4), whether /BS /S is /U, and shade, /B or /I when /BS /S
+// is beveled or inset.
 type border struct {
 	width     float64
 	dash      []float64
 	underline bool
+	shade     ast.PdfName
 }
 
 // SynthesizedBox returns two boxes, in default user space, of the appearance
@@ -128,9 +130,10 @@ func SynthesizedBox(ctx context.Context, doc *document.Document, dict ast.PdfDic
 		return geom.Rect{}, geom.Rect{}, false
 	}
 	ink, path = d.inkBounds(), d.pathBounds()
-	if subtype == "Square" || subtype == "Circle" || subtype == "Text" {
-		// [synthesize] clips a Square or a Circle to /Rect, and a Text
-		// annotation's icon to its square.
+	if boxedSubtypes[subtype] {
+		// [synthesize] clips a Square, a Circle and the boxes and icons
+		// drawn inside /Rect to it, and a Text annotation's icon to its
+		// square.
 		ink = geom.Rect{
 			Min: geom.Point{X: max(ink.Min.X, d.clip.Min.X), Y: max(ink.Min.Y, d.clip.Min.Y)},
 			Max: geom.Point{X: min(ink.Max.X, d.clip.Max.X), Y: min(ink.Max.Y, d.clip.Max.Y)},
@@ -248,17 +251,19 @@ func joins(path geom.Path) bool {
 // appearance stream, for the subtypes whose appearance ISO 32000-1 defines by
 // the dictionary alone: Square and Circle (12.5.6.8), Line (12.5.6.7),
 // Polygon and PolyLine (12.5.6.9), Ink (12.5.6.13), the text markup types
-// (12.5.6.10) and a Link's border (12.5.6.5), and for a Text annotation, the
-// predefined icon its /Name names (12.5.6.4, Table 172), drawn as litho's own
-// where a viewer draws its own. It returns false for any other subtype, whose
-// look needs a font or an icon of no predefined name, and for a dictionary
-// whose geometry does not read.
+// (12.5.6.10), a Link's border (12.5.6.5), the frame of a FreeText that holds
+// no text (12.5.6.6) and the /MK box of a widget whose field shows nothing else
+// (12.5.6.19), and for a Text or FileAttachment annotation, the predefined icon
+// its /Name names (12.5.6.4, Table 172; 12.5.6.15, Table 187), drawn as
+// litho's own where a viewer draws its own. It returns false for any other
+// subtype, whose look needs a font or an icon of no predefined name, and for
+// a dictionary whose geometry does not read.
 func synthesize(ctx context.Context, doc *document.Document, dict ast.PdfDict, subtype ast.PdfName, rect geom.Rect) (Appearance, bool) {
 	d, ok := synthDrawing(ctx, doc, dict, subtype, rect)
 	if !ok {
 		return Appearance{}, false
 	}
-	if subtype != "Square" && subtype != "Circle" && subtype != "Text" {
+	if !boxedSubtypes[subtype] {
 		// A line, a polygon, ink or a quadrilateral may reach past /Rect,
 		// which producers often leave stale: poppler 26.09.0 grows the
 		// box to cover the drawing, and so does this.
@@ -266,6 +271,13 @@ func synthesize(ctx context.Context, doc *document.Document, dict ast.PdfDict, s
 	}
 	d.opacity = readOpacity(ctx, doc, dict)
 	return d.appearance(rect), true
+}
+
+// boxedSubtypes are the subtypes whose synthesised drawing lies inside a box
+// of its own, /Rect or a Text annotation's icon square, and is clipped to it.
+var boxedSubtypes = map[ast.PdfName]bool{
+	"Square": true, "Circle": true, "Text": true,
+	"FileAttachment": true, "FreeText": true, "Widget": true,
 }
 
 // synthDrawing builds the drawing [synthesize] serialises, false for a
@@ -290,6 +302,12 @@ func synthDrawing(ctx context.Context, doc *document.Document, dict ast.PdfDict,
 		d, ok = synthLink(ctx, doc, dict, rect)
 	case "Text":
 		d, ok = synthText(ctx, doc, dict, rect)
+	case "FileAttachment":
+		d, ok = synthFileAttachment(ctx, doc, dict, rect)
+	case "FreeText":
+		d, ok = synthFreeText(ctx, doc, dict, rect)
+	case "Widget":
+		d, ok = synthWidget(ctx, doc, dict, rect)
 	}
 	return d, ok && len(d.shapes) > 0
 }
@@ -858,9 +876,9 @@ func readColour(ctx context.Context, doc *document.Document, obj ast.PdfObject, 
 // readBorder reads the border of ISO 32000-1, 12.5.4: /BS when present
 // (Table 166), which makes /Border ignored, else /Border [h v w dash]
 // (Table 164), else a solid border one unit wide. A /BS dashed with no
-// usable /D dashes [3]. The beveled and inset styles are drawn as the solid
-// border they shade, and an unreadable /Border draws none, as poppler 26.09.0
-// reads it.
+// usable /D dashes [3]. The beveled and inset styles are recorded in shade;
+// subtypes that do not shade draw them as the solid border they shade. An
+// unreadable /Border draws none, as poppler 26.09.0 reads it.
 func readBorder(ctx context.Context, doc *document.Document, dict ast.PdfDict) border {
 	bs, err := document.ResolveDict(ctx, doc, dict["BS"])
 	if err != nil {
@@ -880,6 +898,8 @@ func readBorder(ctx context.Context, doc *document.Document, dict ast.PdfDict) b
 			}
 		case "U":
 			b.underline = true
+		case "B", "I":
+			b.shade = style
 		}
 		return b
 	}

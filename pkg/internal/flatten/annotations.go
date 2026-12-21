@@ -183,11 +183,12 @@ func (f *flattener) selectedBakes(
 			return false
 		case "Popup":
 			return false
-		case "Text":
-			// A Text annotation with no appearance stream shows the icon
-			// its viewer provides for /Name (ISO 32000-1, 12.5.6.4, Table
-			// 172): the renderer draws litho's own, which baked into the
-			// page would replace every viewer's.
+		case "Text", "FileAttachment":
+			// A Text or FileAttachment annotation with no appearance
+			// stream shows the icon its viewer provides for /Name (ISO
+			// 32000-1, 12.5.6.4, Table 172; 12.5.6.15, Table 187): the
+			// renderer draws litho's own, which baked into the page would
+			// replace every viewer's.
 			if a.Synthesized {
 				return false
 			}

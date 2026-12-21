@@ -54,8 +54,8 @@ func TestSynthesizedBox(t *testing.T) {
 	}
 
 	// A subtype no appearance is synthesised for has none.
-	if _, _, ok := synthBox(t, "<< /Type /Annot /Subtype /FreeText /Rect [20 20 40 40] >>"); ok {
-		t.Error("a FreeText annotation reported a synthesised box")
+	if _, _, ok := synthBox(t, "<< /Type /Annot /Subtype /Stamp /Rect [20 20 40 40] >>"); ok {
+		t.Error("a Stamp annotation reported a synthesised box")
 	}
 
 	// A Text icon hangs 24 units square from the upper-left corner of a

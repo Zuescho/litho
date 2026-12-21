@@ -62,7 +62,7 @@ func synthText(ctx context.Context, doc *document.Document, dict ast.PdfDict, re
 		stroke: ink, fill: background, width: noteIconStroke,
 		clip: geom.Rect{Min: origin, Max: geom.Point{X: origin.X + noteIconSize, Y: origin.Y + noteIconSize}},
 	}
-	ic := icon{d: &d, origin: origin, ink: ink}
+	ic := icon{d: &d, origin: origin, ink: ink, sx: 1, sy: 1}
 
 	var frame geom.Path
 	h := noteIconStroke / 2
@@ -111,11 +111,15 @@ type icon struct {
 	d      *drawing
 	origin geom.Point
 	ink    []float64
+	// sx and sy scale the icon's square along x and y: 1 for a Text
+	// annotation's icon, which keeps its size, and the size of /Rect over
+	// noteIconSize for an icon that fills /Rect.
+	sx, sy float64
 }
 
 // at returns the point (x, y) of the icon's square in default user space.
 func (ic icon) at(x, y float64) geom.Point {
-	return geom.Point{X: ic.origin.X + x, Y: ic.origin.Y + y}
+	return geom.Point{X: ic.origin.X + float64(x*ic.sx), Y: ic.origin.Y + float64(y*ic.sy)}
 }
 
 // polyline strokes the points joined by straight lines, closed when asked.

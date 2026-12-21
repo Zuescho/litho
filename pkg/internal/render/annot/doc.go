@@ -12,13 +12,15 @@
 // An annotation with no appearance stream is skipped, unless
 // [Options.Synthesize] asks for one: [Collect] then builds, for drawing only,
 // what ISO 32000-1 defines from the dictionary for Square, Circle, Line,
-// Polygon, PolyLine, Ink, the text markup types and a Link's border, as
-// viewers do (see [Appearance.Synthesized]), and litho's own drawing of the
-// predefined icon a Text annotation's /Name names (12.5.6.4, Table 172), where
-// each viewer draws its own. FreeText, Stamp, FileAttachment, Sound, Popup
-// and Widget annotations need a viewer's icons or fonts and stay skipped. Writing an appearance into the file from /DA,
-// /V or /C is a remediation matter (see the appearance fixers of package
-// remediation).
+// Polygon, PolyLine, Ink, the text markup types, a Link's border, the frame of
+// a FreeText that holds no text and the /MK box of a widget whose field shows
+// nothing else, as viewers do (see [Appearance.Synthesized]), and litho's own
+// drawing of the predefined icon a Text or FileAttachment annotation's /Name
+// names (12.5.6.4, Table 172; 12.5.6.15, Table 187), where each viewer draws
+// its own. A FreeText holding text, a Stamp, a Sound, a Popup and a widget
+// showing a value, a mark or a caption need a viewer's icons or fonts and stay
+// skipped. Writing an appearance into the file is a remediation matter (see
+// the appearance fixers of package remediation).
 //
 // Optional content (/OC) and the /NoRotate and /NoZoom flags are reported, not
 // applied: the caller knows the optional-content configuration and the page's
