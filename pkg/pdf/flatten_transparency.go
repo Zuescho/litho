@@ -10,6 +10,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/core/writer"
 	"github.com/gotenberg/litho/pkg/internal/flatten"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
+	"github.com/gotenberg/litho/pkg/internal/remediation"
 	"github.com/gotenberg/litho/pkg/models"
 )
 
@@ -23,6 +24,12 @@ type flattenOpts struct {
 	printed     bool
 	jpegQuality int
 	overprint   bool
+	// remediating keeps the write of the annotations drawn into the pages
+	// incremental for a document holding a signed signature, as the
+	// remediation's own writes are ([rewritesRemediation]), and draws an
+	// annotation only where the page keeps nearly all of the order a viewer
+	// stacked it in ([flatten.AnnotationOptions.KeepStacking]).
+	remediating bool
 }
 
 // WithFlattenDPI composites transparent regions at dpi pixels per inch.
@@ -345,7 +352,8 @@ func (w *Writer) groupSpaceReads(ctx context.Context) (map[int]bool, error) {
 // out and reopens it, so the renderer the flattening composites with reads
 // the drawing. The rewrite is full: it draws every signed signature into its
 // page (see [mutations.BakeSignaturesForRewrite]), as the write after the
-// flattening would. undo restores the Writer as it was before.
+// flattening would; a remediation's (o.remediating) writes a signed document
+// incrementally instead. undo restores the Writer as it was before.
 //
 // A signed signature [flatten.Annotations] selects alone forces no rewrite:
 // an incremental write keeps the signature valid, and a document whose only
@@ -372,7 +380,7 @@ func (w *Writer) bakeAnnotations(ctx context.Context, o flattenOpts) (bakedAnnot
 	}
 	seedAllocator(alloc, w.rewriteOverrides)
 	staged := alloc.Writes()
-	report, err := flatten.Annotations(ctx, alloc, doc, pages, flatten.AnnotationOptions{Printed: o.printed})
+	report, err := flatten.Annotations(ctx, alloc, doc, pages, flatten.AnnotationOptions{Printed: o.printed, KeepStacking: o.remediating})
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil && errors.Is(err, ctxErr) {
 			return bakedAnnotations{}, noop, err
@@ -385,7 +393,7 @@ func (w *Writer) bakeAnnotations(ctx context.Context, o flattenOpts) (bakedAnnot
 	prevOverrides, prevFolded, prevForce := w.rewriteOverrides, w.folded, w.forceRewrite
 	w.rewriteOverrides = alloc.Pending()
 	w.folded = len(w.mutations)
-	w.forceRewrite = true
+	w.forceRewrite = !o.remediating || prevForce || rewritesRemediation(ctx, doc, true)
 	undo, err := w.materializeNow(ctx, "FlattenTransparency")
 	if err != nil {
 		w.rewriteOverrides, w.folded, w.forceRewrite = prevOverrides, prevFolded, prevForce
@@ -395,6 +403,133 @@ func (w *Writer) bakeAnnotations(ctx context.Context, o flattenOpts) (bakedAnnot
 		undo()
 		w.rewriteOverrides, w.folded, w.forceRewrite = prevOverrides, prevFolded, prevForce
 	}, nil
+}
+
+// dropInvisiblePaint leaves out of the document what paints nothing and what
+// PDF/A-1 would show: the paint under a constant alpha of 0
+// ([remediation.DropInvisiblePaint]), which ISO 19005-1, 6.4 has set opaque,
+// and the content optional content hides by default
+// ([remediation.StripHiddenOptionalContent]), which 6.1.13 has turned on. It
+// writes the edits queued on the Writer first, and writes the document out
+// and reopens it when it left anything out, so the flattening and the
+// annotations drawn into the pages read it. lines says what it did, for
+// [models.RemediationReport.Fixed], and undo puts the Writer back as it was.
+// When it leaves out nothing it leaves the Writer as it was.
+func (w *Writer) dropInvisiblePaint(ctx context.Context, method string) (undo func(), lines []string, err error) {
+	noop := func() {}
+	if w.closed || w.refuseAfterRemediation(method) != nil {
+		// The remediation refuses the Writer, and says why.
+		return noop, nil, nil
+	}
+	undoStaged, err := w.materialize(ctx, method)
+	if err != nil {
+		return noop, nil, err
+	}
+	if err := w.promotePageTree(ctx); err != nil {
+		undoStaged()
+		return noop, nil, err
+	}
+	doc := w.reader.doc
+	alloc := writer.NewDocumentAllocator(ctx, doc)
+	if err := ctx.Err(); err != nil {
+		undoStaged()
+		return noop, nil, err
+	}
+	seedAllocator(alloc, w.rewriteOverrides)
+	staged := alloc.Writes()
+	removed, err := remediation.DropInvisiblePaint(ctx, alloc, doc)
+	if err != nil {
+		undoStaged()
+		return noop, nil, err
+	}
+	if removed > 0 {
+		lines = append(lines, fmt.Sprintf("left out %d painting operation(s) under a constant alpha of 0, which paint nothing", removed))
+	}
+	stripped, _, err := remediation.StripHiddenOptionalContent(ctx, alloc, doc)
+	if err != nil {
+		undoStaged()
+		return noop, nil, err
+	}
+	lines = append(lines, stripped...)
+	if alloc.Writes() == staged {
+		undoStaged()
+		return noop, lines, nil
+	}
+	prevOverrides, prevFolded, prevForce := w.rewriteOverrides, w.folded, w.forceRewrite
+	w.rewriteOverrides = alloc.Pending()
+	w.folded = len(w.mutations)
+	// A signed document is written incrementally, as the remediation
+	// writes it.
+	w.forceRewrite = prevForce || rewritesRemediation(ctx, doc, true)
+	undoDrop, err := w.materializeNow(ctx, method)
+	if err != nil {
+		w.rewriteOverrides, w.folded, w.forceRewrite = prevOverrides, prevFolded, prevForce
+		undoStaged()
+		return noop, nil, err
+	}
+	return func() {
+		undoDrop()
+		w.rewriteOverrides, w.folded, w.forceRewrite = prevOverrides, prevFolded, prevForce
+		undoStaged()
+	}, lines, nil
+}
+
+// bakeTransparentAnnotations draws into their pages the annotations painting
+// with transparency that a PDF/A-1 remediation's flattening could not reach
+// otherwise, as [Writer.FlattenTransparency] does before it flattens: it
+// writes the edits queued on the Writer first, then the drawing
+// ([Writer.bakeAnnotations]). ISO 19005-1, 6.4 forbids the transparency, and
+// what flattening leaves is set opaque: a constant alpha of 0 then paints
+// solid and a Multiply highlight hides the text it marks. Drawn into the page,
+// the annotation is composited with what lies under it, and keeps its
+// dictionary with an appearance that paints nothing. An annotation a viewer
+// does not display loses its appearance with nothing drawn. lines says what
+// it did, for [models.RemediationReport.Fixed], and undo puts the Writer back
+// as it was. When it draws nothing it leaves the Writer as it was.
+func (w *Writer) bakeTransparentAnnotations(ctx context.Context, method string) (undo func(), lines []string, err error) {
+	noop := func() {}
+	if w.closed || w.refuseAfterRemediation(method) != nil {
+		// The remediation refuses the Writer, and says why.
+		return noop, nil, nil
+	}
+	undoStaged, err := w.materialize(ctx, method)
+	if err != nil {
+		return noop, nil, err
+	}
+	baked, undoBake, err := w.bakeAnnotations(ctx, flattenOpts{remediating: true})
+	if err != nil {
+		undoStaged()
+		return noop, nil, err
+	}
+	if !baked.changed() {
+		// The remediation writes the queued edits as this did.
+		undoStaged()
+		return noop, nil, nil
+	}
+	drawn, emptied, restacked := 0, 0, 0
+	for _, n := range baked.report.Baked {
+		drawn += n
+	}
+	for _, n := range baked.report.Emptied {
+		emptied += n
+	}
+	for _, n := range baked.report.Restacked {
+		restacked += n
+	}
+	if drawn > 0 {
+		line := fmt.Sprintf("drew %d annotation(s) painting with transparency into the page content, where flattening composites them", drawn)
+		if restacked > 0 {
+			line += fmt.Sprintf(", %d of them now under part of an annotation a viewer drew before them", restacked)
+		}
+		lines = append(lines, line)
+	}
+	if emptied > 0 {
+		lines = append(lines, fmt.Sprintf("removed the appearance of %d hidden annotation(s) painting with transparency", emptied))
+	}
+	return func() {
+		undoBake()
+		undoStaged()
+	}, lines, nil
 }
 
 // rewriteSignatures writes the document out whole and reopens it, which draws

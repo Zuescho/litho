@@ -136,6 +136,11 @@ type contentStreamWalk struct {
 	parts   *contentParts
 	// deflate compresses the streams the walk rewrites ([queuedContent]).
 	deflate writer.Deflater
+	// form reports that the stream being repaired is a form XObject a
+	// resource dictionary names, which starts in the graphics state of the
+	// content that draws it (ISO 32000-1, 8.10.1), where a page, a pattern
+	// cell and an annotation appearance start in the initial one.
+	form bool
 }
 
 // pageRepair is what the walk's repair made of one page content: the bytes
@@ -359,7 +364,10 @@ func (w *contentStreamWalk) resources(ctx context.Context, obj ast.PdfObject, de
 		return
 	}
 	for _, entry := range w.entries(ctx, res["XObject"]) {
-		if dict, ok := w.stream(ctx, entry, isFormXObject, resourceOwner{}); ok {
+		w.form = true
+		dict, ok := w.stream(ctx, entry, isFormXObject, resourceOwner{})
+		w.form = false
+		if ok {
 			w.resources(ctx, dict["Resources"], depth+1)
 		}
 	}

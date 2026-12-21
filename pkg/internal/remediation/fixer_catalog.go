@@ -148,19 +148,32 @@ func fixCatalogCleanup(ctx context.Context, alloc *writer.ObjAllocator, doc *doc
 	// transparency regardless of PreserveContent because part 1 forbids that
 	// outright too.
 	//
-	// On a file that genuinely uses optional content this makes the affected
-	// content unconditionally visible. That IS what "no optional content"
-	// means for part 1, and refusing would mean declining to produce a
-	// conforming file at all. The /OC entries themselves are left in place:
-	// the rule does not test them, and removing them is a larger change than
-	// the rule requires.
+	// On a file that genuinely uses optional content, deleting it turns every
+	// group on, so what the default configuration hid is left out of the
+	// pages first, and the optional content marks of what it showed taken
+	// off ([stripHiddenOptionalContent]): the pages show what they showed.
+	// Where that cannot be done faithfully the key stays, and the rule a
+	// residual.
 	//
 	// Gated on the VIOLATION, never on the profile string: parts 2, 3 and 4
 	// permit optional content and never state this rule, so the same file
 	// keeps its /OCProperties when it is validated under them. See
 	// fixOCGConfigs for why the part table stays in compliance.
 	if anyViolation(violations, forbiddenOCPropertiesViolation) {
+		stripped, strippable := []string(nil), false
 		if _, ok := catalogDict["OCProperties"]; ok {
+			var err error
+			stripped, strippable, err = stripHiddenOptionalContent(ctx, alloc, doc)
+			if err != nil {
+				return nil, err
+			}
+			catalogDict = resolveFromAllocOrDoc(ctx, alloc, doc, catalogRef)
+			if catalogDict == nil {
+				return fixes, nil
+			}
+		}
+		if _, ok := catalogDict["OCProperties"]; ok && strippable {
+			fixes = append(fixes, stripped...)
 			newCatalog := make(ast.PdfDict, len(catalogDict))
 			maps.Copy(newCatalog, catalogDict)
 			delete(newCatalog, "OCProperties")

@@ -272,7 +272,7 @@ func TestRemediateFlatteningFallsBackOnALoss(t *testing.T) {
 			// does, so no rollback reaches it.
 			rep.ContentSnapshot = nil
 			return rep, nil
-		})
+		}, true)
 	if err != nil {
 		t.Fatalf("remediateFlattening: %v", err)
 	}

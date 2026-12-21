@@ -4,10 +4,27 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 )
 
+// OCHides reports whether a BDC tagged /OC whose property list is props hides
+// the content it marks (ISO 32000-1, 8.11.3.2), as the content machine reads
+// it: a name by its entry in active, a dictionary written inline by
+// [evaluateOCMD]. active maps the names the /Properties of the resources give
+// optional content to their visibility ([document.PropertiesOCs]). A name it
+// does not hold, and anything else, hides nothing.
+func OCHides(active map[string]bool, props ast.PdfObject) bool {
+	switch v := props.(type) {
+	case ast.PdfName:
+		visible, exists := active[string(v)]
+		return exists && !visible
+	case ast.PdfDict:
+		return !evaluateOCMD(active, v)
+	}
+	return false
+}
+
 // evaluateOCMD evaluates an inline Optional Content Membership Dictionary and
 // returns true if the content should be visible. It defaults to visible for
 // malformed dictionaries or unknown layer names.
-func (m *Machine) evaluateOCMD(dict ast.PdfDict) bool {
+func evaluateOCMD(active map[string]bool, dict ast.PdfDict) bool {
 	ocgsObj, ok := dict["OCGs"]
 	if !ok {
 		return true
@@ -41,7 +58,7 @@ func (m *Machine) evaluateOCMD(dict ast.PdfDict) bool {
 	switch policy {
 	case "AllOn":
 		for _, name := range names {
-			visible, exists := m.ActiveOCs[name]
+			visible, exists := active[name]
 			if !exists {
 				continue
 			}
@@ -53,7 +70,7 @@ func (m *Machine) evaluateOCMD(dict ast.PdfDict) bool {
 
 	case "AnyOff":
 		for _, name := range names {
-			visible, exists := m.ActiveOCs[name]
+			visible, exists := active[name]
 			if !exists {
 				continue
 			}
@@ -65,7 +82,7 @@ func (m *Machine) evaluateOCMD(dict ast.PdfDict) bool {
 
 	case "AllOff":
 		for _, name := range names {
-			visible, exists := m.ActiveOCs[name]
+			visible, exists := active[name]
 			if !exists {
 				continue
 			}
@@ -77,7 +94,7 @@ func (m *Machine) evaluateOCMD(dict ast.PdfDict) bool {
 
 	default: // AnyOn
 		for _, name := range names {
-			visible, exists := m.ActiveOCs[name]
+			visible, exists := active[name]
 			if !exists {
 				continue
 			}

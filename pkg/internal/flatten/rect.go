@@ -46,6 +46,14 @@ func (r Rect) Intersect(o Rect) Rect {
 	return out
 }
 
+// area returns the area of r, 0 for an empty box.
+func (r Rect) area() float64 {
+	if r.Empty() {
+		return 0
+	}
+	return (r.MaxX - r.MinX) * (r.MaxY - r.MinY)
+}
+
 // Contains reports whether o lies inside r.
 func (r Rect) Contains(o Rect) bool {
 	return r.MinX <= o.MinX && r.MinY <= o.MinY && o.MaxX <= r.MaxX && o.MaxY <= r.MaxY

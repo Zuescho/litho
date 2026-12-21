@@ -657,7 +657,7 @@ func TestRemediatePDFA1WithPDFUAFlatteningFallsBackOnALoss(t *testing.T) {
 			return rep, nil
 		},
 	}
-	report, err := w.remediateFlattening(ctx, pair.target(remediationTarget{method: "RemediatePDFA"}), models.DefaultRegressionTolerance, pair.revalidate, pair.run)
+	report, err := w.remediateFlattening(ctx, pair.target(remediationTarget{method: "RemediatePDFA"}), models.DefaultRegressionTolerance, pair.revalidate, pair.run, true)
 	if err != nil {
 		t.Fatalf("remediateFlattening: %v", err)
 	}

@@ -18,6 +18,13 @@ type AnnotationOptions struct {
 	// Printed bakes every annotation a viewer prints (its Print flag set,
 	// ISO 32000-1, Table 165), not only those painting with transparency.
 	Printed bool
+	// KeepStacking bakes an annotation only where the page keeps nearly
+	// all of the order a viewer drew it in. Drawn into the content, it goes
+	// under the annotations left as they are, those drawn before it
+	// included: one for which that holds over more than a tenth of its box
+	// is left as it is, as a widget is. [AnnotationReport.Restacked] counts
+	// the others baked all the same.
+	KeepStacking bool
 }
 
 // AnnotationReport says what [Annotations] did.
@@ -29,6 +36,10 @@ type AnnotationReport struct {
 	// painting with transparency that a viewer does not display had their
 	// appearance removed with nothing drawn in its place.
 	Emptied map[int]int
+	// Restacked maps a page's index, from 0, to how many of the
+	// annotations drawn into its content went under an annotation a viewer
+	// drew before them ([AnnotationOptions.KeepStacking]).
+	Restacked map[int]int
 	// Signatures reports a signed signature widget that [Annotations]
 	// selects and leaves to the caller: its field leaves the document with
 	// any rewrite, which draws its appearance into the page (see
@@ -59,7 +70,8 @@ type AnnotationReport struct {
 // into the content too, before it, whether or not it paints with
 // transparency: the page keeps the order the viewer drew them in. An earlier
 // annotation that is left as it is, a widget or one of the others below, is
-// then drawn over the later one rather than under it.
+// then drawn over the later one rather than under it, unless
+// [AnnotationOptions.KeepStacking] leaves the later one as it is too.
 //
 // What is displayed follows the screen, as [mutations.FlattenForm] decides
 // for a widget: an annotation a viewer shows on screen is drawn whether or
@@ -108,14 +120,17 @@ type AnnotationReport struct {
 //     two FreeText annotations show drawn above the composite.
 func Annotations(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, pages []*document.Page, opts AnnotationOptions) (*AnnotationReport, error) {
 	f := &flattener{doc: doc}
-	report := &AnnotationReport{Baked: make(map[int]int), Emptied: make(map[int]int)}
+	report := &AnnotationReport{Baked: make(map[int]int), Emptied: make(map[int]int), Restacked: make(map[int]int)}
 	for i, pg := range pages {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		bakes, err := f.annotationBakes(ctx, pg, opts, report)
+		bakes, restacked, err := f.annotationBakes(ctx, pg, opts, report)
 		if err != nil {
 			return nil, fmt.Errorf("page %d: %w", i+1, err)
+		}
+		if restacked > 0 {
+			report.Restacked[i] = restacked
 		}
 		if len(bakes) == 0 {
 			continue
@@ -134,40 +149,58 @@ func Annotations(ctx context.Context, alloc *writer.ObjAllocator, doc *document.
 	return report, nil
 }
 
-// annotationBakes returns the annotations of pg [Annotations] bakes.
-func (f *flattener) annotationBakes(ctx context.Context, pg *document.Page, opts AnnotationOptions, report *AnnotationReport) ([]mutations.AnnotationBake, error) {
+// annotationBakes returns the annotations of pg [Annotations] bakes, and how
+// many of them go under one drawn before them.
+func (f *flattener) annotationBakes(ctx context.Context, pg *document.Page, opts AnnotationOptions, report *AnnotationReport) ([]mutations.AnnotationBake, int, error) {
 	selects := func(a annot.Appearance, dict ast.PdfDict) bool {
 		return f.annotationTransparent(ctx, dict) || opts.Printed && a.Flags&annot.FlagPrint != 0
 	}
-	return f.selectedBakes(ctx, pg, selects, report, true)
+	return f.selectedBakes(ctx, pg, selects, report, true, opts.KeepStacking)
 }
 
 // selectedBakes returns the annotations of pg that selects picks and that can
 // be drawn into the page, with each earlier one a picked one covers (see
 // [Annotations]). With flattening, an annotation a viewer does not display
-// that paints with transparency is emptied too.
+// that paints with transparency is emptied too. With keepStacking, one is
+// picked only where it keeps nearly all of its stacking, and restacked counts
+// the picked ones going under one drawn before them
+// ([AnnotationOptions.KeepStacking]).
+//
+// # Corpus evidence
+//
+//   - pdfcpu pkg_testdata__annotTest.pdf: its page-sized Stamp, painting with
+//     transparency, is drawn over two Text annotations whose icon each viewer
+//     draws its own way. Left as it is, its transparency set opaque, the
+//     PDF/A-1b output drew 151,425 pixels apart from the source at 50 dpi;
+//     drawn into the page, under the two icons, 662.
+//   - pdfjs bug1883609.pdf: three Ink annotations whose appearances paint
+//     in the Multiply blend mode scribble over text field widgets drawn
+//     before them. Drawn into the page, under the
+//     widgets' white fill, the PDF/A-1b output drew 804 pixels apart; left
+//     as they are, 400.
+
 func (f *flattener) selectedBakes(
 	ctx context.Context,
 	pg *document.Page,
 	selects func(a annot.Appearance, dict ast.PdfDict) bool,
 	report *AnnotationReport,
-	flattening bool,
-) ([]mutations.AnnotationBake, error) {
+	flattening, keepStacking bool,
+) (bakes []mutations.AnnotationBake, restacked int, err error) {
 	if pg.Ref.ObjectNum == 0 {
-		return nil, nil
+		return nil, 0, nil
 	}
 	annots, err := document.ResolveArray(ctx, f.doc, pg.Dict["Annots"])
 	if err != nil || len(annots) == 0 {
 		if ctxErr := ctx.Err(); ctxErr != nil {
-			return nil, ctxErr
+			return nil, 0, ctxErr
 		}
 		// An /Annots that does not read draws no annotation (see
 		// [annot.Collect]).
-		return nil, nil
+		return nil, 0, nil
 	}
 	apps, skips, err := annot.Collect(ctx, f.doc, pg, annot.Options{Mode: annot.View, Synthesize: true})
 	if err != nil {
-		return nil, fmt.Errorf("collecting annotations: %w", err)
+		return nil, 0, fmt.Errorf("collecting annotations: %w", err)
 	}
 	f.scan = newScanner(f.doc, pg.DrawResources)
 
@@ -205,22 +238,50 @@ func (f *flattener) selectedBakes(
 	// drawn before it that it covers is drawn into the content too, before
 	// it, or that one would end up on top. The scan runs backwards so each
 	// annotation sees the boxes of the later ones baked.
-	var (
-		bakes []mutations.AnnotationBake
-		baked []Rect
-	)
-	for _, a := range slices.Backward(apps) {
+	boxes := make([]Rect, len(apps))
+	for i, a := range apps {
+		boxes[i] = transformRect(a.Transform(), Rect{a.BBox.Min.X, a.BBox.Min.Y, a.BBox.Max.X, a.BBox.Max.Y})
+	}
+	// stuck[i] reports that apps[i] stays as it is: it cannot be baked,
+	// or, with keepStacking, the earlier ones that stay cover more than a
+	// tenth of its box, the area where baked it would go under them, summed
+	// over each. flipped[i] reports that they cover some of it.
+	stuck := make([]bool, len(apps))
+	flipped := make([]bool, len(apps))
+	if keepStacking {
+		for i, a := range apps {
+			if err := ctx.Err(); err != nil {
+				return nil, 0, err
+			}
+			if stuck[i] = !bakeable(a, false); stuck[i] {
+				continue
+			}
+			under := 0.0
+			for j := range i {
+				if stuck[j] {
+					under += boxes[j].Intersect(boxes[i]).area()
+				}
+			}
+			flipped[i] = under > 0
+			stuck[i] = under > boxes[i].area()/10
+		}
+	}
+	var baked []Rect
+	for i, a := range slices.Backward(apps) {
 		dict, err := document.ResolveDict(ctx, f.doc, annots[a.Index])
 		if err != nil || dict == nil {
 			continue
 		}
-		box := transformRect(a.Transform(), Rect{a.BBox.Min.X, a.BBox.Min.Y, a.BBox.Max.X, a.BBox.Max.Y})
+		box := boxes[i]
 		selected := selects(a, dict)
 		covered := slices.ContainsFunc(baked, box.Overlaps)
-		if !selected && !covered || !bakeable(a, selected) {
+		if !selected && !covered || !bakeable(a, selected) || stuck[i] {
 			continue
 		}
 		baked = append(baked, box)
+		if flipped[i] {
+			restacked++
+		}
 		bakes = append(bakes, mutations.AnnotationBake{
 			Index:         a.Index,
 			Appearance:    a.Stream,
@@ -244,7 +305,7 @@ func (f *flattener) selectedBakes(
 	// A viewer draws annotations in /Annots order (12.5.5), and so does the
 	// page after the bake.
 	slices.SortStableFunc(bakes, func(a, b mutations.AnnotationBake) int { return cmp.Compare(a.Index, b.Index) })
-	return bakes, nil
+	return bakes, restacked, nil
 }
 
 // RedactionAnnotations draws into pg's content, queuing the edits on alloc,
@@ -303,7 +364,7 @@ func RedactionAnnotations(ctx context.Context, alloc *writer.ObjAllocator, doc *
 		straddles[a.Index] = true
 		return true
 	}
-	bakes, err := f.selectedBakes(ctx, pg, selects, &AnnotationReport{}, false)
+	bakes, _, err := f.selectedBakes(ctx, pg, selects, &AnnotationReport{}, false, false)
 	if err != nil {
 		return RedactionBake{}, err
 	}

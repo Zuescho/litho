@@ -1151,21 +1151,10 @@ func applyBDCOptionalContent(m *Machine, state *State, mcState *MarkedContentSta
 	if mcState.Tag != "OC" {
 		return
 	}
-	if ocName, ok := propsOperand.(ast.PdfName); ok {
-		if visible, exists := m.ActiveOCs[string(ocName)]; exists && !visible {
-			mcState.IsHiddenOC = true
-			if !m.IgnoreOCVisibility {
-				state.SkipExtraction = true
-			}
-		}
-		return
-	}
-	if inlineDict, isDict := propsOperand.(ast.PdfDict); isDict {
-		if !m.evaluateOCMD(inlineDict) {
-			mcState.IsHiddenOC = true
-			if !m.IgnoreOCVisibility {
-				state.SkipExtraction = true
-			}
+	if OCHides(m.ActiveOCs, propsOperand) {
+		mcState.IsHiddenOC = true
+		if !m.IgnoreOCVisibility {
+			state.SkipExtraction = true
 		}
 	}
 }

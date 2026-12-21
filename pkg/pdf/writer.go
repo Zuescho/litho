@@ -2809,14 +2809,16 @@ func (w *Writer) RemediatePDFA(ctx context.Context, profile models.PDFAProfile, 
 	run := func(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, disabled []string) (*remediation.Report, error) {
 		return remediation.RemediatePDFA(ctx, doc, alloc, profile, remOpts.WithDisabled(disabled))
 	}
+	// Part 1 alone forbids transparency, and flattens it.
+	bakes := compliance.PDFAPart(string(profile)) == 1
 	if cfg.pdfua == "" {
-		return w.remediateFlattening(ctx, target, cfg.tolerance, revalidate, run)
+		return w.remediateFlattening(ctx, target, cfg.tolerance, revalidate, run, bakes)
 	}
 	if err := checkPair(profile, cfg.pdfua); err != nil {
 		return nil, err
 	}
 	pair := newPairedRemediation(cfg.pdfua, remOpts, revalidate, run)
-	return w.remediateFlattening(ctx, pair.target(target), cfg.tolerance, pair.revalidate, pair.run)
+	return w.remediateFlattening(ctx, pair.target(target), cfg.tolerance, pair.revalidate, pair.run, bakes)
 }
 
 // remediateFlattening runs [Writer.remediate] for a remediation whose engine,
@@ -2827,7 +2829,28 @@ func (w *Writer) RemediatePDFA(ctx context.Context, profile models.PDFAProfile, 
 // set opaque instead. The probe accounts for what flattening changes by design
 // (see [Writer.remediate]), so a regression here is a loss it does not account
 // for. [models.RemediationReport.RolledBack] lists the abandoned flattening.
-func (w *Writer) remediateFlattening(ctx context.Context, target remediationTarget, tol models.RegressionTolerance, revalidate func(context.Context, *Reader) ([]error, error), run remediationRun) (*models.RemediationReport, error) {
+//
+// With bakes, the paint under a constant alpha of 0 is left out first
+// ([Writer.dropInvisiblePaint]), then the annotations painting with
+// transparency are drawn into their pages ([Writer.bakeTransparentAnnotations]),
+// so the flattening composites them with the page. The run without
+// flattening starts from the document as it was before the drawing, the
+// invisible paint left out.
+func (w *Writer) remediateFlattening(ctx context.Context, target remediationTarget, tol models.RegressionTolerance, revalidate func(context.Context, *Reader) ([]error, error), run remediationRun, bakes bool) (*models.RemediationReport, error) {
+	undoDrop, undoBake := func() {}, func() {}
+	var dropLines, bakedLines []string
+	if bakes {
+		var err error
+		undoDrop, dropLines, err = w.dropInvisiblePaint(ctx, target.method)
+		if err != nil {
+			return nil, err
+		}
+		undoBake, bakedLines, err = w.bakeTransparentAnnotations(ctx, target.method)
+		if err != nil {
+			undoDrop()
+			return nil, err
+		}
+	}
 	var flattened []string
 	recording := func(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, disabled []string) (*remediation.Report, error) {
 		rep, err := run(ctx, alloc, doc, disabled)
@@ -2837,7 +2860,13 @@ func (w *Writer) remediateFlattening(ctx context.Context, target remediationTarg
 		return rep, err
 	}
 	report, err := w.remediate(ctx, target, tol, revalidate, recording)
+	if err == nil {
+		report.Fixed = slices.Concat(dropLines, bakedLines, report.Fixed)
+		return report, nil
+	}
+	undoBake()
 	if !errors.Is(err, ErrRemediationBrokePDF) || len(flattened) == 0 {
+		undoDrop()
 		return report, err
 	}
 	w.logger().Debug("remediate: output regressed with flattened transparency, remediating without flattening", slog.Any("err", err))
@@ -2845,8 +2874,10 @@ func (w *Writer) remediateFlattening(ctx context.Context, target remediationTarg
 		return run(ctx, alloc, doc, append(slices.Clone(disabled), remediation.FlattenFixer))
 	})
 	if err != nil {
+		undoDrop()
 		return nil, err
 	}
+	report.Fixed = slices.Concat(dropLines, report.Fixed)
 	report.RolledBack = dedupeFixes(append(flattened, report.RolledBack...))
 	return report, nil
 }
