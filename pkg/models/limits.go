@@ -180,18 +180,14 @@ type Limits struct {
 	// is drawn. The renderer holds 16 bytes a pixel for the page. Default
 	// 50,000,000, a US Letter or A4 page at 600 dpi, at most 2^30.
 	//
-	// Flattening transparency,
-	// [github.com/gotenberg/litho/pkg/pdf.Writer.FlattenTransparency] and that
-	// of a PDF/A-1 remediation, holds the page rasters of its renderings of a
-	// page within it together: the composite and, when transparency drawn
-	// after text hides part of it, the page drawn whole, 16 bytes a pixel or
-	// 20 in CMYK. The planes a rendering draws its groups in are within it
-	// for each rendering. A page whose renderings pass it is drawn in bands of
-	// whole rows that fit, at the same resolution, a band at a time; its
-	// images are those of the page drawn whole but for the rounding of where
-	// a band starts, a fraction of a level. A page past it alone is
-	// composited at the highest resolution that fits, and one whose
-	// transparency does not fit at 72 dpi is refused.
+	// It bounds flattening transparency the same way
+	// ([github.com/gotenberg/litho/pkg/pdf.Writer.FlattenTransparency], and
+	// PDF/A-1 remediation). Flattening holds two rasters of a page at once,
+	// so a page whose two rasters together pass the bound is drawn in bands
+	// of rows, at the same resolution. A page that alone passes the bound is
+	// drawn at the highest resolution that fits, down to 72 dpi, and the
+	// report says so. A page whose transparency does not fit at 72 dpi is not
+	// flattened.
 	MaxRenderPixels int64 `json:"maxRenderPixels"`
 
 	// MaxConvertInputBytes bounds the source bytes one
