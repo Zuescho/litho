@@ -721,7 +721,11 @@ func traverseFieldsAt(ctx context.Context, doc *document.Document, fields ast.Pd
 						value, stated = joinChoiceValue(ctx, doc, val), true
 					}
 				}
-				if stated {
+				// A node with no /T is a widget of its field, or merges into
+				// it (ISO 32000-1, 12.7.3.1): its /V states no value of its
+				// own, and one a producer left there stands only where the
+				// field states none.
+				if _, valued := formData[fullName]; stated && (partialName != "" || !valued) {
 					if !col.take(len(value)) {
 						return col.textError()
 					}
