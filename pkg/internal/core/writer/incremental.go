@@ -39,6 +39,13 @@ type IncrementalConfig struct {
 	// 32000-1, 7.5.4). The update writes no object at a freed number, the
 	// Allocator's included. Nil deletes nothing.
 	Freed map[int]int
+	// Encrypt, when not nil, returns the object written at objNum and
+	// generation genNum encrypted under the source's security handler: an
+	// update of an encrypted file encrypts what it appends under the file's
+	// key (ISO 32000-1, 7.5.6 and 7.6.1). It is applied as each object is
+	// written, so the Allocator keeps the objects in the clear. The
+	// cross-reference stream is not passed to it (ISO 32000-1, 7.5.8.2).
+	Encrypt func(ctx context.Context, objNum, genNum int, obj ast.PdfObject) (ast.PdfObject, error)
 }
 
 // freeListHeadGeneration is the generation of the object-0 entry heading the
@@ -132,7 +139,13 @@ func WriteIncremental(ctx context.Context, dst io.Writer, cfg IncrementalConfig)
 			Generation: genNum,
 		})
 
-		written, err := SerializeIndirect(ctx, dst, objNum, genNum, pending[objNum])
+		obj := pending[objNum]
+		if cfg.Encrypt != nil {
+			if obj, err = cfg.Encrypt(ctx, objNum, genNum, obj); err != nil {
+				return fmt.Errorf("encrypting object %d: %w", objNum, err)
+			}
+		}
+		written, err := SerializeIndirect(ctx, dst, objNum, genNum, obj)
 		if err != nil {
 			return fmt.Errorf("serializing object %d: %w", objNum, err)
 		}

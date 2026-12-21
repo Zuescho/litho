@@ -290,7 +290,9 @@
 //
 // An edit of an encrypted document keeps its encryption: the output carries
 // the source's /Encrypt dictionary, passwords, permissions, file key and first
-// /ID string, and opens as the source does. [WithEncryption] replaces it with
+// /ID string, and opens as the source does. An edit that forces no full
+// rewrite is an incremental update encrypted under the source's key, which
+// keeps the source's bytes and signatures. [WithEncryption] replaces it with
 // a new one, and [WithEncryptionRemoval] or [Writer.RemoveEncryption] writes
 // the output in the clear. A PDF/A remediation always writes in the clear.
 // [Merge], [Compose] and [Pipeline.MergePipelines] cannot keep several keys

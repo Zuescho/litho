@@ -697,7 +697,9 @@ func WithFontSubsetting() WriteOption {
 // It applies to [Writer.WriteTo], [Pipeline.WriteTo], [Split] and [Merge], the
 // last two always rewriting. A write that fails leaves *dst as it was.
 //
-// An encrypted output is a full rewrite, compacted like any other.
+// An output encrypted anew ([WithEncryption]) is a full rewrite, compacted
+// like any other. An edit of an encrypted source that keeps its encryption is
+// an incremental update unless something else forces a rewrite.
 func WithCompactionSkipped(dst *bool) WriteOption {
 	return func(o *writeOpts) {
 		o.compactionSkipped = dst
@@ -4638,7 +4640,10 @@ func (w *Writer) copyFromPreSerialized(ctx context.Context, dst io.Writer) error
 // initialization vectors afresh. [Writer.Encrypt] or [WithEncryption]
 // replaces that encryption, and [Writer.RemoveEncryption] or
 // [WithEncryptionRemoval] writes in the clear, as a PDF/A remediation always
-// does. An edit of an encrypted source is a full rewrite.
+// does. An edit of an encrypted source that forces no full rewrite is an
+// incremental update encrypted under the source's key (ISO 32000-1, 7.5.6):
+// the objects it appends are encrypted as the source's are, and its trailer
+// repeats the source's /Encrypt and /ID.
 //
 // WriteTo writes nothing, and returns the refusal, in these cases:
 //
@@ -5174,11 +5179,13 @@ func (w *Writer) writeToInternal(ctx context.Context, dst io.Writer, step *signi
 	// this writer use the physical file start, while Acrobat and veraPDF
 	// resolve offsets relative to the header, so any appended section is
 	// wrong for one convention (veraPDF rejects the mix outright). An
-	// incremental update of an encrypted source would append strings and
-	// streams in the clear where conforming readers expect ciphertext and
-	// decrypt them into garbage. Force a full rewrite in all three cases:
-	// it re-derives every offset, drops pre-header junk, and writes the
-	// object graph under the source's encryption or the one asked for.
+	// encrypted source whose output does not keep its encryption, decrypted
+	// or encrypted anew, cannot take an update: the earlier revisions stay
+	// under the old key. An update that keeps it is encrypted under the
+	// source's key (see [mutations.IncrementalEncryption]). Force a full
+	// rewrite in the three cases: it re-derives every offset, drops
+	// pre-header junk, and writes the object graph in the clear or under the
+	// encryption asked for.
 	// A write with no edits stays a byte-identical pass-through, and the
 	// signing path below is exempt: it is structurally incremental, so
 	// Writer.WriteTo signs such a source through writeSignedRewrite, on top
@@ -5189,7 +5196,7 @@ func (w *Writer) writeToInternal(ctx context.Context, dst io.Writer, step *signi
 		if w.reader.doc.IsEncrypted && !w.reader.doc.Authenticated {
 			return ErrEncryptedNotAuthenticated
 		}
-		if w.reader.doc.Rebuilt || w.reader.doc.HeaderOffset > 0 || w.reader.doc.IsEncrypted {
+		if w.reader.doc.Rebuilt || w.reader.doc.HeaderOffset > 0 || (w.reader.doc.IsEncrypted && keep != w.reader.doc.Crypto) {
 			cfg.fullRewrite = true
 		}
 	}
@@ -5433,6 +5440,10 @@ func (w *Writer) writeToInternal(ctx context.Context, dst io.Writer, step *signi
 	if len(freed) > 0 && mutations.HasSignedSignatures(ctx, doc) {
 		freed = nil
 	}
+	encrypt, err := mutations.IncrementalEncryption(doc, trailer)
+	if err != nil {
+		return keptEncryptionError(err)
+	}
 
 	return writer.WriteIncremental(ctx, dst, writer.IncrementalConfig{
 		Source:          doc.RawReader(),
@@ -5443,6 +5454,7 @@ func (w *Writer) writeToInternal(ctx context.Context, dst io.Writer, step *signi
 		UseXRefStream:   useXRefStream,
 		Generation:      doc.ObjectGeneration,
 		Freed:           freed,
+		Encrypt:         encrypt,
 	})
 }
 

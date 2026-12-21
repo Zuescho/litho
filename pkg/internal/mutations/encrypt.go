@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
+	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/core/parser"
 	"github.com/gotenberg/litho/pkg/internal/core/writer"
 	"github.com/gotenberg/litho/pkg/internal/crypto"
@@ -69,6 +70,50 @@ func keepEncryption(ctx context.Context, alloc *writer.ObjAllocator, trailer ast
 	}
 	trailer["ID"] = ast.PdfArray{ast.PdfString(string(id)), second}
 	return nil
+}
+
+// IncrementalEncryption returns what an incremental update of doc encrypts
+// the objects it appends with, nil when doc is not encrypted, and sets in
+// trailer, the update's, the /Encrypt and /ID the file's key derives from.
+//
+// An update of an encrypted file appends its objects encrypted under the
+// file's key, and its trailer repeats the /Encrypt entry and the /ID array,
+// whose first string the key derives from (ISO 32000-1, 7.5.6; 7.6.3.3,
+// Algorithm 2). Each object is encrypted as [keepEncryption] encrypts a full
+// rewrite's: strings under /StrF, a stream under the crypt filter a reader
+// decrypts it with, the metadata stream in the clear under /EncryptMetadata
+// false, and a signature's /Contents in the clear (ISO 32000-2, 7.6.2). The
+// encryption dictionary is never encrypted (7.6.1), and the update leaves the
+// one the file has where it is.
+//
+// It returns an error wrapping [crypto.ErrUnsupportedEncryption] when doc's
+// encryption cannot be written as the file has it (see
+// [crypto.KeepEncryptor]).
+func IncrementalEncryption(doc *document.Document, trailer ast.PdfDict) (func(ctx context.Context, objNum, genNum int, obj ast.PdfObject) (ast.PdfObject, error), error) {
+	if !doc.IsEncrypted {
+		return nil, nil
+	}
+	enc, _, err := crypto.KeepEncryptor(doc.Crypto)
+	if err != nil {
+		return nil, fmt.Errorf("keeping the source's encryption: %w", err)
+	}
+	encryptRef, _ := doc.Index.Trailer["Encrypt"].(ast.PdfIndirectRef)
+	trailer["Encrypt"] = doc.Index.Trailer["Encrypt"]
+	if id := doc.Crypto.DocumentID(); id != nil {
+		second := ast.PdfObject(ast.PdfString(string(id)))
+		if arr, ok := doc.Index.Trailer["ID"].(ast.PdfArray); ok && len(arr) == 2 {
+			if s, ok := arr[1].(ast.PdfString); ok {
+				second = s
+			}
+		}
+		trailer["ID"] = ast.PdfArray{ast.PdfString(string(id)), second}
+	}
+	return func(ctx context.Context, objNum, genNum int, obj ast.PdfObject) (ast.PdfObject, error) {
+		if encryptRef.ObjectNum > 0 && objNum == encryptRef.ObjectNum {
+			return obj, nil
+		}
+		return encryptObject(ctx, obj, enc, objNum, genNum)
+	}, nil
 }
 
 // applyEncryption encrypts every pending object and installs the /Encrypt
