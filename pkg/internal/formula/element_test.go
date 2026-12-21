@@ -37,6 +37,15 @@ func TestAltText_ReadsTheTokensInOrder(t *testing.T) {
 	}
 }
 
+// TestAltText_LeavesPhantomsOut reads none of the content of an
+// mphantom, which takes room on the page and shows nothing.
+func TestAltText_LeavesPhantomsOut(t *testing.T) {
+	root := el("math", tok("mi", "a"), el("mphantom", el("mrow", tok("mi", "x"), tok("mi", "x"))), tok("mi", "b"))
+	if got := AltText(root); got != "a b" {
+		t.Fatalf("AltText = %q, want %q", got, "a b")
+	}
+}
+
 // TestElement_AttrIsCaseInsensitive compares keyword values without case
 // (MathML Core, 2.1.2).
 func TestElement_AttrIsCaseInsensitive(t *testing.T) {

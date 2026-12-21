@@ -160,7 +160,8 @@ const (
 // alttext attribute when it has one that is not blank (MathML Core,
 // 2.1.1), else the text of its tokens in reading order, one space
 // between two tokens. The children of semantics and maction past the
-// first, which no layout draws, are left out.
+// first, and the content of mphantom, which no layout draws, are left
+// out (MathML Core, 3.3.7).
 func AltText(root *Element) string {
 	if root == nil {
 		return ""
@@ -171,7 +172,7 @@ func AltText(root *Element) string {
 	var words []string
 	var walk func(e *Element, depth int)
 	walk = func(e *Element, depth int) {
-		if depth > MaxDepth {
+		if depth > MaxDepth || e.Name == "mphantom" {
 			return
 		}
 		if isToken(e.Name) {
