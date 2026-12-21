@@ -74,9 +74,25 @@ func (cfg writeOpts) refuseDropping(dropped droppedRecord) error {
 	case !cfg.signatureRemoval && dropped.err != nil:
 		return fmt.Errorf("%w: signatures of a form past its bounds; pass WithSignatureRemoval to drop them", ErrSignaturesDropped)
 	case !cfg.signatureRemoval:
-		return fmt.Errorf("%w: %d signature(s); pass WithSignatureRemoval to drop them", ErrSignaturesDropped, len(dropped.list))
+		return fmt.Errorf("%w: %s; pass WithSignatureRemoval to drop them", ErrSignaturesDropped, describeDropped(dropped.list))
 	}
 	return dropped.err
+}
+
+// describeDropped counts the signatures of list, each listed once, and says when
+// one is the usage rights signature: no field shows it, and its reader would
+// look for a person who signed. It has a viewer that trusts it enable features
+// for the document (ISO 32000-1, 12.8.2.3).
+func describeDropped(list []models.DroppedSignature) string {
+	const usageRights = "a usage rights signature (catalog /Perms /UR3), which enables viewer features and is not a person's"
+	count := fmt.Sprintf("%d signature(s)", len(list))
+	switch {
+	case !slices.Contains(list, models.DroppedSignature{Perms: "UR3"}):
+		return count
+	case len(list) == 1:
+		return count + ", " + usageRights
+	}
+	return count + ", one of them " + usageRights
 }
 
 // droppedRecord is what the writes behind an output dropped: the signatures,

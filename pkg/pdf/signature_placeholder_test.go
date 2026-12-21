@@ -10,6 +10,7 @@ import (
 	"image/color"
 	"regexp"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/mutations"
@@ -118,6 +119,26 @@ func TestSignaturePlaceholder_GuardAndListing(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestErrSignaturesDropped_NamesTheUsageRights pins that the refusal says when a
+// signature is the usage rights one, which no field shows and no person made.
+func TestErrSignaturesDropped_NamesTheUsageRights(t *testing.T) {
+	t.Parallel()
+	const usageRights = "a usage rights signature (catalog /Perms /UR3), which enables viewer features and is not a person's"
+	for name, tc := range map[string]struct{ value, perms, want string }{
+		"a field's":         {damagedCMS, "", "1 signature(s); pass"},
+		"the usage rights":  {"", "<< /UR3 " + damagedCMS + " >>", "1 signature(s), " + usageRights + "; pass"},
+		"one of each":       {damagedCMS, "<< /UR3 " + damagedCMS + " >>", "2 signature(s), one of them " + usageRights + "; pass"},
+		"a certification's": {"", "<< /DocMDP " + damagedCMS + " >>", "1 signature(s); pass"},
+	} {
+		src := openDeclaration(t, signatureValuePDF(tc.value, tc.perms, false), false)
+		err := Split(t.Context(), src, []int{1}, &bytes.Buffer{})
+		if !errors.Is(err, ErrSignaturesDropped) || !strings.Contains(err.Error(), ": "+tc.want+" WithSignatureRemoval") {
+			t.Errorf("%s: %v, want %q", name, err, tc.want)
+		}
+		_ = src.Close()
 	}
 }
 
