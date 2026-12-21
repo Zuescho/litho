@@ -144,7 +144,7 @@ func reconstruct[T int32 | float32](ctx context.Context, s []T, stride, x0, y0, 
 	err := forEach(ctx, nw, nw, func(_, k int) error {
 		line := make([]T, n)
 		ext := make([]T, n+2*extension)
-		for y := k * h / nw; y < (k+1)*h/nw; y++ {
+		for y := share(k, h, nw); y < share(k+1, h, nw); y++ {
 			row := s[y*stride : y*stride+w]
 			spread(row, line[:w], x0, lw)
 			sr(line[:w], x0, ext)
@@ -160,7 +160,7 @@ func reconstruct[T int32 | float32](ctx context.Context, s []T, stride, x0, y0, 
 		line := make([]T, n)
 		ext := make([]T, n+2*extension)
 		col := make([]T, h)
-		for x := k * w / nw; x < (k+1)*w/nw; x++ {
+		for x := share(k, w, nw); x < share(k+1, w, nw); x++ {
 			for y := range h {
 				col[y] = s[y*stride+x]
 			}
@@ -188,4 +188,11 @@ func spread[T int32 | float32](src, dst []T, i0, nlow int) {
 			hi++
 		}
 	}
+}
+
+// share returns where worker k of nw starts on n rows or columns, k*n/nw,
+// formed in 64 bits: k*n passes a 32-bit int for a line of a few hundred
+// million samples.
+func share(k, n, nw int) int {
+	return int(int64(k) * int64(n) / int64(nw)) // fits int: at most n, for k <= nw
 }

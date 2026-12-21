@@ -122,12 +122,13 @@ type blockBudget struct {
 	used int
 }
 
-// charge counts a w x h grid, refusing it before w*h can overflow.
+// charge counts a w x h grid, refusing it before w*h can overflow: w is
+// held to maxCodeBlocks first, and h to what is left of it over w.
 func (b *blockBudget) charge(w, h int) error {
-	if w > maxCodeBlocks || h > maxCodeBlocks || b.used+w*h > maxCodeBlocks {
+	if w > maxCodeBlocks || h > maxCodeBlocks || (w > 0 && h > (maxCodeBlocks-b.used)/w) {
 		return fmt.Errorf("%w: more than %d precincts and code-blocks", ErrLimit, maxCodeBlocks)
 	}
-	b.used += w * h
+	b.used += w * h // fits int: at most maxCodeBlocks, checked above
 	return nil
 }
 
@@ -195,7 +196,7 @@ func layoutComponent(tc *tileComponent, budget *blockBudget, alloc bool) error {
 			return err
 		}
 		if alloc {
-			res.precincts = make([]precinct, res.pw*res.ph)
+			res.precincts = make([]precinct, res.pw*res.ph) // fits int: pw*ph <= maxCodeBlocks, charged above
 		}
 		for k := range res.pw * res.ph {
 			if err := layoutPrecinct(res, r, k, budget, alloc); err != nil {
@@ -242,7 +243,7 @@ func layoutPrecinct(res *resolution, r, k int, budget *blockBudget, alloc bool) 
 		}
 		pb := &p.bands[i]
 		pb.w, pb.h = w, h
-		pb.blocks = make([]codeBlock, pb.w*pb.h)
+		pb.blocks = make([]codeBlock, pb.w*pb.h) // fits int: w, h <= 2^13 code-blocks a precinct band (ppx <= 15, cbw >= 2)
 		for j := range pb.blocks {
 			cx, cy := cx0+j%pb.w, cy0+j/pb.w
 			pb.blocks[j] = codeBlock{
