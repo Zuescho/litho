@@ -400,11 +400,14 @@ func RenderGroup(ctx context.Context, doc *document.Document, pg *document.Page,
 		return nil, report, err
 	}
 	budget := limits.WithDefaults(doc.Limits()).MaxRenderPixels
+	var origin image.Point
+	page := image.Rect(0, 0, g.Width, g.Height)
 	if win := opts.Window; !win.Empty() {
 		if !win.In(image.Rect(0, 0, g.Width, g.Height)) {
 			return nil, report, fmt.Errorf("%w: window %v outside the %dx%d page", ErrInvalidOptions, win, g.Width, g.Height)
 		}
 		if win != image.Rect(0, 0, g.Width, g.Height) {
+			origin = win.Min
 			g.Matrix[4] -= float64(win.Min.X)
 			g.Matrix[5] -= float64(win.Min.Y)
 			g.Width, g.Height = win.Dx(), win.Dy()
@@ -433,6 +436,8 @@ func RenderGroup(ctx context.Context, doc *document.Document, pg *document.Page,
 		width:       g.Width,
 		height:      g.Height,
 		device:      g.Matrix,
+		origin:      origin,
+		pageRect:    page,
 		budget:      budget,
 		clipLimit:   clipBudgetShare * budget,
 		report:      &report,

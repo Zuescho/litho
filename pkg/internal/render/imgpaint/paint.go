@@ -22,6 +22,11 @@ type Params struct {
 	// transformation matrix composed with the page's device matrix
 	// (ISO 32000-1, 8.9.4).
 	Matrix geom.Matrix
+	// Origin is the device pixel the canvas's pixel (0, 0) is. Which
+	// sample a pixel's centre reads is computed at its device pixel, so a
+	// canvas holding part of the device, a group's or a window's, paints
+	// each pixel as the whole device does.
+	Origin image.Point
 	// Interpolate is the image's /Interpolate (ISO 32000-1, 8.9.5.3, Table
 	// 89). For [DrawStencil] it is the mask's own.
 	Interpolate bool
@@ -207,7 +212,7 @@ func (j *job) run(ctx context.Context, dst *surface.Canvas, p Params) error {
 		// no pixel centre.
 		return nil
 	}
-	x0, y0, x1, y1 := deviceBounds(p.Matrix, dst.Width, dst.Height)
+	x0, y0, x1, y1 := deviceBounds(p.Matrix, image.Rectangle{Min: p.Origin, Max: p.Origin.Add(image.Pt(dst.Width, dst.Height))})
 	if p.Clip != nil && !p.ClipRect.Empty() {
 		// The pixels outside the clip's rectangle are clipped away.
 		x0, y0 = max(x0, p.ClipRect.Min.X), max(y0, p.ClipRect.Min.Y)
@@ -231,9 +236,9 @@ func (j *job) run(ctx context.Context, dst *surface.Canvas, p Params) error {
 				return fmt.Errorf("painting an image: %w", err)
 			}
 		}
-		cy := float64(y) + 0.5
+		cy := float64(y+p.Origin.Y) + 0.5
 		for x := x0; x < x1; x++ {
-			cx := float64(x) + 0.5
+			cx := float64(x+p.Origin.X) + 0.5
 			u := float64(inv[0]*cx) + float64(inv[2]*cy) + inv[4]
 			v := float64(inv[1]*cx) + float64(inv[3]*cy) + inv[5]
 			// Image space covers [0, w) × [0, h) samples, so the unit square
@@ -318,9 +323,10 @@ func sampleAlpha(g *grid, plane *Alpha, u, v float64, xt, yt *axisTaps) float32 
 	return s
 }
 
-// deviceBounds returns the pixel rectangle [x0, x1) × [y0, y1) holding the
-// image of the unit square under m, intersected with a width × height canvas.
-func deviceBounds(m geom.Matrix, width, height int) (x0, y0, x1, y1 int) {
+// deviceBounds returns the canvas pixel rectangle [x0, x1) × [y0, y1)
+// holding the image of the unit square under m, of the canvas whose pixels
+// are the device pixels canvas.
+func deviceBounds(m geom.Matrix, canvas image.Rectangle) (x0, y0, x1, y1 int) {
 	minX, minY := math.Inf(1), math.Inf(1)
 	maxX, maxY := math.Inf(-1), math.Inf(-1)
 	for _, c := range [4]geom.Point{{X: 0, Y: 0}, {X: 1, Y: 0}, {X: 0, Y: 1}, {X: 1, Y: 1}} {
@@ -330,11 +336,11 @@ func deviceBounds(m geom.Matrix, width, height int) (x0, y0, x1, y1 int) {
 	}
 	// Clamped in floating point first: a corner far off the canvas would
 	// overflow the conversion to int.
-	clampTo := func(v float64, hi int) int {
-		return int(min(max(v, 0), float64(hi)))
+	clampTo := func(v float64, lo, hi int) int {
+		return int(min(max(v, float64(lo)), float64(hi))) - lo
 	}
-	return clampTo(math.Floor(minX), width), clampTo(math.Floor(minY), height),
-		clampTo(math.Ceil(maxX), width), clampTo(math.Ceil(maxY), height)
+	return clampTo(math.Floor(minX), canvas.Min.X, canvas.Max.X), clampTo(math.Floor(minY), canvas.Min.Y, canvas.Max.Y),
+		clampTo(math.Ceil(maxX), canvas.Min.X, canvas.Max.X), clampTo(math.Ceil(maxY), canvas.Min.Y, canvas.Max.Y)
 }
 
 func clamp01(v float32) float32 {

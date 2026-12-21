@@ -78,6 +78,10 @@ type Mask struct {
 	// scale is how many device pixels one value spans along each axis, 1
 	// at device resolution.
 	scale int
+	// read is the pixel of the coarse grid's device that the device pixel
+	// (0, 0) the mask is read at is, the grid's squares counted from that
+	// device's corner ([Mask.Coarse]).
+	read image.Point
 }
 
 // NewMask returns the mask holding values, whose pixel (0, 0) is device
@@ -93,15 +97,21 @@ func ConstantMask(v float32) *Mask {
 }
 
 // Coarse returns m read as a mask derived at 1/scale of the device
-// resolution: its origin and its values count in squares of scale × scale
-// device pixels, and the value at a device pixel interpolates bilinearly
-// between the values around its centre. A scale below 2 returns m.
-func (m *Mask) Coarse(scale int) *Mask {
+// resolution: its values count in squares of scale × scale pixels of a
+// device that the device the mask is read on is part of, the squares
+// counted from that device's corner, and the value at a pixel interpolates
+// bilinearly between the values around its centre. read is the pixel of
+// that device the mask's (0, 0) is read at, and values the square m's
+// origin counts from. Counted so, a part of a page reads the values the
+// whole page reads. A scale below 2 returns m.
+func (m *Mask) Coarse(scale int, read, values image.Point) *Mask {
 	if scale < 2 {
 		return m
 	}
 	c := *m
 	c.scale = scale
+	c.read = read
+	c.origin = m.origin.Add(values)
 	return &c
 }
 
@@ -122,8 +132,8 @@ func (m *Mask) At(x, y int) float32 {
 // nearest values along an edge, and outside past the values' extent.
 func (m *Mask) coarseAt(x, y int) float32 {
 	s := float64(m.scale)
-	u := (float64(x)+0.5)/s - float64(m.origin.X)
-	v := (float64(y)+0.5)/s - float64(m.origin.Y)
+	u := (float64(x+m.read.X)+0.5)/s - float64(m.origin.X)
+	v := (float64(y+m.read.Y)+0.5)/s - float64(m.origin.Y)
 	w, h := m.values.Width, m.values.Height
 	if u < 0 || v < 0 || u >= float64(w) || v >= float64(h) {
 		return m.outside

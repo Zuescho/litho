@@ -313,17 +313,22 @@ func (r *renderer) clipIn(v view, bounds image.Rectangle) (*surface.Mask, image.
 
 // pixelRect returns the device pixels b touches, clamped to the raster.
 func (r *renderer) pixelRect(b geom.Rect) image.Rectangle {
-	clampTo := func(v float64, hi int) int {
+	return pixelRectIn(b, image.Rect(0, 0, r.width, r.height))
+}
+
+// pixelRectIn returns the pixels b touches, clamped to in.
+func pixelRectIn(b geom.Rect, in image.Rectangle) image.Rectangle {
+	clampTo := func(v float64, lo, hi int) int {
 		switch {
-		case math.IsNaN(v) || v < 0:
-			return 0
+		case math.IsNaN(v) || v < float64(lo):
+			return lo
 		case v > float64(hi):
 			return hi
 		}
 		return int(v)
 	}
-	return image.Rect(clampTo(math.Floor(b.Min.X), r.width), clampTo(math.Floor(b.Min.Y), r.height),
-		clampTo(math.Ceil(b.Max.X), r.width), clampTo(math.Ceil(b.Max.Y), r.height))
+	return image.Rect(clampTo(math.Floor(b.Min.X), in.Min.X, in.Max.X), clampTo(math.Floor(b.Min.Y), in.Min.Y, in.Max.Y),
+		clampTo(math.Ceil(b.Max.X), in.Min.X, in.Max.X), clampTo(math.Ceil(b.Max.Y), in.Min.Y, in.Max.Y))
 }
 
 // unitSquareRect returns the device pixels the unit square covers under m,

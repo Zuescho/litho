@@ -206,15 +206,17 @@ func (r *renderer) maskOf(sm *graphics.SoftMask, kind ast.PdfName, ref ast.PdfIn
 		backdrop = blend.Opaque(bc)
 	}
 
-	toDevice := matrix.Mul(geom.Matrix(sm.CTM)).Mul(r.device)
-	b, _ := boxPath(toDevice, box).Bounds()
-	bounds := r.pixelRect(b)
+	// The group's pixels are found on the whole page's grid, so that a
+	// window of the page reads a coarse mask on the cells the whole page
+	// reads.
+	b, _ := boxPath(matrix.Mul(geom.Matrix(sm.CTM)).Mul(r.pageDevice()), box).Bounds()
+	bounds := pixelRectIn(b, r.pageRect)
 	if bounds.Empty() {
 		// A group that covers no pixel derives the mask's outside value
 		// everywhere (11.6.5.2), which an empty one-pixel group does too.
 		bounds = image.Rect(0, 0, 1, 1)
 	}
-	g, release, scale, err := r.maskGroup(bounds, backdrop, attrs)
+	g, release, grid, err := r.maskGroup(bounds, backdrop, attrs)
 	if err != nil {
 		return nil, err
 	}
@@ -223,15 +225,18 @@ func (r *renderer) maskOf(sm *graphics.SoftMask, kind ast.PdfName, ref ast.PdfIn
 	}
 	defer release()
 
-	width, height, device := r.width, r.height, r.device
+	scale := grid.scale
 	if scale > 1 {
 		if err := r.coarseMask(); err != nil {
 			return nil, err
 		}
-		width, height = ceilDiv(width, scale), ceilDiv(height, scale)
-		device = device.Mul(geom.Matrix{1 / float64(scale), 0, 0, 1 / float64(scale), 0, 0})
 	}
-	sub := r.sub(width, height, device, g)
+	s := float64(scale)
+	device := r.pageDevice().Mul(geom.Matrix{1 / s, 0, 0, 1 / s, 0, 0})
+	device[4] -= float64(grid.cells.Min.X)
+	device[5] -= float64(grid.cells.Min.Y)
+	sub := r.sub(grid.cells.Dx(), grid.cells.Dy(), device, g)
+	sub.origin, sub.pageRect = grid.cells.Min, grid.page
 	if scale == 1 {
 		sub.masks = r.masks
 	} else {
@@ -255,15 +260,19 @@ func (r *renderer) maskOf(sm *graphics.SoftMask, kind ast.PdfName, ref ast.PdfIn
 	} else if m, err = blend.AlphaMask(r.ctx, g, tr, r.budget); err != nil {
 		return nil, fmt.Errorf("deriving an alpha mask: %w", err)
 	}
-	return m.Coarse(scale), nil
+	return m.Coarse(scale, r.origin, grid.cells.Min), nil
 }
 
 // maskGroup starts the group a soft mask's group paints into over bounds,
-// device pixels, and returns it with the release of its pixels and the
-// scale it renders at: 1, device resolution, when it fits the render pixel
-// budget there, and otherwise the smallest reduction up to
-// [maxMaskReduction] it fits at, its bounds then counted in squares of scale
-// device pixels. It returns a nil group, without error, when none fits.
+// pixels of the whole page's grid, and returns it with the release of its
+// pixels and the grid it renders on: device resolution, when it fits the
+// render pixel budget there, and otherwise the smallest reduction up to
+// [maxMaskReduction] it fits at, its pixels then squares of scale pixels of
+// the page's grid, counted from the page's corner. It returns a nil group,
+// without error, when none fits. The group holds the part of bounds the
+// render draws, and on a coarse grid one square more around it, which the
+// mask's reading between squares reaches ([blend.Mask.Coarse]): a window of
+// the page reads the values the whole page reads.
 //
 // A soft mask only modulates the opacity of what it masks (ISO 32000-1,
 // 11.6.5.2), so a coarse one is a bounded approximation: rendered at
@@ -275,15 +284,41 @@ func (r *renderer) maskOf(sm *graphics.SoftMask, kind ast.PdfName, ref ast.PdfIn
 // so an edge spreads over at most 2 × scale pixels instead of one. Hiding
 // what the mask covers, or showing it unmasked, errs by that step
 // everywhere.
-func (r *renderer) maskGroup(bounds image.Rectangle, backdrop blend.Backdrop, attrs blend.Attributes) (*blend.Group, func(), int, error) {
-	for scale := 1; scale <= maxMaskReduction; scale++ {
-		coarse := image.Rect(bounds.Min.X/scale, bounds.Min.Y/scale, ceilDiv(bounds.Max.X, scale), ceilDiv(bounds.Max.Y, scale))
-		g, release, err := r.newGroup(coarse, backdrop, attrs)
+func (r *renderer) maskGroup(bounds image.Rectangle, backdrop blend.Backdrop, attrs blend.Attributes) (*blend.Group, func(), maskGrid, error) {
+	drawn := image.Rectangle{Min: r.origin, Max: r.origin.Add(image.Pt(r.width, r.height))}
+	for scale := minMaskReduction; scale <= maxMaskReduction; scale++ {
+		grid := maskGrid{scale: scale, page: coarseRect(r.pageRect, scale), cells: coarseRect(drawn, scale)}
+		if scale > 1 {
+			grid.cells = grid.cells.Inset(-1).Intersect(grid.page)
+		}
+		area := coarseRect(bounds, scale).Intersect(grid.cells)
+		if area.Empty() {
+			area = image.Rectangle{Min: grid.cells.Min, Max: grid.cells.Min.Add(image.Pt(1, 1))}
+		}
+		g, release, err := r.newGroup(area.Sub(grid.cells.Min), backdrop, attrs)
 		if err != nil || g != nil {
-			return g, release, scale, err
+			return g, release, grid, err
 		}
 	}
-	return nil, nil, 0, nil
+	return nil, nil, maskGrid{}, nil
+}
+
+// minMaskReduction is the finest grid [renderer.maskGroup] tries, 1 but in
+// tests that force a coarse mask.
+var minMaskReduction = 1
+
+// maskGrid is the grid a soft mask's group renders on: squares of scale
+// pixels of the page's grid, page those of the whole page and cells those
+// the group's raster spans, both counted from the page's corner.
+type maskGrid struct {
+	scale       int
+	page, cells image.Rectangle
+}
+
+// coarseRect returns the squares of scale pixels r touches, r on a grid
+// starting at its (0, 0) with no negative pixel.
+func coarseRect(r image.Rectangle, scale int) image.Rectangle {
+	return image.Rect(r.Min.X/scale, r.Min.Y/scale, ceilDiv(r.Max.X, scale), ceilDiv(r.Max.Y, scale))
 }
 
 // ceilDiv returns n / d rounded up, for n >= 0 and d > 0.
@@ -373,12 +408,15 @@ func (r *renderer) backdropColor(obj, cs ast.PdfObject, resources ast.PdfDict, s
 
 // sub returns a renderer that paints into root, a group over a device raster
 // of width × height pixels, device mapping default user space to those
-// pixels, from the initial graphics state. It shares the render's budgets
+// pixels, from the initial graphics state. The raster is a grid of its own
+// ([renderer.origin]); a caller whose raster lies on the page's grid sets
+// origin and pageRect. It shares the render's budgets
 // and caches but its own soft masks, which belong to its device space; the
 // caller copies its operator count back.
 func (r *renderer) sub(width, height int, device geom.Matrix, root *blend.Group) *renderer {
 	s := *r
 	s.width, s.height, s.device = width, height, device
+	s.origin, s.pageRect = image.Point{}, image.Rect(0, 0, width, height)
 	s.m = graphics.NewMachine([4]float64{})
 	s.m.Doc = r.doc
 	s.clips = []*clip{newClip(width, height)}

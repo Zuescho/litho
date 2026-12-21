@@ -312,9 +312,12 @@ func (r *renderer) image(s *scope, name ast.PdfName, stream ast.PdfStream) error
 		return nil
 	}
 	fx := r.effectsOf(st, st.FillAlpha)
+	// The samples are read on the whole page's grid, whatever raster holds
+	// the pixels ([imgpaint.Params.Origin]).
+	onPage := geom.Matrix(st.CTM).Mul(r.pageDevice())
 	params := func(v view, op surface.Opacity) (imgpaint.Params, error) {
 		clipMask, clipRect, err := r.clipIn(v, bounds)
-		return imgpaint.Params{Matrix: v.matrix(toDevice), Interpolate: bool(interpolate), Opacity: op, Clip: clipMask, ClipRect: clipRect}, err
+		return imgpaint.Params{Matrix: onPage, Origin: r.origin.Add(image.Pt(v.x, v.y)), Interpolate: bool(interpolate), Opacity: op, Clip: clipMask, ClipRect: clipRect}, err
 	}
 
 	if isMask, _ := document.ResolveBool(r.ctx, r.doc, dict["ImageMask"]); isMask {
@@ -329,7 +332,7 @@ func (r *renderer) image(s *scope, name ast.PdfName, stream ast.PdfStream) error
 			if err != nil {
 				return err
 			}
-			p := imgpaint.Params{Matrix: toDevice, Interpolate: bool(interpolate), Clip: clipMask}
+			p := imgpaint.Params{Matrix: onPage, Origin: r.origin, Interpolate: bool(interpolate), Clip: clipMask}
 			return r.imageFailed(r.patternStencil(s, stencil, p, st))
 		}
 		conv, paints := r.colorFor(s, st.Fill.Space)

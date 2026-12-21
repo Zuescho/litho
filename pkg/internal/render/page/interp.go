@@ -32,9 +32,17 @@ type renderer struct {
 	// pattern tile's in the renderer its cells run in.
 	width, height int
 	device        geom.Matrix // the page's default user space to device pixels
-	budget        int64       // render pixel budget
-	clipLimit     int64       // pixels the live clip masks may hold
-	report        *Report
+	// origin is the pixel of the whole page's device grid the raster's
+	// (0, 0) is: the corner of [Options.Window], (0, 0) without one, and in
+	// the renderer of a soft mask drawn coarse, that corner on the coarse
+	// grid. device is the whole page's matrix moved by -origin, so adding
+	// origin back gives that matrix exactly ([renderer.pageDevice]).
+	origin image.Point
+	// pageRect is the whole page's pixels on the grid origin counts on.
+	pageRect  image.Rectangle
+	budget    int64 // render pixel budget
+	clipLimit int64 // pixels the live clip masks may hold
+	report    *Report
 
 	// within is [Options.Within], nil in the renderers of pattern cells and
 	// soft masks, whose rasters are not the page's.
@@ -387,6 +395,17 @@ func (r *renderer) setClip(c *clip) error {
 // toDevice returns the matrix from the current user space to device space.
 func (r *renderer) toDevice() geom.Matrix {
 	return geom.Matrix(r.m.Current().CTM).Mul(r.device)
+}
+
+// pageDevice returns the device matrix of the whole page's grid, of which
+// the raster holds the pixels from [renderer.origin]: what decides a pixel
+// on that grid, such as which image sample its centre falls in, is then
+// computed as the whole page computes it, whatever window draws it.
+func (r *renderer) pageDevice() geom.Matrix {
+	d := r.device
+	d[4] += float64(r.origin.X)
+	d[5] += float64(r.origin.Y)
+	return d
 }
 
 // numbers reads n numeric operands, false when op holds another count or a

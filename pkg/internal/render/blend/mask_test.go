@@ -121,7 +121,7 @@ func TestAlphaMask(t *testing.T) {
 // value past them.
 func TestCoarseMask(t *testing.T) {
 	values := &surface.Mask{Width: 2, Height: 1, A: []float32{0, 1}}
-	m := NewMask(values, image.Point{X: 1}, 0.25).Coarse(4)
+	m := NewMask(values, image.Point{X: 1}, 0.25).Coarse(4, image.Point{}, image.Point{})
 	for x, want := range map[int]float32{3: 0.25, 4: 0, 5: 0, 6: 0.125, 7: 0.375, 8: 0.625, 9: 0.875, 10: 1, 11: 1, 12: 0.25} {
 		if got := m.At(x, 0); !near32(got, want) {
 			t.Errorf("At(%d, 0) = %g, want %g", x, got, want)
@@ -133,7 +133,7 @@ func TestCoarseMask(t *testing.T) {
 	if got := m.Pixels(); got != 2 {
 		t.Errorf("Pixels = %d, want 2", got)
 	}
-	if NewMask(values, image.Point{}, 0).Coarse(1).At(1, 0) != 1 {
+	if NewMask(values, image.Point{}, 0).Coarse(1, image.Point{}, image.Point{}).At(1, 0) != 1 {
 		t.Error("Coarse(1) changed the mask")
 	}
 }
