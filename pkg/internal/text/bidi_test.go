@@ -112,13 +112,24 @@ func TestShape_IsolateSkippedForBaseDirection(t *testing.T) {
 // linear in its length when it holds long runs of the characters whose
 // rules look past themselves: European terminators (W5) and European
 // numbers (W7) after a right-to-left letter, and first strong isolates
-// (X5c), each resolved in pieces of [maxBidiRunes].
+// (X5c), each resolved in pieces of [maxBidiRunes]. The time of a
+// paragraph eight times shorter is the unit: linear work takes about 8 of
+// them, quadratic work 64, so the bound of 24 holds on a slow or emulated
+// machine as on a fast one.
 func TestResolveLevels_Linear(t *testing.T) {
 	t.Parallel()
 	if raceEnabled {
 		t.Skip("the race detector slows go-text's algorithm thirtyfold")
 	}
 	const n = MaxLayoutRunes / 4
+	resolve := func(unit string, n int) time.Duration {
+		text := []rune("א" + strings.Repeat(unit, n/utf8.RuneCountInString(unit)))
+		start := time.Now()
+		if _, err := resolveLevels(t.Context(), text, identity(len(text)), LeftToRight, separatorReopens); err != nil {
+			t.Fatal(err)
+		}
+		return time.Since(start)
+	}
 	for _, tc := range []struct {
 		name string
 		unit string
@@ -127,13 +138,9 @@ func TestResolveLevels_Linear(t *testing.T) {
 		{"numbers", "1"},
 		{"unclosed first strong isolates", string(FSI) + "a"},
 	} {
-		text := []rune("א" + strings.Repeat(tc.unit, n/utf8.RuneCountInString(tc.unit)))
-		start := time.Now()
-		if _, err := resolveLevels(t.Context(), text, identity(len(text)), LeftToRight, separatorReopens); err != nil {
-			t.Fatal(err)
-		}
-		if d := time.Since(start); d > 5*time.Second {
-			t.Errorf("%s: the levels of %d characters resolve in %v", tc.name, len(text), d)
+		unit := resolve(tc.unit, n/8)
+		if d := resolve(tc.unit, n); d > 24*unit+50*time.Millisecond {
+			t.Errorf("%s: the levels of %d characters resolve in %v, %d characters in %v", tc.name, n, d, n/8, unit)
 		}
 	}
 }
