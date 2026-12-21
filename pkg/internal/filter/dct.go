@@ -55,7 +55,7 @@ func dctStatedHeight(dict ast.PdfDict) int {
 //
 // dict is the image dictionary, whose /Height bounds a frame that declares
 // more lines than the image has. maxSamples caps the frame, scaled from the
-// image budget: one past it is refused.
+// image budget: one past it fails with [ErrImageTooLarge].
 //
 // A coding the decoders lack, lossless, arithmetic or hierarchical coding
 // (ITU-T T.81, Table B.1), samples other than 8 bits (B.2.2), or a count of
@@ -167,8 +167,8 @@ func decodeDCT(ctx context.Context, data []byte, parms, dict ast.PdfDict, maxSam
 
 // decodeDCTLenient decodes data as decodeDCT does, with the lenient decoder
 // alone. jpegErr is why image/jpeg refused the data, nil when it was not
-// asked. A frame past maxSamples once cut to the height dict states is
-// refused.
+// asked. A frame past maxSamples once cut to the height dict states fails
+// with [ErrImageTooLarge].
 func decodeDCTLenient(ctx context.Context, data []byte, parms, dict ast.PdfDict, maxSamples int64, jpegErr error) ([]byte, error) {
 	colorTransform := -1
 	if v, ok := parms["ColorTransform"].(ast.PdfInt); ok {
@@ -186,6 +186,8 @@ func decodeDCTLenient(ctx context.Context, data []byte, parms, dict ast.PdfDict,
 		// image/jpeg refuses every coding the lenient decoder lacks as well,
 		// so the lenient decoder's refusal is the stream's.
 		return nil, fmt.Errorf("%w: DCTDecode: %w", ErrUnsupportedFilter, err)
+	case errors.Is(err, dct.ErrLimit):
+		return nil, fmt.Errorf("%w: dct decode: %w", ErrImageTooLarge, err)
 	case jpegErr == nil:
 		return nil, fmt.Errorf("dct decode: %w", err)
 	}

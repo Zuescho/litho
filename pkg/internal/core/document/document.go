@@ -950,6 +950,7 @@ func (d *Document) OpenFunc(stream ast.PdfStream) func(ctx context.Context) (io.
 		switch {
 		case err == nil, ctx.Err() != nil,
 			errors.Is(err, filter.ErrDecompressionBomb),
+			errors.Is(err, filter.ErrImageTooLarge),
 			errors.Is(err, filter.ErrSalvagedStream),
 			errors.Is(err, ErrInternalPanic):
 			return rc, err

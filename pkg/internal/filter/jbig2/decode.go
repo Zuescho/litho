@@ -207,7 +207,7 @@ func (b *budget) chargeBuffer(width, height int64) error {
 func (b *budget) add(width, height, units int64) error {
 	limit := b.byteCap()
 	if bitmapExceeds(width, height, limit) {
-		return fmt.Errorf("%w: region of %dx%d pixels exceeds %d bytes", ErrLimit, width, height, limit)
+		return fmt.Errorf("%w: region of %dx%d pixels exceeds %d bytes", ErrTooLarge, width, height, limit)
 	}
 	total := maxDecodedAreas * limit
 	if areaExceeds(units, height, total-b.used) {
@@ -319,7 +319,7 @@ func (d *decoder) pageInformation(seg segment) error {
 		h = 0
 	}
 	if limit := d.budget.byteCap(); bitmapExceeds(int64(width), h, limit) {
-		return fmt.Errorf("%w: bitmap of %dx%d pixels exceeds %d bytes", ErrLimit, width, h, limit)
+		return fmt.Errorf("%w: bitmap of %dx%d pixels exceeds %d bytes", ErrTooLarge, width, h, limit)
 	}
 	page, err := newBitmap(intconv.Clamp(width), intconv.Clamp(h))
 	if err != nil {
@@ -359,7 +359,7 @@ func (d *decoder) growPage(height int64) error {
 	limit := d.budget.byteCap()
 	height = min(height, limit+1)
 	if bitmapExceeds(int64(d.page.Width), height, limit) {
-		return fmt.Errorf("%w: bitmap of %dx%d pixels exceeds %d bytes", ErrLimit, d.page.Width, height, limit)
+		return fmt.Errorf("%w: bitmap of %dx%d pixels exceeds %d bytes", ErrTooLarge, d.page.Width, height, limit)
 	}
 	grown, err := newBitmap(d.page.Width, intconv.Clamp(height))
 	if err != nil {
@@ -490,7 +490,7 @@ func (d *decoder) textRegion(ctx context.Context, seg segment) (*Bitmap, regionI
 		return nil, regionInfo{}, err
 	}
 	if limit := d.budget.byteCap(); bitmapExceeds(ts.info.width, ts.info.height, limit) {
-		return nil, regionInfo{}, fmt.Errorf("%w: text region of %dx%d pixels exceeds %d bytes", ErrLimit, ts.info.width, ts.info.height, limit)
+		return nil, regionInfo{}, fmt.Errorf("%w: text region of %dx%d pixels exceeds %d bytes", ErrTooLarge, ts.info.width, ts.info.height, limit)
 	}
 	p := ts.params
 	p.width, p.height = intconv.Clamp(ts.info.width), intconv.Clamp(ts.info.height)
@@ -525,7 +525,7 @@ func (d *decoder) refinementRegion(ctx context.Context, seg segment) error {
 		return err
 	}
 	if limit := d.budget.byteCap(); bitmapExceeds(info.width, info.height, limit) {
-		return fmt.Errorf("%w: refinement region of %dx%d pixels exceeds %d bytes", ErrLimit, info.width, info.height, limit)
+		return fmt.Errorf("%w: refinement region of %dx%d pixels exceeds %d bytes", ErrTooLarge, info.width, info.height, limit)
 	}
 	c := &cursor{b: seg.data, off: regionInfoSize}
 	flags := c.u8()

@@ -287,7 +287,7 @@ func (img *Image) checkChannels(chs []Channel) error {
 		return fmt.Errorf("%w: no channel to render", ErrMalformed)
 	}
 	if limit := img.maxSamples; int64(w) > limit || int64(h) > limit || int64(w)*int64(h) > limit/int64(n) {
-		return fmt.Errorf("%w: %dx%d grid points of %d channels", ErrLimit, w, h, n)
+		return fmt.Errorf("%w: %dx%d grid points of %d channels", ErrTooLarge, w, h, n)
 	}
 	for i, ch := range chs {
 		if ch.Component < 0 || ch.Component >= len(img.Components) {

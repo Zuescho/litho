@@ -75,7 +75,7 @@ func newBitmap(width, height int) (*Bitmap, error) {
 		return nil, fmt.Errorf("%w: bitmap of %dx%d pixels", ErrMalformed, width, height)
 	}
 	if bitmapExceeds(int64(width), int64(height), maxAllocBytes) {
-		return nil, fmt.Errorf("%w: bitmap of %dx%d pixels exceeds %d bytes", ErrLimit, width, height, maxAllocBytes)
+		return nil, fmt.Errorf("%w: bitmap of %dx%d pixels exceeds %d bytes", ErrTooLarge, width, height, maxAllocBytes)
 	}
 	stride := width/8 + min(width%8, 1)
 	return &Bitmap{Width: width, Height: height, Stride: stride, Data: make([]byte, stride*height)}, nil // fits int: stride*height <= maxAllocBytes, checked by bitmapExceeds

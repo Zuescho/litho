@@ -74,10 +74,14 @@ func probeJPX(ctx context.Context, data []byte, _, dict ast.PdfDict, lim models.
 }
 
 // jpxError wraps an error of the jpx package, marking data that uses a JPEG
-// 2000 feature the decoder lacks as an unsupported filter.
+// 2000 feature the decoder lacks as an unsupported filter and an image past
+// the sample cap as one past the image budget.
 func jpxError(err error) error {
-	if errors.Is(err, jpx.ErrUnsupported) {
+	switch {
+	case errors.Is(err, jpx.ErrUnsupported):
 		return fmt.Errorf("%w: JPXDecode: %w", ErrUnsupportedFilter, err)
+	case errors.Is(err, jpx.ErrTooLarge):
+		return fmt.Errorf("%w: JPXDecode: %w", ErrImageTooLarge, err)
 	}
 	return fmt.Errorf("JPXDecode: %w", err)
 }

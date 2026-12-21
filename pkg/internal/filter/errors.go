@@ -14,6 +14,13 @@ var (
 	// pdf.ErrStreamTooLarge.
 	ErrDecompressionBomb = errors.New("decoded stream exceeds the stream size limit")
 
+	// ErrImageTooLarge is returned, wrapped in an error naming the codec,
+	// when the codestream of an image codec, DCTDecode, JPXDecode or
+	// JBIG2Decode, declares an image past the budget its cap is scaled from
+	// (models.Limits.MaxImagePixels), whatever the image dictionary states.
+	// pkg/pdf re-exports it as pdf.ErrImageTooLarge.
+	ErrImageTooLarge = errors.New("image exceeds the pixel budget")
+
 	// ErrPredictorLayout reports that [EncodePNGPredictor] cannot predict
 	// data under the layout it was given: the layout is not one ISO 32000-1,
 	// Table 8 defines, or the data is not a whole number of its rows.

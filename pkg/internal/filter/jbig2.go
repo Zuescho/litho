@@ -79,10 +79,14 @@ func jbig2Globals(ctx context.Context, parms ast.PdfDict, lim models.Limits) ([]
 }
 
 // jbig2Error wraps an error of the jbig2 package, marking data that uses a
-// construct the decoder lacks as an unsupported filter.
+// construct the decoder lacks as an unsupported filter and a bitmap past the
+// byte cap as an image past the image budget.
 func jbig2Error(err error) error {
-	if errors.Is(err, jbig2.ErrUnsupported) {
+	switch {
+	case errors.Is(err, jbig2.ErrUnsupported):
 		return fmt.Errorf("%w: JBIG2Decode: %w", ErrUnsupportedFilter, err)
+	case errors.Is(err, jbig2.ErrTooLarge):
+		return fmt.Errorf("%w: JBIG2Decode: %w", ErrImageTooLarge, err)
 	}
 	return fmt.Errorf("JBIG2Decode: %w", err)
 }

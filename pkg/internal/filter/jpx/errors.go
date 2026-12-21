@@ -1,6 +1,9 @@
 package jpx
 
-import "errors"
+import (
+	"errors"
+	"fmt"
+)
 
 // Sentinel errors for JPEG 2000 decoding failures.
 var (
@@ -14,4 +17,8 @@ var (
 	// ErrLimit indicates data that exceeds one of this package's anti-DoS
 	// limits.
 	ErrLimit = errors.New("JPEG 2000 data exceeds a decoding limit")
+
+	// ErrTooLarge indicates an image, or the grid it renders on, of more
+	// samples than the caller's cap. It wraps [ErrLimit].
+	ErrTooLarge = fmt.Errorf("%w: too many samples", ErrLimit)
 )

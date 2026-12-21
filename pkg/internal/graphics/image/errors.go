@@ -1,6 +1,10 @@
 package image
 
-import "errors"
+import (
+	"errors"
+
+	"github.com/gotenberg/litho/pkg/internal/filter"
+)
 
 // Sentinel errors of image decoding.
 var (
@@ -9,10 +13,11 @@ var (
 	ErrImageNotFound = errors.New("image not found")
 
 	// ErrImageTooLarge reports an image past the document's pixel budget,
-	// models.Limits.MaxImagePixels: its Width x Height, or its decoded
-	// samples past four bytes a pixel of it. pkg/pdf re-exports it as
+	// models.Limits.MaxImagePixels: its Width x Height, the size its
+	// codestream declares, or its decoded samples past four bytes a pixel of
+	// it. pkg/pdf re-exports it as
 	// pdf.ErrImageTooLarge.
-	ErrImageTooLarge = errors.New("image exceeds the pixel budget")
+	ErrImageTooLarge = filter.ErrImageTooLarge
 
 	// ErrUnsupportedColorSpace reports a colour space [NewSampleColor] cannot
 	// convert: an unknown family, an indexed space with no readable colour

@@ -1,6 +1,9 @@
 package jbig2
 
-import "errors"
+import (
+	"errors"
+	"fmt"
+)
 
 // Sentinel errors for JBIG2 decoding failures.
 var (
@@ -14,4 +17,8 @@ var (
 	// ErrLimit indicates data that exceeds one of this package's anti-DoS
 	// limits.
 	ErrLimit = errors.New("JBIG2 data exceeds a decoding limit")
+
+	// ErrTooLarge indicates a page or region bitmap of more bytes than the
+	// caller's cap. It wraps [ErrLimit].
+	ErrTooLarge = fmt.Errorf("%w: bitmap too large", ErrLimit)
 )

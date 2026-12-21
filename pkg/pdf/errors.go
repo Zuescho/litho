@@ -1010,10 +1010,11 @@ var (
 	ErrObjectTooLarge = document.ErrObjectTooLarge
 
 	// ErrImageTooLarge is returned, wrapped alongside [ErrImageNotDecodable],
-	// by [Reader.DecodeImage] and an image's Decode function when the image
-	// declares more than
-	// [github.com/gotenberg/litho/pkg/models.Limits.MaxImagePixels] pixels, or
-	// its decoded samples take more than four bytes a pixel of that budget;
+	// by [Reader.DecodeImage] and an image's Decode function when the image,
+	// or the JPEG, JPEG 2000 or JBIG2 data it holds, declares more than
+	// [github.com/gotenberg/litho/pkg/models.Limits.MaxImagePixels] allows, or
+	// its decoded samples take more than four bytes a pixel of that budget; by
+	// an image's Open function when that data does;
 	// and, wrapped alongside [ErrInvalidImage], by [Writer.WriteTo] for a PNG
 	// given to [Writer.StampImage] whose header states more pixels than that
 	// cap.
