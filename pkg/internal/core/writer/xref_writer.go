@@ -127,7 +127,8 @@ func WriteXRefTable(ctx context.Context, w io.Writer, records []XRefRecord, trai
 
 // WriteXRefStream writes a PDF 1.5+ cross-reference stream to w. The stream
 // dict doubles as the trailer. Returns the total bytes written.
-// The xref stream itself takes the allocator's next object number.
+// The xref stream itself takes the number the allocator's next
+// [ObjAllocator.Alloc] would hand out, and /Size is one above it.
 func WriteXRefStream(ctx context.Context, w io.Writer, records []XRefRecord, trailer ast.PdfDict, allocator *ObjAllocator, selfOffset int64) (int64, error) {
 	// The cross-reference stream is itself an indirect object and must
 	// carry an entry for its own object number (ISO 32000-1 §7.5.8.2);
@@ -137,7 +138,7 @@ func WriteXRefStream(ctx context.Context, w io.Writer, records []XRefRecord, tra
 	// stream is the last object written, so selfOffset is fixed
 	// regardless of the field widths chosen for the table, and including
 	// it here also sizes the offset field wide enough to hold it.
-	xrefObjNum := allocator.NextObjNum()
+	xrefObjNum := allocator.freeNumber()
 	records = append(records, XRefRecord{ObjNum: xrefObjNum, Offset: selfOffset})
 
 	sort.Slice(records, func(i, j int) bool {
