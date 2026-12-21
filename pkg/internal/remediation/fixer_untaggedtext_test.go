@@ -383,3 +383,90 @@ func TestFixContentArtifact_FurnitureCountsTaggedRepeats(t *testing.T) {
 		}
 	}
 }
+
+// elemKids returns the /K of the element objNum as fixed, and the /P of each
+// kid past the first n, the elements the fixer added.
+func elemKids(ctx context.Context, t *testing.T, doc *document.Document, alloc *writer.ObjAllocator, objNum, n int) (ast.PdfArray, []ast.PdfObject) {
+	t.Helper()
+	elem := resolveFromAllocOrDoc(ctx, alloc, doc, ast.PdfIndirectRef{ObjectNum: objNum})
+	kids, _ := elem["K"].(ast.PdfArray)
+	var parents []ast.PdfObject
+	for _, kid := range kids[min(n, len(kids)):] {
+		ref, _ := kid.(ast.PdfIndirectRef)
+		parents = append(parents, resolveFromAllocOrDoc(ctx, alloc, doc, ref)["P"])
+	}
+	return kids, parents
+}
+
+// TestFixContentArtifact_PlacesInPageDocument pins that a root holding one
+// Document per part of the document gets the new paragraphs of a page inside
+// the Document that holds the page's tagged text, not beside it under the
+// root (ISO 14289-2, 8.2.5.2).
+func TestFixContentArtifact_PlacesInPageDocument(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	font := "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"
+	page := func(contents, key int) string {
+		return fmt.Sprintf("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents %d 0 R"+
+			" /Resources << /Font << /F1 12 0 R >> >> /StructParents %d >>", contents, key)
+	}
+	stream := func(body string) string {
+		return "<< /Length " + strconv.Itoa(len(body)) + " >>\nstream\n" + body + "\nendstream"
+	}
+	doc, alloc := newTestDoc(t, buildStructPDF(
+		"<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 3 0 R /MarkInfo << /Marked true >> >>",
+		"<< /Type /Pages /Kids [8 0 R 9 0 R] /Count 2 >>",
+		"<< /Type /StructTreeRoot /K [4 0 R 5 0 R] /ParentTree << /Nums [0 [6 0 R] 1 [7 0 R]] >> /ParentTreeNextKey 2 >>",
+		"<< /Type /StructElem /S /Document /P 3 0 R /K [6 0 R] >>",
+		"<< /Type /StructElem /S /Document /P 3 0 R /K [7 0 R] >>",
+		"<< /Type /StructElem /S /P /P 4 0 R /Pg 8 0 R /K 0 >>",
+		"<< /Type /StructElem /S /P /P 5 0 R /Pg 9 0 R /K 0 >>",
+		page(10, 0), page(11, 1),
+		stream("/P <</MCID 0>> BDC BT /F1 12 Tf 72 500 Td (First part) Tj ET EMC"),
+		stream("/P <</MCID 0>> BDC BT /F1 12 Tf 72 500 Td (Second part) Tj ET EMC BT /F1 12 Tf 72 400 Td (Left untagged) Tj ET"),
+		font))
+	if _, err := fixContentArtifact(ctx, alloc, doc, Options{}, nil, "PDF/UA-2"); err != nil {
+		t.Fatalf("fixContentArtifact: %v", err)
+	}
+	if rootKids, _ := elemKids(ctx, t, doc, alloc, 3, 2); len(rootKids) != 2 {
+		t.Errorf("root /K = %v, want the two Documents alone", rootKids)
+	}
+	kids, parents := elemKids(ctx, t, doc, alloc, 5, 1)
+	if len(kids) != 2 || kids[0] != (ast.PdfIndirectRef{ObjectNum: 7}) || parents[0] != (ast.PdfIndirectRef{ObjectNum: 5}) {
+		t.Errorf("second Document /K = %v, parents %v, want its paragraph, then the new one", kids, parents)
+	}
+}
+
+// TestFixContentArtifact_PlacesInDocumentBesideRootElements pins that a root
+// holding a Document and paragraphs beside it gets a new paragraph inside the
+// Document, at its end when the tagged text it follows sits in a paragraph
+// after the Document, never as one more bare paragraph under the root (ISO
+// 14289-2, 8.2.5.2).
+func TestFixContentArtifact_PlacesInDocumentBesideRootElements(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	body := "/P <</MCID 0>> BDC BT /F1 12 Tf 72 600 Td (In the Document) Tj ET EMC" +
+		" /P <</MCID 1>> BDC BT /F1 12 Tf 72 500 Td (Beside the Document) Tj ET EMC" +
+		" BT /F1 12 Tf 72 400 Td (Left untagged) Tj ET"
+	doc, alloc := newTestDoc(t, buildStructPDF(
+		"<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 3 0 R /MarkInfo << /Marked true >> >>",
+		"<< /Type /Pages /Kids [7 0 R] /Count 1 >>",
+		"<< /Type /StructTreeRoot /K [4 0 R 6 0 R] /ParentTree << /Nums [0 [5 0 R 6 0 R]] >> /ParentTreeNextKey 1 >>",
+		"<< /Type /StructElem /S /Document /P 3 0 R /K [5 0 R] >>",
+		"<< /Type /StructElem /S /P /P 4 0 R /Pg 7 0 R /K 0 >>",
+		"<< /Type /StructElem /S /P /P 3 0 R /Pg 7 0 R /K 1 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 8 0 R"+
+			" /Resources << /Font << /F1 9 0 R >> >> /StructParents 0 >>",
+		"<< /Length "+strconv.Itoa(len(body))+" >>\nstream\n"+body+"\nendstream",
+		"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"))
+	if _, err := fixContentArtifact(ctx, alloc, doc, Options{}, nil, "PDF/UA-2"); err != nil {
+		t.Fatalf("fixContentArtifact: %v", err)
+	}
+	if rootKids, _ := elemKids(ctx, t, doc, alloc, 3, 2); len(rootKids) != 2 {
+		t.Errorf("root /K = %v, want the Document and the paragraph beside it alone", rootKids)
+	}
+	kids, parents := elemKids(ctx, t, doc, alloc, 4, 1)
+	if len(kids) != 2 || kids[0] != (ast.PdfIndirectRef{ObjectNum: 5}) || parents[0] != (ast.PdfIndirectRef{ObjectNum: 4}) {
+		t.Errorf("Document /K = %v, parents %v, want its paragraph, then the new one", kids, parents)
+	}
+}

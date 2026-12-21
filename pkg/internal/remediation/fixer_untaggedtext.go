@@ -10,6 +10,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/gotenberg/litho/pkg/internal/compliance"
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/core/writer"
@@ -579,10 +580,12 @@ type untaggedBlock struct {
 	// after and next are the /MCID of the tagged sequences drawn last before
 	// the block and first after it, -1 when none is.
 	after, next int
-	// anchor is the container's kid the block goes next to, before it when
-	// before is set, and its object number 0 when the block goes at the end.
-	anchor ast.PdfIndirectRef
-	before bool
+	// container is the element the block goes in, and anchor the kid of it
+	// the block goes next to, before it when before is set; an anchor of
+	// object number 0 puts the block at the container's start when before is
+	// set and at its end otherwise.
+	container, anchor ast.PdfIndirectRef
+	before            bool
 	// inContent reports a block placed in content order, as it is drawn.
 	inContent bool
 	seq       int
@@ -672,71 +675,75 @@ func untaggedBlocks(ctx context.Context, pages []*untaggedPage, tree *untaggedTr
 		inFlow[k] = (!seen || fits) && b.fitsDrawingOrder()
 	}
 	for _, b := range blocks {
-		b.anchor, b.before, b.inContent = tree.anchorOf(ctx, b, inFlow[pass{b.page, b.after, b.next}])
+		sp, before, inContent := tree.anchorOf(ctx, b, inFlow[pass{b.page, b.after, b.next}])
+		b.container, b.anchor, b.before = tree.home(sp, before)
+		b.inContent = inContent
 	}
 	return blocks
 }
 
-// anchorOf returns the kid of the container block goes next to, whether it
-// goes before it, and whether it is placed as it is drawn ([untaggedBlocks]).
-func (t *untaggedTree) anchorOf(ctx context.Context, b *untaggedBlock, inFlow bool) (ast.PdfIndirectRef, bool, bool) {
+// anchorOf returns where in the tree the tagged content block goes next to
+// sits, whether it goes before it, and whether it is placed as it is drawn
+// ([untaggedBlocks]).
+func (t *untaggedTree) anchorOf(ctx context.Context, b *untaggedBlock, inFlow bool) (treeSpot, bool, bool) {
 	up := b.page
 	if len(up.places) == 0 || inFlow {
-		if kid := t.kidOfMCID(ctx, up, b.after); kid.ObjectNum != 0 {
-			return kid, false, true
+		if sp := t.kidOfMCID(ctx, up, b.after); sp.kid.ObjectNum != 0 {
+			return sp, false, true
 		}
-		if kid := t.kidOfMCID(ctx, up, b.next); kid.ObjectNum != 0 {
-			return kid, true, true
+		if sp := t.kidOfMCID(ctx, up, b.next); sp.kid.ObjectNum != 0 {
+			return sp, true, true
 		}
-		if kid := t.kidOfMCID(ctx, up, up.firstMCID); kid.ObjectNum != 0 {
-			return kid, true, true
+		if sp := t.kidOfMCID(ctx, up, up.firstMCID); sp.kid.ObjectNum != 0 {
+			return sp, true, true
 		}
 		if len(up.places) == 0 {
-			return ast.PdfIndirectRef{}, false, true
+			return treeSpot{}, false, true
 		}
 	}
-	kid, before := t.positionAnchor(ctx, b)
-	return kid, before, false
+	sp, before := t.positionAnchor(ctx, b)
+	return sp, before, false
 }
 
 // positionAnchor returns the kid of the container block goes next to by its
 // position on the page, and whether it goes before it: after the kid holding
 // the tagged text it follows in reading order, or before the kid holding the
 // page's first tagged text when it comes ahead of all of it.
-func (t *untaggedTree) positionAnchor(ctx context.Context, b *untaggedBlock) (ast.PdfIndirectRef, bool) {
+func (t *untaggedTree) positionAnchor(ctx context.Context, b *untaggedBlock) (treeSpot, bool) {
 	up := b.page
 	for i := len(up.places) - 1; i >= 0; i-- {
 		pl := up.places[i]
 		if readingCompare(pl.y, pl.x, b.y, b.x) >= 0 {
 			continue
 		}
-		if kid := t.kidOfMCID(ctx, up, pl.mcid); kid.ObjectNum != 0 {
-			return kid, false
+		if sp := t.kidOfMCID(ctx, up, pl.mcid); sp.kid.ObjectNum != 0 {
+			return sp, false
 		}
 	}
 	for _, pl := range up.places {
-		if kid := t.kidOfMCID(ctx, up, pl.mcid); kid.ObjectNum != 0 {
-			return kid, true
+		if sp := t.kidOfMCID(ctx, up, pl.mcid); sp.kid.ObjectNum != 0 {
+			return sp, true
 		}
 	}
-	return ast.PdfIndirectRef{}, false
+	return treeSpot{}, false
 }
 
-// kidOfMCID returns the kid of the container that holds the tagged content
-// /MCID mcid of page up, or the zero reference.
-func (t *untaggedTree) kidOfMCID(ctx context.Context, up *untaggedPage, mcid int) ast.PdfIndirectRef {
+// kidOfMCID returns where the element holding the tagged content /MCID mcid
+// of page up sits in the tree, or the zero spot.
+func (t *untaggedTree) kidOfMCID(ctx context.Context, up *untaggedPage, mcid int) treeSpot {
 	if mcid < 0 {
-		return ast.PdfIndirectRef{}
+		return treeSpot{}
 	}
 	if up.unregistered {
-		return t.ownerOf(ctx, up.page.Ref.ObjectNum, mcid).kid
+		own := t.ownerOf(ctx, up.page.Ref.ObjectNum, mcid)
+		return treeSpot{kid: own.kid, sub: own.sub}
 	}
 	if mcid >= len(up.slots) {
-		return ast.PdfIndirectRef{}
+		return treeSpot{}
 	}
 	ref, ok := up.slots[mcid].(ast.PdfIndirectRef)
 	if !ok {
-		return ast.PdfIndirectRef{}
+		return treeSpot{}
 	}
 	return t.kidOf(ctx, ref)
 }
@@ -788,7 +795,7 @@ func readingCompare(ay, ax, by, bx float64) int {
 }
 
 // placeUntaggedBlocks writes a /P structure element for each block, in the
-// container's /K at its anchor, blocks that share one page by page, as they
+// /K of the element it goes in at its anchor ([untaggedTree.home]), blocks that share one page by page, as they
 // are drawn when each was anchored so and in reading order otherwise, and
 // registers its /MCID values in the page's /ParentTree array (ISO
 // 32000-1, 14.7.4.4). It returns how many it wrote. When the tree cannot be
@@ -807,10 +814,6 @@ func placeUntaggedBlocks(ctx context.Context, alloc *writer.ObjAllocator, doc *d
 		}
 		return 0
 	}
-	container := resolveFromAllocOrDoc(ctx, alloc, doc, tree.container)
-	if container == nil {
-		return abandon()
-	}
 	slots := make(map[int]map[int]ast.PdfIndirectRef)
 	refs := make([]ast.PdfIndirectRef, len(blocks))
 	for i, b := range blocks {
@@ -825,7 +828,7 @@ func placeUntaggedBlocks(ctx context.Context, alloc *writer.ObjAllocator, doc *d
 		refs[i] = alloc.Alloc(ast.PdfDict{
 			"Type": ast.PdfName("StructElem"),
 			"S":    ast.PdfName("P"),
-			"P":    tree.container,
+			"P":    b.container,
 			"Pg":   b.page.page.Ref,
 			"K":    k,
 		})
@@ -845,10 +848,12 @@ func placeUntaggedBlocks(ctx context.Context, alloc *writer.ObjAllocator, doc *d
 		order[i] = i
 	}
 	type spot struct {
-		page, kid int
-		before    bool
+		page, container, kid int
+		before               bool
 	}
-	spotOf := func(b *untaggedBlock) spot { return spot{b.page.index, b.anchor.ObjectNum, b.before} }
+	spotOf := func(b *untaggedBlock) spot {
+		return spot{b.page.index, b.container.ObjectNum, b.anchor.ObjectNum, b.before}
+	}
 	asDrawn := make(map[spot]bool)
 	for _, b := range blocks {
 		k := spotOf(b)
@@ -860,6 +865,9 @@ func placeUntaggedBlocks(ctx context.Context, alloc *writer.ObjAllocator, doc *d
 		a, b := blocks[i], blocks[j]
 		ka, kb := spotOf(a), spotOf(b)
 		if c := cmp.Compare(ka.page, kb.page); c != 0 {
+			return c
+		}
+		if c := cmp.Compare(ka.container, kb.container); c != 0 {
 			return c
 		}
 		if c := cmp.Compare(ka.kid, kb.kid); c != 0 {
@@ -876,67 +884,16 @@ func placeUntaggedBlocks(ctx context.Context, alloc *writer.ObjAllocator, doc *d
 		}
 		return readingCompare(a.y, a.x, b.y, b.x)
 	})
-	before := make(map[int][]ast.PdfObject)
-	after := make(map[int][]ast.PdfObject)
-	var tail []ast.PdfObject
+	var containers []ast.PdfIndirectRef
 	for _, i := range order {
-		b := blocks[i]
-		switch {
-		case b.anchor.ObjectNum == 0:
-			tail = append(tail, refs[i])
-		case b.before:
-			before[b.anchor.ObjectNum] = append(before[b.anchor.ObjectNum], refs[i])
-		default:
-			after[b.anchor.ObjectNum] = append(after[b.anchor.ObjectNum], refs[i])
+		if c := blocks[i].container; !slices.Contains(containers, c) {
+			containers = append(containers, c)
 		}
 	}
-	kObj := container["K"]
-	var kids ast.PdfArray
-	switch v := kObj.(type) {
-	case nil:
-	case ast.PdfArray:
-		kids = v
-	case ast.PdfIndirectRef:
-		if arr := liveArray(ctx, alloc, doc, v); arr != nil {
-			kids = arr
-		} else {
-			kids = ast.PdfArray{v}
+	for _, c := range containers {
+		if !insertBlocks(ctx, alloc, doc, c, blocks, refs, order) {
+			return abandon()
 		}
-	default:
-		kids = ast.PdfArray{v}
-	}
-	newKids := make(ast.PdfArray, 0, len(kids)+len(blocks))
-	for _, kid := range kids {
-		ref, isRef := kid.(ast.PdfIndirectRef)
-		if isRef {
-			newKids = append(newKids, before[ref.ObjectNum]...)
-		}
-		newKids = append(newKids, kid)
-		if isRef {
-			newKids = append(newKids, after[ref.ObjectNum]...)
-			delete(before, ref.ObjectNum)
-			delete(after, ref.ObjectNum)
-		}
-	}
-	// An anchor the container no longer lists goes with the end.
-	for _, i := range order {
-		b := blocks[i]
-		if b.anchor.ObjectNum == 0 {
-			continue
-		}
-		_, leftBefore := before[b.anchor.ObjectNum]
-		_, leftAfter := after[b.anchor.ObjectNum]
-		if leftBefore || leftAfter {
-			tail = append(tail, refs[i])
-		}
-	}
-	newKids = append(newKids, tail...)
-	if ref, isRef := kObj.(ast.PdfIndirectRef); isRef && liveArray(ctx, alloc, doc, ref) != nil {
-		alloc.AllocAt(ref.ObjectNum, newKids)
-	} else {
-		updated := maps.Clone(container)
-		updated["K"] = newKids
-		alloc.AllocAt(tree.container.ObjectNum, updated)
 	}
 
 	ed := &emptyFigures{alloc: alloc, doc: doc}
@@ -978,6 +935,84 @@ func placeUntaggedBlocks(ctx context.Context, alloc *writer.ObjAllocator, doc *d
 		return abandon()
 	}
 	return len(blocks)
+}
+
+// insertBlocks writes into the /K of container the elements refs of the
+// blocks that go in it, in order: each next to its anchor, at the start or the
+// end for no anchor, and at the end for an anchor the container no longer
+// lists. It reports false when the container cannot be read.
+func insertBlocks(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, container ast.PdfIndirectRef, blocks []*untaggedBlock, refs []ast.PdfIndirectRef, order []int) bool {
+	dict := resolveFromAllocOrDoc(ctx, alloc, doc, container)
+	if dict == nil {
+		return false
+	}
+	before := make(map[int][]ast.PdfObject)
+	after := make(map[int][]ast.PdfObject)
+	var head, tail []ast.PdfObject
+	for _, i := range order {
+		b := blocks[i]
+		switch {
+		case b.container != container:
+		case b.anchor.ObjectNum == 0 && b.before:
+			head = append(head, refs[i])
+		case b.anchor.ObjectNum == 0:
+			tail = append(tail, refs[i])
+		case b.before:
+			before[b.anchor.ObjectNum] = append(before[b.anchor.ObjectNum], refs[i])
+		default:
+			after[b.anchor.ObjectNum] = append(after[b.anchor.ObjectNum], refs[i])
+		}
+	}
+	kObj := dict["K"]
+	var kids ast.PdfArray
+	switch v := kObj.(type) {
+	case nil:
+	case ast.PdfArray:
+		kids = v
+	case ast.PdfIndirectRef:
+		if arr := liveArray(ctx, alloc, doc, v); arr != nil {
+			kids = arr
+		} else {
+			kids = ast.PdfArray{v}
+		}
+	default:
+		kids = ast.PdfArray{v}
+	}
+	newKids := make(ast.PdfArray, 0, len(head)+len(kids)+len(before)+len(after)+len(tail))
+	newKids = append(newKids, head...)
+	for _, kid := range kids {
+		ref, isRef := kid.(ast.PdfIndirectRef)
+		if isRef {
+			newKids = append(newKids, before[ref.ObjectNum]...)
+		}
+		newKids = append(newKids, kid)
+		if isRef {
+			newKids = append(newKids, after[ref.ObjectNum]...)
+			delete(before, ref.ObjectNum)
+			delete(after, ref.ObjectNum)
+		}
+	}
+	// An anchor the container no longer lists goes with the end.
+	for _, i := range order {
+		b := blocks[i]
+		if b.container != container || b.anchor.ObjectNum == 0 {
+			continue
+		}
+		_, leftBefore := before[b.anchor.ObjectNum]
+		_, leftAfter := after[b.anchor.ObjectNum]
+		if leftBefore || leftAfter {
+			tail = append(tail, refs[i])
+		}
+	}
+	newKids = append(newKids, tail...)
+	if ref, isRef := kObj.(ast.PdfIndirectRef); isRef && liveArray(ctx, alloc, doc, ref) != nil {
+		alloc.AllocAt(ref.ObjectNum, newKids)
+		return true
+	}
+	updated := maps.Clone(dict)
+	updated["K"] = newKids
+	alloc.AllocAt(container.ObjectNum, updated)
+	return true
 }
 
 // registerPages gives each unregistered page that blocks tag a /ParentTree
@@ -1061,15 +1096,21 @@ func maxKey(m map[int]ast.PdfIndirectRef) int {
 }
 
 // untaggedTree is the structure tree [fixContentArtifact] adds to: the
-// container whose /K takes the new elements, the root's single element when
+// container whose kids anchor the new elements, the root's single element when
 // it has one and the root otherwise, and the /ParentTree values by key.
 type untaggedTree struct {
 	alloc     *writer.ObjAllocator
 	doc       *document.Document
 	stRef     ast.PdfIndirectRef
 	container ast.PdfIndirectRef
-	values    map[int]ast.PdfObject
-	kids      map[int]ast.PdfIndirectRef
+	// rootKids lists the kids of a root that holds several, their roles in
+	// roles, and document is the first that stands for a Document, the
+	// zero reference when none does.
+	rootKids []ast.PdfIndirectRef
+	roles    map[int]ast.PdfName
+	document ast.PdfIndirectRef
+	values   map[int]ast.PdfObject
+	kids     map[int]treeSpot
 	// byPage maps a page's object number and an /MCID to the element that
 	// holds it, read once for the unregistered pages.
 	byPage map[int]map[int]mcidOwner
@@ -1082,7 +1123,7 @@ type untaggedTree struct {
 // when the root or its /ParentTree cannot be read or written in place: no
 // text is tagged then.
 func readUntaggedTree(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document) *untaggedTree {
-	t := &untaggedTree{alloc: alloc, doc: doc, values: make(map[int]ast.PdfObject), kids: make(map[int]ast.PdfIndirectRef)}
+	t := &untaggedTree{alloc: alloc, doc: doc, values: make(map[int]ast.PdfObject), kids: make(map[int]treeSpot)}
 	catalogRef, ok := catalogRefForFixer(ctx, doc)
 	if !ok {
 		return t
@@ -1109,6 +1150,25 @@ func readUntaggedTree(ctx context.Context, alloc *writer.ObjAllocator, doc *docu
 				if _, isElem := elem["S"]; isElem {
 					t.container = ref
 				}
+			}
+		}
+	} else {
+		roleMap := compliance.LoadRoleMap(ctx, doc, root)
+		t.roles = make(map[int]ast.PdfName)
+		for _, kid := range kids {
+			ref, isKidRef := kid.(ast.PdfIndirectRef)
+			if !isKidRef {
+				continue
+			}
+			elem := resolveFromAllocOrDoc(ctx, alloc, doc, ref)
+			if _, isElem := elem["S"]; !isElem {
+				continue
+			}
+			t.rootKids = append(t.rootKids, ref)
+			role := resolvedStructType(ctx, doc, elem, roleMap)
+			t.roles[ref.ObjectNum] = role
+			if role == "Document" && t.document.ObjectNum == 0 {
+				t.document = ref
 			}
 		}
 	}
@@ -1138,10 +1198,11 @@ func (t *untaggedTree) registered(ctx context.Context, doc *document.Document, p
 	return ok
 }
 
-// mcidOwner is the structure element that holds a marked-content item, and
-// the kid of the container whose subtree holds that element.
+// mcidOwner is the structure element that holds a marked-content item, the
+// kid of the container whose subtree holds that element, and the kid of that
+// kid on the way to it, the zero reference when the kid holds it itself.
 type mcidOwner struct {
-	elem, kid ast.PdfIndirectRef
+	elem, kid, sub ast.PdfIndirectRef
 }
 
 // ownerOf returns which element holds the content item /MCID mcid of page
@@ -1176,8 +1237,11 @@ func (t *untaggedTree) ownerOf(ctx context.Context, pageNum, mcid int) mcidOwner
 				d = resolveFromAllocOrDoc(ctx, t.alloc, t.doc, v)
 				if _, isElem := d["S"]; isElem {
 					owner.elem = v
-					if owner.kid.ObjectNum == 0 {
+					switch {
+					case owner.kid.ObjectNum == 0:
 						owner.kid = v
+					case owner.sub.ObjectNum == 0:
+						owner.sub = v
 					}
 				}
 			case ast.PdfDict:
@@ -1239,15 +1303,23 @@ func (t *untaggedTree) pageSlots(ctx context.Context, doc *document.Document, pa
 	return intconv.Clamp(key), arr
 }
 
-// kidOf returns the kid of the container that holds the element ref names,
-// following its /P links, or the zero reference when they do not reach the
+// treeSpot is where an element sits in the tree: the kid of the container
+// whose subtree holds it, and the kid of that kid on the way to it, the zero
+// reference when it is the container's kid itself.
+type treeSpot struct {
+	kid, sub ast.PdfIndirectRef
+}
+
+// kidOf returns where the element ref names sits under the container,
+// following its /P links, or the zero spot when they do not reach the
 // container.
-func (t *untaggedTree) kidOf(ctx context.Context, ref ast.PdfIndirectRef) ast.PdfIndirectRef {
-	if kid, done := t.kids[ref.ObjectNum]; done {
-		return kid
+func (t *untaggedTree) kidOf(ctx context.Context, ref ast.PdfIndirectRef) treeSpot {
+	if sp, done := t.kids[ref.ObjectNum]; done {
+		return sp
 	}
 	cur := ref
-	var kid ast.PdfIndirectRef
+	var sp treeSpot
+	var below ast.PdfIndirectRef
 	for range maxAnchorClimb {
 		if cur.ObjectNum == t.container.ObjectNum {
 			break
@@ -1258,13 +1330,57 @@ func (t *untaggedTree) kidOf(ctx context.Context, ref ast.PdfIndirectRef) ast.Pd
 			break
 		}
 		if parent.ObjectNum == t.container.ObjectNum {
-			kid = cur
+			sp = treeSpot{kid: cur, sub: below}
 			break
 		}
-		cur = parent
+		below, cur = cur, parent
 	}
-	t.kids[ref.ObjectNum] = kid
-	return kid
+	t.kids[ref.ObjectNum] = sp
+	return sp
+}
+
+// home returns the element a block anchored next to the content at sp goes
+// in, the kid of it the block goes next to, the zero reference for its start
+// when before is set and its end otherwise, and before as it then reads. A
+// root with one element keeps the blocks in it. A root with several puts a
+// block in the kid holding its anchor when that kid groups content (ISO
+// 32000-1, 14.8.4.2, Table 333), next to the kid of it on the way to the
+// anchor; else in the root's first Document, at the start or the end by
+// whether the anchor's kid comes before or after it, since a root holds a
+// single Document and nothing beside it (ISO 14289-2, 8.2.5.2); and in the
+// root only when the root holds no Document.
+func (t *untaggedTree) home(sp treeSpot, before bool) (container, kid ast.PdfIndirectRef, atBefore bool) {
+	if len(t.rootKids) == 0 {
+		return t.container, sp.kid, before
+	}
+	if sp.kid.ObjectNum != 0 && groupingRole(t.roles[sp.kid.ObjectNum]) {
+		return sp.kid, sp.sub, before
+	}
+	if t.document.ObjectNum == 0 {
+		return t.container, sp.kid, before
+	}
+	if sp.kid.ObjectNum == 0 {
+		return t.document, ast.PdfIndirectRef{}, false
+	}
+	for _, k := range t.rootKids {
+		switch k.ObjectNum {
+		case sp.kid.ObjectNum:
+			return t.document, ast.PdfIndirectRef{}, true
+		case t.document.ObjectNum:
+			return t.document, ast.PdfIndirectRef{}, false
+		}
+	}
+	return t.document, ast.PdfIndirectRef{}, false
+}
+
+// groupingRole reports whether role is a grouping element that holds
+// paragraphs (ISO 32000-1, 14.8.4.2; ISO 32000-2, 14.8.4.4).
+func groupingRole(role ast.PdfName) bool {
+	switch role {
+	case "Document", "DocumentFragment", "Part", "Art", "Sect", "Div":
+		return true
+	}
+	return false
 }
 
 // pageBoxCorners returns the corners of a page box, lower left first, or zeros
