@@ -187,6 +187,9 @@ func (p *pageWriter) fragments(ctx context.Context, content []Fragment, opacity 
 		if err := p.step(ctx); err != nil {
 			return err
 		}
+		if err := p.measure(ctx, f); err != nil {
+			return err
+		}
 		var err error
 		switch f := f.(type) {
 		case *Text:

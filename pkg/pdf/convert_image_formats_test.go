@@ -440,25 +440,25 @@ var imageSameBytes = []struct {
 	data func() []byte
 	want string
 }{
-	{"png", func() []byte { return encodePNGBytes(testPicture(31, 17)) }, "0ab3aa2d925a5d5a4ef7b8a629a663ade41e4376dbaee5531c84686632b23e9f"},
+	{"png", func() []byte { return encodePNGBytes(testPicture(31, 17)) }, "9b706a802b7eca145b253b622bfff2fb405dca30330b87f20b5210c9925e293c"},
 	{"jpeg", func() []byte {
 		return imagetest.JPEG(testPicture(31, 17), imagetest.JPEGOptions{Components: 3, EXIF: imagetest.EXIF(imagetest.EXIFOptions{Orientation: 6})})
-	}, "344a6e4cad9faf30eba9d7170dddce1e91ea186f0ea69ada8fc5f50335e75c50"},
-	{"gif", func() []byte { return imagetest.AnimatedGIF() }, "f3385cbb063b8ffd10e0a6f9394a36e5523237a9479c040746df36ca6920bb9e"},
+	}, "6284c5b73eb478613187bee218d1c5098863b20f7ff08106e3fba9b098afd8b3"},
+	{"gif", func() []byte { return imagetest.AnimatedGIF() }, "b008937203c136397f9f65625178ee287bdc0747099efb69e6ebf317f690f8f5"},
 	{"webp", func() []byte {
 		return imagetest.RIFFWebP(imagetest.Chunk{FourCC: "VP8 ", Body: imagetest.VP8(testPicture(31, 17))})
-	}, "0cca5fc32137ebae80817d84695a1f9f909d0a34e92d368116b71790646eaa1d"},
-	{"bmp", func() []byte { return imagetest.BMP(testPicture(31, 17), 32, 300) }, "f6d4b56262d7d7171d2b1a6d45b7c3b46c26865a8bb44cc3ac800891d8435987"},
+	}, "850360adce458fe5c1a14b1c5cd7c4c7a2b94d4b5f03f4d45330aee2cec08664"},
+	{"bmp", func() []byte { return imagetest.BMP(testPicture(31, 17), 32, 300) }, "b252a92e6b79782323ffdc2e649e014884d943e45b44bc5563cb614c17b21333"},
 	{"tiff", func() []byte {
 		return imagetest.TIFF([]imagetest.TIFFPage{{Image: testPicture(31, 17), Compression: imagetest.TIFFLZW}, {Image: testPicture(9, 9), Compression: imagetest.TIFFDeflate}}, nil)
-	}, "95162b8d5a8222749a50ac82eaf0605d1a446c32a0fae1613ecb8020689e8259"},
-	{"jpeg 2000", func() []byte { return imagetest.JPX(testPicture(31, 17), imagetest.JPXOptions{}) }, "3cf5e1409540b2a598458a901ec7b59cb3473cfa1f84b0a8ec767d29a211b0f3"},
+	}, "f87f11222e8450441a0caf1a6fa3f08c8272805452f66f81211e53b006cdb1cf"},
+	{"jpeg 2000", func() []byte { return imagetest.JPX(testPicture(31, 17), imagetest.JPXOptions{}) }, "61a26141e8723b7af22b8a08e145bec263791ffb1f19f6af4d8ca0108b201f8e"},
 	{"ico", func() []byte {
 		return imagetest.ICO(imagetest.ICOImage{Width: 16, Height: 16, Bits: 32, Data: imagetest.DIB(testPicture(16, 16), 32)})
-	}, "49844b2266a093af58ffcb88036d11c45446373375d5584729105930d1326cc7"},
+	}, "4e4175c377d2fdb78251b06d1ef0d9198efbd0f7c0a986179347b6d889e9b96c"},
 	{"svg", func() []byte {
 		return []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60"><rect x="5" y="5" width="50" height="30" fill="#c33"/><text x="10" y="55" font-family="Liberation Sans" font-size="12">Pinned</text></svg>`)
-	}, "afccf3dc0944c7eff343c39a2601a96de1d6ea3ec956c41026807f1dd7204700"},
+	}, "7f92c731ee6b80455d5aa5e92c13173916046ef5ceccc29f54551114e29735aa"},
 }
 
 func encodePNGBytes(img image.Image) []byte {

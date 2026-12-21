@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -403,6 +404,57 @@ func TestStructureReadsContentInOrder(t *testing.T) {
 	// The text, in one sequence, comes first in the content stream.
 	if strings.Count(out, "/P <</MCID") != 2 {
 		t.Errorf("want two sequences, the float's and the text's:\n%s", out)
+	}
+}
+
+// TestWriteLayoutBBox pins the BBox layout attribute of a Figure and a
+// Table, the rectangle in default user space that encloses what they and
+// their descendants paint (ISO 32000-1, 14.8.5.4.3, Table 344; ISO
+// 14289-2, 8.2.5.29), under the transform of the groups around it, and
+// none for a Table whose content runs over two pages, which the attribute
+// does not describe, nor for a P.
+func TestWriteLayoutBBox(t *testing.T) {
+	t.Parallel()
+	fig := &typeset.StructElem{Role: "Figure", Alt: "A square"}
+	td := &typeset.StructElem{Role: "TD"}
+	cellP := &typeset.StructElem{Role: "P"}
+	td.Kids = []*typeset.StructElem{cellP}
+	tbl := &typeset.StructElem{Role: "Table", Kids: []*typeset.StructElem{{Role: "TR", Kids: []*typeset.StructElem{td}}}}
+	td2 := &typeset.StructElem{Role: "TD"}
+	split := &typeset.StructElem{Role: "Table", Kids: []*typeset.StructElem{{Role: "TR", Kids: []*typeset.StructElem{td2}}}}
+	p := &typeset.StructElem{Role: "P"}
+	square := &typeset.Path{Ops: []typeset.PathOp{
+		{Kind: typeset.MoveTo, P: [3]typeset.Point{{X: 0, Y: 0}}}, {Kind: typeset.LineTo, P: [3]typeset.Point{{X: 50, Y: 0}}},
+		{Kind: typeset.LineTo, P: [3]typeset.Point{{X: 50, Y: 20}}}, {Kind: typeset.ClosePath},
+	}, Fill: &typeset.Fill{Color: typeset.Black}, Parent: fig}
+	moved := &typeset.Group{Transform: typeset.Matrix{A: 1, D: 1, E: 100, F: 200}, Opacity: 1, Content: []typeset.Fragment{square}}
+	border := &typeset.Path{Ops: []typeset.PathOp{
+		{Kind: typeset.MoveTo, P: [3]typeset.Point{{X: 300, Y: 100}}}, {Kind: typeset.LineTo, P: [3]typeset.Point{{X: 400, Y: 100}}},
+	}, Stroke: &typeset.Stroke{Color: typeset.Black, Width: 2}, Parent: td}
+	cell := run(t, sans, 12, typeset.Point{X: 310, Y: 130}, "cell")
+	cell.Parent = cellP
+	text := run(t, sans, 12, typeset.Point{X: 40, Y: 60}, "text")
+	text.Parent = p
+	first := run(t, sans, 12, typeset.Point{X: 40, Y: 700}, "one")
+	first.Parent = td2
+	second := run(t, sans, 12, typeset.Point{X: 40, Y: 60}, "two")
+	second.Parent = td2
+	doc := &typeset.Document{
+		Metadata:  typeset.Metadata{Title: "Boxes", Lang: "en-US"},
+		Structure: &typeset.StructElem{Role: "Document", Lang: "en-US", Kids: []*typeset.StructElem{p, fig, tbl, split}},
+		Pages:     []*typeset.Page{letter(text, moved, border, cell, first), letter(second)},
+	}
+	out := string(write(t, doc))
+	boxes := regexp.MustCompile(`/BBox \[([^\]]*)\] /O /Layout`).FindAllStringSubmatch(out, -1)
+	if len(boxes) != 2 {
+		t.Fatalf("%d BBox attributes, want the Figure's and the one-page Table's: %q", len(boxes), boxes)
+	}
+	if got := boxes[0][1]; got != "100 572 150 592" {
+		t.Errorf("Figure BBox [%s], want [100 572 150 592]", got)
+	}
+	var x0, y0, x1, y1 float64
+	if _, err := fmt.Sscan(boxes[1][1], &x0, &y0, &x1, &y1); err != nil || x0 > 300 || x1 < 400 || y1 < 792-99 || y0 > 792-130 || y0 < 792-140 {
+		t.Errorf("Table BBox [%s], want the border and the cell's text", boxes[1][1])
 	}
 }
 

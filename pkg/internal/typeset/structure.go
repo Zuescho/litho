@@ -100,6 +100,11 @@ type structState struct {
 	// opened; those with marked content take /StructParents keys after
 	// the annotations'.
 	forms []formMarks
+	// boxes holds, per element, the box its own content paints and the
+	// page it paints it on (see [pageWriter.measure]), which
+	// [structState.write] gathers into the BBox of a Figure, a Formula and
+	// a Table.
+	boxes map[*StructElem]elemBox
 	// refers lists, per element, the elements its links lead to, in the
 	// order the links are written: a PDF 2.0 file names them in its /Ref.
 	// A destination's element is read through its pointer, so it may
@@ -323,6 +328,8 @@ func (st *structState) write(ctx context.Context, w *docWriter, v Version) error
 	}
 	written := map[string]bool{}
 	at, marks := st.marked()
+	boxes := st.bboxes()
+	st.boxes = nil
 	// The elements and the parent tree are written with their numbers in
 	// the file, each reference made once: a tree of a cell a page element
 	// is too large to copy as [docWriter.final] renumbers the rest.
@@ -388,6 +395,10 @@ func (st *structState) write(ctx context.Context, w *docWriter, v Version) error
 		widget := slices.ContainsFunc(items, func(it structItem) bool { return it.annot.ObjectNum != 0 })
 		if a := attributes(e, role, v, widget); a != nil {
 			dict["A"] = a
+		} else if bboxRoles[e.Role] && boxes != nil {
+			if a := layoutBBox(boxes[i]); a != nil {
+				dict["A"] = a
+			}
 		}
 		kids := make(ast.PdfArray, 0, len(items)+len(e.Kids))
 		if len(items) > 0 {
