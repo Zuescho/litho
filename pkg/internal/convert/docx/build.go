@@ -1552,6 +1552,9 @@ type inlineSink struct {
 	// runRTL holds whether each element of a run [inlineSink.markRun]
 	// marked reads right to left.
 	runRTL map[*layout.Node]bool
+	// markCall is the Link of a note reference whose mark is the run
+	// after it, which [inlineSink.add] makes the Link.
+	markCall *layout.Node
 }
 
 // segment is one piece of a paragraph between page breaks.
@@ -1573,6 +1576,16 @@ type linkFrame struct {
 
 // add appends n to the open hyperlink, else the current segment.
 func (k *inlineSink) add(n *layout.Node) {
+	if call := k.markCall; call != nil {
+		k.markCall = nil
+		if n.Kind == layout.Element && n.Role == "" && n.ID == "" && n.Href == "" && n.Footnote == nil && office.HasText(n.Children) {
+			// The mark's run becomes the Link, in its own style: a
+			// Link around it would raise a superscript mark twice.
+			n.Role, n.ID, n.Href, n.Footnote = call.Role, call.ID, call.Href, call.Footnote
+		} else {
+			k.add(call)
+		}
+	}
 	if k.changed {
 		n.ChangeBar = true
 	}
@@ -1775,6 +1788,10 @@ func (k *inlineSink) addComment(f *linkFrame) {
 // finish closes the open hyperlinks and returns the segments, at least
 // one.
 func (k *inlineSink) finish() []*segment {
+	if call := k.markCall; call != nil {
+		k.markCall = nil
+		k.add(call)
+	}
 	k.closeFrom(0)
 	if len(k.segs) == 0 {
 		k.segs = append(k.segs, &segment{})

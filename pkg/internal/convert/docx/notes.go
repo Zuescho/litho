@@ -122,7 +122,7 @@ const maxNoteBuilds = 16
 // call with the note's number, and the note's body, laid out in the
 // footnote area of the call's page for a footnote, at the end of the
 // document for an endnote. A customMarkFollows reference draws no number:
-// the text after it is the mark.
+// the text after it is the mark, which its Link holds.
 func (d *document) noteCall(s *story, c *ooxml.Element, st *css.Style, sink *inlineSink) {
 	foot := c.Local == "footnoteReference"
 	notes, part := d.endnotes, d.endnotesPart
@@ -174,6 +174,12 @@ func (d *document) noteCall(s *story, c *ooxml.Element, st *css.Style, sink *inl
 		call.Footnote = noteBody
 	} else {
 		d.endnoteBodies = append(d.endnoteBodies, noteBody)
+	}
+	if mark == "" && !sink.inFrame() {
+		// The mark is the text after the reference: it is the Link's
+		// text, so that the note follows its mark in reading order.
+		sink.markCall = call
+		return
 	}
 	if len(call.Children) == 0 && !foot {
 		return

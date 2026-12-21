@@ -58,6 +58,25 @@ func TestNotes(t *testing.T) {
 	}
 }
 
+// TestNotes_CustomMarkIsTheLink reads a customMarkFollows reference's mark,
+// the text after it, as its Link's text, so that the note follows its mark
+// in reading order and the link has text (ISO 14289-1, 7.18.5).
+func TestNotes_CustomMarkIsTheLink(t *testing.T) {
+	t.Parallel()
+	notes := `<w:footnotes ` + nsDecl + `><w:footnote w:id="1"><w:p><w:r><w:t>* Custom note</w:t></w:r></w:p></w:footnote></w:footnotes>`
+	body := `<w:p><w:r><w:t>Text</w:t></w:r><w:r><w:footnoteReference w:customMarkFollows="1" w:id="1"/></w:r>` +
+		`<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:t>*</w:t></w:r><w:r><w:t xml:space="preserve"> after</w:t></w:r></w:p>`
+	extra := map[string]string{"word/footnotes.xml": notes}
+	b := build(t, body, extra)
+	calls := find(b.root, func(n *layout.Node) bool { return n.Footnote != nil })
+	if len(calls) != 1 || calls[0].Role != "Link" || textOf(calls[0]) != "*" {
+		t.Fatalf("calls %d, want one Link holding the mark", len(calls))
+	}
+	if b := calls[0].Footnote; b == nil || b.Role != "Note" || !strings.Contains(textOf(b), "Custom note") {
+		t.Error("the Link does not carry its note")
+	}
+}
+
 // TestNotes_EndnotesAtSectionEnd prints a section's endnotes after its
 // text under pos sectEnd, those of a section of noEndnote with the next
 // section's, and every endnote at the document's end otherwise (see
