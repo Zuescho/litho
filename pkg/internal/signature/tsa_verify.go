@@ -158,7 +158,7 @@ func verifyTimestampToken(token []byte, checkImprint func(hash crypto.Hash, impr
 
 	var certs []*x509.Certificate
 	if len(sd.Certificates.Bytes) > 0 {
-		if certs, err = x509.ParseCertificates(sd.Certificates.Bytes); err != nil {
+		if certs, err = parseCertificates(sd.Certificates.Bytes); err != nil {
 			return nil, fmt.Errorf("%w: the token's certificates: %v", ErrSignatureMalformed, err)
 		}
 	}

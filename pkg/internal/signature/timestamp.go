@@ -64,7 +64,7 @@ func parseTimestampToken(der []byte) (*timestampResult, error) {
 
 	// Extract the TSA certificate if embedded.
 	if len(sd.Certificates.Bytes) > 0 {
-		certs, err := x509.ParseCertificates(sd.Certificates.Bytes)
+		certs, err := parseCertificates(sd.Certificates.Bytes)
 		if err == nil && len(certs) > 0 {
 			result.SignerCert = certs[0]
 			result.IssuerCN = certs[0].Subject.CommonName

@@ -193,7 +193,7 @@ func ocspResponder(basic basicOCSPResponseASN1, data responseDataASN1, issuer *x
 		var raws []asn1.RawValue
 		if _, err := asn1.Unmarshal(basic.Certs.FullBytes, &raws); err == nil {
 			for _, raw := range raws {
-				if c, err := x509.ParseCertificate(raw.FullBytes); err == nil {
+				if c, err := parseCertificate(raw.FullBytes); err == nil {
 					candidates = append(candidates, c)
 				}
 			}

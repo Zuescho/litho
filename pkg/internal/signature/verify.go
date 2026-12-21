@@ -61,12 +61,12 @@ func parsePKCS7Certificates(der []byte) ([]*x509.Certificate, error) {
 	}
 
 	// The certificates field is a SET OF Certificate (implicit tag 0).
-	// Each certificate is a SEQUENCE that x509.ParseCertificate can handle.
+	// Each certificate is a SEQUENCE that parseCertificate can handle.
 	if len(sd.Certificates.Bytes) == 0 {
 		return nil, fmt.Errorf("no certificates found in PKCS#7 block")
 	}
 
-	return x509.ParseCertificates(sd.Certificates.Bytes)
+	return parseCertificates(sd.Certificates.Bytes)
 }
 
 // parsePDFDate parses a PDF date string (D:YYYYMMDDHHmmSSOHH'mm') into a time.Time.

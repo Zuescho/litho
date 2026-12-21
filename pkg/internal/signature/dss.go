@@ -147,7 +147,7 @@ func resolveDSSStreamArray(ctx context.Context, doc *document.Document, dict ast
 func parseDSSCerts(ctx context.Context, doc *document.Document, dict ast.PdfDict) []*x509.Certificate {
 	var certs []*x509.Certificate
 	for _, data := range resolveDSSStreamArray(ctx, doc, dict, "Certs", "Cert") {
-		cert, err := x509.ParseCertificate(data)
+		cert, err := parseCertificate(data)
 		if err == nil {
 			certs = append(certs, cert)
 		}
@@ -290,7 +290,7 @@ func parseOCSPResponse(der []byte) (ocspBasicResponse, error) {
 
 	// Extract signer certificates if present.
 	if len(basicResp.Certs.Bytes) > 0 {
-		certs, err := x509.ParseCertificates(basicResp.Certs.Bytes)
+		certs, err := parseCertificates(basicResp.Certs.Bytes)
 		if err == nil {
 			result.SignerCerts = certs
 		}

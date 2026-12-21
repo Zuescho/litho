@@ -85,7 +85,7 @@ func CollectValidationData(ctx context.Context, der []byte, supplied *Validation
 	}
 	if supplied != nil {
 		for i, raw := range supplied.Certs {
-			c, err := x509.ParseCertificate(raw)
+			c, err := parseCertificate(raw)
 			if err != nil {
 				return nil, fmt.Errorf("%w: supplied certificate %d: %v", ErrValidationData, i+1, err)
 			}
@@ -173,7 +173,7 @@ func findIssuer(ctx context.Context, cert *x509.Certificate, pool *[]*x509.Certi
 			}
 			// RFC 5280, 4.2.2.1: one DER certificate, or a certs-only CMS
 			// message.
-			found, err := x509.ParseCertificates(body)
+			found, err := parseCertificates(body)
 			if err != nil {
 				if found, err = parsePKCS7Certificates(body); err != nil {
 					errs = append(errs, fmt.Errorf("the answer of %s holds no certificate", redacted(u)))
