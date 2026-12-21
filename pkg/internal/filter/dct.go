@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"image/color"
 	"image/jpeg"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
@@ -75,6 +76,22 @@ func dctStatedHeight(dict ast.PdfDict) int {
 func decodeDCT(ctx context.Context, data []byte, parms, dict ast.PdfDict, maxSamples int64) ([]byte, error) {
 	if len(data) == 0 {
 		return nil, fmt.Errorf("dct decode: empty input")
+	}
+
+	// image/jpeg allocates the frame its header states before it reads a
+	// scan: a frame past maxSamples is refused first, as the lenient
+	// decoder refuses it.
+	if cfg, cerr := jpeg.DecodeConfig(bytes.NewReader(data)); cerr == nil {
+		n := int64(3)
+		switch cfg.ColorModel {
+		case color.GrayModel:
+			n = 1
+		case color.CMYKModel:
+			n = 4
+		}
+		if int64(cfg.Width)*int64(cfg.Height) > maxSamples/n {
+			return nil, fmt.Errorf("dct decode: %w: %dx%d image of %d components", dct.ErrLimit, cfg.Width, cfg.Height, n)
+		}
 	}
 
 	img, err := jpeg.Decode(bytes.NewReader(data))
