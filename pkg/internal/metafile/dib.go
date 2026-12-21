@@ -103,7 +103,7 @@ func parseDIB(bmi, bits []byte, usage uint32) (*dib, error) {
 				}
 				d.palette = append(d.palette, color.NRGBA{R: r.u8(o + 2), G: r.u8(o + 1), B: r.u8(o), A: 255})
 			}
-			off += n * entry
+			off += n * entry // fits int: n <= maxPalette (256) entries of <= 4 bytes
 		}
 	default:
 		return nil, fmt.Errorf("%w: a header of %d bytes", errBitmap, size)
@@ -206,13 +206,15 @@ func (d *dib) decode(ctx context.Context, alpha bool) (*image.NRGBA, error) {
 		if d.topDown {
 			oy = y
 		}
-		o := out.Pix[oy*out.Stride:]
+		o := out.Pix[oy*out.Stride:] // fits int: oy < d.h: oy*Stride < len(out.Pix) of the allocated image
 		for x := range d.w {
 			var c color.NRGBA
 			switch d.bpp {
 			case 1, 4, 8:
-				bit := x * d.bpp
-				v := int(row[bit/8]>>(8-d.bpp-bit%8)) & (1<<d.bpp - 1)
+				// By whole bytes of eight pixels: x*bpp passes a 32-bit
+				// int on a row of more than 2^28 pixels of 8 bits.
+				bit := x % 8 * d.bpp
+				v := int(row[x/8*d.bpp+bit/8]>>(8-d.bpp-bit%8)) & (1<<d.bpp - 1)
 				c = d.color(v)
 			case 16:
 				c = fromMasks(uint32(row[2*x])|uint32(row[2*x+1])<<8, masks)
