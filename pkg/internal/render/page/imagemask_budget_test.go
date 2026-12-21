@@ -1,10 +1,12 @@
 package page
 
 import (
+	"bytes"
 	"context"
 	"strings"
 	"testing"
 
+	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/models"
 )
 
@@ -187,5 +189,72 @@ func TestRenderReducesImagesPastImagePixels(t *testing.T) {
 			t.Errorf("%d pixels: %d images reduced, want %d", tc.pixels, report.ReducedImages, tc.reduced)
 		}
 		expect(t, c.Image(), 0, map[[2]int]rgb{{20, 50}: {}, {80, 50}: {255, 255, 255}})
+	}
+}
+
+// TestSharedKeepsReducedImages pins which renders [Shared] hands the reduced
+// reading of an image to: one of the same image, and one of the image
+// without the soft mask it was read with, which then keeps none. The image
+// read without its mask is read again with it, as is another size of it. A
+// render draws the same with the reading as without.
+func TestSharedKeepsReducedImages(t *testing.T) {
+	t.Parallel()
+	smask := ast.PdfIndirectRef{ObjectNum: 6}
+	masked := func() ast.PdfDict {
+		return ast.PdfDict{"Width": ast.PdfInt(400), "SMask": smask}
+	}
+	plain := ast.PdfDict{"Width": ast.PdfInt(400)}
+	key := reducedKey{num: 5, cols: 10, rows: 10, maxPixels: 100}
+	s := NewShared(0)
+	s.keepImage(key, masked(), ast.NewStream(ast.PdfDict{"Width": ast.PdfInt(10), "SMask": smask}, []byte("kept")))
+	if got, ok := s.reducedImage(key, masked()); !ok || got.Dict["SMask"] != smask {
+		t.Errorf("the same image: %v, %v", got.Dict, ok)
+	}
+	if got, ok := s.reducedImage(key, plain); !ok || got.Dict["SMask"] != nil || got.Dict["Width"] != ast.PdfInt(10) {
+		t.Errorf("the image without its soft mask: %v, %v", got.Dict, ok)
+	}
+	other := key
+	other.cols = 20
+	if _, ok := s.reducedImage(other, masked()); ok {
+		t.Error("another size of the image was handed the reading")
+	}
+	s.keepImage(other, plain, ast.NewStream(plain, []byte("kept")))
+	if _, ok := s.reducedImage(other, masked()); ok {
+		t.Error("the image with a soft mask was handed the reading without it")
+	}
+	big := reducedKey{num: 7}
+	s.keepImage(big, plain, ast.NewStream(plain, make([]byte, maxSharedImageBytes)))
+	if _, ok := s.reducedImage(big, plain); ok {
+		t.Error("a reading past the bound was kept")
+	}
+
+	f := fixture{
+		page:    "/Resources << /XObject << /Im 5 0 R >> >>",
+		content: "q 100 0 0 100 0 0 cm /Im Do Q",
+		objs: []string{
+			stream("/Type /XObject /Subtype /Image /Width 400 /Height 100 /ColorSpace /DeviceGray /BitsPerComponent 8 /SMask 6 0 R",
+				strings.Repeat(strings.Repeat("\x00", 200)+strings.Repeat("\xff", 200), 100)),
+			stream("/Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8", "\x80"),
+		},
+	}
+	doc, pg := open(t, f.bytes(), models.Limits{})
+	opts := f.options()
+	opts.ImagePixels = 10_000
+	alone, _, err := Render(context.Background(), doc, pg, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts.Shared = NewShared(0)
+	for range 2 {
+		c, report, err := Render(context.Background(), doc, pg, opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if report.ReducedImages != 1 || len(opts.Shared.images) != 1 {
+			t.Errorf("%d images reduced, %d kept, want 1 each", report.ReducedImages, len(opts.Shared.images))
+		}
+		if !bytes.Equal(c.Image().Pix, alone.Image().Pix) {
+			t.Error("the page draws otherwise with a shared reading")
+		}
 	}
 }

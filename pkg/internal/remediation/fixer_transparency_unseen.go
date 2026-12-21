@@ -27,6 +27,11 @@ const unseenLevels = 8
 // flattening wrote decodes to ten times that.
 const unseenImagePixels = 1 << 22
 
+// unseenSharedPixels bounds the glyph coverage the pages
+// [opaqueWhereUnseen] draws share, four bytes a pixel: that of a Letter page
+// at [unseenDPI], twice over.
+const unseenSharedPixels = 1 << 20
+
 // opaqueWhereUnseen sets opaque the transparency of the pages of entries, as
 // the aggressive [opaqueEntries] does, where doing so alters nothing a reader
 // sees, and returns how many properties it changed.
@@ -69,11 +74,12 @@ func opaqueWhereUnseen(ctx context.Context, alloc *writer.ObjAllocator, doc *doc
 	if len(opaque) != len(change.pages) {
 		return total, unreadBack(ctx, doc, fmt.Errorf("%d pages, %d once opaque", len(change.pages), len(opaque)))
 	}
+	shared := page.NewShared(unseenSharedPixels)
 	var unseen []int
 	for _, set := range change.sets {
 		alike := true
 		for _, i := range set {
-			if alike, err = drawsAlike(ctx, before, change.pages[i], after, opaque[i]); err != nil {
+			if alike, err = drawsAlike(ctx, before, change.pages[i], after, opaque[i], shared); err != nil {
 				return 0, err
 			}
 			if !alike {
@@ -157,12 +163,12 @@ func unreadBack(ctx context.Context, doc *document.Document, err error) error {
 // render within the render limits, or renders without something it holds: a
 // group past the pixel budget, an image or a glyph that does not read, a
 // form that does not parse. What the render lacks, another viewer may draw.
-func drawsAlike(ctx context.Context, docA *document.Document, a *document.Page, docB *document.Document, b *document.Page) (bool, error) {
-	ca, whole, err := drawWhole(ctx, docA, a)
+func drawsAlike(ctx context.Context, docA *document.Document, a *document.Page, docB *document.Document, b *document.Page, shared *page.Shared) (bool, error) {
+	ca, whole, err := drawWhole(ctx, docA, a, shared)
 	if err != nil || !whole {
 		return false, err
 	}
-	cb, whole, err := drawWhole(ctx, docB, b)
+	cb, whole, err := drawWhole(ctx, docB, b, shared)
 	if err != nil || !whole {
 		return false, err
 	}
@@ -180,8 +186,8 @@ func drawsAlike(ctx context.Context, docA *document.Document, a *document.Page, 
 // drawWhole draws pg over white paper at [unseenDPI] and returns its 8-bit
 // samples, and false when it does not render whole. The error is the
 // context's alone.
-func drawWhole(ctx context.Context, doc *document.Document, pg *document.Page) ([]byte, bool, error) {
-	c, report, err := page.Render(ctx, doc, pg, page.Options{DPI: unseenDPI, Background: [4]float32{1, 1, 1, 1}, ImagePixels: unseenImagePixels, StopOverBudget: true})
+func drawWhole(ctx context.Context, doc *document.Document, pg *document.Page, shared *page.Shared) ([]byte, bool, error) {
+	c, report, err := page.Render(ctx, doc, pg, page.Options{DPI: unseenDPI, Background: [4]float32{1, 1, 1, 1}, ImagePixels: unseenImagePixels, Shared: shared, StopOverBudget: true})
 	if err != nil {
 		return nil, false, ctx.Err()
 	}

@@ -139,8 +139,8 @@ type Options struct {
 	// marked ones keep theirs. A caller that reads a few pixels of a page
 	// costs the work of those pixels rather than the page's.
 	Within *surface.Mask
-	// Shared, when not nil, holds what the renders of one page that pass it
-	// compute alike ([Shared]), so each is computed once.
+	// Shared, when not nil, holds what the renders that pass it compute alike
+	// ([Shared]), so each is computed once.
 	Shared *Shared
 	// Pool, when not nil, provides the pixels of the page group
 	// ([surface.Pool]): a caller that draws page after page releases the

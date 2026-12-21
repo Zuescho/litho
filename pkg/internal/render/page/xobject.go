@@ -62,7 +62,8 @@ func (r *renderer) do(s *scope, op content.Operation) error {
 		if r.omits(models.RenderImages) {
 			return nil
 		}
-		return r.image(s, name, stream)
+		ref, _ := obj.(ast.PdfIndirectRef)
+		return r.image(s, name, ref, stream)
 	case "Form":
 		ref, _ := obj.(ast.PdfIndirectRef)
 		return r.form(s, ref, stream)
@@ -298,7 +299,7 @@ func (r *renderer) group(ops []content.Operation, resources ast.PdfDict, base ge
 // and by the soft mask of the graphics state, the two multiplied (11.6.5.3,
 // 11.6.4.3). An image mask (8.9.6.2) paints the fill colour through its
 // samples.
-func (r *renderer) image(s *scope, name ast.PdfName, stream ast.PdfStream) error {
+func (r *renderer) image(s *scope, name ast.PdfName, ref ast.PdfIndirectRef, stream ast.PdfStream) error {
 	c := r.clip()
 	if c.empty() {
 		return nil
@@ -364,7 +365,7 @@ func (r *renderer) image(s *scope, name ast.PdfName, stream ast.PdfStream) error
 	if r.imagePixels > 0 {
 		maxPixels = min(maxPixels, r.imagePixels)
 	}
-	if reduced, ok, err := pdfimage.ReduceImageAt(r.ctx, r.doc, name, stream, cols, rows, maxPixels); err == nil && ok {
+	if reduced, ok, err := r.reduceImage(name, ref, stream, cols, rows, maxPixels); err == nil && ok {
 		stream, dict = reduced, reduced.Dict
 		r.report.ReducedImages++
 	}
@@ -424,6 +425,23 @@ func (r *renderer) image(s *scope, name ast.PdfName, stream ast.PdfStream) error
 		}
 		return imgpaint.Draw(r.ctx, v.canvas, img, masks, p)
 	}))
+}
+
+// reduceImage is [pdfimage.ReduceImageAt] for stream, the object ref names,
+// read once across the renders sharing [Options.Shared].
+func (r *renderer) reduceImage(name ast.PdfName, ref ast.PdfIndirectRef, stream ast.PdfStream, cols, rows int, maxPixels int64) (ast.PdfStream, bool, error) {
+	key := reducedKey{num: ref.ObjectNum, cols: cols, rows: rows, maxPixels: maxPixels}
+	keep := r.shared != nil && ref.ObjectNum > 0
+	if keep {
+		if reduced, ok := r.shared.reducedImage(key, stream.Dict); ok {
+			return reduced, true, nil
+		}
+	}
+	reduced, ok, err := pdfimage.ReduceImageAt(r.ctx, r.doc, name, stream, cols, rows, maxPixels)
+	if keep && ok && err == nil {
+		r.shared.keepImage(key, stream.Dict, reduced)
+	}
+	return reduced, ok, err
 }
 
 // imageFailed returns err when it ends the render, and otherwise skips the

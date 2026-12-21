@@ -62,7 +62,7 @@ func (r *renderer) inlineImage(s *scope, op content.Operation) error {
 		r.report.SkippedImages++
 		return nil
 	}
-	return r.image(s, inlineImageName, ast.NewStream(dict, []byte(data)))
+	return r.image(s, inlineImageName, ast.PdfIndirectRef{}, ast.NewStream(dict, []byte(data)))
 }
 
 // inlineDict writes an inline image dictionary out as the image XObject
