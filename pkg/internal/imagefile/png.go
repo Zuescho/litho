@@ -11,6 +11,8 @@ import (
 	"image/color"
 	"image/png"
 	"io"
+	"math"
+	"strconv"
 	"unicode/utf8"
 
 	"github.com/gotenberg/litho/pkg/internal/limits"
@@ -203,15 +205,44 @@ func keptPNG(ctx context.Context, data []byte, m color.Model, p *profile) (*type
 	return src, ok, nil
 }
 
+// pngConfig returns the size and colour model of the PNG file data as
+// png.DecodeConfig reads them. For a header whose pixels, or eight bytes
+// a pixel of them, pass int, which image/png refuses as a dimension
+// overflow where int is 32 bits and reads where it is 64, it returns the
+// size the IHDR chunk states and pastInt: the caller's pixel cap then
+// speaks first, as it does on every platform, and the colour model, which
+// a picture that large never reaches, is NRGBA.
+func pngConfig(data []byte) (cfg image.Config, pastInt bool, err error) {
+	cfg, err = png.DecodeConfig(bytes.NewReader(data))
+	if err == nil || err.Error() != png.UnsupportedError("dimension overflow").Error() {
+		return cfg, false, err
+	}
+	// The signature, then the IHDR chunk's length and type (PNG 3rd
+	// edition, 5.2 and 11.2.1), which image/png has read before it refused.
+	if len(data) < 24 || string(data[12:16]) != "IHDR" {
+		return cfg, false, err
+	}
+	w, h := int64(binary.BigEndian.Uint32(data[16:])), int64(binary.BigEndian.Uint32(data[20:]))
+	if w <= 0 || h <= 0 || w > math.MaxInt32 || h > math.MaxInt32 {
+		return cfg, false, err
+	}
+	return image.Config{Width: int(w), Height: int(h), ColorModel: color.NRGBAModel}, true, nil // fits int: each at most MaxInt32, checked above
+}
+
 // readPNG decodes a PNG picture whose chunks state m. Without an iCCP
 // chunk, its colours are sRGB (PNG 3rd edition, 4.3 and 11.3.2.5) and
 // are written as DeviceRGB or DeviceGray; gAMA and cHRM are not applied.
 func readPNG(ctx context.Context, data []byte, m pngMeta, o *Options) (*Picture, error) {
-	cfg, err := png.DecodeConfig(bytes.NewReader(data))
+	cfg, pastInt, err := pngConfig(data)
 	if err != nil {
 		return nil, malformed("PNG header", err)
 	}
 	tooLarge := checkSize(ctx, cfg.Width, cfg.Height)
+	if tooLarge == nil && pastInt {
+		// Within the cap but past what image/png decodes on this
+		// platform: read by rows, as a picture past the cap is.
+		tooLarge = fmt.Errorf("%w: a PNG of %d by %d pixels is past what image/png decodes where int is %d bits", limits.ErrPictureTooLarge, cfg.Width, cfg.Height, strconv.IntSize)
+	}
 	if limits.Stops(tooLarge) || tooLarge != nil && !errors.Is(tooLarge, limits.ErrPictureTooLarge) {
 		return nil, tooLarge
 	}

@@ -20,8 +20,19 @@ import (
 // DecodeConfig returns the colour model and size of the picture data and
 // its format's name, as image.DecodeConfig does for the PNG, JPEG, GIF,
 // BMP, TIFF and WebP decoders it registers.
+//
+// A PNG header whose size image/png refuses as a dimension overflow where
+// int is 32 bits returns the size it states and an NRGBA colour model
+// ([pngConfig]), so that the caller's pixel cap, which refuses it, speaks
+// first on every platform.
 func DecodeConfig(data []byte) (image.Config, string, error) {
-	return image.DecodeConfig(bytes.NewReader(data))
+	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil && Sniff(data) == PNG {
+		if c, pastInt, _ := pngConfig(data); pastInt { // its error is image.DecodeConfig's, returned below
+			return c, "png", nil
+		}
+	}
+	return cfg, format, err
 }
 
 // Decode decodes the picture data as image.Decode does, through the
