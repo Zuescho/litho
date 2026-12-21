@@ -7,6 +7,7 @@ import (
 	"io"
 	"sync"
 
+	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/writer"
 	"github.com/gotenberg/litho/pkg/internal/limits"
 )
@@ -171,11 +172,13 @@ func (s *ImageSource) alphaReader() io.Reader {
 	return bytes.NewReader(s.Alpha)
 }
 
-// loader returns what a stream of the bytes data or blob reads: data from
-// memory when s keeps it there, else the blob from the store's file.
-func (s *ImageSource) loader(data []byte, blob func(*storedPicture) writer.Blob) func(context.Context) ([]byte, error) {
+// stream returns the stream with dict of the bytes data or blob: data from
+// memory when s keeps it there, else the blob from the store's file, which
+// the serializer copies to the output in pieces.
+func (s *ImageSource) stream(dict ast.PdfDict, data []byte, blob func(*storedPicture) writer.Blob) ast.PdfStream {
 	if s.stored == nil {
-		return func(context.Context) ([]byte, error) { return data, nil }
+		return ast.NewLazyStream(dict, func(context.Context) ([]byte, error) { return data, nil })
 	}
-	return blob(s.stored).Bytes
+	b := blob(s.stored)
+	return ast.NewLazyStreamReader(dict, b.Len(), b.Bytes, b.Reader)
 }

@@ -365,6 +365,9 @@ func serializeDict(ctx context.Context, w io.Writer, d ast.PdfDict) (int64, erro
 // "\r\nendstream". The /Length key in the dict is updated to match the
 // actual raw byte count.
 func serializeStream(ctx context.Context, w io.Writer, s ast.PdfStream) (int64, error) {
+	if r, ok := s.Reader(); ok {
+		return serializeStreamFrom(ctx, w, s.Dict, s.DataSize(), r)
+	}
 	data, err := s.Bytes(ctx)
 	if err != nil {
 		return 0, fmt.Errorf("reading stream bytes: %w", err)
@@ -395,6 +398,45 @@ func serializeStream(ctx context.Context, w io.Writer, s ast.PdfStream) (int64, 
 	total += int64(n)
 	if err != nil {
 		return total, err
+	}
+
+	n, err = io.WriteString(w, "\r\nendstream")
+	total += int64(n)
+	return total, err
+}
+
+// serializeStreamFrom writes a PDF stream whose size raw bytes r reads, as
+// [serializeStream] writes one: they are copied from r in pieces, never
+// held whole. It fails when r reads more or fewer bytes than size.
+func serializeStreamFrom(ctx context.Context, w io.Writer, d ast.PdfDict, size int64, r io.Reader) (int64, error) {
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+	dict := make(ast.PdfDict, len(d)+1)
+	maps.Copy(dict, d)
+	dict["Length"] = ast.PdfInt(size)
+
+	var total int64
+	n2, err := serializeDict(ctx, w, dict)
+	total += n2
+	if err != nil {
+		return total, err
+	}
+
+	n, err := io.WriteString(w, "\nstream\r\n")
+	total += int64(n)
+	if err != nil {
+		return total, err
+	}
+
+	// One byte past size tells a longer source from one of size bytes.
+	copied, err := io.Copy(w, io.LimitReader(r, size+1))
+	total += copied
+	if err != nil {
+		return total, fmt.Errorf("reading stream bytes: %w", err)
+	}
+	if copied != size {
+		return total, fmt.Errorf("reading stream bytes: %d bytes where %d were stated", copied, size)
 	}
 
 	n, err = io.WriteString(w, "\r\nendstream")

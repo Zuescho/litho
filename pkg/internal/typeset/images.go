@@ -484,7 +484,7 @@ func jpegXObject(src *ImageSource) (ast.PdfStream, error) {
 	if err != nil {
 		return ast.PdfStream{}, err
 	}
-	return ast.NewLazyStream(ast.PdfDict{
+	return src.stream(ast.PdfDict{
 		"Type":             ast.PdfName("XObject"),
 		"Subtype":          ast.PdfName("Image"),
 		"Width":            ast.PdfInt(cfg.Width),
@@ -492,7 +492,7 @@ func jpegXObject(src *ImageSource) (ast.PdfStream, error) {
 		"ColorSpace":       cs,
 		"BitsPerComponent": ast.PdfInt(8),
 		"Filter":           ast.PdfName("DCTDecode"),
-	}, src.loader(src.JPEG, func(st *storedPicture) writer.Blob { return st.jpeg })), nil
+	}, src.JPEG, func(st *storedPicture) writer.Blob { return st.jpeg }), nil
 }
 
 // jpegColorSpace maps the colour model image/jpeg reads from a frame's
@@ -529,25 +529,24 @@ func (w *docWriter) pictureXObject(src *ImageSource) ast.PdfStream {
 			"Filter":           ast.PdfName("FlateDecode"),
 		}
 	}
-	samples := src.loader(src.Samples, func(st *storedPicture) writer.Blob { return st.samples })
+	samples := func(st *storedPicture) writer.Blob { return st.samples }
 	if src.Gray {
 		gray := dict("DeviceGray")
 		if src.predicted {
 			gray["DecodeParms"] = predictorParms(src.Width, 1, 8)
 		}
-		return ast.NewLazyStream(gray, samples)
+		return src.stream(gray, src.Samples, samples)
 	}
 	main := dict("DeviceRGB")
 	if src.predicted {
 		main["DecodeParms"] = predictorParms(src.Width, 3, 8)
 	}
 	if src.hasAlpha() {
-		alpha := src.loader(src.Alpha, func(st *storedPicture) writer.Blob { return st.alpha })
-		mask := w.alloc.Alloc(ast.NewLazyStream(dict("DeviceGray"), alpha))
+		mask := w.alloc.Alloc(src.stream(dict("DeviceGray"), src.Alpha, func(st *storedPicture) writer.Blob { return st.alpha }))
 		w.shared[mask.ObjectNum] = true
 		main["SMask"] = mask
 	}
-	return ast.NewLazyStream(main, samples)
+	return src.stream(main, src.Samples, samples)
 }
 
 // NRGBAAt returns the pixel of img at (x, y) as color.NRGBAModel converts

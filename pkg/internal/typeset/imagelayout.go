@@ -404,11 +404,11 @@ func (w *docWriter) layoutXObject(src *ImageSource) (ast.PdfStream, error) {
 		// Table 89: BitsPerComponent is ignored for JPXDecode; the
 		// codestream states each component's depth.
 		dict["Filter"] = ast.PdfName("JPXDecode")
-		return ast.NewLazyStream(dict, src.loader(src.JPEG, func(st *storedPicture) writer.Blob { return st.jpeg })), nil
+		return src.stream(dict, src.JPEG, func(st *storedPicture) writer.Blob { return st.jpeg }), nil
 	case src.IsJPEG():
 		dict["BitsPerComponent"] = ast.PdfInt(8)
 		dict["Filter"] = ast.PdfName("DCTDecode")
-		return ast.NewLazyStream(dict, src.loader(src.JPEG, func(st *storedPicture) writer.Blob { return st.jpeg })), nil
+		return src.stream(dict, src.JPEG, func(st *storedPicture) writer.Blob { return st.jpeg }), nil
 	}
 	dict["BitsPerComponent"] = ast.PdfInt(l.BitsPerComponent)
 	dict["Filter"] = ast.PdfName("FlateDecode")
@@ -418,8 +418,7 @@ func (w *docWriter) layoutXObject(src *ImageSource) (ast.PdfStream, error) {
 	if t := l.Transparent; t != nil {
 		dict["Mask"] = ast.PdfArray{ast.PdfInt(t[0]), ast.PdfInt(t[1])}
 	} else if src.hasAlpha() {
-		alpha := src.loader(src.Alpha, func(st *storedPicture) writer.Blob { return st.alpha })
-		mask := w.alloc.Alloc(ast.NewLazyStream(ast.PdfDict{
+		mask := w.alloc.Alloc(src.stream(ast.PdfDict{
 			"Type":             ast.PdfName("XObject"),
 			"Subtype":          ast.PdfName("Image"),
 			"Width":            ast.PdfInt(src.Width),
@@ -427,11 +426,11 @@ func (w *docWriter) layoutXObject(src *ImageSource) (ast.PdfStream, error) {
 			"ColorSpace":       ast.PdfName("DeviceGray"),
 			"BitsPerComponent": ast.PdfInt(l.AlphaBits),
 			"Filter":           ast.PdfName("FlateDecode"),
-		}, alpha))
+		}, src.Alpha, func(st *storedPicture) writer.Blob { return st.alpha }))
 		w.shared[mask.ObjectNum] = true
 		dict["SMask"] = mask
 	}
-	return ast.NewLazyStream(dict, src.loader(src.Samples, func(st *storedPicture) writer.Blob { return st.samples })), nil
+	return src.stream(dict, src.Samples, func(st *storedPicture) writer.Blob { return st.samples }), nil
 }
 
 // layoutColorSpace returns the colour space l names: Indexed over its

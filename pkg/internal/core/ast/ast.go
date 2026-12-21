@@ -3,6 +3,7 @@ package ast
 import (
 	"context"
 	"fmt"
+	"io"
 	"sort"
 	"strings"
 )
@@ -155,9 +156,20 @@ type PdfStream struct {
 	Dict PdfDict
 	open func(context.Context) ([]byte, error) // lazy loader, returns raw (possibly encrypted) stream bytes
 	size int64                                 // raw bytes the loader returns, see [PdfStream.DataSize]
+	// more holds the other ways of reading the bytes, nil for most streams:
+	// a stream is boxed in every object that holds it, and stays a word
+	// smaller without them.
+	more *streamReads
+}
+
+// streamReads holds a stream's other ways of reading its bytes.
+type streamReads struct {
 	// unkept returns what open returns and keeps nothing new, nil when open
 	// keeps nothing itself; see [PdfStream.UnkeptLoader].
 	unkept func(context.Context) ([]byte, error)
+	// reader returns a reader of the size bytes open returns, nil for a
+	// stream read whole; see [PdfStream.Reader].
+	reader func() io.Reader
 }
 
 // NewStream creates a [PdfStream] with pre-loaded data. Use this in tests and
@@ -189,7 +201,25 @@ func NewLazyStreamSized(dict PdfDict, size int64, loader func(context.Context) (
 // and keeps none it has not kept already: what [PdfStream.UnkeptLoader]
 // returns.
 func NewLazyStreamKept(dict PdfDict, size int64, loader, unkept func(context.Context) ([]byte, error)) PdfStream {
-	return PdfStream{Dict: dict, open: loader, size: size, unkept: unkept}
+	return PdfStream{Dict: dict, open: loader, size: size, more: &streamReads{unkept: unkept}}
+}
+
+// NewLazyStreamReader is [NewLazyStreamSized] for bytes that can also be
+// read in pieces: reader returns a reader of the size bytes loader returns,
+// which [PdfStream.Reader] hands to a caller that copies them without
+// holding them whole.
+func NewLazyStreamReader(dict PdfDict, size int64, loader func(context.Context) ([]byte, error), reader func() io.Reader) PdfStream {
+	return PdfStream{Dict: dict, open: loader, size: size, more: &streamReads{reader: reader}}
+}
+
+// Reader returns a reader of the stream's raw bytes, the [PdfStream.DataSize]
+// bytes [PdfStream.Bytes] returns, and true for a stream made by
+// [NewLazyStreamReader]; false for any other, which is read whole.
+func (s PdfStream) Reader() (io.Reader, bool) {
+	if s.more == nil || s.more.reader == nil {
+		return nil, false
+	}
+	return s.more.reader(), true
 }
 
 // UnkeptLoader returns a loader of the stream's raw bytes, the bytes
@@ -199,8 +229,8 @@ func NewLazyStreamKept(dict PdfDict, size int64, loader, unkept func(context.Con
 // that loads through it holds no more than the copied stream does, however
 // long the copy lives.
 func (s PdfStream) UnkeptLoader() func(context.Context) ([]byte, error) {
-	if s.unkept != nil {
-		return s.unkept
+	if s.more != nil && s.more.unkept != nil {
+		return s.more.unkept
 	}
 	return s.Bytes
 }

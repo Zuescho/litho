@@ -38,14 +38,15 @@ func NewSpool(dir string) *Spool {
 // Stream writes data to the spool's file and returns a stream with dict
 // whose bytes read data back from the file. data is not kept: the caller
 // may drop it. The returned stream reads the file on every call to its
-// Bytes, and keeps nothing, so the bytes live only while the serializer
-// writes them. It fails when the file cannot be created or written.
+// Bytes, and keeps nothing, and its Reader reads the file in pieces, so
+// the serializer copies the bytes to the output without holding them
+// whole. It fails when the file cannot be created or written.
 func (s *Spool) Stream(dict ast.PdfDict, data []byte) (ast.PdfStream, error) {
 	b, err := s.Put(data)
 	if err != nil {
 		return ast.PdfStream{}, err
 	}
-	return ast.NewLazyStream(dict, b.Bytes), nil
+	return ast.NewLazyStreamReader(dict, b.n, b.Bytes, b.Reader), nil
 }
 
 // Put writes data to the spool's file and returns the blob that reads it
