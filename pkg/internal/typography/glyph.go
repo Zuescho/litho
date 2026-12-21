@@ -130,7 +130,7 @@ func processText(ctx context.Context, str ast.PdfString, font *Font, machine *gr
 			Chunk:         machine.Chunk,
 			MCID:          mcid,
 			Invisible:     textIsInvisible(state),
-			Hidden:        textIsClipped(state, x, y),
+			Hidden:        textIsClipped(state, ink),
 			Vertical:      font.WMode == 1,
 			Angle:         angle,
 			InkRight:      glyphsInkRight(state, font),
@@ -702,21 +702,28 @@ func colourIsWhite(colour graphics.Color) bool {
 	return false
 }
 
-// textIsClipped reports whether a glyph drawn at (x, y) falls outside the
-// clipping path the page put in force.
+// textIsClipped reports whether a glyph whose ink box is ink falls wholly
+// outside the clipping path the page put in force (ISO 32000-1, 8.5.4).
 //
 // It answers only when a W or W* operator took part: [graphics.NewMachine]
 // seeds the clipping path with the page box, so testing the bounds alone would
 // repeat what [models.TextElement.IsClipped] already says about the CropBox and
-// report every page as clipping its overflow. The glyph origin is the test
-// point; the CropBox test ([offPage]) reads the glyph's baseline segment
-// instead.
-func textIsClipped(state *graphics.State, x, y float64) bool {
+// report every page as clipping its overflow. A glyph the clip cuts shows the
+// part of it inside, so it is read, as the CropBox test ([offPage]) reads a
+// glyph whose baseline segment touches the page. The ink box holds the glyph's
+// origin, so a glyph whose origin lies inside the clip is never hidden.
+//
+// # Corpus evidence
+//
+//   - litho/xlsx options_paper_fit: a sheet fitted to a small paper sets each
+//     baseline under its cell's clip; the tops of the letters show, and no
+//     glyph's origin lies inside its clip, so the page read as empty.
+func textIsClipped(state *graphics.State, ink [4]float64) bool {
 	if !state.ClipApplied {
 		return false
 	}
 	clip := state.ClippingPath
-	return x < clip.MinX || x > clip.MaxX || y < clip.MinY || y > clip.MaxY
+	return ink[2] < clip.MinX || ink[0] > clip.MaxX || ink[3] < clip.MinY || ink[1] > clip.MaxY
 }
 
 // computeGlyphPageWidth returns the painted advance width of a glyph in

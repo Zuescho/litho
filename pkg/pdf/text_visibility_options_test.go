@@ -28,7 +28,7 @@ import (
 //
 // GAMMA is painted outside a clipping rectangle installed with "re W n".
 // typography.textIsClipped marks a glyph Hidden when a clip is in force and
-// the glyph origin falls outside its bounds, so the run sits at y=100 while
+// the glyph falls wholly outside its bounds, so the run sits at y=100 while
 // the clip admits only y>=600. Note the naming: this is the W/W*
 // graphics-state path, which the extractor calls Hidden and which
 // [WithClipPathText] reaches, NOT the CropBox clipping of [WithClippedText].
@@ -200,4 +200,34 @@ func TestExtractText_VisibilityOptionsWiring(t *testing.T) {
 			}
 		}
 	})
+}
+
+// TestExtractText_ReadsAGlyphTheClipCuts pins that a glyph whose origin lies
+// outside the clipping path but whose top shows inside it is read: the clip
+// admits y >= 600 and the baseline sits at 597, so the top of each 12-point
+// letter shows. A run wholly under the clip stays out.
+func TestExtractText_ReadsAGlyphTheClipCuts(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	const content = "q 0 600 612 192 re W n BT /F1 12 Tf 100 597 Td (DELTA) Tj ET " +
+		"BT /F1 12 Tf 100 580 Td (EPSILON) Tj ET Q\n"
+	data := buildPDF([]string{
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>",
+		fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(content), content),
+		"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+	})
+	r, err := Open(ctx, bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer r.Close()
+	got, err := r.ExtractText(ctx, 1)
+	if err != nil {
+		t.Fatalf("ExtractText: %v", err)
+	}
+	if !strings.Contains(got, "DELTA") || strings.Contains(got, "EPSILON") {
+		t.Errorf("ExtractText = %q, want DELTA, the run the clip cuts, and not EPSILON, the run under it", got)
+	}
 }

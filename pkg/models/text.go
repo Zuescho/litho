@@ -30,9 +30,9 @@ type TextElement struct {
 	// marked-content sequence that carries one, or -1 when the text sits in
 	// none.
 	MCID int `json:"mcid"`
-	// Hidden reports a glyph whose origin falls outside the clipping path the
-	// page set with W or W*. A page that sets none never marks an element
-	// hidden.
+	// Hidden reports a glyph that falls wholly outside the clipping path the
+	// page set with W or W*: no part of its ink box lies inside it. A page that
+	// sets none never marks an element hidden.
 	Hidden bool `json:"hidden,omitempty"`
 	// Invisible reports text drawn in rendering mode 3 or painted only in
 	// white (ISO 32000-1, 9.3.6, Table 106).
