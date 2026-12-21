@@ -12,10 +12,9 @@ import (
 )
 
 // ExtractImages scans a page's own resources for Image XObjects and returns
-// their metadata without decoding or saving pixel data. The OCR triage
-// heuristic uses it to quickly evaluate whether a page is a scanned image, which
-// is why it stays shallow: a scanned page states its image at the top level, and
-// descending would change which pages the heuristic sends to OCR.
+// their metadata without decoding or saving pixel data. It stays shallow: the
+// OCR hand-off uses it to look up an image the page's own content draws, whose
+// name belongs to the page's resources and not to a form's.
 //
 // Use [ExtractImagesRecursive] to answer "which images does this page show",
 // which includes the ones drawn through a form XObject.
@@ -95,7 +94,7 @@ func ExtractImages(ctx context.Context, doc *document.Document, page *document.P
 //
 // ISO 32000-1, 8.10.1 lets a page draw its content through a form XObject, and
 // producers put images there routinely. [ExtractImages] reports only the page's
-// own resources, which is what the OCR heuristic wants, so a caller listing a
+// own resources, so a caller listing a
 // page's images saw none of the nested ones.
 //
 // An annotation's normal appearance is a form XObject the page draws too

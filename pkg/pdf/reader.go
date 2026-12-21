@@ -104,11 +104,20 @@ func WithPassword(password string) OpenOption {
 // When set, [Reader.ExtractText] automatically hands off scanned image pages to the
 // OCR engine instead of returning [ErrRequiresOCR].
 //
+// A page is a scan when its own content shows no text and the images it draws
+// cover at least 50 % of its CropBox together: one image, the strips or tiles
+// of one, stencil masks and inline images alike. An image counts for the area
+// it paints on the page, whatever its size in pixels, so a logo on an empty
+// page is no scan, and neither is a page whose images are listed in its
+// resources and never drawn, hidden by a layer that is off, or outside the
+// CropBox. A page that a photograph or a drawing covers as much goes to the
+// engine too.
+//
 // A page that shows one image within the MaxImagePixels of [WithLimits]
 // hands the engine that image, decoded at its own size. A page of several
 // images, such as a scan stored as strips or tiles, or of one image past that
-// budget, hands it the page drawn whole at 300 dpi over white paper, or at
-// the lower resolution that fits MaxRenderPixels, as [Reader.RenderPage]
+// budget, or an inline image or one drawn by a form XObject, hands it the
+// page drawn whole at 300 dpi over white paper, or at the lower resolution that fits MaxRenderPixels, as [Reader.RenderPage]
 // draws it. A page whose drawing leaves an image out fails with
 // [ErrOCRFailed].
 //
@@ -1125,17 +1134,23 @@ func (r *Reader) extractText(ctx context.Context, pageNum int, parse pageOperati
 	)
 
 	// OCR triage: if the page's own content shows no text, check whether
-	// the page looks like a scanned image and either hand off to the OCR
-	// engine or return the sentinel error. The text annotations show over
+	// the images it draws cover it as a scan's do, and either hand off to the
+	// OCR engine or return the sentinel error. The text annotations show over
 	// the scan follows what the engine reads, as it follows the page's
 	// content; with no engine, a page whose annotations show text returns
 	// that text.
 	if !showsOwnText(shown) {
-		pageW, pageH := mediaBoxDimensions(targetPage.MediaBox)
-		images := pdfimage.ExtractImages(ctx, r.doc, targetPage)
-		if heuristics.RequiresOCR(nil, images, pageW, pageH) {
+		pictures, err := r.drawnPictures(ctx, targetPage, ops)
+		if err != nil {
+			return "", err
+		}
+		scan, err := heuristics.RequiresOCR(ctx, pictures, boxToRect(targetPage.ViewedBox()))
+		if err != nil {
+			return "", err
+		}
+		if scan {
 			if r.ocr != nil {
-				recognized, err := r.runOCR(ctx, targetPage, images, o.includeAnnotations)
+				recognized, err := r.runOCR(ctx, targetPage, pictures, o.includeAnnotations)
 				if err != nil {
 					return "", err
 				}

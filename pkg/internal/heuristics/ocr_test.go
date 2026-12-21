@@ -1,104 +1,116 @@
 package heuristics
 
 import (
+	"context"
+	"errors"
+	"math"
 	"testing"
 
-	"github.com/gotenberg/litho/pkg/models"
+	"github.com/gotenberg/litho/pkg/internal/graphics"
 )
 
-func TestRequiresOCR_NoTextLargeImage(t *testing.T) {
-	// Typical scanned page: 612x792 points (US Letter), no text,
-	// one 2550x3300 pixel image (300 DPI scan of US Letter).
-	images := []models.ImageMeta{
-		{Width: 2550, Height: 3300, ColorSpace: "DeviceRGB"},
+// letter is the crop box the tests cover: US Letter.
+var letter = [4]float64{0, 0, 612, 792}
+
+// placed is a picture ctm places on the page, clipped to the page alone.
+func placed(ctm ...float64) graphics.ImageBox {
+	b := graphics.ImageBox{
+		CTM:  [6]float64(ctm),
+		MinX: math.Inf(1), MinY: math.Inf(1), MaxX: math.Inf(-1), MaxY: math.Inf(-1),
+		Clip: graphics.BoundingBox{MaxX: 612, MaxY: 792},
 	}
-	if !RequiresOCR(nil, images, 612, 792) {
-		t.Error("expected RequiresOCR=true for scanned page")
+	for _, c := range [4][2]float64{{0, 0}, {1, 0}, {0, 1}, {1, 1}} {
+		x := float64(b.CTM[0]*c[0]) + float64(b.CTM[2]*c[1]) + b.CTM[4]
+		y := float64(b.CTM[1]*c[0]) + float64(b.CTM[3]*c[1]) + b.CTM[5]
+		b.MinX, b.MaxX = math.Min(b.MinX, x), math.Max(b.MaxX, x)
+		b.MinY, b.MaxY = math.Min(b.MinY, y), math.Max(b.MaxY, y)
+	}
+	return b
+}
+
+// tiled cuts w by h points at the page's origin into cols by rows pictures,
+// each short of its neighbours by gap.
+func tiled(w, h float64, cols, rows int, gap float64) []graphics.ImageBox {
+	var out []graphics.ImageBox
+	tw, th := w/float64(cols), h/float64(rows)
+	for r := range rows {
+		for c := range cols {
+			out = append(out, placed(tw-gap, 0, 0, th-gap, float64(c)*tw, float64(r)*th))
+		}
+	}
+	return out
+}
+
+func TestRequiresOCR(t *testing.T) {
+	t.Parallel()
+	with := func(b graphics.ImageBox, change func(*graphics.ImageBox)) []graphics.ImageBox {
+		change(&b)
+		return []graphics.ImageBox{b}
+	}
+	full := placed(612, 0, 0, 792, 0, 0)
+	for _, tc := range []struct {
+		name     string
+		pictures []graphics.ImageBox
+		crop     [4]float64
+		want     bool
+	}{
+		{"one image over the page", []graphics.ImageBox{full}, letter, true},
+		{"A4 on Letter", []graphics.ImageBox{placed(595, 0, 0, 842, 0, 0)}, letter, true},
+		{"flipped", []graphics.ImageBox{placed(-612, 0, 0, -792, 612, 792)}, letter, true},
+		{"turned a quarter", []graphics.ImageBox{placed(0, 792, -612, 0, 612, 0)}, letter, true},
+		{"strips", tiled(612, 792, 1, 33, 0), letter, true},
+		{"one row of samples a strip", tiled(612, 792, 1, 3300, 0), letter, true},
+		{"tiles a rounding apart", tiled(612, 792, 8, 100, 0.005), letter, true},
+		{"strips over just half of the page", tiled(612, 0.51*792, 1, 20, 0), letter, true},
+		{"strips over just less than half", tiled(612, 0.49*792, 1, 20, 0), letter, false},
+		{"tiles set apart", tiled(612, 792, 10, 10, 25), letter, false},
+		{"a scan with its margins trimmed, 60 %", []graphics.ImageBox{placed(474, 0, 0, 613.5, 69, 89)}, letter, true},
+		{"a logo of the page's proportions", []graphics.ImageBox{placed(61.2, 0, 0, 79.2, 270, 350)}, letter, false},
+		{"a third drawn many times", []graphics.ImageBox{placed(204, 0, 0, 792, 0, 0), placed(204, 0, 0, 792, 0, 0), placed(204, 0, 0, 792, 0, 0)}, letter, false},
+		{"a lozenge whose bounds are most of the page", []graphics.ImageBox{placed(270, 350, -270, 350, 306, 46)}, letter, false},
+		{"a scan set a degree askew", []graphics.ImageBox{placed(611.9, 10.7, -13.8, 791.9, 7, -5)}, letter, true},
+		{"beside the crop box", []graphics.ImageBox{placed(612, 0, 0, 792, 700, 0)}, letter, false},
+		{"over a crop box inside it", []graphics.ImageBox{placed(306, 0, 0, 396, 100, 100)}, [4]float64{400, 480, 110, 110}, true},
+		{"clipped to a corner", with(full, func(b *graphics.ImageBox) { b.Clip.MaxX = 100 }), letter, false},
+		{"hidden", with(full, func(b *graphics.ImageBox) { b.Hidden = true }), letter, false},
+		{"collapsed to a line", []graphics.ImageBox{placed(612, 792, 612, 792, 0, 0)}, letter, false},
+		{"not a number", []graphics.ImageBox{placed(math.NaN(), 0, 0, 792, 0, 0)}, letter, false},
+		{"infinite", []graphics.ImageBox{placed(math.Inf(1), 0, 0, math.Inf(1), 0, 0)}, letter, false},
+		{"no picture", nil, letter, false},
+		{"an empty crop box", []graphics.ImageBox{full}, [4]float64{}, false},
+		{"a crop box with no number", []graphics.ImageBox{full}, [4]float64{0, 0, math.NaN(), 792}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got, err := RequiresOCR(context.Background(), tc.pictures, tc.crop); err != nil || got != tc.want {
+				t.Errorf("RequiresOCR = %v, %v; want %v", got, err, tc.want)
+			}
+		})
 	}
 }
 
-func TestRequiresOCR_HasText(t *testing.T) {
-	elements := []models.TextElement{
-		{Text: "Hello World", X: 72, Y: 720, FontSize: 12},
-	}
-	images := []models.ImageMeta{
-		{Width: 2550, Height: 3300, ColorSpace: "DeviceRGB"},
-	}
-	if RequiresOCR(elements, images, 612, 792) {
-		t.Error("expected RequiresOCR=false when text is present")
-	}
-}
-
-func TestRequiresOCR_OnlyHiddenText(t *testing.T) {
-	// Page has text but it's all hidden (e.g., invisible OCR layer already
-	// present but the caller stripped it). No visible text → flag for OCR.
-	elements := []models.TextElement{
-		{Text: "ghost", Hidden: true},
-	}
-	images := []models.ImageMeta{
-		{Width: 2550, Height: 3300, ColorSpace: "DeviceRGB"},
-	}
-	if !RequiresOCR(elements, images, 612, 792) {
-		t.Error("expected RequiresOCR=true when all text is hidden")
+// TestRequiresOCR_StopsWithItsContext pins that a page of many pictures does
+// not outlive a cancelled call.
+func TestRequiresOCR_StopsWithItsContext(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := RequiresOCR(ctx, tiled(612, 792, 1, 33, 0), letter); !errors.Is(err, context.Canceled) {
+		t.Errorf("err = %v, want context.Canceled", err)
 	}
 }
 
-func TestRequiresOCR_SmallImage(t *testing.T) {
-	// Page has no text, but the image is a tiny logo, not a scan.
-	images := []models.ImageMeta{
-		{Width: 100, Height: 50, ColorSpace: "DeviceRGB"},
+// BenchmarkRequiresOCR measures the page that costs the most a picture: a
+// hundred thousand pictures over the same 49 % of the page, none of which
+// ends the count.
+func BenchmarkRequiresOCR(b *testing.B) {
+	pictures := make([]graphics.ImageBox, 100_000)
+	for i := range pictures {
+		pictures[i] = placed(612, 0, 0, 0.49*792, 0, 0)
 	}
-	if RequiresOCR(nil, images, 612, 792) {
-		t.Error("expected RequiresOCR=false for small image")
-	}
-}
-
-func TestRequiresOCR_NoImages(t *testing.T) {
-	if RequiresOCR(nil, nil, 612, 792) {
-		t.Error("expected RequiresOCR=false with no images")
-	}
-}
-
-func TestRequiresOCR_ZeroPageDimensions(t *testing.T) {
-	images := []models.ImageMeta{
-		{Width: 2550, Height: 3300},
-	}
-	if RequiresOCR(nil, images, 0, 0) {
-		t.Error("expected RequiresOCR=false for zero page dimensions")
-	}
-}
-
-func TestRequiresOCR_MultipleSmallImagesNotScanned(t *testing.T) {
-	// Multiple images that don't individually cover ≥80% of the page.
-	// These are decorative/partial images, not a scanned page.
-	images := []models.ImageMeta{
-		{Width: 1275, Height: 3300},
-		{Width: 1275, Height: 3300},
-	}
-	if RequiresOCR(nil, images, 612, 792) {
-		t.Error("expected RequiresOCR=false for images that don't individually fill the page")
-	}
-}
-
-func TestRequiresOCR_A4Scan(t *testing.T) {
-	// A4 page: 595x842 points, scanned at 200 DPI → ~1654x2339 pixels.
-	images := []models.ImageMeta{
-		{Width: 1654, Height: 2339, ColorSpace: "DeviceGray"},
-	}
-	if !RequiresOCR(nil, images, 595, 842) {
-		t.Error("expected RequiresOCR=true for A4 scan at 200 DPI")
-	}
-}
-
-func TestRequiresOCR_InvisibleText(t *testing.T) {
-	// Invisible text should not count as real text.
-	elements := []models.TextElement{
-		{Text: "invisible OCR layer", Invisible: true},
-	}
-	images := []models.ImageMeta{
-		{Width: 2550, Height: 3300},
-	}
-	if !RequiresOCR(elements, images, 612, 792) {
-		t.Error("expected RequiresOCR=true when only invisible text exists")
+	for b.Loop() {
+		if scan, err := RequiresOCR(context.Background(), pictures, letter); scan || err != nil {
+			b.Fatalf("a page covered at 49 %% is a scan: %v, %v", scan, err)
+		}
 	}
 }

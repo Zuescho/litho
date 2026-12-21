@@ -9,6 +9,8 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
+	"github.com/gotenberg/litho/pkg/internal/graphics"
+	"github.com/gotenberg/litho/pkg/internal/graphics/content"
 	pdfimage "github.com/gotenberg/litho/pkg/internal/graphics/image"
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/render/annot"
@@ -23,31 +25,60 @@ import (
 // [models.Limits.MaxRenderPixels].
 const ocrDPI = 300
 
-// runOCR hands the OCR engine what a scanned page shows. A page that lists
+// drawnPictures returns where the content of pg, parsed as ops, draws its
+// images: XObjects, inline images, and those of the form XObjects it draws.
+// An annotation's are left out, as its text is ([showsOwnText]). It walks the
+// operations again, so a caller asks only of a page that shows no text.
+func (r *Reader) drawnPictures(ctx context.Context, pg *document.Page, ops []content.Operation) ([]graphics.ImageBox, error) {
+	machine := graphics.NewMachine(boxToRect(pg.ViewedBox()))
+	machine.IgnoreTextOps = true
+	machine.RecordImageBoxes = true
+	if _, err := typography.ExtractElements(ctx, r.doc, machine, pg, ops); err != nil {
+		return nil, fmt.Errorf("placing the page's images: %w", err)
+	}
+	return machine.ImageBoxes(), nil
+}
+
+// shownPictures returns the pictures that paint within crop, the crop box a
+// viewer shows.
+func shownPictures(pictures []graphics.ImageBox, crop [4]float64) []graphics.ImageBox {
+	x0, x1 := math.Min(crop[0], crop[2]), math.Max(crop[0], crop[2])
+	y0, y1 := math.Min(crop[1], crop[3]), math.Max(crop[1], crop[3])
+	var shown []graphics.ImageBox
+	for _, p := range pictures {
+		if !p.Hidden &&
+			math.Max(p.MinX, math.Max(p.Clip.MinX, x0)) < math.Min(p.MaxX, math.Min(p.Clip.MaxX, x1)) &&
+			math.Max(p.MinY, math.Max(p.Clip.MinY, y0)) < math.Min(p.MaxY, math.Min(p.Clip.MaxY, y1)) {
+			shown = append(shown, p)
+		}
+	}
+	return shown
+}
+
+// runOCR hands the OCR engine what a scanned page shows. A page that draws
 // one image within [models.Limits.MaxImagePixels] hands over that image,
-// decoded. A page of several images, strips or tiles of one scan, or of an
-// image past the budget, hands over the page drawn whole at [ocrDPI] (see
-// [Reader.ocrRender]), every image placed by its transform and masked.
+// decoded. A page of several images, strips or tiles of one scan, of an
+// image past the budget, or of one the page's own /XObject resources do not
+// name, an inline image or a form's, hands over the page drawn whole at
+// [ocrDPI] (see [Reader.ocrRender]), every image placed by its transform and
+// masked. pictures are what [Reader.drawnPictures] returned.
 // withoutAnnotations leaves the annotations out of that drawing: a caller that
 // reads their text from their appearances adds it to the result itself, and
 // the engine would read it a second time.
-func (r *Reader) runOCR(ctx context.Context, pg *document.Page, images []models.ImageMeta, withoutAnnotations bool) (string, error) {
-	bestArea := int64(0)
-	bestName := ""
-	for _, img := range images {
-		area := int64(img.Width) * int64(img.Height)
-		if area > bestArea {
-			bestArea = area
-			bestName = img.Filename
+func (r *Reader) runOCR(ctx context.Context, pg *document.Page, pictures []graphics.ImageBox, withoutAnnotations bool) (string, error) {
+	name := ""
+	if shown := shownPictures(pictures, boxToRect(pg.ViewedBox())); len(shown) == 1 && shown[0].FormDepth == 0 && shown[0].Name != graphics.InlineImageName {
+		budget := limits.WithDefaults(r.doc.Limits()).MaxImagePixels
+		for _, listed := range pdfimage.ExtractImages(ctx, r.doc, pg) {
+			if area := int64(listed.Width) * int64(listed.Height); listed.Filename == shown[0].Name && area > 0 && area <= budget {
+				name = listed.Filename
+			}
 		}
-	}
-	if bestName == "" {
-		return "", ErrRequiresOCR
 	}
 
 	var img image.Image
-	if len(images) == 1 && bestArea <= limits.WithDefaults(r.doc.Limits()).MaxImagePixels {
-		decoded, err := pdfimage.DecodeImage(ctx, r.doc, pg, ast.PdfName(bestName))
+	if name != "" {
+		decoded, err := pdfimage.DecodeImage(ctx, r.doc, pg, ast.PdfName(name))
 		if err != nil {
 			return "", fmt.Errorf("%w: image decode failed: %v", ErrOCRFailed, err)
 		}
