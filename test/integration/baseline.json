@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-21T18:18:38Z",
+  "captured_at": "2026-12-21T22:35:51Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -11815,8 +11815,8 @@
           }
         },
         "targets": {
-          "matched": 330,
-          "mismatched": 20,
+          "matched": 329,
+          "mismatched": 21,
           "skipped": 0,
           "metrics": {
             "convert_error": 0,
@@ -11824,7 +11824,7 @@
             "pass_a1a": 350,
             "pass_a1b": 350,
             "pass_a2a": 350,
-            "pass_a2a+ua1": 330,
+            "pass_a2a+ua1": 329,
             "pass_a2b": 350,
             "pass_a2u": 350,
             "pass_a3a": 350,
@@ -11833,7 +11833,7 @@
             "pass_a4": 350,
             "pass_a4+ua2": 337,
             "pass_a4e": 350,
-            "pass_ua1": 330,
+            "pass_ua1": 329,
             "pass_ua2": 337,
             "pass_v1.4": 350,
             "pass_v1.5": 350,
@@ -18490,7 +18490,7 @@
               "a1a": 1,
               "a1b": 1,
               "a2a": 1,
-              "a2a+ua1": 1,
+              "a2a+ua1": 0,
               "a2b": 1,
               "a2u": 1,
               "a3a": 1,
@@ -18499,7 +18499,7 @@
               "a4": 1,
               "a4+ua2": 1,
               "a4e": 1,
-              "ua1": 1,
+              "ua1": 0,
               "ua2": 1,
               "v1.4": 1,
               "v1.5": 1,
@@ -80790,12 +80790,12 @@
               "text_f1": 1
             },
             "numfmt_builtin": {
-              "layout": 0.9581,
+              "layout": 0.9613,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.9533
+              "text_f1": 0.9771
             },
             "options_hidden_sheets": {
               "layout": 0.951,
