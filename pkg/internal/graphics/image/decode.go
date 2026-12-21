@@ -626,6 +626,18 @@ func decodeNoneColorant(
 	if len(data) == 0 {
 		return nil, fmt.Errorf("decoded data holds no sample of the %dx%d image", width, height)
 	}
+	// Up to maxTintColorants samples a pixel, of up to 2 bytes, are held
+	// padded, unpacked and read through /Decode: each is held to the cap
+	// on the decoded samples of every other image, maxBytesPerPixel bytes
+	// a pixel of the pixel budget, which a short stream would otherwise
+	// pass by six times once padded.
+	maxImageBytes := maxBytesPerPixel * doc.Limits().MaxImagePixels
+	_, rowBytes, okRow := packedRow(width, colorants, bitsPerComp)
+	packed, okPacked := intconv.Mul(rowBytes, height)
+	samples, okSamples := intconv.Mul(width, height, colorants)
+	if !okRow || !okPacked || !okSamples || int64(packed) > maxImageBytes || int64(samples) > maxImageBytes {
+		return nil, fmt.Errorf("%w: %dx%d samples of %d colorants at %d bits exceed %d bytes", ErrImageTooLarge, width, height, colorants, bitsPerComp, maxImageBytes)
+	}
 	data, _ = padShortSamples(data, width, height, colorants, bitsPerComp)
 	unpacked, err := unpackSamples(data, width, height, colorants, bitsPerComp, true)
 	if err != nil {
