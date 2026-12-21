@@ -1987,7 +1987,8 @@ const checkMarkSizeFactor = 1.036
 // box /MK paints. An auto size (0 Tf) is checkMarkSizeFactor times the
 // shorter side less 1 point and the border's width on each edge. The mark is
 // centred across the box by its advance width and set on the line of the
-// font's bounding box as a text value is ([layoutFieldText]).
+// font's bounding box as a text value is ([layoutFieldText]). The circle is
+// drawn as a disc instead, as Acrobat draws it ([annot.CircleMarkPath]).
 //
 // # Corpus evidence
 //
@@ -2010,6 +2011,10 @@ func checkMarkAppearance(
 	fontName, size, colourOps := parseDefaultAppearance(widgetDefaultAppearance(ctx, doc, alloc, annotDict, inheritedDA))
 	if colourOps == "" {
 		colourOps = "0 g"
+	}
+	if dot, ok := annot.CircleMarkPath(ctx, doc, annotDict, width, height); ok {
+		body := fmt.Sprintf("%sq\n%s\n%sf\nQ\n", box.ops, colourOps, dot)
+		return formXObject(body, nil, width, height), nil
 	}
 	mark := byte('4')
 	if inheritedFieldFlags(ctx, doc, alloc, annotDict)&buttonFlagRadio != 0 {

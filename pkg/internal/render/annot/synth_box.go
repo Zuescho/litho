@@ -8,6 +8,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
+	"github.com/gotenberg/litho/pkg/internal/detmath"
 	"github.com/gotenberg/litho/pkg/internal/fieldname"
 	"github.com/gotenberg/litho/pkg/internal/render/geom"
 )
@@ -155,10 +156,16 @@ var (
 // top and left and /BG at half its intensity (grey 0.5 with no /BG) on the
 // bottom and right. inset is how far the border reaches inside rect: its
 // width, twice it for a beveled or inset one, 0 when /BC strokes nothing.
+//
+// A check box or radio button whose mark is the circle ([circleMark]) is
+// drawn round instead ([roundWidgetBox]).
 func widgetBox(ctx context.Context, doc *document.Document, dict, mk ast.PdfDict, rect geom.Rect) (d drawing, inset float64) {
 	b := readBorder(ctx, doc, dict)
 	d = drawing{stroke: readColour(ctx, doc, mk["BC"], nil), width: b.width, dash: b.dash, clip: rect}
 	background := readColour(ctx, doc, mk["BG"], nil)
+	if circleMark(ctx, doc, dict, mk) && !b.underline {
+		return roundWidgetBox(d, b, background, rect)
+	}
 	if background != nil {
 		d.addInk(rectPath(rect), background)
 	}
@@ -191,6 +198,149 @@ func widgetBox(ctx context.Context, doc *document.Document, dict, mk ast.PdfDict
 	}
 	frame(&d, rect)
 	return d, w
+}
+
+// buttonRadio is the Radio flag of a button field's /Ff (ISO 32000-1,
+// 12.7.4.2.1, Table 226, bit 16).
+const buttonRadio = 1 << 15
+
+// circleMarkCode is the ZapfDingbats code of the filled circle, the mark a
+// radio button shows when /MK /CA names none (ISO 32000-1, 12.7.4.2.4).
+const circleMarkCode = 'l'
+
+// circleMark reports whether a check box or radio button shows the circle as
+// its mark: its /MK /CA names it, or names none on a radio button. Acrobat
+// draws such a button round, its box and its mark alike, whether it is a
+// radio button or a check box. A push button never is.
+func circleMark(ctx context.Context, doc *document.Document, dict, mk ast.PdfDict) bool {
+	fieldType, _, flags := inheritedFieldEntries(ctx, doc, dict)
+	if fieldType != "Btn" {
+		return false
+	}
+	ff := int64(readNumber(ctx, doc, flags, 0))
+	if ff&buttonPush != 0 {
+		return false
+	}
+	if ca, err := document.ResolveString(ctx, doc, mk["CA"]); err == nil && len(ca) > 0 {
+		return ca[0] == circleMarkCode
+	}
+	return ff&buttonRadio != 0
+}
+
+// roundWidgetBox draws, over rect, the round box of a button whose mark is
+// the circle, as Acrobat builds its appearance: /BG fills a disc as wide as
+// the shorter side of rect, centred on it; /BC strokes the border inside the
+// disc; a beveled or inset border paints its two bands as half rings inside
+// the border, the light one on the top left. d holds the border's stroke
+// colour, width and dash, b the border, background /BG. inset is as for
+// [widgetBox].
+//
+// # Corpus evidence
+//
+//   - pdfjs bug1675139.pdf, bug1724918.pdf, bug1922766.pdf, issue14023.pdf,
+//     issue12706.pdf, js-colors.pdf, issue18801.pdf, bug1219400.pdf: Acrobat
+//     and Excel write their round buttons so, the bands stroked as arcs one
+//     border width wide, centred one and a half widths inside the disc.
+func roundWidgetBox(d drawing, b border, background []float64, rect geom.Rect) (drawing, float64) {
+	c := geom.Point{X: (rect.Min.X + rect.Max.X) / 2, Y: (rect.Min.Y + rect.Max.Y) / 2}
+	r := min(rect.Max.X-rect.Min.X, rect.Max.Y-rect.Min.Y) / 2
+	if background != nil {
+		var p geom.Path
+		ellipse(&p, c, r, r)
+		d.addInk(p, background)
+	}
+	if !d.strokes() {
+		return d, 0
+	}
+	w := d.width
+	if r-w/2 > 0 {
+		var p geom.Path
+		ellipse(&p, c, r-w/2, r-w/2)
+		d.add(p, paintStroke)
+	}
+	if b.shade == "" {
+		return d, w
+	}
+	light, dark := insetLight, insetDark
+	if b.shade == "B" {
+		light, dark = white, []float64{0.5}
+		if background != nil {
+			dark = darker(background)
+		}
+	}
+	if inner := float64(r - 2*w); inner > 0 {
+		d.addInk(halfRing(c, r-w, inner, 45), light)
+		d.addInk(halfRing(c, r-w, inner, 225), dark)
+	}
+	return d, 2 * w
+}
+
+// CircleMarkPath returns the path operators of the dot a check box or radio
+// button that is on shows when its mark is the circle ([circleMark]), in a
+// form whose box is width by height from the origin, and false when its mark
+// is another one. Acrobat draws that mark as a disc, not as the ZapfDingbats
+// glyph, centred on the box, its radius half of what the round box leaves
+// inside its border: the border's width, twice it for a beveled or inset one,
+// whether or not /BC strokes it. The size /DA sets plays no part.
+//
+// # Corpus evidence
+//
+//   - pdfjs bug1675139.pdf, bug1724918.pdf, issue14023.pdf, js-colors.pdf,
+//     bug1219400.pdf, bug1922766.pdf: the dot of every Acrobat-written round
+//     button, radio button or check box, has that radius.
+func CircleMarkPath(ctx context.Context, doc *document.Document, dict ast.PdfDict, width, height float64) ([]byte, bool) {
+	mk, err := document.ResolveDict(ctx, doc, dict["MK"])
+	if err != nil {
+		mk = nil
+	}
+	if width <= 0 || height <= 0 || !circleMark(ctx, doc, dict, mk) {
+		return nil, false
+	}
+	b := readBorder(ctx, doc, dict)
+	reach := b.width
+	if b.shade != "" {
+		reach *= 2
+	}
+	r := float64(min(width, height)/2-reach) / 2
+	if r <= 0 {
+		return nil, false
+	}
+	var p geom.Path
+	ellipse(&p, geom.Point{X: width / 2, Y: height / 2}, r, r)
+	return appendPath(nil, p), true
+}
+
+// halfRing returns the closed outline of the half of the ring between radii
+// outer and inner around c that runs counter-clockwise from the angle from,
+// in degrees, through 180 degrees: two quarter arcs of Béziers along each
+// edge.
+func halfRing(c geom.Point, outer, inner, from float64) geom.Path {
+	at := func(radius, deg float64) (geom.Point, geom.Point) {
+		sin, cos := detmath.SincosDegrees(deg)
+		return geom.Point{X: c.X + float64(radius*cos), Y: c.Y + float64(radius*sin)},
+			geom.Point{X: -sin, Y: cos}
+	}
+	arc := func(p *geom.Path, radius, a0, a1 float64) {
+		k := float64(bezierCircle * radius)
+		if a1 < a0 {
+			k = -k
+		}
+		p0, t0 := at(radius, a0)
+		p1, t1 := at(radius, a1)
+		p.CubicTo(geom.Point{X: p0.X + float64(k*t0.X), Y: p0.Y + float64(k*t0.Y)},
+			geom.Point{X: p1.X - float64(k*t1.X), Y: p1.Y - float64(k*t1.Y)}, p1)
+	}
+	var p geom.Path
+	start, _ := at(outer, from)
+	p.MoveTo(start)
+	arc(&p, outer, from, from+90)
+	arc(&p, outer, from+90, from+180)
+	end, _ := at(inner, from+180)
+	p.LineTo(end)
+	arc(&p, inner, from+180, from+90)
+	arc(&p, inner, from+90, from)
+	p.Close()
+	return p
 }
 
 // bevel adds the two bands of a beveled border d.width wide inside rect: the
@@ -251,31 +401,7 @@ const buttonPush = 1 << 16
 // or radio button that is off, a push button with no caption and no icon, or
 // a signature field. /FT, /V and /Ff are inheritable (12.7.3.1, Table 220).
 func widgetShowsBoxAlone(ctx context.Context, doc *document.Document, dict, mk ast.PdfDict) bool {
-	var (
-		fieldType ast.PdfName
-		value     ast.PdfObject
-		flags     ast.PdfObject
-	)
-	node := dict
-	seen := make(map[int]bool)
-	for depth := 0; depth <= fieldname.MaxTreeDepth && node != nil; depth++ {
-		if fieldType == "" {
-			if ft, err := document.ResolveName(ctx, doc, node["FT"]); err == nil {
-				fieldType = ft
-			}
-		}
-		if v, ok := node["V"]; ok && value == nil {
-			value = v
-		}
-		if f, ok := node["Ff"]; ok && flags == nil {
-			flags = f
-		}
-		_, parent, ok := document.ResolveFieldParent(ctx, doc, node, seen)
-		if !ok {
-			break
-		}
-		node = parent
-	}
+	fieldType, value, flags := inheritedFieldEntries(ctx, doc, dict)
 	switch fieldType {
 	case "Tx", "Ch":
 		return !fieldShowsValue(ctx, doc, value)
@@ -299,6 +425,33 @@ func widgetShowsBoxAlone(ctx context.Context, doc *document.Document, dict, mk a
 		return true
 	}
 	return false
+}
+
+// inheritedFieldEntries returns the /FT, /V and /Ff a widget's field states,
+// each from the nearest node of its field that states it: they are
+// inheritable (ISO 32000-1, 12.7.3.1, Table 220).
+func inheritedFieldEntries(ctx context.Context, doc *document.Document, dict ast.PdfDict) (fieldType ast.PdfName, value, flags ast.PdfObject) {
+	node := dict
+	seen := make(map[int]bool)
+	for depth := 0; depth <= fieldname.MaxTreeDepth && node != nil; depth++ {
+		if fieldType == "" {
+			if ft, err := document.ResolveName(ctx, doc, node["FT"]); err == nil {
+				fieldType = ft
+			}
+		}
+		if v, ok := node["V"]; ok && value == nil {
+			value = v
+		}
+		if f, ok := node["Ff"]; ok && flags == nil {
+			flags = f
+		}
+		_, parent, ok := document.ResolveFieldParent(ctx, doc, node, seen)
+		if !ok {
+			break
+		}
+		node = parent
+	}
+	return fieldType, value, flags
 }
 
 // fieldShowsValue reports whether a field value puts text on the widget: a

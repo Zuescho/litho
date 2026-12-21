@@ -410,6 +410,37 @@ func TestSynthesizeEmptyFieldBox(t *testing.T) {
 	}
 }
 
+// TestSynthesizeRoundButtonBox pins the box of an off radio button, or of a
+// check box whose /MK /CA names the circle, drawn round as Acrobat draws it:
+// /BG a disc as wide as the shorter side, /BC a circle half the border's
+// width inside it, and the bands of an inset border half rings one width
+// further in, the light one on the top left. A check box with another mark,
+// or with an underline border, keeps the square box.
+//
+// # Corpus evidence
+//
+//   - pdfjs bug1724918.pdf, issue14023.pdf: Acrobat's off radio buttons, 18
+//     points square with an inset black border.
+func TestSynthesizeRoundButtonBox(t *testing.T) {
+	t.Parallel()
+	_, c := synthOne(t, "<< /Type /Annot /Subtype /Widget /FT /Btn /Ff 49152 /AS /Off /Rect [10 10 40 28] /BS << /S /I >> /MK << /BC [0] /BG [1] >> >>")
+	wantIn(t, c, "1 g 34 19 m", "0 G", "33.5 19 m", "S", "0.502 g 30.6569 24.6569 m", "0.7529 g 19.3431 13.3431 m")
+	if strings.Contains(c, " l h S") {
+		t.Errorf("content %q strokes a square frame", c)
+	}
+	_, c = synthOne(t, "<< /Type /Annot /Subtype /Widget /Parent << /FT /Btn >> /AS /Off /Rect [10 10 28 28] /MK << /BC [0] /CA (l) >> >>")
+	wantIn(t, c, "27.5 19 m")
+	for _, dict := range []string{
+		"<< /Type /Annot /Subtype /Widget /FT /Btn /AS /Off /Rect [10 10 28 28] /MK << /BC [0] >> >>",
+		"<< /Type /Annot /Subtype /Widget /FT /Btn /Ff 49152 /AS /Off /Rect [10 10 28 28] /BS << /S /U >> /MK << /BC [0] >> >>",
+	} {
+		_, c = synthOne(t, dict)
+		if !strings.Contains(c, " l ") {
+			t.Errorf("content %q is not the square box", c)
+		}
+	}
+}
+
 func TestSynthesizeKeepsFlags(t *testing.T) {
 	t.Parallel()
 	if r := skipped(t, "<< /Type /Annot /Subtype /Square /Rect [10 10 90 90] /F 2 /C [1 0 0] >>"); r != ReasonHidden {

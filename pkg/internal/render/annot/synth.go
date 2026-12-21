@@ -781,29 +781,7 @@ func (d *drawing) content() []byte {
 			c = appendColour(c, want, false)
 			fill = want
 		}
-		pts := s.path.Pts
-		for _, op := range s.path.Ops {
-			switch op {
-			case geom.MoveTo, geom.LineTo:
-				c = appendPoint(c, pts[0])
-				if op == geom.MoveTo {
-					c = append(c, " m "...)
-				} else {
-					c = append(c, " l "...)
-				}
-				pts = pts[1:]
-			case geom.CubicTo:
-				c = appendPoint(c, pts[0])
-				c = append(c, ' ')
-				c = appendPoint(c, pts[1])
-				c = append(c, ' ')
-				c = appendPoint(c, pts[2])
-				c = append(c, " c "...)
-				pts = pts[3:]
-			case geom.Close:
-				c = append(c, "h "...)
-			}
-		}
+		c = appendPath(c, s.path)
 		switch s.paint {
 		case paintStroke:
 			c = append(c, "S\n"...)
@@ -814,6 +792,35 @@ func (d *drawing) content() []byte {
 		}
 	}
 	return append(c, 'Q')
+}
+
+// appendPath writes the path construction operators of path (ISO 32000-1,
+// 8.5.2), each followed by a space.
+func appendPath(c []byte, path geom.Path) []byte {
+	pts := path.Pts
+	for _, op := range path.Ops {
+		switch op {
+		case geom.MoveTo, geom.LineTo:
+			c = appendPoint(c, pts[0])
+			if op == geom.MoveTo {
+				c = append(c, " m "...)
+			} else {
+				c = append(c, " l "...)
+			}
+			pts = pts[1:]
+		case geom.CubicTo:
+			c = appendPoint(c, pts[0])
+			c = append(c, ' ')
+			c = appendPoint(c, pts[1])
+			c = append(c, ' ')
+			c = appendPoint(c, pts[2])
+			c = append(c, " c "...)
+			pts = pts[3:]
+		case geom.Close:
+			c = append(c, "h "...)
+		}
+	}
+	return c
 }
 
 // appendColour writes the operator that sets a colour of 1, 3 or 4

@@ -336,3 +336,41 @@ func TestGeneratedBoxFollowsTheBorderStyle(t *testing.T) {
 		t.Errorf("drew %+v, want the value from x 3, past the border and its band", runs)
 	}
 }
+
+// TestGeneratedCircleMarkIsADisc pins a radio button, or a check box whose
+// /MK /CA names the circle, drawn as Acrobat draws it: a round box, the
+// background a disc as wide as the box and the border a circle inside it,
+// and the mark a disc in the /DA colour whose radius is half of what the box
+// leaves inside its border, in place of the ZapfDingbats glyph.
+//
+// # Corpus evidence
+//
+//   - pdfjs bug1724918.pdf, issue14023.pdf: an 18-point radio button with an
+//     inset black border fills a disc of radius 9, strokes one of 8.5 and
+//     draws its dot at radius 3.5.
+func TestGeneratedCircleMarkIsADisc(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name, widget string
+		want         []string
+	}{
+		{"radio, inset", "<< /Type /Annot /Subtype /Widget /FT /Btn /Ff 49152 /T (r) /V /A /AS /A /DA (/ZaDb 0 Tf 0 g) /BS << /W 1 /S /I >> /MK << /BC [0] /BG [1] >> /Rect [0 0 18 18] >>",
+			[]string{"18 9 m", "17.5 9 m", "0 g\n12.5 9 m"}},
+		{"check box naming the circle, solid", "<< /Type /Annot /Subtype /Widget /FT /Btn /T (c) /V /Yes /AS /Yes /DA (/ZaDb 0 Tf 1 0 0 rg) /MK << /BC [0] /CA (l) >> /Rect [0 0 30 18] >>",
+			[]string{"23.5 9 m", "1 0 0 rg\n19 9 m"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			drawn := generatedFor(t, tc.widget)
+			if strings.Contains(drawn, "Tj") || strings.Contains(drawn, " re\n") {
+				t.Errorf("drew a glyph or a square, want circles: %q", drawn)
+			}
+			for _, w := range tc.want {
+				if !strings.Contains(drawn, w) {
+					t.Errorf("no %q in %q", w, drawn)
+				}
+			}
+		})
+	}
+}
