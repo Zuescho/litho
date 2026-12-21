@@ -452,7 +452,10 @@ func (e *engine) reach(y float64) {
 // straddle a page cut and starts below a page top (CSS Fragmentation 3,
 // 4.1). A piece taller than a page lands at a page top and overflows onto
 // the pages after it, sliced at each cut as Chromium paints monolithic
-// overflow; the content after it follows its full height.
+// overflow; the content after it follows its full height. In columns, a
+// column top in a row the page cuts below other content is no such page
+// top: a piece taller than the column lands on the next row
+// ([colCtx.rowAfter]).
 func (e *engine) fit(y, h float64) float64 {
 	if !e.paginating() || h <= 0 {
 		return y
@@ -462,8 +465,16 @@ func (e *engine) fit(y, h float64) float64 {
 		e.reach(y + h - metricSlack)
 		return y
 	}
-	if e.pageOf(y) != e.pageOf(y+h-metricSlack) && !e.atPageTop(y) {
-		y = e.nextPage(y)
+	if e.pageOf(y) != e.pageOf(y+h-metricSlack) {
+		if !e.atPageTop(y) {
+			y = e.nextPage(y)
+		}
+		if e.cols != nil {
+			// The top of a column of a row the page cuts below other
+			// content is no fresh start: a piece taller than the column
+			// moves to the next row's taller columns ([colCtx.rowAfter]).
+			y = e.cols.rowAfter(y, h)
+		}
 	}
 	e.reach(y + h - metricSlack)
 	return y

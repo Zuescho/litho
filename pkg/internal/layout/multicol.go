@@ -449,7 +449,8 @@ func (c *colCtx) reach(y float64) {
 
 // rowAfter returns the top of the first column of the row after the one
 // the column flow position y lies in, when a piece h tall that avoids
-// breaks inside it does not fit its column, and that column's row is cut
+// breaks inside it, or that cannot break (a line, a monolithic box), does
+// not fit its column, and that column's row is cut
 // by an outer fragmentainer it does not start at the top of: the next
 // row starts at the top of the next outer fragmentainer, with taller
 // columns. It returns y otherwise.
@@ -468,6 +469,9 @@ func (c *colCtx) reach(y float64) {
 //   - probe, html: Chromium 156 (gotenberg/gotenberg:9.4.1) prints such a
 //     box, in a container 42 pixels above the end of the page area, at the
 //     top of the next page.
+//   - litho/html, multicol-article: Chromium prints the paragraph after the
+//     spanner "Section 4", which ends less than a line above the end of
+//     page 2, from the top of the columns of page 3, each line once.
 func (c *colCtx) rowAfter(y, h float64) float64 {
 	i := c.of(y)
 	if i >= len(c.frags) {
