@@ -2,11 +2,13 @@ package flatten
 
 import (
 	"bytes"
+	"compress/flate"
 	"compress/zlib"
 	"context"
 	"errors"
 	"fmt"
 	"image"
+	"io"
 	"log/slog"
 	"maps"
 	"math"
@@ -110,8 +112,7 @@ type PageReport struct {
 	// transparency, now drawn opaque.
 	TransparentText int
 	// Bands counts the bands of rows the page was composited in, its
-	// renderings past the render pixel budget together
-	// ([flattener.composite]), 0 when it was composited whole.
+	// renderings past what a band holds ([flattener.composite]), 0 when it was composited whole.
 	Bands int
 	// GroupRemoved reports that the page's transparency group was removed.
 	GroupRemoved bool
@@ -210,8 +211,8 @@ type flattener struct {
 	// deflate compresses the edited content of the forms showing text the
 	// run copies ([flattener.textForm]).
 	deflate writer.Deflater
-	// pool holds the pixels of the page renderings done with, which the
-	// next page's reuse.
+	// pool holds the pixels of the renderings of the page being composited
+	// done with, which its next band's reuse.
 	pool *surface.Pool
 	// private makes each form a page draws that is replaced by its text a
 	// copy of its own, rather than one copy per form: [Redaction] edits
@@ -555,10 +556,11 @@ func (f *flattener) subdict(ctx context.Context, resources ast.PdfDict, key ast.
 	return out, nil
 }
 
-// bandAlign is the multiple of rows a band of a page drawn in bands holds
-// ([flattener.composite]), but the last: bands then start on rows a coarse
-// soft mask's grid of up to 64 pixels starts on too.
-const bandAlign = 64
+// bandPixels bounds the pixels of the page rasters a band of a page holds
+// together ([flattener.composite]), whatever the render pixel budget: 52 MB
+// of rasters in CMYK, five values to a pixel, where the two rasters of an A3
+// page at 300 dpi would hold 700 MB.
+const bandPixels = 5 << 19
 
 // composited is a page composited for its regions: the 8-bit samples of the
 // pixels each region's image takes, and the class of each glyph pixel the
@@ -577,16 +579,44 @@ type composited struct {
 	regions []regionSamples
 	// classes holds the class of each page pixel ([classify]), nil when no
 	// region keeps a glyph hidden.
-	classes []uint8
+	classes *classMap
 	// bands counts the bands the page was drawn in, 0 when it was drawn
 	// whole.
 	bands int
 }
 
-// regionSamples is the part of a composite one region's image takes.
+// regionSamples is the part of a composite one region's image takes: the
+// pixels px, and their 8-bit samples, comps to a pixel. A region drawn in one
+// band holds them in samples. One spanning bands holds the rows of each band
+// deflated in held until it is encoded ([regionSamples.whole]): the page's
+// rasters are then the only ones a page holds whole, a band at a time.
 type regionSamples struct {
 	px      image.Rectangle
+	comps   int
 	samples []byte
+	held    [][]byte
+}
+
+// whole returns the samples of rp, inflating those held.
+func (rp *regionSamples) whole() ([]byte, error) {
+	if rp.held == nil {
+		return rp.samples, nil
+	}
+	out := make([]byte, rp.comps*rp.px.Dx()*rp.px.Dy()) // fits int: comps <= 4 channels, px in the page raster (<= MaxRenderPixels)
+	at := 0
+	for _, chunk := range rp.held {
+		zr := flate.NewReader(bytes.NewReader(chunk))
+		n, err := io.ReadFull(zr, out[at:])
+		at += n
+		if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) {
+			return nil, fmt.Errorf("reading a composite's held rows: %w", err)
+		}
+	}
+	if at != len(out) {
+		return nil, fmt.Errorf("reading a composite's held rows: %d of %d samples", at, len(out))
+	}
+	rp.held = nil
+	return out, nil
 }
 
 // composite draws pg without its text and annotations over white paper, at
@@ -598,9 +628,10 @@ type regionSamples struct {
 // coarse ([page.Report.CoarseMasks]).
 //
 // The page rasters a page holds at once, the composite's and, when a region
-// keeps a glyph hidden, that of the page drawn whole, hold at most the render
-// pixel budget together ([models.Limits.MaxRenderPixels]). A page whose
-// rasters pass it is drawn in bands of whole rows that fit, a band at a time
+// keeps a glyph hidden, that of the page drawn whole, hold at most
+// [bandPixels] together, or the render pixel budget
+// ([models.Limits.MaxRenderPixels]) when it is lower. A page whose rasters
+// pass that is drawn in bands of whole rows that fit, a band at a time
 // ([page.Options.Window]), its samples and classes gathered band by band; one
 // whose rasters fit is drawn whole. The page's text alone is drawn too, after
 // the composite, and kept only at the glyph pixels the classes need.
@@ -627,6 +658,9 @@ func (f *flattener) composite(ctx context.Context, pg *document.Page, a *Analysi
 		}
 		last := dpi/2 < minRetryDPI
 		comp, err := f.compositeAt(ctx, pg, a, drawn, cover, g, dpi, last, budget)
+		// The page's rasters are done with: the next page's are of another
+		// size, and the pool would hold these through the encoding.
+		f.pool = &surface.Pool{}
 		if err == nil {
 			return comp, nil
 		}
@@ -648,17 +682,17 @@ func (f *flattener) compositeAt(ctx context.Context, pg *document.Page, a *Analy
 	if cover {
 		rasters = 2
 	}
-	rows := g.Height
-	if rasters*int64(g.Width)*int64(g.Height) > budget {
-		rows = int(budget / (rasters * int64(g.Width))) // fits int: under g.Height, as the product passes budget
-		if rows >= bandAlign {
-			rows -= rows % bandAlign
-		}
-		if rows < 1 {
-			// Not a row of the page fits: past the budget, as a group
-			// that does not fit is.
-			return nil, fmt.Errorf("%w: a row of the page's renderings passes the render pixel budget", page.ErrStopped)
-		}
+	fit := budget / (rasters * int64(g.Width))
+	if fit < 1 {
+		// Not a row of the page fits: past the budget, as a group that
+		// does not fit is.
+		return nil, fmt.Errorf("%w: a row of the page's renderings passes the render pixel budget", page.ErrStopped)
+	}
+	rows := int(min(int64(g.Height), fit, max(1, bandPixels/(rasters*int64(g.Width))))) // fits int: at most g.Height
+	if rows < g.Height {
+		// Bands of even height: the last is no thinner than the others.
+		n := (g.Height + rows - 1) / rows
+		rows = (g.Height + n - 1) / n
 	}
 	out := &composited{g: g, dpi: dpi, regions: make([]regionSamples, len(a.Regions))}
 	var want []image.Rectangle
@@ -676,7 +710,7 @@ func (f *flattener) compositeAt(ctx context.Context, pg *document.Page, a *Analy
 		}
 	}
 	if cover {
-		out.classes = make([]uint8, g.Width*g.Height) // fits int: <= MaxRenderPixels (<= MaxInt/16), checked in int64 by flattener.composite
+		out.classes = newClassMap(g.Width, g.Height)
 	}
 	if rows < g.Height {
 		out.bands = (g.Height + rows - 1) / rows
@@ -725,7 +759,10 @@ func (f *flattener) compositeAt(ctx context.Context, pg *document.Page, a *Analy
 			if rp.px.Empty() {
 				continue
 			}
-			compositeSamples(res, band, rp)
+			if err := compositeSamples(res, band, rp); err != nil {
+				res.Release(f.pool)
+				return nil, err
+			}
 		}
 		if cover {
 			if err := f.classifyBand(ctx, pg, a, g, dpi, res, band, window, want, out.classes, shared); err != nil {
@@ -792,7 +829,11 @@ func (f *flattener) regionImage(ctx context.Context, comp *composited, region in
 		return regionImg{}, false, nil
 	}
 	dev := transformRect(g.Matrix, box)
-	px, samples := rp.px, rp.samples
+	px := rp.px
+	samples, err := comp.regions[region].whole()
+	if err != nil {
+		return regionImg{}, false, err
+	}
 	// The samples are in the space the page group blended in, or in sRGB
 	// ([compositeSamples]).
 	space := comp.space
@@ -924,20 +965,19 @@ func regionPixels(g page.Geometry, crop, box Rect) (image.Rectangle, bool) {
 // object: ISO 32000-2, 11.4.7 composites the page in it, so the composite of a
 // CMYK page stays CMYK, whose separations a print workflow reads. Any other
 // gives sRGB samples.
-func compositeSamples(res *page.Result, band image.Rectangle, rp *regionSamples) {
+func compositeSamples(res *page.Result, band image.Rectangle, rp *regionSamples) error {
 	px := rp.px
 	rows := px.Intersect(band)
+	if rows.Empty() {
+		return nil
+	}
 	n := 3
 	if res.Space != nil {
 		n = res.Group.Space().Kind().Channels()
 	}
-	if rp.samples == nil {
-		rp.samples = make([]byte, n*px.Dx()*px.Dy()) // fits int: n <= 4 channels, px in the page raster (<= MaxRenderPixels)
-	}
-	if rows.Empty() {
-		return
-	}
-	at := n * px.Dx() * (rows.Min.Y - px.Min.Y) // fits int: within rp.samples
+	rp.comps = n
+	samples := make([]byte, n*px.Dx()*rows.Dy()) // fits int: n <= 4 channels, rows in the page raster (<= MaxRenderPixels)
+	at := 0
 	if res.Space == nil {
 		canvas := res.Group.Canvas()
 		for y := rows.Min.Y; y < rows.Max.Y; y++ {
@@ -946,24 +986,41 @@ func compositeSamples(res *page.Result, band image.Rectangle, rp *regionSamples)
 				if a > 0 {
 					r, gr, b = r/a, gr/a, b/a
 				}
-				rp.samples[at], rp.samples[at+1], rp.samples[at+2] = to8(r), to8(gr), to8(b)
+				samples[at], samples[at+1], samples[at+2] = to8(r), to8(gr), to8(b)
 				at += 3
 			}
 		}
-		return
-	}
-	row := make([]blend.Components, px.Dx())
-	for y := rows.Min.Y; y < rows.Max.Y; y++ {
-		// The page group lies over opaque white paper, so every pixel's
-		// colour is whole.
-		res.Group.ComponentsRow(px.Min.X, y-band.Min.Y, row)
-		for _, c := range row {
-			for k := range n {
-				rp.samples[at] = to8(c[k])
-				at++
+	} else {
+		row := make([]blend.Components, px.Dx())
+		for y := rows.Min.Y; y < rows.Max.Y; y++ {
+			// The page group lies over opaque white paper, so every pixel's
+			// colour is whole.
+			res.Group.ComponentsRow(px.Min.X, y-band.Min.Y, row)
+			for _, c := range row {
+				for k := range n {
+					samples[at] = to8(c[k])
+					at++
+				}
 			}
 		}
 	}
+	if rows == px {
+		rp.samples = samples
+		return nil
+	}
+	var buf bytes.Buffer
+	zw, err := flate.NewWriter(&buf, flate.BestSpeed)
+	if err != nil {
+		return err
+	}
+	if _, err := zw.Write(samples); err != nil {
+		return err
+	}
+	if err := zw.Close(); err != nil {
+		return err
+	}
+	rp.held = append(rp.held, buf.Bytes())
+	return nil
 }
 
 // to8 returns v, in [0, 1], as an 8-bit sample.

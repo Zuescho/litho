@@ -67,10 +67,10 @@ type coverage struct {
 	f *flattener
 	g page.Geometry
 	// classes holds the class of each page pixel the regions read
-	// ([composited.classes]), and hidden, visible and grown are scratch the
-	// units share.
-	classes                []uint8
-	hidden, visible, grown []bool
+	// ([composited.classes]), nil when they read none, and grown is scratch
+	// the units share.
+	classes *classMap
+	grown   []bool
 	// areas keeps what [coverage.read] found, by area.
 	areas map[image.Rectangle]readArea
 	// holes are disjoint boxes, in default user space, no overpaint draws
@@ -98,7 +98,7 @@ func glyphPixels(a *Analysis, g page.Geometry, r Region, px image.Rectangle) []i
 // it holds two renderings of band at once, the composite and the page whole.
 // window is the band as [page.Options.Window] takes it, empty for the whole
 // page.
-func (f *flattener) classifyBand(ctx context.Context, pg *document.Page, a *Analysis, g page.Geometry, dpi float64, comp *page.Result, band, window image.Rectangle, want []image.Rectangle, classes []uint8, shared *page.Shared) error {
+func (f *flattener) classifyBand(ctx context.Context, pg *document.Page, a *Analysis, g page.Geometry, dpi float64, comp *page.Result, band, window image.Rectangle, want []image.Rectangle, classes *classMap, shared *page.Shared) error {
 	budget := limits.WithDefaults(f.doc.Limits()).MaxRenderPixels
 	text, _, err := page.RenderGroup(ctx, f.doc, pg, page.Options{DPI: dpi, Omit: models.RenderPaths | models.RenderImages | models.RenderShadings | models.RenderAnnotations, GroupSpace: true, DefaultGroupSpace: f.deviceSpace(ctx, pg), Shared: shared, Pool: f.pool, Overprint: f.overprint, SolidPlaceholders: true, WholePixels: true, Window: window})
 	if err != nil {
@@ -141,23 +141,22 @@ func (f *flattener) classifyBand(ctx context.Context, pg *document.Page, a *Anal
 	// The text's colour at the glyph pixels whose class is asked for is kept,
 	// and the rendering let go of: the page drawn whole takes its place.
 	var glyphs []glyphPixel
+	done := make([]bool, size.X*size.Y) // fits int: a band of the page raster (<= MaxRenderPixels), checked by surface.NewMask above
 	for _, rect := range want {
 		rect = rect.Intersect(band)
 		for y := rect.Min.Y; y < rect.Max.Y; y++ {
 			for x := rect.Min.X; x < rect.Max.X; x++ {
-				i := y*g.Width + x // fits int: y < Height; Width*Height <= MaxRenderPixels, flattener.composite (int64)
-				if classes[i] != pixelUnread {
-					continue
-				}
 				lx, ly := x-band.Min.X, y-band.Min.Y
-				if !(textPx.Alpha(lx, ly) >= glyphAlpha) {
-					classes[i] = pixelNoGlyph
+				// A pixel of two areas is read once.
+				if done[ly*size.X+lx] {
 					continue
 				}
-				// Marked pending, so a pixel of two areas is kept once.
-				classes[i] = pixelPending
+				done[ly*size.X+lx] = true
+				if !(textPx.Alpha(lx, ly) >= glyphAlpha) {
+					continue
+				}
 				tr, tg, tb, ta := textPx.At(lx, ly)
-				glyphs = append(glyphs, glyphPixel{x: lx, y: ly, i: i, c: [4]float32{tr, tg, tb, ta}})
+				glyphs = append(glyphs, glyphPixel{x: lx, y: ly, c: [4]float32{tr, tg, tb, ta}})
 			}
 		}
 	}
@@ -177,16 +176,16 @@ func (f *flattener) classifyBand(ctx context.Context, pg *document.Page, a *Anal
 	for _, p := range glyphs {
 		wr, wg, wb, _ := wholePx.At(p.x, p.y)
 		cr, cg, cb, _ := compPx.At(p.x, p.y)
-		classes[p.i] = classify(p.c, [3]float32{wr, wg, wb}, [3]float32{cr, cg, cb})
+		classes.set(p.x+band.Min.X, p.y+band.Min.Y, classify(p.c, [3]float32{wr, wg, wb}, [3]float32{cr, cg, cb}))
 	}
 	return nil
 }
 
 // glyphPixel is the text drawn alone at a glyph pixel whose class is asked
-// for: its place in the band, x and y, and in the page, i, and its colour.
+// for: its place in the band and its colour.
 type glyphPixel struct {
-	x, y, i int
-	c       [4]float32
+	x, y int
+	c    [4]float32
 }
 
 // coveredUnits returns the units showing text whose glyphs region r may
@@ -280,48 +279,42 @@ type readArea struct {
 // does not show, and counts the visible glyph pixels and those of them the
 // text drawn over the composite draws past approxLevel.
 func (c *coverage) read(px image.Rectangle) readArea {
-	w := px.Dx()
-	n := w * px.Dy() // fits int: px within the page raster: <= MaxRenderPixels, flattener.render
-	if len(c.hidden) < n {
-		c.hidden, c.visible, c.grown = make([]bool, n), make([]bool, n), make([]bool, n)
+	if c.classes == nil {
+		return readArea{}
 	}
-	hidden, visible := c.hidden[:n], c.visible[:n]
-	clear(hidden)
-	clear(visible)
-	nHidden, nVisible, nBad := 0, 0, 0
+	var got readArea
+	hidden := 0
 	for y := px.Min.Y; y < px.Max.Y; y++ {
 		for x := px.Min.X; x < px.Max.X; x++ {
-			i := (y-px.Min.Y)*w + x - px.Min.X
-			switch c.class(x, y) {
+			switch c.classes.at(x, y) {
 			case pixelHidden:
-				hidden[i] = true
-				nHidden++
+				hidden++
 			case pixelVisible:
-				visible[i] = true
-				nVisible++
+				got.visible++
 			case pixelApproximated:
-				visible[i] = true
-				nVisible++
-				nBad++
+				got.visible++
+				got.bad++
 			}
 		}
 	}
-	got := readArea{visible: nVisible, bad: nBad}
 	switch {
-	case nHidden == 0:
-	case nVisible == 0:
+	case hidden == 0:
+	case got.visible == 0:
 		got.rects = []image.Rectangle{px}
 	default:
-		got.rects = runs(px, hidden, visible, c.grown[:n])
+		if n := px.Dx() * px.Dy(); len(c.grown) < n { // fits int: px within the page raster: <= MaxRenderPixels, flattener.composite
+			c.grown = make([]bool, n)
+		}
+		got.rects = c.runs(px)
 	}
 	return got
 }
 
 // The classes of a page pixel [classify] tells apart.
 const (
-	pixelUnread uint8 = iota
-	// pixelNoGlyph holds no glyph pixel of the text drawn alone.
-	pixelNoGlyph
+	// pixelNoGlyph holds no glyph pixel of the text drawn alone that the
+	// regions read.
+	pixelNoGlyph uint8 = iota
 	// pixelHidden is a glyph pixel the source page does not show.
 	pixelHidden
 	// pixelVisible is a glyph pixel the source shows, which the text drawn
@@ -329,10 +322,32 @@ const (
 	// one it draws further off.
 	pixelVisible
 	pixelApproximated
-	// pixelPending is a glyph pixel [flattener.classifyBand] classifies
-	// once the page is drawn whole.
-	pixelPending
 )
+
+// classMap holds the class of each pixel of a page w pixels wide, four to a
+// byte: a page is drawn a band at a time, and its classes are what it holds
+// whole.
+type classMap struct {
+	w    int
+	bits []uint8
+}
+
+// newClassMap returns a map of w x h pixels holding no glyph.
+func newClassMap(w, h int) *classMap {
+	return &classMap{w: w, bits: make([]uint8, (w*h+3)/4)} // fits int: a page raster (<= MaxRenderPixels <= MaxInt/16), checked in int64 by flattener.composite
+}
+
+// at returns the class of pixel (x, y).
+func (m *classMap) at(x, y int) uint8 {
+	i := y*m.w + x // fits int: inside the page raster, newClassMap
+	return m.bits[i/4] >> (i % 4 * 2) & 3
+}
+
+// set gives pixel (x, y), which holds no glyph yet, the class c.
+func (m *classMap) set(x, y int, c uint8) {
+	i := y*m.w + x // fits int: inside the page raster, newClassMap
+	m.bits[i/4] |= c << (i % 4 * 2)
+}
 
 // classify returns the class of a glyph pixel from the text drawn alone
 // there, t, premultiplied with its alpha, the page drawn whole, w, and the
@@ -352,37 +367,26 @@ func classify(t [4]float32, w, c [3]float32) uint8 {
 	return pixelVisible
 }
 
-// class returns the class of page pixel (x, y), as [flattener.classifyBand]
-// set it. A pixel it did not reach holds no glyph pixel the regions read.
-func (c *coverage) class(x, y int) uint8 {
-	if c.classes == nil {
-		return pixelNoGlyph
-	}
-	switch cl := c.classes[y*c.g.Width+x]; cl { // fits int: y < Height; Width*Height <= MaxRenderPixels, flattener.composite (int64)
-	case pixelUnread, pixelPending:
-		return pixelNoGlyph
-	default:
-		return cl
-	}
-}
-
 // runs returns the rectangles holding the hidden pixels of px, each grown by
 // a pixel onto pixels no visible glyph holds, so the antialiased edge of a
 // hidden glyph is covered too: runs along each row, the same run on
-// consecutive rows joined into one rectangle. grown is scratch of hidden's
-// length.
-func runs(px image.Rectangle, hidden, visible, grown []bool) []image.Rectangle {
+// consecutive rows joined into one rectangle.
+func (c *coverage) runs(px image.Rectangle) []image.Rectangle {
 	w, h := px.Dx(), px.Dy()
+	grown := c.grown[:w*h] // fits int: px within the page raster, coverage.read
 	clear(grown)
 	for y := range h {
 		for x := range w {
-			if !hidden[y*w+x] {
+			if c.classes.at(px.Min.X+x, px.Min.Y+y) != pixelHidden {
 				continue
 			}
 			for dy := -1; dy <= 1; dy++ {
 				for dx := -1; dx <= 1; dx++ {
 					nx, ny := x+dx, y+dy
-					if nx >= 0 && ny >= 0 && nx < w && ny < h && !visible[ny*w+nx] {
+					if nx < 0 || ny < 0 || nx >= w || ny >= h {
+						continue
+					}
+					if cl := c.classes.at(px.Min.X+nx, px.Min.Y+ny); cl != pixelVisible && cl != pixelApproximated {
 						grown[ny*w+nx] = true
 					}
 				}

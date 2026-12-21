@@ -191,6 +191,9 @@ func Deflate(samples []byte) ([]byte, error) {
 // A JPEG tile reaches [Overlap] pixels into the cells right of and below it,
 // so no pixel of vector, widened by that many pixels to its left and above,
 // lies in a JPEG tile.
+//
+// Tiles may write over samples, which the caller reads no more: the
+// underlay is laid out in them rather than in a copy the size of the raster.
 func (e Encoder) Tiles(ctx context.Context, samples []byte, px, inner image.Rectangle, comps int, vector []image.Rectangle) ([]Tile, error) {
 	w, h := px.Dx(), px.Dy()
 	if e.Quality == 0 {
@@ -305,7 +308,9 @@ func (e Encoder) underlay(ctx context.Context, samples []byte, px, inner image.R
 	if len(jpegTiles) == 0 {
 		return single, nil
 	}
-	base := slices.Clone(samples)
+	// Every tile and the single image are encoded: the underlay is laid
+	// out in samples.
+	base := samples
 	stride := px.Dx() * comps // fits int: Dx*comps <= len(samples), samples hold px at comps a pixel
 	for _, t := range jpegTiles {
 		fill := t.Px.Inset(UnderlayBand)

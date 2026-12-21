@@ -33,7 +33,7 @@ func TestFlattenDrawsPastTheBudgetInBands(t *testing.T) {
 	if wr.Bands != 0 {
 		t.Errorf("under the default budget the page is drawn in %d bands, want whole", wr.Bands)
 	}
-	// 300,000 / (2 × 417) = 359 rows, 320 in whole bands of 64.
+	// 300,000 / (2 × 417) = 359 rows a band at most, of 417.
 	if pr.Bands != 2 || pr.DPI != DefaultDPI {
 		t.Errorf("page drawn in %d bands at %v dpi, want 2 at %v", pr.Bands, pr.DPI, DefaultDPI)
 	}
@@ -49,6 +49,28 @@ func TestFlattenDrawsPastTheBudgetInBands(t *testing.T) {
 		t.Errorf("text %q, want %q", b, a)
 	}
 	assertOpaque(t, banded)
+}
+
+// TestFlattenDrawsLargePagesInBands checks that a page past the size of a band
+// is composited in bands under the default budget too, and draws as its source
+// does.
+func TestFlattenDrawsLargePagesInBands(t *testing.T) {
+	t.Parallel()
+	// 1,800 pixels a side at 300 dpi, 3.2 million, past the 2.6 a band holds.
+	data := pagePDF(432, "/ExtGState << /H << /ca 0.5 >> >>",
+		"0 0 1 rg 48 48 288 288 re f /H gs 1 0 0 rg 96 24 72 336 re f 0 1 0 rg 24 144 336 96 re f")
+	out, report := flattenBytes(t, data, Options{})
+	if len(report.Pages) != 1 {
+		t.Fatalf("report %+v", report.Pages)
+	}
+	if pr := report.Pages[0]; pr.Bands != 2 || pr.DPI != DefaultDPI {
+		t.Errorf("page drawn in %d bands at %v dpi, want 2 at %v", pr.Bands, pr.DPI, DefaultDPI)
+	}
+	// Every edge falls between two pixels at 75 dpi.
+	if d := differing(renderAt(t, data, 75), renderAt(t, out, 75), 8); d > 0 {
+		t.Errorf("%.3f%% of the pixels differ from the source", 100*d)
+	}
+	assertOpaque(t, out)
 }
 
 // TestFlattenBandsAreDeterministic checks that a page drawn in bands gives
