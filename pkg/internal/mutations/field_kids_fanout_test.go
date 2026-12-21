@@ -95,7 +95,7 @@ func TestFieldWalks_SharedKidsArrayFanOut(t *testing.T) {
 		}},
 		{"signedFieldWalk", sharedFieldKidsPDF(), func(ctx context.Context, t *testing.T, data []byte) error {
 			doc, _ := newMutationDoc(t, data)
-			walk := newSignedFieldWalk(ctx, nil, doc, false, fieldname.NewPartials(ctx, doc))
+			walk := newSignedFieldWalk(ctx, nil, doc, false, NewSignatureValues(ctx, nil, doc), fieldname.NewPartials(ctx, doc))
 			walk.list(ast.PdfArray{ast.PdfIndirectRef{ObjectNum: 5}}, nil, "", nil, 0)
 			if len(walk.found) != 1 || walk.found[0].path.Build(-1) != "p.b" {
 				return fmt.Errorf("found %v, want the one signed field p.b", walk.found)

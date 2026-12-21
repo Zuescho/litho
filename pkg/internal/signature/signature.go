@@ -132,6 +132,11 @@ func appendAnnotationSignatures(
 	}
 	resolve := func(obj ast.PdfObject) (ast.PdfDict, error) { return document.ResolveDict(ctx, doc, obj) }
 	name := func(obj ast.PdfObject) (ast.PdfName, error) { return document.ResolveName(ctx, doc, obj) }
+	// Any dictionary, a blank one included (see [fieldname.SignatureValues]).
+	isDict := func(value ast.PdfObject) bool {
+		sig, err := resolve(value)
+		return err == nil && sig != nil
+	}
 	for _, page := range pages {
 		if ctx.Err() != nil || walk.stopped() {
 			return
@@ -156,7 +161,7 @@ func appendAnnotationSignatures(
 			if subtype, _ := name(annotDict["Subtype"]); subtype != "Widget" {
 				continue
 			}
-			sw, signed := fieldname.ReadSignedWidget(annotObj, annotDict, resolve, name, walk.names)
+			sw, signed := fieldname.ReadSignedWidget(annotObj, annotDict, resolve, name, isDict, walk.names)
 			if sw.Deep {
 				walk.cut = true
 				if walk.names != nil {

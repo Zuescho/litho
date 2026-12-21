@@ -140,6 +140,7 @@ type acroFormSource struct {
 func collectRootFields(alloc *writer.ObjAllocator, pageRefs []ast.PdfObject, dropSignatures bool) ast.PdfArray {
 	seen := make(map[int]bool)
 	out := ast.PdfArray{}
+	values := copiedSignatureValues(alloc)
 
 	for _, pageObj := range pageRefs {
 		pageRef, ok := pageObj.(ast.PdfIndirectRef)
@@ -163,7 +164,7 @@ func collectRootFields(alloc *writer.ObjAllocator, pageRefs []ast.PdfObject, dro
 			if !ok || seen[rootRef.ObjectNum] {
 				continue
 			}
-			if dropSignatures && dropsSignature(alloc, rootRef) {
+			if dropSignatures && dropsSignature(alloc, values, rootRef) {
 				continue
 			}
 			seen[rootRef.ObjectNum] = true
@@ -281,31 +282,34 @@ func pendingArray(alloc *writer.ObjAllocator, obj ast.PdfObject) (ast.PdfArray, 
 // An unsigned signature field carries no digest, so it is kept as a field the
 // output can still be signed in. Every signature field used to be dropped, and
 // an unsigned one's widget stayed on the page outside the form.
-func dropsSignature(alloc *writer.ObjAllocator, ref ast.PdfIndirectRef) bool {
+//
+// Nor does a field holding a placeholder never signed, by values
+// ([copiedSignatureValues]): its widget stays on the page, so it stays in the
+// form.
+func dropsSignature(alloc *writer.ObjAllocator, values *fieldname.SignatureValues, ref ast.PdfIndirectRef) bool {
 	dict, ok := alloc.Pending()[ref.ObjectNum].(ast.PdfDict)
 	if !ok {
 		return false
 	}
-	return signedSignatureField(dict, func(value ast.PdfObject) bool {
-		switch v := value.(type) {
-		case ast.PdfDict:
-			return true
-		case ast.PdfIndirectRef:
-			_, isDict := alloc.Pending()[v.ObjectNum].(ast.PdfDict)
-			return isDict
-		}
-		return false
-	})
-}
-
-// signedSignatureField reports whether field, a root field, is a signature
-// field that is signed: its /V, which isDict must find a dictionary for, is
-// the signature dictionary that holds the signature (ISO 32000-1, 12.7.4.5,
-// Table 232). An unsigned signature field has no /V.
-func signedSignatureField(field ast.PdfDict, isDict func(ast.PdfObject) bool) bool {
-	if ft, _ := field["FT"].(ast.PdfName); ft != "Sig" {
+	if ft, _ := dict["FT"].(ast.PdfName); ft != "Sig" {
 		return false
 	}
-	value, has := field["V"]
-	return has && isDict(value)
+	value, has := dict["V"]
+	return has && values.Signed(value)
+}
+
+// copiedSignatureValues returns what tells a signature from a placeholder
+// among the objects a copy queued in alloc.
+//
+// The file a copied /ByteRange speaks of is not at hand, so it reads as naming
+// no bytes, and a /Contents of zeros is a placeholder whatever the range. That
+// decides nothing the source did not: a field the source reads as signed has
+// lost its widget to [bakeSignedSignatures], and its root is not collected.
+func copiedSignatureValues(alloc *writer.ObjAllocator) *fieldname.SignatureValues {
+	return fieldname.NewSignatureValues(0, func(obj ast.PdfObject) (ast.PdfObject, error) {
+		if ref, isRef := obj.(ast.PdfIndirectRef); isRef {
+			return alloc.Pending()[ref.ObjectNum], nil
+		}
+		return obj, nil
+	})
 }

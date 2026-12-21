@@ -7,6 +7,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/core/writer"
+	"github.com/gotenberg/litho/pkg/internal/fieldname"
 )
 
 // bakeSignedSignatures returns the copier overrides, in doc's object numbers,
@@ -61,13 +62,14 @@ func bakeSignedSignatures(
 ) (map[int]ast.PdfObject, error) {
 	var signed []*document.Page
 	seen := make(map[int]bool, len(pages))
+	values := NewSignatureValues(ctx, nil, doc)
 	for _, page := range pages {
 		// An inlined page has no object number an override could replace.
 		if page.Ref.ObjectNum == 0 || seen[page.Ref.ObjectNum] {
 			continue
 		}
 		seen[page.Ref.ObjectNum] = true
-		if presentsSignedSignature(ctx, doc, page) {
+		if presentsSignedSignature(ctx, doc, values, page) {
 			signed = append(signed, page)
 		}
 	}
@@ -99,12 +101,13 @@ func bakeSignedSignatures(
 		}
 	case bakeUnmarked:
 	}
+	values = NewSignatureValues(ctx, alloc, doc)
 	for _, page := range signed {
 		if err := ctx.Err(); err != nil {
 			return nil, fmt.Errorf("drawing signed signatures into their pages: %w", err)
 		}
 		flattenPageWidgets(ctx, doc, alloc, page, tags, func(annotObj ast.PdfObject, annotDict ast.PdfDict) (widgetOutcome, ast.PdfStream) {
-			if _, signed := widgetSignedField(ctx, alloc, doc, nil, annotObj, annotDict); !signed {
+			if _, signed := widgetSignedField(ctx, alloc, doc, values, nil, annotObj, annotDict); !signed {
 				return widgetKept, ast.PdfStream{}
 			}
 			return signedWidgetOutcome(ctx, doc, alloc, annotDict)
@@ -169,12 +172,12 @@ func pruneNestedSignedFields(ctx context.Context, alloc *writer.ObjAllocator, do
 	if err != nil {
 		return
 	}
-	newSignedFieldWalk(ctx, alloc, doc, true, nil).list(fields, nil, "", nil, 0)
+	newSignedFieldWalk(ctx, alloc, doc, true, NewSignatureValues(ctx, alloc, doc), nil).list(fields, nil, "", nil, 0)
 }
 
 // presentsSignedSignature reports whether the page's /Annots holds a widget of
 // a signed signature field.
-func presentsSignedSignature(ctx context.Context, doc *document.Document, page *document.Page) bool {
+func presentsSignedSignature(ctx context.Context, doc *document.Document, values *fieldname.SignatureValues, page *document.Page) bool {
 	annots, err := document.ResolveArray(ctx, doc, page.Dict["Annots"])
 	if err != nil {
 		return false
@@ -184,7 +187,7 @@ func presentsSignedSignature(ctx context.Context, doc *document.Document, page *
 		if err != nil || dict == nil {
 			continue
 		}
-		if _, signed := widgetSignedField(ctx, nil, doc, nil, annot, dict); signed {
+		if _, signed := widgetSignedField(ctx, nil, doc, values, nil, annot, dict); signed {
 			return true
 		}
 	}

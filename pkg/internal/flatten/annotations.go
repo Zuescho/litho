@@ -204,13 +204,14 @@ func (f *flattener) selectedBakes(
 	}
 	f.scan = newScanner(f.doc, pg.DrawResources)
 
+	signatures := mutations.NewSignatureValues(ctx, nil, f.doc)
 	// bakeable reports whether the annotation a can be drawn into the page,
 	// raising report.Signatures for a signed signature widget when selected.
 	bakeable := func(a annot.Appearance, selected bool) bool {
 		switch a.Subtype {
 		case "Widget":
 			dict, _ := document.ResolveDict(ctx, f.doc, annots[a.Index]) //nolint:errcheck // Deliberate: Collect read it already.
-			if selected && mutations.SignedSignatureWidget(ctx, f.doc, annots[a.Index], dict) {
+			if selected && mutations.SignedSignatureWidget(ctx, f.doc, signatures, annots[a.Index], dict) {
 				report.Signatures = true
 			}
 			return false

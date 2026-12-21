@@ -329,6 +329,10 @@ var (
 	// [github.com/gotenberg/litho/pkg/models.DroppedSignature]). An
 	// incremental update keeps every signature and never returns it. Nothing
 	// is written to the destination when it is returned.
+	//
+	// A signature counts whether or not it verifies or litho can read it, the
+	// usage rights signature of the catalog /Perms included. A signature
+	// dictionary with no signature bytes, a placeholder never signed, does not.
 	ErrSignaturesDropped = errors.New("the output would drop the signatures of the input")
 
 	// ErrEncryptionDropped is returned by [Merge], [Compose] and

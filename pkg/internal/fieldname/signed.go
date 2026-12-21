@@ -24,14 +24,16 @@ type SignedWidget struct {
 }
 
 // ReadSignedWidget reads the field the widget annotation widgetObj, whose
-// dictionary is widget, presents, and reports whether it is a signed
-// signature field: /FT is /Sig, read as [Climb] reads it, and /V, the
-// widget's or its nearest ancestor's (ISO 32000-1, 12.7.3.1, Table 220: /V is
-// inheritable), is a dictionary. With names the field's place is kept, its
-// partial names, the /T entries from the topmost node down to the terminal
-// field, decoded by names; nil keeps none. It is the one reading of a page's
-// signature widget both inventories of a document's signatures make.
-func ReadSignedWidget(widgetObj ast.PdfObject, widget ast.PdfDict, resolve func(ast.PdfObject) (ast.PdfDict, error), name func(ast.PdfObject) (ast.PdfName, error), names *Partials) (SignedWidget, bool) {
+// dictionary is widget, presents, and reports whether it is a signed signature
+// field: /FT is /Sig, read as [Climb] reads it, and /V, the widget's or its
+// nearest ancestor's (ISO 32000-1, 12.7.3.1, Table 220: /V is inheritable),
+// is one signed accepts: a rewrite passes [SignatureValues.Signed], a listing
+// takes any dictionary, for the reason [SignatureValues] gives. With names the
+// field's place is kept, its partial names, the /T entries from the topmost
+// node down to the terminal field, decoded by names; nil keeps none. It is the
+// one reading of a page's signature widget both inventories of a document's
+// signatures make.
+func ReadSignedWidget(widgetObj ast.PdfObject, widget ast.PdfDict, resolve func(ast.PdfObject) (ast.PdfDict, error), name func(ast.PdfObject) (ast.PdfName, error), signed func(value ast.PdfObject) bool, names *Partials) (SignedWidget, bool) {
 	chain := Climb(widgetObj, widget, resolve, name)
 	objs, dicts := Ancestors(widgetObj, widget, resolve)
 	sw := SignedWidget{Deep: chain.Deep}
@@ -42,10 +44,7 @@ func ReadSignedWidget(widgetObj ast.PdfObject, widget ast.PdfDict, resolve func(
 	for i := len(dicts) - 1; i >= 0 && !has; i-- {
 		value, has = dicts[i]["V"]
 	}
-	if !has {
-		return sw, false
-	}
-	if sig, err := resolve(value); err != nil || sig == nil {
+	if !has || !signed(value) {
 		return sw, false
 	}
 	sw.Value = value

@@ -211,13 +211,14 @@ func TestDropsSignature_OnlySigned(t *testing.T) {
 		want  bool
 	}{
 		{"signed through a reference", ast.PdfDict{"FT": ast.PdfName("Sig"), "V": sigDict}, true},
-		{"signed with a direct dictionary", ast.PdfDict{"FT": ast.PdfName("Sig"), "V": ast.PdfDict{"Type": ast.PdfName("Sig")}}, true},
+		{"signed with a direct dictionary", ast.PdfDict{"FT": ast.PdfName("Sig"), "V": ast.PdfDict{"Type": ast.PdfName("Sig"), "Contents": ast.PdfString("x")}}, true},
+		{"a placeholder", ast.PdfDict{"FT": ast.PdfName("Sig"), "V": ast.PdfDict{"Type": ast.PdfName("Sig"), "Contents": ast.PdfString("\x00\x00")}}, false},
 		{"unsigned", ast.PdfDict{"FT": ast.PdfName("Sig"), "T": ast.PdfString("blank")}, false},
 		{"a null value", ast.PdfDict{"FT": ast.PdfName("Sig"), "V": ast.PdfNull{}}, false},
 		{"a text field", ast.PdfDict{"FT": ast.PdfName("Tx"), "V": ast.PdfDict{}}, false},
 	} {
 		ref := alloc.Alloc(tc.field)
-		if got := dropsSignature(alloc, ref); got != tc.want {
+		if got := dropsSignature(alloc, copiedSignatureValues(alloc), ref); got != tc.want {
 			t.Errorf("%s: dropsSignature = %v, want %v", tc.name, got, tc.want)
 		}
 	}

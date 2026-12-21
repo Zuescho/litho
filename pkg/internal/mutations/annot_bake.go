@@ -11,6 +11,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/core/writer"
+	"github.com/gotenberg/litho/pkg/internal/fieldname"
 )
 
 // maxHoistDepth caps how deep [hoistStreams] descends into an appearance
@@ -264,9 +265,10 @@ func matrixOperands(m [6]float64) string {
 }
 
 // SignedSignatureWidget reports whether the annotation is a widget of a
-// signed signature field: its field type is /Sig and its value a signature
-// dictionary (ISO 32000-1, 12.7.4.5).
-func SignedSignatureWidget(ctx context.Context, doc *document.Document, annotObj ast.PdfObject, annotDict ast.PdfDict) bool {
-	_, signed := widgetSignedField(ctx, nil, doc, nil, annotObj, annotDict)
+// signed signature field: its field type is /Sig and its value holds a
+// signature (ISO 32000-1, 12.7.4.5) by values, which [NewSignatureValues]
+// returns for doc and one operation shares.
+func SignedSignatureWidget(ctx context.Context, doc *document.Document, values *fieldname.SignatureValues, annotObj ast.PdfObject, annotDict ast.PdfDict) bool {
+	_, signed := widgetSignedField(ctx, nil, doc, values, nil, annotObj, annotDict)
 	return signed
 }
