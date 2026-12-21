@@ -823,3 +823,76 @@ func TestFlattenDrawsEachButtonInTheStateItShows(t *testing.T) {
 		t.Errorf("the widget survived the flatten: %v", annots)
 	}
 }
+
+// TestFlattenKeepsAPrecedingAnnotationBeneathTheField pins the z-order of a
+// flatten: an annotation /Annots lists before a field it overlaps was drawn
+// beneath the field, so its appearance is drawn into the page before the
+// field's, and the annotation stays with an appearance that paints nothing.
+// One the field does not overlap is left as it is.
+func TestFlattenKeepsAPrecedingAnnotationBeneathTheField(t *testing.T) {
+	t.Parallel()
+
+	objs := []string{
+		"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [5 0 R] /DA (/Helv 9 Tf 0 g) >> >>",
+		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Annots [4 0 R 5 0 R 7 0 R] /Contents 8 0 R >>",
+		"<< /Type /Annot /Subtype /Square /Rect [0 0 100 100] /Contents (note) /AP << /N 6 0 R >> >>",
+		"<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /V (Ada) /Rect [10 10 90 30] >>",
+		"<< /Type /XObject /Subtype /Form /BBox [0 0 100 100] /Length 18 >>\nstream\n0 0 1 rg 0 0 100 100 re f\nendstream",
+		"<< /Type /Annot /Subtype /Square /Rect [150 150 190 190] /AP << /N 6 0 R >> >>",
+		"<< /Length 0 >>\nstream\n\nendstream",
+	}
+	var buf bytes.Buffer
+	buf.WriteString("%PDF-1.7\n")
+	offs := make([]int, len(objs)+1)
+	for i, o := range objs {
+		offs[i+1] = buf.Len()
+		fmt.Fprintf(&buf, "%d 0 obj\n%s\nendobj\n", i+1, o)
+	}
+	xref := buf.Len()
+	fmt.Fprintf(&buf, "xref\n0 %d\n0000000000 65535 f\r\n", len(objs)+1)
+	for i := 1; i <= len(objs); i++ {
+		fmt.Fprintf(&buf, "%010d 00000 n\r\n", offs[i])
+	}
+	fmt.Fprintf(&buf, "trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n", len(objs)+1, xref)
+	ctx := context.Background()
+	doc, err := document.NewDocument(ctx, bytes.NewReader(buf.Bytes()), int64(buf.Len()), nil)
+	if err != nil {
+		t.Fatalf("NewDocument: %v", err)
+	}
+	alloc := writer.NewObjAllocator(doc.HighestObjectNumber(ctx))
+	if err := FlattenForm(ctx, alloc, doc); err != nil {
+		t.Fatalf("FlattenForm: %v", err)
+	}
+
+	page, ok := alloc.Pending()[3].(ast.PdfDict)
+	if !ok {
+		t.Fatal("the page was not rewritten")
+	}
+	annots, _ := page["Annots"].(ast.PdfArray)
+	if len(annots) != 2 || annots[0] != (ast.PdfIndirectRef{ObjectNum: 4}) || annots[1] != (ast.PdfIndirectRef{ObjectNum: 7}) {
+		t.Fatalf("/Annots = %v, want both squares kept", annots)
+	}
+	square, ok := alloc.Pending()[4].(ast.PdfDict)
+	if !ok {
+		t.Fatal("the covering square was not rewritten")
+	}
+	if ap, _ := square["AP"].(ast.PdfDict); ap == nil || ap["N"] == (ast.PdfIndirectRef{ObjectNum: 6}) || square["Contents"] == nil {
+		t.Errorf("the covering square kept its appearance or lost its text: %v", square)
+	}
+	if _, rewritten := alloc.Pending()[7]; rewritten {
+		t.Error("the square the field does not overlap was rewritten")
+	}
+	var content string
+	for _, obj := range alloc.Pending() {
+		if s, ok := obj.(ast.PdfStream); ok {
+			if b, err := s.Bytes(ctx); err == nil && strings.Contains(string(b), "/FlatAP") {
+				content = string(b)
+			}
+		}
+	}
+	under, over := strings.Index(content, "/FlatAnnot"), strings.Index(content, "/FlatAP")
+	if under < 0 || over < 0 || under > over {
+		t.Errorf("the page draws %q, want the square drawn before the field", content)
+	}
+}

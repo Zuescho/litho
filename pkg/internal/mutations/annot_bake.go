@@ -116,26 +116,7 @@ func BakeAnnotations(ctx context.Context, alloc *writer.ObjAllocator, doc *docum
 			ops.WriteString("\n" + open + "q " + matrixOperands(b.Matrix) + " cm /" + string(name) + " Do Q\n" + closing)
 		}
 
-		if empty.ObjectNum == 0 {
-			// The empty /ExtGState is for poppler, which draws a Highlight
-			// annotation from its /QuadPoints and /C, ignoring the
-			// appearance ISO 32000-1, 12.5.5 says to draw, unless the
-			// appearance's resources hold an /ExtGState dictionary (poppler
-			// 26.09.0, AnnotTextMarkup::shouldCreateApperance, which
-			// reverse-engineers Adobe Reader). Without it poppler painted a
-			// baked highlight a second time over its drawing.
-			empty = alloc.Alloc(ast.NewStream(ast.PdfDict{
-				"Type":      ast.PdfName("XObject"),
-				"Subtype":   ast.PdfName("Form"),
-				"BBox":      ast.PdfArray{ast.PdfInt(0), ast.PdfInt(0), ast.PdfInt(1), ast.PdfInt(1)},
-				"Resources": ast.PdfDict{"ExtGState": ast.PdfDict{}},
-			}, nil))
-		}
-		hollow := maps.Clone(dict)
-		hollow["AP"] = ast.PdfDict{"N": empty}
-		for _, key := range []ast.PdfName{"AS", "CA", "ca", "BM"} {
-			delete(hollow, key)
-		}
+		hollow := hollowAnnotation(alloc, dict, &empty)
 		if ref, isRef := elem.(ast.PdfIndirectRef); isRef {
 			alloc.AllocAt(ref.ObjectNum, hollow)
 		} else {
@@ -164,6 +145,35 @@ func BakeAnnotations(ctx context.Context, alloc *writer.ObjAllocator, doc *docum
 	}
 	alloc.AllocAt(page.Ref.ObjectNum, newDict)
 	return nil
+}
+
+// hollowAnnotation returns a copy of the annotation dict whose appearance
+// paints nothing, for an annotation whose look is drawn into its page (see
+// [BakeAnnotations]): its /AP becomes the single empty normal appearance
+// *empty, written at the first call, and /AS, /CA, /ca and /BM, which only
+// govern how the old appearance was composited, go.
+func hollowAnnotation(alloc *writer.ObjAllocator, dict ast.PdfDict, empty *ast.PdfIndirectRef) ast.PdfDict {
+	if empty.ObjectNum == 0 {
+		// The empty /ExtGState is for poppler, which draws a Highlight
+		// annotation from its /QuadPoints and /C, ignoring the appearance
+		// ISO 32000-1, 12.5.5 says to draw, unless the appearance's
+		// resources hold an /ExtGState dictionary (poppler 26.09.0,
+		// AnnotTextMarkup::shouldCreateApperance, which reverse-engineers
+		// Adobe Reader). Without it poppler painted a baked highlight a
+		// second time over its drawing.
+		*empty = alloc.Alloc(ast.NewStream(ast.PdfDict{
+			"Type":      ast.PdfName("XObject"),
+			"Subtype":   ast.PdfName("Form"),
+			"BBox":      ast.PdfArray{ast.PdfInt(0), ast.PdfInt(0), ast.PdfInt(1), ast.PdfInt(1)},
+			"Resources": ast.PdfDict{"ExtGState": ast.PdfDict{}},
+		}, nil))
+	}
+	hollow := maps.Clone(dict)
+	hollow["AP"] = ast.PdfDict{"N": *empty}
+	for _, key := range []ast.PdfName{"AS", "CA", "ca", "BM"} {
+		delete(hollow, key)
+	}
+	return hollow
 }
 
 // bakedForm returns the object that draws stream from the page: ref when the

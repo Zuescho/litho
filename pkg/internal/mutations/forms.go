@@ -22,6 +22,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/core/writer"
 	"github.com/gotenberg/litho/pkg/internal/fieldname"
 	"github.com/gotenberg/litho/pkg/internal/render/annot"
+	"github.com/gotenberg/litho/pkg/internal/render/geom"
 	"github.com/gotenberg/litho/pkg/internal/typography"
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
@@ -925,9 +926,9 @@ func flattenPageWidgets(
 	}
 
 	var (
-		remainingAnnots  ast.PdfArray
-		stampOps         []string
+		entries          []flatEntry
 		xobjectAdditions []stampResource
+		baked            int
 	)
 
 	for _, annotObj := range annots {
@@ -936,14 +937,14 @@ func flattenPageWidgets(
 			doc.Logger.Debug("resolving annotation dict failed during flatten",
 				slog.Any("err", err),
 			)
-			remainingAnnots = append(remainingAnnots, annotObj)
+			entries = append(entries, flatEntry{obj: annotObj, kept: true})
 			continue
 		}
 
 		outcome, apStream := decide(annotObj, annotDict)
 		switch outcome {
 		case widgetKept:
-			remainingAnnots = append(remainingAnnots, annotObj)
+			entries = append(entries, flatEntry{obj: annotObj, dict: annotDict, kept: true})
 			continue
 		case widgetDropped:
 			tags.drop(ctx, alloc, doc, annotObj, annotDict)
@@ -952,14 +953,15 @@ func flattenPageWidgets(
 			// Drawn below.
 		}
 
-		if _, ok := widgetRect(ctx, doc, annotDict); !ok {
-			remainingAnnots = append(remainingAnnots, annotObj)
+		rect, ok := widgetRect(ctx, doc, annotDict)
+		if !ok {
+			entries = append(entries, flatEntry{obj: annotObj, dict: annotDict, kept: true})
 			continue
 		}
 		form := asFormXObject(apStream)
 		placement, ok := annot.Placement(ctx, doc, annotDict["Rect"], form.Dict)
 		if !ok {
-			remainingAnnots = append(remainingAnnots, annotObj)
+			entries = append(entries, flatEntry{obj: annotObj, dict: annotDict, kept: true})
 			continue
 		}
 		// A /Rect with no width or no height scales the appearance to
@@ -980,11 +982,34 @@ func flattenPageWidgets(
 
 		// string(): PdfName.String already adds the slash, and "//Name Do"
 		// names no XObject, so the flattened appearance never drew.
-		stampOps = append(stampOps, fmt.Sprintf("\n%sq %s cm /%s Do Q%s",
-			open, matrixOperands(placement), string(xobjName), closing))
+		entries = append(entries, flatEntry{
+			obj: annotObj,
+			op:  fmt.Sprintf("\n%sq %s cm /%s Do Q%s", open, matrixOperands(placement), string(xobjName), closing),
+			box: geom.Rect{
+				Min: geom.Point{X: min(rect[0], rect[2]), Y: min(rect[1], rect[3])},
+				Max: geom.Point{X: max(rect[0], rect[2]), Y: max(rect[1], rect[3])},
+			},
+		})
 		xobjectAdditions = append(xobjectAdditions, stampResource{
 			category: "XObject", name: xobjName, ref: apRef,
 		})
+		baked++
+	}
+	if baked > 0 {
+		xobjectAdditions = append(xobjectAdditions, bakeCoveringAnnotations(ctx, doc, alloc, page, baseDict, entries)...)
+	}
+
+	var (
+		remainingAnnots ast.PdfArray
+		stampOps        []string
+	)
+	for _, e := range entries {
+		if e.op != "" {
+			stampOps = append(stampOps, e.op)
+		}
+		if e.kept {
+			remainingAnnots = append(remainingAnnots, e.obj)
+		}
 	}
 
 	// No widgets were flattenable, nothing to write.
@@ -1028,6 +1053,109 @@ func flattenPageWidgets(
 	}
 
 	alloc.AllocAt(page.Ref.ObjectNum, newDict)
+}
+
+// flatEntry is one /Annots element as [flattenPageWidgets] leaves it: kept
+// in /Annots, and op, the content that draws its appearance into the page,
+// with box, where a baked widget draws, in default user space.
+type flatEntry struct {
+	obj  ast.PdfObject
+	dict ast.PdfDict
+	kept bool
+	op   string
+	box  geom.Rect
+}
+
+// bakeCoveringAnnotations draws into the page, beneath the flattened widgets,
+// each kept annotation of entries that a viewer drew beneath one of them,
+// and returns the resources the drawings use.
+//
+// A viewer draws annotations over the page content in /Annots order (ISO
+// 32000-1, 12.5.5), so a flattened widget, drawn into the content, goes
+// beneath every annotation the page keeps. One that /Annots lists before a
+// widget it overlaps was drawn beneath that widget, and would now cover it.
+// Such an annotation keeps its place, its pop-up, its text and its action,
+// and its appearance is drawn into the content in /Annots order with the
+// widgets, as [BakeAnnotations] draws one: the annotation is left with an
+// appearance that paints nothing. An annotation baked so is itself covered
+// by none it overlaps that comes before it, which are baked too. Each is
+// reported in a warning: it was not a form field, and the flatten drew it
+// into the page. A widget the flatten keeps, such as a signature's, is only
+// reported.
+//
+// # Corpus evidence
+//
+//   - pdfjs issue13003.pdf: a Square annotation listed second spans the text
+//     field, the radio button and the combo box listed after it; flattened,
+//     the square covered all three.
+func bakeCoveringAnnotations(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, page *document.Page, baseDict ast.PdfDict, entries []flatEntry) []stampResource {
+	view := *page
+	view.Dict = baseDict
+	apps, _, err := annot.Collect(ctx, doc, &view, annot.Options{Synthesize: true})
+	if err != nil {
+		doc.Logger.Debug("collecting the kept annotations during flatten", slog.Any("err", err))
+		return nil
+	}
+	byRef := make(map[int]annot.Appearance, len(apps))
+	for _, a := range apps {
+		if a.Ref.ObjectNum != 0 {
+			byRef[a.Ref.ObjectNum] = a
+		}
+	}
+
+	var covered []geom.Rect
+	bake := make([]*annot.Appearance, len(entries))
+	for i := len(entries) - 1; i >= 0; i-- {
+		e := entries[i]
+		if e.op != "" {
+			covered = append(covered, e.box)
+			continue
+		}
+		ref, isRef := e.obj.(ast.PdfIndirectRef)
+		if !e.kept || !isRef || e.dict == nil {
+			continue
+		}
+		a, ok := byRef[ref.ObjectNum]
+		if !ok || !slices.ContainsFunc(covered, func(r geom.Rect) bool { return overlaps(r, a.Rect) }) {
+			continue
+		}
+		if a.Subtype == "Widget" {
+			// A field the flatten keeps, a signature's among them, stays as
+			// it is: it is reported, not drawn into the page.
+			doc.Logger.Warn("a form field the flatten keeps covers a flattened field",
+				slog.Int("page_object", page.Ref.ObjectNum), slog.Int("annotation", a.Index))
+			continue
+		}
+		bake[i] = &a
+		covered = append(covered, a.Rect)
+	}
+
+	open, closing := "", ""
+	if bakesArtifacts(ctx, alloc, doc) {
+		open, closing = "/Artifact BMC\n", "EMC\n"
+	}
+	var (
+		additions []stampResource
+		empty     ast.PdfIndirectRef
+	)
+	for i, a := range bake {
+		if a == nil {
+			continue
+		}
+		ref := bakedForm(alloc, a.Stream, a.StreamRef)
+		name := ast.PdfName(fmt.Sprintf("FlatAnnot%d", ref.ObjectNum))
+		additions = append(additions, stampResource{category: "XObject", name: name, ref: ref})
+		entries[i].op = "\n" + open + "q " + matrixOperands(a.A) + " cm /" + string(name) + " Do Q\n" + closing
+		alloc.AllocAt(entries[i].obj.(ast.PdfIndirectRef).ObjectNum, hollowAnnotation(alloc, entries[i].dict, &empty))
+		doc.Logger.Warn("an annotation the form flatten keeps covered a flattened field; its appearance is drawn into the page beneath the field",
+			slog.Int("page_object", page.Ref.ObjectNum), slog.Int("annotation", a.Index), slog.String("subtype", string(a.Subtype)))
+	}
+	return additions
+}
+
+// overlaps reports whether a and b share an area.
+func overlaps(a, b geom.Rect) bool {
+	return min(a.Max.X, b.Max.X) > max(a.Min.X, b.Min.X) && min(a.Max.Y, b.Max.Y) > max(a.Min.Y, b.Min.Y)
 }
 
 // widgetRect returns the annotation's /Rect as x1, y1, x2, y2, and false when
