@@ -274,8 +274,8 @@ type ImageBox struct {
 	// those forms is what a caller edits to change this placement alone.
 	// Nil when the page's own content painted the image.
 	Forms []FormCall
-	// Clip holds the bounds of the clipping path in force at the Do or BI:
-	// the image paints nothing outside. See [imageClip].
+	// Clip holds the bounds of the clipping path in force at the Do or BI,
+	// as [State.ClippingPath] tracks them: the image paints nothing outside.
 	Clip BoundingBox
 	// Hidden reports optional content that is off around the image or on the
 	// image XObject itself (ISO 32000-1, 8.11.3): a viewer does not draw it.
@@ -354,7 +354,7 @@ func handleDoXObject(ctx context.Context, m *Machine, state *State, op content.O
 	box.ObjNum = objNum
 	box.Op, box.FormDepth, box.PageOp = m.OpIndex, m.FormDepth, m.PageOpIndex
 	box.Forms = slices.Clone(m.FormCalls)
-	box.Clip = imageClip(state)
+	box.Clip = state.ClippingPath
 	box.Hidden = m.inHiddenOC() || !document.OCVisible(ctx, m.Doc, stream.Dict["OC"])
 	m.imageBoxes = append(m.imageBoxes, box)
 }
@@ -382,23 +382,8 @@ func handleInlineImage(_ context.Context, m *Machine, state *State, _ content.Op
 	}
 	box := imageBoxFromCTM(InlineImageName, state.CTM)
 	box.Op, box.FormDepth, box.PageOp = m.OpIndex, m.FormDepth, m.PageOpIndex
-	box.Clip, box.Hidden = imageClip(state), m.inHiddenOC()
+	box.Clip, box.Hidden = state.ClippingPath, m.inHiddenOC()
 	m.imageBoxes = append(m.imageBoxes, box)
-}
-
-// imageClip returns the bounds an image drawn in state is clipped to. A W
-// with no path built leaves [State.ClippingPath] holding nothing, where
-// viewers leave the clip as it was, so such a clip bounds nothing here.
-//
-// # Corpus evidence
-//
-//   - pdfjs issue12306.pdf: each page runs W n with no path, then draws its
-//     scan over the whole page, and poppler shows it.
-func imageClip(state *State) BoundingBox {
-	if state.ClippingPath.MinX == math.MaxFloat64 {
-		return BoundingBox{MinX: -math.MaxFloat64, MinY: -math.MaxFloat64, MaxX: math.MaxFloat64, MaxY: math.MaxFloat64}
-	}
-	return state.ClippingPath
 }
 
 // inHiddenOC reports whether an open marked-content sequence is optional
@@ -991,42 +976,51 @@ func handlePathClose(_ context.Context, _ *Machine, _ *State, _ content.Operatio
 	// segment cannot extend beyond the existing extent.
 }
 
-func handlePathEndNoPaint(_ context.Context, m *Machine, _ *State, _ content.Operation) {
+func handlePathEndNoPaint(_ context.Context, m *Machine, state *State, _ content.Operation) {
 	// An n paints nothing, so it records no box. It still ends the path, and
 	// the clip flag and start offset must not outlive it: W n is the ordinary
 	// way to set a clip, and leaving either behind would attribute them to the
 	// next path and mark it unremovable.
+	m.applyClip(state)
 	m.CurrentPath = emptyBoundingBox
 	m.pathStartOp = 0
 	m.pathClipped = false
 }
 
-func handleClipPath(_ context.Context, m *Machine, state *State, _ content.Operation) {
-	// Note that an explicit clip is in force before intersecting. A W whose
-	// path is wider than the current bounds narrows nothing, and the clip still
-	// applies: the flag records that the page asked for one, which is what
-	// separates this from the page box every state starts with.
-	state.ClipApplied = true
+func handleClipPath(_ context.Context, m *Machine, _ *State, _ content.Operation) {
 	// The path now does double duty. If a paint operator ends it, it both marks
 	// the page and narrows the clip, which is what makes it unsafe to remove.
+	// The clip itself waits for that operator: see [Machine.applyClip].
 	m.pathClipped = true
+}
 
-	// Intersect the current clipping path with the current path bounds.
-	// Per ISO 32000-1, 8.5.4, W/W* marks the path for clipping but does
-	// not end it. A subsequent n / S / s / f / F / B / B* / b / b*
-	// operator ends the path.
-	if m.CurrentPath.MinX > state.ClippingPath.MinX {
-		state.ClippingPath.MinX = m.CurrentPath.MinX
+// applyClip narrows the clipping path of state to the bounds of the path an
+// operator ends, when a W or W* took part in it: the clip takes effect once
+// the path is painted (ISO 32000-1, 8.5.4).
+//
+// A W with no path built leaves the clip as it was. 8.5.4 gives W the current
+// path to intersect with and says nothing of there being none; poppler and
+// PDF.js skip the clip then, and the renderer does too. A path that is a single
+// point still clips everything away, as both do.
+//
+// # Corpus evidence
+//
+//   - pdfjs issue12306.pdf: each page runs W n with no path, then draws its
+//     scan over the whole page, and poppler shows it.
+//   - govdocs/pdf thread_400_400393.pdf: each figure writes W before the
+//     rectangle it clips to, and its labels show.
+func (m *Machine) applyClip(state *State) {
+	if !m.pathClipped || m.CurrentPath == emptyBoundingBox {
+		return
 	}
-	if m.CurrentPath.MinY > state.ClippingPath.MinY {
-		state.ClippingPath.MinY = m.CurrentPath.MinY
-	}
-	if m.CurrentPath.MaxX < state.ClippingPath.MaxX {
-		state.ClippingPath.MaxX = m.CurrentPath.MaxX
-	}
-	if m.CurrentPath.MaxY < state.ClippingPath.MaxY {
-		state.ClippingPath.MaxY = m.CurrentPath.MaxY
-	}
+	// The flag records that the page asked for a clip, even one wider than the
+	// current bounds, which separates it from the page box every state starts
+	// with.
+	state.ClipApplied = true
+	state.ClippingPath.MinX = math.Max(state.ClippingPath.MinX, m.CurrentPath.MinX)
+	state.ClippingPath.MinY = math.Max(state.ClippingPath.MinY, m.CurrentPath.MinY)
+	state.ClippingPath.MaxX = math.Min(state.ClippingPath.MaxX, m.CurrentPath.MaxX)
+	state.ClippingPath.MaxY = math.Min(state.ClippingPath.MaxY, m.CurrentPath.MaxY)
 }
 
 // PathBox is the page-space box a painted path covers, together with the
@@ -1081,6 +1075,7 @@ func handlePathPaint(_ context.Context, m *Machine, state *State, _ content.Oper
 	}
 
 	// After any paint operation the current path is consumed.
+	m.applyClip(state)
 	m.CurrentPath = emptyBoundingBox
 	m.pathStartOp = 0
 	m.pathClipped = false
@@ -1253,6 +1248,36 @@ func handleEMC(_ context.Context, m *Machine, state *State, _ content.Operation)
 		m.MarkedContent = m.MarkedContent[:len(m.MarkedContent)-1]
 	}
 	syncSkipExtraction(m, state)
+}
+
+// PathState is the path a content stream has under construction. See
+// [Machine.BeginStreamPath].
+type PathState struct {
+	bounds  BoundingBox
+	startOp int
+	clipped bool
+}
+
+// BeginStreamPath starts a nested content stream with no path of its own and
+// returns the path of the stream around it. Pair it with
+// [Machine.RestorePath]: a path object belongs to one content stream
+// (ISO 32000-1, 8.5.2), so a form that ends on a W it never applies must not
+// clip the page to the next path the page draws.
+//
+// # Corpus evidence
+//
+//   - pdfjs issue6413.pdf: a form ends on a W with no path, and the page then
+//     fills a bar and writes over a second one outside it.
+func (m *Machine) BeginStreamPath() PathState {
+	outer := PathState{bounds: m.CurrentPath, startOp: m.pathStartOp, clipped: m.pathClipped}
+	m.RestorePath(PathState{bounds: emptyBoundingBox})
+	return outer
+}
+
+// RestorePath puts back the path under construction that
+// [Machine.BeginStreamPath] returned.
+func (m *Machine) RestorePath(p PathState) {
+	m.CurrentPath, m.pathStartOp, m.pathClipped = p.bounds, p.startOp, p.clipped
 }
 
 // SnapshotMarkedContent copies the open marked-content spans. Pair it with

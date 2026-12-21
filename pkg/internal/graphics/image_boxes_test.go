@@ -2,7 +2,6 @@ package graphics
 
 import (
 	"context"
-	"math"
 	"reflect"
 	"testing"
 
@@ -216,7 +215,6 @@ func TestImageBoxes_ClipAndHidden(t *testing.T) {
 		return content.Operation{Operator: operator, Operands: operands}
 	}
 	rect := op("re", ast.PdfInt(10), ast.PdfInt(20), ast.PdfInt(30), ast.PdfInt(40))
-	open := BoundingBox{MinX: -math.MaxFloat64, MinY: -math.MaxFloat64, MaxX: math.MaxFloat64, MaxY: math.MaxFloat64}
 	page := BoundingBox{MaxX: 612, MaxY: 792}
 	for _, tc := range []struct {
 		name   string
@@ -225,7 +223,7 @@ func TestImageBoxes_ClipAndHidden(t *testing.T) {
 		hidden bool
 	}{
 		{"clipped", []content.Operation{rect, op("W"), op("n"), doOp("Im1")}, BoundingBox{MinX: 10, MinY: 20, MaxX: 40, MaxY: 60}, false},
-		{"clipped to no path", []content.Operation{op("W"), op("n"), doOp("Im1")}, open, false},
+		{"clipped to no path", []content.Operation{op("W"), op("n"), doOp("Im1")}, page, false},
 		{"in a hidden layer", []content.Operation{op("BDC", ast.PdfName("OC"), ast.PdfName("Off")), doOp("Im1")}, page, true},
 		{"after a hidden layer", []content.Operation{op("BDC", ast.PdfName("OC"), ast.PdfName("Off")), op("EMC"), doOp("Im1")}, page, false},
 		{"inline in a hidden layer", []content.Operation{op("BDC", ast.PdfName("OC"), ast.PdfName("Off")), op("BI", ast.PdfDict{})}, page, true},

@@ -517,7 +517,9 @@ func (r *renderer) paintPath(s *scope, operator string) error {
 			}
 		}
 	}
-	if !s.clipSet {
+	if !s.clipSet || !s.hasCur {
+		// A W with no path built leaves the clip as it was, as poppler and
+		// PDF.js have it, and as [graphics.Machine] tracks it.
 		return nil
 	}
 	c, err := r.clip().withPath(s.path, s.clipRule, true, r.width, r.height, r.budget)

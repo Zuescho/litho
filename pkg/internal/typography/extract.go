@@ -736,6 +736,7 @@ func handleDoOp(ctx context.Context, doc *document.Document, machine *graphics.M
 	// (ISO 32000-1, 14.6). Close any it leaves open before returning to the
 	// parent, or an unbalanced /Artifact would suppress the rest of the page.
 	mcSpans := machine.SnapshotMarkedContent()
+	outerPath := machine.BeginStreamPath()
 	// The recursion points the machine at the form's resources and depth, and
 	// nothing else puts them back: the synthetic Q restores the graphics state,
 	// but these ride the machine rather than the state stack. Left unrestored,
@@ -763,6 +764,7 @@ func handleDoOp(ctx context.Context, doc *document.Document, machine *graphics.M
 	machine.OpIndex = prevOpIndex
 	machine.FormCalls = prevCalls
 	machine.RestoreMarkedContent(mcSpans)
+	machine.RestorePath(outerPath)
 	if objNum != 0 {
 		delete(visited, objNum)
 	}
