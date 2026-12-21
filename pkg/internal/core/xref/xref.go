@@ -195,6 +195,14 @@ func ParseXRefStream(ctx context.Context, stream ast.PdfStream, indexMap map[int
 		if entrySize == 0 {
 			continue
 		}
+		// As in a table's subsection (ISO 32000-1, Annex C, Table C.1), a
+		// start or count past 32 bits, or a subsection that ends past the
+		// 32-bit range, is malformed on every platform: where int is 32 bits
+		// its object numbers would wrap negative.
+		if startInt < math.MinInt32 || startInt > math.MaxInt32 || countInt < 0 || countInt > math.MaxInt32 ||
+			countInt > 0 && startInt > math.MaxInt32-(countInt-1) {
+			return 0, fmt.Errorf("%w: /Index subsection %d %d ends past object number %d", ErrMalformedXRef, startInt, countInt, math.MaxInt32)
+		}
 
 		for j := range count {
 			if offset+entrySize > len(data) {
