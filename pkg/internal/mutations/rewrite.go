@@ -114,6 +114,8 @@ func finishRewrite(ctx context.Context, dst io.Writer, doc *document.Document, a
 		if err := keepEncryption(ctx, alloc, trailer, kept, keptDict, enc.Keep.DocumentID()); err != nil {
 			return fmt.Errorf("encrypting %s: %w", what, err)
 		}
+	default:
+		dropCryptFilters(alloc)
 	}
 
 	return writer.WriteRewrite(ctx, dst, writer.RewriteConfig{

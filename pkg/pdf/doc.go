@@ -295,7 +295,8 @@
 // the output in the clear. A PDF/A remediation always writes in the clear.
 // [Merge], [Compose] and [Pipeline.MergePipelines] cannot keep several keys
 // at once, so an encrypted source fails them with [ErrEncryptionDropped]
-// unless the caller gives one of those two options. [WithObjectStreams], [WithDedup],
+// unless the caller gives one of those two options. An output in the clear or under a new encryption names none of the
+// source's crypt filters. [WithObjectStreams], [WithDedup],
 // [WithImageRecompression], [WithStreamCompression] and [WithFontSubsetting]
 // shrink a full rewrite, losslessly, and the first three decline on an
 // encrypted output. [WithImageQuality] and [WithMaxImageDPI] shrink it

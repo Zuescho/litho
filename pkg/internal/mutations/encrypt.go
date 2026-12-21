@@ -158,6 +158,36 @@ func EncryptPendingObjects(ctx context.Context, alloc *writer.ObjAllocator, enc 
 	return nil
 }
 
+// dropCryptFilters removes the Crypt filter of every stream alloc holds, for
+// an output written in the clear: with no /Encrypt dictionary, a crypt filter
+// a stream names is defined nowhere (ISO 32000-1, 7.4.10 and 7.6.5), and a
+// reader may refuse the stream. The data the reader decrypted stays as it is,
+// under the stream's other filters (see [withoutCryptFilters]).
+func dropCryptFilters(alloc *writer.ObjAllocator) {
+	pending := alloc.Pending()
+	for _, objNum := range slices.Sorted(maps.Keys(pending)) {
+		s, ok := pending[objNum].(ast.PdfStream)
+		if !ok {
+			continue
+		}
+		if namesCryptFilter(s.Dict) {
+			s.Dict = withoutCryptFilters(s.Dict)
+			alloc.AllocAt(objNum, s)
+		}
+	}
+}
+
+// namesCryptFilter reports whether the /Filter of d names the Crypt filter.
+func namesCryptFilter(d ast.PdfDict) bool {
+	switch f := d["Filter"].(type) {
+	case ast.PdfName:
+		return f == "Crypt"
+	case ast.PdfArray:
+		return slices.Contains(f, ast.PdfObject(ast.PdfName("Crypt")))
+	}
+	return false
+}
+
 // encryptObject recursively encrypts strings and streams within an object.
 func encryptObject(ctx context.Context, obj ast.PdfObject, enc *crypto.Encryptor, objNum, genNum int) (ast.PdfObject, error) {
 	encFn := enc.EncryptFunc(objNum, genNum)

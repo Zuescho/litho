@@ -2,12 +2,14 @@ package pdf
 
 import (
 	"bytes"
+	"compress/zlib"
 	"context"
 	"crypto/aes"
 	"errors"
 	"fmt"
 	"io"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -310,7 +312,10 @@ func TestMergeAndCompose_RefuseToDropAnEncryption(t *testing.T) {
 // with crypt filters litho does not write itself encrypts it: the page text
 // "Hello kept", the document title "Kept title", an XMP packet holding
 // "kept-xmp-marker", and an attachment a.txt holding "attached bytes". The
-// key of each handler here does not depend on what edit changes.
+// key of each handler here does not depend on what edit changes. When the
+// dictionary edit leaves defines a crypt filter named Content, the page's
+// content stream names it, under /Filter [/Crypt /FlateDecode] and aligned
+// /DecodeParms (ISO 32000-1, 7.4.10).
 //
 // written, when given, changes the dictionary the file carries after the
 // objects are encrypted: for an entry no object's encryption reads.
@@ -356,7 +361,7 @@ func craftEncrypted(t *testing.T, cfg models.EncryptConfig, edit func(ast.PdfDic
 		ast.PdfDict{"Type": ast.PdfName("Page"), "Parent": ref(2), "MediaBox": ast.PdfArray{ast.PdfInt(0), ast.PdfInt(0), ast.PdfInt(612), ast.PdfInt(792)},
 			"Resources": ast.PdfDict{"Font": ast.PdfDict{"F1": ast.PdfDict{"Type": ast.PdfName("Font"), "Subtype": ast.PdfName("Type1"), "BaseFont": ast.PdfName("Helvetica")}}},
 			"Contents":  ref(4), "Annots": ast.PdfArray{ref(5)}},
-		ast.NewStream(ast.PdfDict{}, []byte("BT /F1 12 Tf 72 700 Td (Hello kept) Tj ET")),
+		contentStream(t, dict),
 		ast.PdfDict{"Type": ast.PdfName("Annot"), "Subtype": ast.PdfName("Text"), "Rect": ast.PdfArray{ast.PdfInt(10), ast.PdfInt(10), ast.PdfInt(30), ast.PdfInt(30)}, "Contents": ast.PdfString("a secret note")},
 		ast.PdfDict{"Title": ast.PdfString("Kept title")},
 		ast.NewStream(ast.PdfDict{"Type": ast.PdfName("Metadata"), "Subtype": ast.PdfName("XML")},
@@ -381,6 +386,50 @@ func craftEncrypted(t *testing.T, cfg models.EncryptConfig, edit func(ast.PdfDic
 		t.Fatal(err)
 	}
 	return out.Bytes()
+}
+
+// contentStream returns the page content of [craftEncrypted], under the
+// crypt filter Content when the encryption dictionary dict defines one.
+func contentStream(t *testing.T, dict ast.PdfDict) ast.PdfStream {
+	t.Helper()
+	text := []byte("BT /F1 12 Tf 72 700 Td (Hello kept) Tj ET")
+	if cf, _ := dict["CF"].(ast.PdfDict); cf["Content"] == nil {
+		return ast.NewStream(ast.PdfDict{}, text)
+	}
+	var z bytes.Buffer
+	zw := zlib.NewWriter(&z)
+	if _, err := zw.Write(text); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return ast.NewStream(ast.PdfDict{
+		"Filter":      ast.PdfArray{ast.PdfName("Crypt"), ast.PdfName("FlateDecode")},
+		"DecodeParms": ast.PdfArray{ast.PdfDict{"Type": ast.PdfName("CryptFilterDecodeParms"), "Name": ast.PdfName("Content")}, ast.PdfNull{}},
+	}, z.Bytes())
+}
+
+// contentFilters returns the /Filter and /DecodeParms of the first page's
+// content stream of data, opened with password pw.
+func contentFilters(t *testing.T, data []byte, pw string) (ast.PdfObject, ast.PdfObject) {
+	t.Helper()
+	ctx := context.Background()
+	r := openWith(t, data, pw)
+	pages, err := r.resolvePages(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref, _ := pages[0].Dict["Contents"].(ast.PdfIndirectRef)
+	obj, err := r.doc.Resolve(ctx, ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, ok := obj.(ast.PdfStream)
+	if !ok {
+		t.Fatalf("the page content is %T", obj)
+	}
+	return s.Dict["Filter"], s.Dict["DecodeParms"]
 }
 
 // craftedView reads what [craftEncrypted] put in data: the page text, the
@@ -435,6 +484,9 @@ func TestWriter_KeepsEachCryptFilterOfTheSource(t *testing.T) {
 		{"EncryptMetadata false", models.EncryptConfig{UserPassword: "u", Algorithm: models.EncryptAES256, Permissions: -1}, func(d ast.PdfDict) {
 			d["EncryptMetadata"] = ast.PdfBool(false)
 		}, true},
+		{"a stream's own crypt filter", models.EncryptConfig{OwnerPassword: "o", Algorithm: models.EncryptAES128, Permissions: -1}, func(d ast.PdfDict) {
+			d["CF"].(ast.PdfDict)["Content"] = ast.PdfDict{"CFM": ast.PdfName("V2"), "Length": ast.PdfInt(16)}
+		}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -452,6 +504,35 @@ func TestWriter_KeepsEachCryptFilterOfTheSource(t *testing.T) {
 			}
 			if bytes.Contains(out, []byte("Hello kept")) || bytes.Contains(out, []byte("attached bytes")) {
 				t.Error("an enciphered stream is stored in the clear")
+			}
+			_, srcParms := contentFilters(t, src, tc.cfg.UserPassword)
+			if f, p := contentFilters(t, out, tc.cfg.UserPassword); !reflect.DeepEqual(p, srcParms) {
+				t.Errorf("the kept content stream has /Filter %v /DecodeParms %v, want the source's /DecodeParms %v", f, p, srcParms)
+			}
+
+			// In the clear, or under a new handler, the source's crypt
+			// filters are defined nowhere: a stream names none, and keeps its
+			// other filters and their parameters.
+			for name, opt := range map[string]WriteOption{
+				"removal":        WithEncryptionRemoval(),
+				"new encryption": WithEncryption(models.EncryptConfig{UserPassword: "new", Algorithm: models.EncryptRC4_128, Permissions: -1}),
+			} {
+				out := keptWriterEdit(func(w *Writer) error { return w.RotatePages(90) }, opt)(t, openWith(t, src, tc.cfg.UserPassword))
+				pw := ""
+				if name == "new encryption" {
+					pw = "new"
+				}
+				if got := craftedView(t, out, pw); got != want {
+					t.Errorf("%s: the output reads %s, want %s", name, got, want)
+				}
+				f, p := contentFilters(t, out, pw)
+				wantFilter := ast.PdfObject(nil)
+				if srcParms != nil {
+					wantFilter = ast.PdfName("FlateDecode")
+				}
+				if !reflect.DeepEqual(f, wantFilter) && !reflect.DeepEqual(f, ast.PdfArray{wantFilter}) || p != nil {
+					t.Errorf("%s: the content stream has /Filter %v /DecodeParms %v, want %v and none", name, f, p, wantFilter)
+				}
 			}
 		})
 	}
