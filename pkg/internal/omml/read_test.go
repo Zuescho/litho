@@ -89,8 +89,25 @@ func TestRead_RunTokens(t *testing.T) {
 	if got := tree(q.root); got != want {
 		t.Fatalf("tree\n%s\nwant\n%s", got, want)
 	}
-	if got := q.AltText(); got != "𝐸 = 𝑚 𝑐 12.5 − 𝑥 𝑦" {
+	if got := q.AltText(); got != "𝐸 = 𝑚𝑐 12.5 − 𝑥 𝑦" {
 		t.Errorf("alt text %q", got)
+	}
+}
+
+// TestAltText_ReadsARunsLettersAsAWord locks the description of a run of
+// letters: one word, as the equation's linear format writes it, not
+// spelled out letter by letter; letters of two runs, or parted by a space
+// or an operator, stay apart.
+func TestAltText_ReadsARunsLettersAsAWord(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ in, want string }{
+		{r("first"), "𝑓𝑖𝑟𝑠𝑡"},
+		{r("ab") + r("c"), "𝑎𝑏 𝑐"},
+		{r("a b+c"), "𝑎 𝑏 + 𝑐"},
+	} {
+		if got := read(t, tc.in).AltText(); got != tc.want {
+			t.Errorf("%s: alt text %q, want %q", tc.in, got, tc.want)
+		}
 	}
 }
 

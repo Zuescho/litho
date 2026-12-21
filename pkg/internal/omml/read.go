@@ -54,6 +54,9 @@ type Equation struct {
 	cells []*formula.Element
 	// warnings lists what the reading could not map.
 	warnings []typeset.Warning
+	// letterRun maps each identifier a run's letter makes to the run, by
+	// its count among the equation's runs (see [Equation.AltText]).
+	letterRun map[*formula.Element]int
 }
 
 // The bounds of one equation. Anti-DoS guards, not spec-mandated.
@@ -152,6 +155,7 @@ func Read(zone *ooxml.Element, opts Options) *Equation {
 	q.fixups = b.fixups
 	q.cells = b.cells
 	q.warnings = b.warnings
+	q.letterRun = b.letterRun
 	return q
 }
 
@@ -169,8 +173,20 @@ func (q *Equation) Margins() (left, right float64) { return q.margins[0], q.marg
 func (q *Equation) Warnings() []typeset.Warning { return q.warnings }
 
 // AltText returns the alternate description of the equation: its tokens
-// in reading order ([formula.AltText]).
-func (q *Equation) AltText() string { return formula.AltText(q.root) }
+// in reading order ([formula.AltText]), the letters of one run read as one
+// word, as the equation's linear format writes them (Unicode Technical
+// Note 28, 2.2: "mc" for m times c, "first" for the word), not spelled
+// out letter by letter.
+func (q *Equation) AltText() string {
+	if len(q.letterRun) == 0 {
+		return formula.AltText(q.root)
+	}
+	return formula.AltTextJoining(q.root, func(a, b *formula.Element) bool {
+		ra, oka := q.letterRun[a]
+		rb, okb := q.letterRun[b]
+		return oka && okb && ra == rb
+	})
+}
 
 // Style returns the style the formula root takes: the math font, then
 // the math generic family, at the size and in the colour of the
@@ -234,6 +250,10 @@ type reader struct {
 	fixups   []fixup
 	warnings []typeset.Warning
 	warned   map[string]bool
+	// runs counts the runs read; letterRun maps each identifier a run's
+	// letter makes to its run's count.
+	runs      int
+	letterRun map[*formula.Element]int
 }
 
 // warn records a warning once per message.
@@ -950,6 +970,7 @@ func (b *reader) run(r *ooxml.Element, depth int, seg *segmenter, emit func(*for
 		}
 		return
 	}
+	b.runs++
 	sty, _ := prop(rPr, "sty")
 	scr, _ := prop(rPr, "scr")
 	v := variantOf(sty, scr)
@@ -986,7 +1007,12 @@ func (b *reader) run(r *ooxml.Element, depth int, seg *segmenter, emit func(*for
 					marks()
 				}
 			}
-			emit(tok("mi", mapRunes(rs[i:j], v), "mathvariant", "normal"))
+			mi := tok("mi", mapRunes(rs[i:j], v), "mathvariant", "normal")
+			if b.letterRun == nil {
+				b.letterRun = map[*formula.Element]int{}
+			}
+			b.letterRun[mi] = b.runs
+			emit(mi)
 		default:
 			marks()
 			text := string(rs[i:j])

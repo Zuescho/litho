@@ -163,6 +163,13 @@ const (
 // first, and the content of mphantom, which no layout draws, are left
 // out (MathML Core, 3.3.7).
 func AltText(root *Element) string {
+	return AltTextJoining(root, nil)
+}
+
+// AltTextJoining returns [AltText] of root, a token read right after the
+// token before it with no space between when join, if not nil, reports
+// the two read as one word.
+func AltTextJoining(root *Element, join func(prev, next *Element) bool) string {
 	if root == nil {
 		return ""
 	}
@@ -170,6 +177,7 @@ func AltText(root *Element) string {
 		return strings.Join(strings.Fields(v), " ")
 	}
 	var words []string
+	var prev *Element
 	var walk func(e *Element, depth int)
 	walk = func(e *Element, depth int) {
 		if depth > MaxDepth || e.Name == "mphantom" {
@@ -177,16 +185,24 @@ func AltText(root *Element) string {
 		}
 		if isToken(e.Name) {
 			if t := strings.Join(strings.Fields(e.Text), " "); t != "" {
-				words = append(words, t)
+				if join != nil && prev != nil && len(words) > 0 && join(prev, e) {
+					words[len(words)-1] += t
+				} else {
+					words = append(words, t)
+				}
+				prev = e
 			}
 			return
 		}
+		// Any other element, a space among them, parts two words.
+		prev = nil
 		for i, c := range e.Children {
 			if i > 0 && (e.Name == "semantics" || e.Name == "maction") {
 				break
 			}
 			walk(c, depth+1)
 		}
+		prev = nil
 	}
 	walk(root, 0)
 	return strings.Join(words, " ")
