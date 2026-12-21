@@ -161,6 +161,16 @@ func (s *section) fixed(x float64, first bool) Result {
 	str := formatFloat(x, fmtF, dec, false)
 	ip, dp, _ := strings.Cut(str, ".")
 	ip = strings.TrimLeft(ip, "0")
+	if s.excel && m.exp < len(s.toks) && x == 0 {
+		// Excel shows a zero in scientific notation with a 0 at every
+		// integer placeholder, a "#" as well.
+		//
+		// # Corpus evidence
+		//
+		//   - litho/xlsx numfmt_custom: Excel prints 0 in ##0.0E+0 as
+		//     000.0E+0, and 1234.5 as 1.2E+3.
+		ip = strings.Repeat("0", m.intDigits)
+	}
 	if neg && strings.Trim(ip+dp, "0") == "" {
 		neg = false
 	}

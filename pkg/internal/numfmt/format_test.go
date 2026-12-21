@@ -1059,3 +1059,41 @@ func TestApply_NumberInATextSectionHasNoFill(t *testing.T) {
 		}
 	}
 }
+
+// applyExcel checks each case of tests under f.Excel().
+func applyExcel(t *testing.T, tests []struct {
+	code string
+	v    float64
+	want string
+}) {
+	t.Helper()
+	for _, tt := range tests {
+		f, err := Parse(tt.code)
+		if err != nil {
+			t.Fatalf("Parse(%q): %v", tt.code, err)
+		}
+		if got := f.Excel().Apply(Value{Kind: Number, Number: tt.v}).Text; got != tt.want {
+			t.Errorf("%s: Apply(%v) = %q, want %q", tt.code, tt.v, got, tt.want)
+		}
+	}
+}
+
+// TestApply_ExcelZeroInEngineering checks that Excel shows a zero in
+// scientific notation with a 0 at every integer placeholder.
+//
+// # Corpus evidence
+//
+//   - litho/xlsx numfmt_custom: Excel prints 0 in ##0.0E+0 as 000.0E+0.
+func TestApply_ExcelZeroInEngineering(t *testing.T) {
+	t.Parallel()
+	applyExcel(t, []struct {
+		code string
+		v    float64
+		want string
+	}{
+		{"##0.0E+0", 0, "000.0E+0"},
+		{"##0.0E+0", 1234.5, "1.2E+3"},
+		{"##0.0E+0", -1234.5, "-1.2E+3"},
+		{"0.00E+00", 0, "0.00E+00"},
+	})
+}
