@@ -380,6 +380,12 @@ const maxRawInfoScanBytes = 10 * 1024 * 1024
 //     with pdf.js, poppler and Acrobat on 9 fixtures, including two facturx
 //     files whose XMP timestamp is written one second after the /Info one.
 func scanRawInfoFields(ctx context.Context, doc *document.Document, metadata map[string]string) {
+	// The strings of an encrypted file are ciphertext in its bytes, each
+	// under its own object's key (ISO 32000-1, 7.6.2): a value read from
+	// them is noise.
+	if doc.IsEncrypted {
+		return
+	}
 	fileSize := doc.FileSize()
 	if fileSize > maxRawInfoScanBytes {
 		return
