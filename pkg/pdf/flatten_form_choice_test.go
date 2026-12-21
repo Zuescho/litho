@@ -10,7 +10,7 @@ import (
 
 // TestFlattenFormLeavesNoField pins that flattening a form whose list box
 // holds a multiple selection and no appearance stream leaves no form field,
-// and draws the selection into the page. The list box used to survive the
+// and draws the list box into the page: its items, one a row. The list box used to survive the
 // flatten, and the document still reported a form.
 func TestFlattenFormLeavesNoField(t *testing.T) {
 	t.Parallel()
@@ -55,7 +55,7 @@ func TestFlattenFormLeavesNoField(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ExtractText: %v", err)
 	}
-	if !strings.Contains(text, "a, c") {
-		t.Errorf("page 1 reads %q, want the list box's selection a, c drawn on it", text)
+	if !strings.Contains(text, "a\nb\nc") {
+		t.Errorf("page 1 reads %q, want the list box's items a, b, c drawn on it", text)
 	}
 }
