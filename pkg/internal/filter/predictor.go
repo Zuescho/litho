@@ -2,6 +2,7 @@ package filter
 
 import (
 	"fmt"
+	"math"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
@@ -106,8 +107,12 @@ func applyPredictor(data []byte, params *predictorParams) ([]byte, error) {
 //     thread_200_200172.pdf whose partial row holds what it lacked; no
 //     cross-reference or object stream does.
 func applyPNGPredictor(data []byte, params *predictorParams) ([]byte, error) {
-	bytesPerPixel := max((params.Colors*params.BitsPerComponent+7)/8, 1)
-	rowBytes := (params.Columns*params.Colors*params.BitsPerComponent + 7) / 8
+	pixelBits, ok := intconv.Mul(params.Colors, params.BitsPerComponent)
+	_, rowBytes, err := predictorRow(params)
+	if !ok || err != nil || rowBytes == math.MaxInt {
+		return nil, fmt.Errorf("%w: rows of %d columns of %d colors past the platform's int", ErrUnsupportedPredictor, params.Columns, params.Colors)
+	}
+	bytesPerPixel := max((pixelBits+7)/8, 1)
 	stride := rowBytes + 1 // +1 for the filter-type byte
 
 	if stride <= 1 {
@@ -117,7 +122,7 @@ func applyPNGPredictor(data []byte, params *predictorParams) ([]byte, error) {
 	numRows := len(data) / stride
 	// A partial row with at least one sample after its filter byte.
 	tail := 0
-	if rem := len(data) - numRows*stride; rem > 1 {
+	if rem := len(data) - numRows*stride; rem > 1 { // fits int: numRows = len(data)/stride: numRows*stride <= len(data)
 		tail = rem - 1
 		numRows++
 	}
@@ -125,7 +130,7 @@ func applyPNGPredictor(data []byte, params *predictorParams) ([]byte, error) {
 		return data, nil
 	}
 
-	result := make([]byte, numRows*rowBytes)
+	result := make([]byte, numRows*rowBytes) // fits int: numRows-1 rows of stride > rowBytes lie within len(data), plus one row
 	prevRow := make([]byte, rowBytes)
 
 	for row := range numRows {
@@ -152,7 +157,7 @@ func applyPNGPredictor(data []byte, params *predictorParams) ([]byte, error) {
 	if tail > 0 {
 		// The partial row was reversed over zero padding; only the samples
 		// the data holds are output.
-		result = result[:(numRows-1)*rowBytes+tail]
+		result = result[:(numRows-1)*rowBytes+tail] // fits int: numRows-1 whole rows of stride > rowBytes lie within len(data)
 	}
 	return result, nil
 }
@@ -241,8 +246,10 @@ func abs(x int) int {
 // applyTIFFPredictor reverses TIFF Predictor 2 (horizontal differencing).
 // Each sample in a row is stored as the difference from the previous sample.
 func applyTIFFPredictor(data []byte, params *predictorParams) ([]byte, error) {
-	numSamples := params.Columns * params.Colors
-	rowBytes := (params.Columns*params.Colors*params.BitsPerComponent + 7) / 8
+	numSamples, rowBytes, err := predictorRow(params)
+	if err != nil {
+		return nil, err
+	}
 	if rowBytes == 0 {
 		return data, nil
 	}
@@ -298,6 +305,35 @@ func applyTIFFPredictor(data []byte, params *predictorParams) ([]byte, error) {
 	}
 }
 
+// predictorRow returns the samples of one row of params' layout and the
+// bytes they pack into, the last byte padded. It fails, wrapping
+// [ErrUnsupportedPredictor], on a layout whose row passes int: a 32-bit
+// int wraps /Columns 2^29 + 1 of 8 bits to a row of one byte, and the
+// stream would be read under a wrong layout.
+func predictorRow(params *predictorParams) (samples, rowBytes int, err error) {
+	cols, colors, bpc := params.Columns, params.Colors, params.BitsPerComponent
+	if cols < 0 || colors < 0 || bpc < 0 {
+		// A negative layout keeps the row it always had, formed in 64
+		// bits: where int is 64 bits that is the same arithmetic.
+		s := int64(cols) * int64(colors)
+		if int64(intconv.Clamp(s)) != s {
+			return 0, 0, fmt.Errorf("%w: rows of %d columns of %d colors at %d bits", ErrUnsupportedPredictor, cols, colors, bpc)
+		}
+		r := (s*int64(bpc) + 7) / 8
+		if int64(intconv.Clamp(r)) != r {
+			return 0, 0, fmt.Errorf("%w: rows of %d columns of %d colors at %d bits", ErrUnsupportedPredictor, cols, colors, bpc)
+		}
+		return intconv.Clamp(s), intconv.Clamp(r), nil
+	}
+	samples, ok := intconv.Mul(cols, colors)
+	whole, okWhole := intconv.Mul(samples/8, bpc)
+	part, okPart := intconv.Mul(samples%8, bpc)
+	if !ok || !okWhole || !okPart || whole > math.MaxInt-part/8-1 {
+		return 0, 0, fmt.Errorf("%w: rows of %d columns of %d colors at %d bits", ErrUnsupportedPredictor, cols, colors, bpc)
+	}
+	return samples, whole + (part+7)/8, nil
+}
+
 // BitSample extracts a sub-byte sample at the given sample index.
 //
 // Per ISO 32000-1, 8.9.3 sub-byte samples are packed MSB-first, so the sample
@@ -305,16 +341,21 @@ func applyTIFFPredictor(data []byte, params *predictorParams) ([]byte, error) {
 // because image decoding unpacks packed samples by this same rule, and the rule
 // is better stated once than restated per package.
 func BitSample(row []byte, sampleIdx, bpc int, mask byte) byte {
-	bitPos := sampleIdx * bpc
-	byteIdx := bitPos / 8
-	shift := 8 - (bitPos%8 + bpc) // MSB-first packing
+	byteIdx, shift := samplePos(sampleIdx, bpc)
 	return (row[byteIdx] >> shift) & mask
 }
 
 // setBitSample writes a sub-byte sample at the given sample index.
 func setBitSample(row []byte, sampleIdx, bpc int, mask byte, val byte) {
-	bitPos := sampleIdx * bpc
-	byteIdx := bitPos / 8
-	shift := 8 - (bitPos%8 + bpc)
+	byteIdx, shift := samplePos(sampleIdx, bpc)
 	row[byteIdx] = (row[byteIdx] & ^(mask << shift)) | ((val & mask) << shift)
+}
+
+// samplePos returns the byte that holds sub-byte sample i of bpc bits and
+// the shift that brings it to the low bits, MSB-first. It counts whole
+// bytes of eight samples first: i x bpc passes a 32-bit int for a row
+// whose bytes do not.
+func samplePos(i, bpc int) (byteIdx int, shift int) {
+	bit := i % 8 * bpc
+	return i/8*bpc + bit/8, 8 - (bit%8 + bpc)
 }

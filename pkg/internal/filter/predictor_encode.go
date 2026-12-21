@@ -4,8 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
-
-	"github.com/gotenberg/litho/pkg/internal/intconv"
+	"math"
 )
 
 // maxPredictorColors caps the Colors a predictor encode accepts. Not a DoS
@@ -70,13 +69,14 @@ func predictorRowBytes(n, colors, bpc, columns int) (int, error) {
 	if columns < 1 {
 		return 0, fmt.Errorf("%w: Columns %d", ErrPredictorLayout, columns)
 	}
-	// columns*colors*bpc cannot overflow once columns is checked against the
-	// data: a row is at most n bytes, so columns is at most 8*n, and
-	// colors*bpc at most 512.
-	if columns > 8*n {
+	// A row is at most n bytes, so columns is at most 8*n over colors*bpc
+	// (at most 512). The row's bytes are counted by whole bytes of eight
+	// columns: its bits, like 8*n, pass a 32-bit int for a row of 256 MiB.
+	cb := colors * bpc // fits int: at most 512, checked above
+	if columns > n/cb*8+8 {
 		return 0, fmt.Errorf("%w: %d columns over %d bytes", ErrPredictorLayout, columns, n)
 	}
-	rowBytes := (columns*colors*bpc + 7) / 8
+	rowBytes := columns/8*cb + (columns%8*cb+7)/8 // fits int: about n + 2*cb, checked above
 	if n == 0 || n%rowBytes != 0 {
 		return 0, fmt.Errorf("%w: %d bytes are not whole rows of %d", ErrPredictorLayout, n, rowBytes)
 	}
@@ -155,10 +155,14 @@ func NewPNGPredictorWriter(w io.Writer, colors, bpc, columns int) (*PNGPredictor
 	}
 	// colors*bpc is at most 512, so a row of columns samples overflows no
 	// int once columns is held to what one row of 64 bits can count.
-	if columns < 1 || int64(columns) > (1<<62)/int64(colors*bpc) {
+	if columns < 1 || int64(columns) > (1<<62)/int64(colors*bpc) { // fits int: colors <= 32 and bpc <= 16, checked above: <= 512
 		return nil, fmt.Errorf("%w: Columns %d", ErrPredictorLayout, columns)
 	}
-	rowBytes := intconv.Clamp((int64(columns)*int64(colors*bpc) + 7) / 8)
+	rowBytes64 := (int64(columns)*int64(colors*bpc) + 7) / 8 // fits int: colors <= 32 and bpc <= 16, checked above: <= 512
+	if rowBytes64 >= math.MaxInt {
+		return nil, fmt.Errorf("%w: Columns %d", ErrPredictorLayout, columns)
+	}
+	rowBytes := int(rowBytes64) // fits int: below MaxInt, checked above
 	return &PNGPredictorWriter{
 		w: w, p: newRowPredictor(colors, bpc, rowBytes),
 		cur: make([]byte, rowBytes), prev: make([]byte, rowBytes),
