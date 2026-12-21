@@ -603,3 +603,89 @@ func TestWriter_KeptEncryptionWritesTheSameBytes(t *testing.T) {
 		})
 	}
 }
+
+// TestWriter_RefusesToDropTheEncryptionOfAnotherSource pins that content a
+// Writer takes from another encrypted Reader, the pages [Writer.InsertPages]
+// copies or the page [Writer.StampPDF] draws, cannot reach an output that
+// does not carry that Reader's encryption, as [Merge] refuses it: WriteTo
+// returns [ErrEncryptionDropped] and writes nothing, whether the destination
+// is plain or keeps its own encryption, unless the caller asks for a removal
+// or a new encryption. A plain source changes nothing: the destination keeps
+// its own encryption, or none.
+func TestWriter_RefusesToDropTheEncryptionOfAnotherSource(t *testing.T) {
+	t.Parallel()
+	dest := map[string][]byte{
+		"plain":     threePagePDF(),
+		"encrypted": encryptWith(t, threePagePDF(), models.EncryptConfig{UserPassword: "d", Algorithm: models.EncryptAES128, Permissions: -1}),
+	}
+	destPw := map[string]string{"plain": "", "encrypted": "d"}
+	foreign := map[string][]byte{
+		"plain":     untaggedHeadingPDF(),
+		"encrypted": encryptWith(t, untaggedHeadingPDF(), models.EncryptConfig{UserPassword: "f", Algorithm: models.EncryptRC4_128, Permissions: -1}),
+	}
+	foreignPw := map[string]string{"plain": "", "encrypted": "f"}
+	takes := map[string]func(w *Writer, src *Reader) error{
+		"InsertPages": func(w *Writer, src *Reader) error { return w.InsertPages(1, src, 1) },
+		"StampPDF":    func(w *Writer, src *Reader) error { return w.StampPDF(PDFStamp{Source: src}) },
+	}
+	newEnc := models.EncryptConfig{UserPassword: "new", Algorithm: models.EncryptAES256, Permissions: -1}
+	// Each way to say what the output carries, and none.
+	options := map[string]struct {
+		before func(w *Writer)
+		opts   []WriteOption
+		// pw opens the output: "" when it is in the clear, "-" when nothing
+		// was asked.
+		pw string
+	}{
+		"no option":        {func(*Writer) {}, nil, "-"},
+		"removal option":   {func(*Writer) {}, []WriteOption{WithEncryptionRemoval()}, ""},
+		"RemoveEncryption": {func(w *Writer) { w.RemoveEncryption() }, nil, ""},
+		"new encryption":   {func(*Writer) {}, []WriteOption{WithEncryption(newEnc)}, "new"},
+		"Encrypt":          {func(w *Writer) { w.Encrypt(newEnc) }, nil, "new"},
+	}
+	for dName, d := range dest {
+		for fName, f := range foreign {
+			for method, take := range takes {
+				for oName, o := range options {
+					t.Run(fmt.Sprintf("%s destination/%s source/%s/%s", dName, fName, method, oName), func(t *testing.T) {
+						t.Parallel()
+						w := NewWriter(openWith(t, d, destPw[dName]))
+						t.Cleanup(func() { _ = w.Close() })
+						if err := take(w, openWith(t, f, foreignPw[fName])); err != nil {
+							t.Fatal(err)
+						}
+						o.before(w)
+						var out bytes.Buffer
+						err := w.WriteTo(context.Background(), &out, o.opts...)
+						if o.pw == "-" && fName == "encrypted" {
+							if !errors.Is(err, ErrEncryptionDropped) || !strings.Contains(err.Error(), "Writer."+method) || out.Len() != 0 {
+								t.Fatalf("WriteTo = %v, %d bytes; want ErrEncryptionDropped naming Writer.%s, nothing written", err, out.Len(), method)
+							}
+							return
+						}
+						if err != nil {
+							t.Fatalf("WriteTo: %v", err)
+						}
+						switch {
+						case o.pw == "-":
+							if dName == "encrypted" {
+								assertKeepsEncryption(t, d, out.Bytes(), "d")
+							} else if !opensWithoutAPassword(t, out.Bytes()) {
+								t.Error("the output of a plain destination and source needs a password")
+							}
+						case o.pw == "":
+							if !opensWithoutAPassword(t, out.Bytes()) {
+								t.Error("the removal wrote an encrypted output")
+							}
+						default:
+							if opensWithoutAPassword(t, out.Bytes()) {
+								t.Error("the new encryption wrote in the clear")
+							}
+							openWith(t, out.Bytes(), o.pw)
+						}
+					})
+				}
+			}
+		}
+	}
+}

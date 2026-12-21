@@ -329,13 +329,20 @@ var (
 	ErrSignaturesDropped = errors.New("the output would drop the signatures of the input")
 
 	// ErrEncryptionDropped is returned by [Merge], [Compose] and
-	// [Pipeline.MergePipelines] when a source is encrypted and neither
-	// [WithEncryption] nor [WithEncryptionRemoval] says what the output takes.
+	// [Pipeline.MergePipelines] when a source is encrypted, and by
+	// [Writer.WriteTo] when [Writer.InsertPages] or [Writer.StampPDF] took
+	// content from an encrypted Reader, and neither a new encryption
+	// ([WithEncryption], [Writer.Encrypt]) nor a removal
+	// ([WithEncryptionRemoval], [Writer.RemoveEncryption]) says what the
+	// output takes.
 	//
 	// An output written from one encrypted source keeps its encryption (see
 	// [Writer.WriteTo]). One written from several cannot keep each source's
 	// key, and writing it in the clear would drop the protection a source
-	// carries without the caller asking. A [Pipeline] stage that merges a
+	// carries without the caller asking. A Writer's output keeps the
+	// encryption of the Writer's own document at most, so content taken from
+	// another encrypted Reader is refused whether that document is encrypted
+	// or not. A [Pipeline] stage that merges a
 	// document a Split or an edit of an encrypted document produced counts
 	// that document as encrypted. Nothing is written to the destination when
 	// it is returned.

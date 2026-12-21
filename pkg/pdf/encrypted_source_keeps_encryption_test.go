@@ -125,8 +125,8 @@ func TestWriter_AnEditOnAnEncryptedSourceKeepsItsEncryption(t *testing.T) {
 // pipeline half of [TestWriter_AnEditOnAnEncryptedSourceKeepsItsEncryption]:
 // a page operation on one encrypted document keeps its encryption across the
 // intermediate files, written in the clear. A merge with an encrypted source
-// is refused unless the caller says what the output takes, and pages copied
-// from an encrypted source into a plain document stay in the clear.
+// is refused unless the caller says what the output takes, and so are pages
+// an Apply stage copies from an encrypted source.
 func TestPipeline_APageOperationOnAnEncryptedSourceKeepsItsEncryption(t *testing.T) {
 	t.Parallel()
 
@@ -182,9 +182,19 @@ func TestPipeline_APageOperationOnAnEncryptedSourceKeepsItsEncryption(t *testing
 		}, nil, false, ErrEncryptionDropped},
 		{"insert, only the source is encrypted", func(_ *testing.T, encrypted, plain *Reader) *Pipeline {
 			return NewPipeline().Open(plain).Apply(func(_ context.Context, w *Writer) error { return w.InsertPages(0, encrypted) })
-		}, nil, false, nil},
+		}, nil, false, ErrEncryptionDropped},
 		{"stamp, only the stamp is encrypted", func(_ *testing.T, encrypted, plain *Reader) *Pipeline {
 			return NewPipeline().Open(plain).Apply(func(_ context.Context, w *Writer) error {
+				return w.StampPDF(PDFStamp{Source: encrypted})
+			})
+		}, nil, false, ErrEncryptionDropped},
+		{"insert, the removal given to the pipeline", func(_ *testing.T, encrypted, plain *Reader) *Pipeline {
+			return NewPipeline().Open(plain).Apply(func(_ context.Context, w *Writer) error { return w.InsertPages(0, encrypted) }).
+				Apply(func(_ context.Context, w *Writer) error { return w.RotatePages(90) })
+		}, []WriteOption{WithEncryptionRemoval()}, false, nil},
+		{"stamp, the removal asked by the stage", func(_ *testing.T, encrypted, plain *Reader) *Pipeline {
+			return NewPipeline().Open(plain).Apply(func(_ context.Context, w *Writer) error {
+				w.RemoveEncryption()
 				return w.StampPDF(PDFStamp{Source: encrypted})
 			})
 		}, nil, false, nil},

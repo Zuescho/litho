@@ -212,7 +212,8 @@ func WithEncryption(cfg models.EncryptConfig) WriteOption {
 //
 // Without it, [Writer.WriteTo] and [Split] keep an encrypted source's
 // encryption, and [Merge] and [Compose] of an encrypted source return
-// [ErrEncryptionDropped]. Given to [Pipeline.WriteTo], it applies to every
+// [ErrEncryptionDropped], as [Writer.WriteTo] does after [Writer.InsertPages]
+// or [Writer.StampPDF] took content from one. Given to [Pipeline.WriteTo], it applies to every
 // stage of the pipeline and of the pipelines a [Pipeline.MergePipelines]
 // stage merges; given to [Pipeline.Split], [Pipeline.Merge] or
 // [Pipeline.Compose], that stage only; given to [Pipeline.MergePipelines],
@@ -271,6 +272,28 @@ func (o writeOpts) refuseDroppingEncryption(what string, sources []*Reader) erro
 		}
 	}
 	return nil
+}
+
+// takesFrom records that the Writer method named method takes content from
+// src, for [Writer.refuseDroppingForeignEncryption].
+func (w *Writer) takesFrom(method string, src *Reader) {
+	if src.derivesFromEncrypted() {
+		w.foreignEncrypted = append(w.foreignEncrypted, method)
+	}
+}
+
+// refuseDroppingForeignEncryption returns [ErrEncryptionDropped] when a
+// queued call took content from another encrypted Reader and the output
+// would carry it without that Reader's encryption, as a [Merge] would: the
+// output can keep one encryption only, the Writer's source's at most. Only a
+// new encryption ([Writer.Encrypt], [WithEncryption], encrypt here) or a
+// removal ([Writer.RemoveEncryption], [WithEncryptionRemoval]) says what the
+// output carries instead.
+func (w *Writer) refuseDroppingForeignEncryption(cfg writeOpts, encrypt *models.EncryptConfig) error {
+	if len(w.foreignEncrypted) == 0 || w.encryptCfg != nil || encrypt != nil || w.decrypt || cfg.encryptionRemoval {
+		return nil
+	}
+	return fmt.Errorf("%w: Writer.%s takes content from an encrypted Reader; pass WithEncryptionRemoval or WithEncryption", ErrEncryptionDropped, w.foreignEncrypted[0])
 }
 
 // keptEncryptionError translates a refusal to keep a source's encryption,
@@ -1173,14 +1196,20 @@ type Writer struct {
 	// Writer's own copy of the Reader it was built on (see [Reader.fork]),
 	// never that Reader itself: the Writer edits the trailer and the cache of
 	// the document it edits.
-	reader       *Reader
-	source       *Reader
-	basePath     string
-	mutations    []mutation
-	encryptCfg   *models.EncryptConfig
-	decrypt      bool
-	forceRewrite bool
-	trailerDirty bool
+	reader    *Reader
+	source    *Reader
+	basePath  string
+	mutations []mutation
+	// foreignEncrypted names each call that took content from another
+	// encrypted Reader, [Writer.InsertPages] or [Writer.StampPDF], for the
+	// refusal of an output that would drop its encryption (see
+	// [Writer.refuseDroppingForeignEncryption]). A remediation's rebase keeps
+	// it: the pages it copied are in the file it rebased on.
+	foreignEncrypted []string
+	encryptCfg       *models.EncryptConfig
+	decrypt          bool
+	forceRewrite     bool
+	trailerDirty     bool
 	// encryptBy names the call that asked for encryptCfg, "Writer.Encrypt" or
 	// the WithEncryption given to NewWriter, for the refusal of a remediation
 	// that forbids it.
@@ -1850,6 +1879,13 @@ func (w *Writer) DeletePages(pages ...int) error {
 // InsertPages reads a copy of source's document, as [Split] does, so source is
 // left as it was and other goroutines may read it meanwhile. source must stay
 // open until [Writer.WriteTo] returns.
+//
+// A source that is encrypted makes [Writer.WriteTo] fail with
+// [ErrEncryptionDropped], as [Merge] does, unless the caller says what the
+// output carries: a new encryption ([Writer.Encrypt], [WithEncryption]) or
+// none ([Writer.RemoveEncryption], [WithEncryptionRemoval]). The output keeps
+// the encryption of the Writer's document at most, never the source's, so
+// this holds whether the Writer's document is encrypted or not.
 func (w *Writer) InsertPages(pos int, source *Reader, sourcePages ...int) error {
 	if err := w.refuseAfterRemediation("InsertPages"); err != nil {
 		return err
@@ -1862,6 +1898,7 @@ func (w *Writer) InsertPages(pos int, source *Reader, sourcePages ...int) error 
 	// numbered there (see [Writer.promotePageTree]) and never in source.
 	source = source.fork()
 	w.forceRewrite = true
+	w.takesFrom("InsertPages", source)
 	w.queue("InsertPages", mutation{
 		pageSource: source.doc,
 		apply: func(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document) error {
@@ -2378,6 +2415,12 @@ func (w *Writer) StampImage(stamp ImageStamp, pages ...int) error {
 // while [Writer.WriteTo] writes the output rather than held until then, and
 // past the whole of it [Writer.WriteTo] fails with
 // [ErrPageContentTooLarge].
+//
+// A source that is encrypted makes [Writer.WriteTo] fail with
+// [ErrEncryptionDropped] unless the caller says what the output carries: a
+// new encryption ([Writer.Encrypt], [WithEncryption]) or none
+// ([Writer.RemoveEncryption], [WithEncryptionRemoval]). The output keeps the
+// encryption of the Writer's document at most, never the source's.
 func (w *Writer) StampPDF(stamp PDFStamp, pages ...int) error {
 	if err := w.refuseAfterRemediation("StampPDF"); err != nil {
 		return err
@@ -2388,6 +2431,7 @@ func (w *Writer) StampPDF(stamp PDFStamp, pages ...int) error {
 	if err := checkStampPosition(stamp.Position); err != nil {
 		return err
 	}
+	w.takesFrom("StampPDF", stamp.Source)
 	w.queue("StampPDF", mutation{
 		apply: func(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document) error {
 			resolvedPages, err := w.reader.resolvePages(ctx)
@@ -4715,6 +4759,9 @@ func (w *Writer) WriteTo(ctx context.Context, dst io.Writer, opts ...WriteOption
 	// output is signed on top, see writeSignedRewrite.
 	if (w.signer != nil || w.timestamp != nil) && (w.encryptCfg != nil || encrypt != nil || w.decrypt || w.signsEncrypted()) {
 		return ErrSignFullRewriteIncompatible
+	}
+	if err := w.refuseDroppingForeignEncryption(cfg, encrypt); err != nil {
+		return err
 	}
 	// The source's encryption, kept, must allow what the remediation's
 	// profile requires as a requested one must.
