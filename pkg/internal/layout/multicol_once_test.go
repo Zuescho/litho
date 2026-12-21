@@ -33,8 +33,8 @@ func (d *onceDoc) para(prefix string, n int, mods ...func(*css.Style)) *Node {
 
 // TestMulticol_EveryWordOnce lays out generated multi-column documents
 // whose column sets meet the end of a page at every offset: two to four
-// columns, a spanner or other content before the columns, paragraphs
-// that avoid breaks and floats in the columns. Every word of the
+// columns, a spanner or other content before the columns, and paragraphs
+// that avoid breaks, floats and tables in the columns. Every word of the
 // source is drawn exactly once, and no two runs of text of a page overlap.
 func TestMulticol_EveryWordOnce(t *testing.T) {
 	t.Parallel()
@@ -44,6 +44,9 @@ func TestMulticol_EveryWordOnce(t *testing.T) {
 		return func(s *css.Style) { s.Columns.Count = n; s.ColumnGap = css.Pts(px(10)) }
 	}
 	floatLeft := func(s *css.Style) { s.Float = css.FloatLeft; s.Width = css.Pts(px(40)) }
+	cell := func(s *css.Style) { s.Display = css.TableCell }
+	tableRow := func(s *css.Style) { s.Display = css.TableRow }
+	table := func(s *css.Style) { s.Display = css.Table }
 	variants := []struct {
 		name  string
 		build func(d *onceDoc, n, k int) *Node
@@ -61,6 +64,13 @@ func TestMulticol_EveryWordOnce(t *testing.T) {
 			fl := sty(floatLeft)
 			return doc(el(sty(cols(n)), d.para("a", k), d.para("h", 1, span),
 				el(sty(), el(fl, txt(fl, d.text("f", 2))), txt(sty(), d.text("b", 24)))))
+		}},
+		{"table", func(d *onceDoc, n, k int) *Node {
+			rows := make([]*Node, 4)
+			for i := range rows {
+				rows[i] = el(sty(tableRow), d.para(fmt.Sprintf("t%d", i), 1, cell))
+			}
+			return doc(el(sty(cols(n)), d.para("a", k), d.para("h", 1, span), el(sty(table), rows...), d.para("b", 12)))
 		}},
 		{"columns after content", func(d *onceDoc, n, k int) *Node {
 			return doc(d.para("a", k), el(sty(cols(n)), d.para("b", 24)))

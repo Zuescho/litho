@@ -812,7 +812,11 @@ func (e *engine) layoutTableOnce(t *box, cb cblock, y float64) {
 	td.rowBase, td.rowHasBase = base, hasBase
 	end, pushed := e.placeRows(td, rowH, t.contentY())
 	if pushed && e.relayout(y) {
-		t.y = e.nextPage(y)
+		next := e.nextPage(y)
+		if e.cols != nil && e.atPageTop(y) {
+			next = e.cols.rowAfter(y, math.Inf(1))
+		}
+		t.y = next
 		end, _ = e.placeRows(td, rowH, t.contentY())
 	}
 	rowH = td.rowH
@@ -1761,6 +1765,13 @@ func (e *engine) placeRows(td *tableData, rowH []float64, start float64) (float6
 			canBreak := onPage > 0 || k == 0 && (headN > 0 || !e.atPageTop(td.table.y))
 			single := u.hi-u.lo == 1
 			fits := y+need <= pb+eps
+			if k == 0 && !fits && !u.forced && e.cols != nil && e.atPageTop(td.table.y) && e.cols.rowAfter(td.table.y, y-td.table.y+need) > td.table.y {
+				// The top of a column of a row the page cuts below other
+				// content is no fresh start: a first row that does not fit
+				// the column moves the table to the next row of columns
+				// ([colCtx.rowAfter]).
+				return y, true
+			}
 			if k == 0 && headN == 0 && !fits && !u.forced && e.keepsFirstRow(td) {
 				// The first rows of a breaking float stay where it stands,
 				// past the end of the page, and the next ones start the
