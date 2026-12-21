@@ -125,7 +125,7 @@ func writeFieldValue(ctx context.Context, doc *document.Document, alloc *writer.
 	switch {
 	case e.ft == "Btn":
 		setButtonAppearanceStates(ctx, doc, alloc, newDict, string(state))
-	case ref.ObjectNum > 0 && drawsTextAppearance(e):
+	case ref.ObjectNum > 0 && drawsValueAppearance(e):
 		// The widgets read the value from the field written above.
 		return drawFieldAppearances(ctx, doc, alloc, name, newDict, look)
 	}
@@ -141,17 +141,17 @@ type fieldAppearances struct {
 	fonts   *textFonts
 }
 
-// drawsTextAppearance reports whether a field with entries e shows its value
-// as one line of text, the appearance [generatedAppearance] draws: a text
-// field that does not mask its value, and a combo box (ISO 32000-1, 12.7.4.3
-// and 12.7.4.4). A password field shows its value masked, and a list box
-// lists its options with the selections marked.
-func drawsTextAppearance(e fieldEntries) bool {
+// drawsValueAppearance reports whether a field with entries e shows its
+// value in the appearance [generatedAppearance] draws: a text field that
+// does not mask its value, a combo box, and a list box, which lists its
+// items with the selected ones marked (ISO 32000-1, 12.7.4.3 and 12.7.4.4).
+// A password field shows its value masked.
+func drawsValueAppearance(e fieldEntries) bool {
 	switch e.ft {
 	case "Tx":
 		return e.ff&fieldFlagPassword == 0
 	case "Ch":
-		return e.ff&fieldFlagCombo != 0
+		return true
 	}
 	return false
 }

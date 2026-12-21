@@ -1366,6 +1366,10 @@ func widgetDrawsNothing(ctx context.Context, doc *document.Document, alloc *writ
 	if appearanceCharacteristicsPaint(ctx, doc, annotDict, true) {
 		return false
 	}
+	if fieldType == "Ch" && inheritedFieldFlags(ctx, doc, alloc, annotDict)&fieldFlagCombo == 0 && len(choiceOptions(ctx, doc, alloc, annotDict)) > 0 {
+		// A list box shows its items whether or not one is selected.
+		return false
+	}
 	switch fieldType {
 	case "Tx", "Ch":
 		switch v := value.(type) {
@@ -1526,6 +1530,9 @@ func generatedAppearance(
 	boxOps, borderWidth := appearanceCharacteristicsOps(ctx, doc, annotDict, width, height)
 
 	fieldType, value := inheritedFieldTypeAndValue(ctx, doc, alloc, annotDict)
+	if fieldType == "Ch" && inheritedFieldFlags(ctx, doc, alloc, annotDict)&fieldFlagCombo == 0 {
+		return listBoxAppearance(ctx, doc, alloc, catalogDict, annotDict, inheritedDA, fonts, widgetBox{ops: boxOps, border: borderWidth}, value, width, height)
+	}
 	switch fieldType {
 	case "Tx", "Ch":
 		text := ""
@@ -1753,44 +1760,43 @@ func textFieldAppearance(
 	if colourOps == "" {
 		colourOps = "0 g"
 	}
-	// The /DA font draws through WinAnsiEncoding, so the value has to be
-	// expressible in it. A value that is not, such as a Cyrillic one, would
-	// otherwise reach a viewer as raw UTF-8 bytes decoded one by one through
-	// CP1252, i.e. mojibake: it is drawn with a program the fonts offer that
-	// covers it, embedded as a Type0 font, matched to the /DA font's family.
-	var (
-		font *fieldFont
-		err  error
-	)
-	if _, ok := winAnsiEncode(text); ok {
-		res, resourceName, ferr := appearanceFont(ctx, doc, alloc, catalogDict, fontName, fonts)
-		if ferr != nil {
-			return ast.PdfStream{}, false, ferr
-		}
-		standard := ""
-		if resourceName == fallbackFontName {
-			standard = fieldTextHelvetica
-		}
-		// The font name comes from the document's /DA, so it is spelled by
-		// the writer: written raw, a name holding white space, a delimiter or
-		// a "#" reads back as another name (ISO 32000-1, 7.3.5), and the Tf
-		// selects no font. One holding a NUL has no spelling at all, and the
-		// widget stays.
-		font, err = winAnsiFieldFont(ctx, doc, alloc, fonts, res, resourceName, standard)
-	} else {
-		font, err = embeddedFieldFont(ctx, doc, alloc, fonts, standardFontOf(ctx, doc, alloc, catalogDict, fontName), text)
-	}
+	font, err := valueFont(ctx, doc, alloc, catalogDict, fonts, fontName, text)
 	if err != nil {
 		return ast.PdfStream{}, false, err
 	}
 	fieldType, _ := inheritedFieldTypeAndValue(ctx, doc, alloc, annotDict)
 	layout := layoutBox(ctx, doc, alloc, catalogDict, annotDict, fieldType, width, height, box.border, size)
 	drawnSize, runs := layoutFieldText(text, font, layout)
-	body, err := fieldTextBody(box.ops, colourOps, font, layout, drawnSize, runs)
+	body, err := fieldTextBody(box.ops, "", colourOps, font, layout, drawnSize, runs)
 	if err != nil {
 		return ast.PdfStream{}, false, err
 	}
 	return formXObject(body, font.res, width, height), true, nil
+}
+
+// valueFont returns the font that draws text under the /DA font fontName.
+// The /DA font draws through WinAnsiEncoding, so the text has to be
+// expressible in it. Text that is not, such as a Cyrillic value, would
+// otherwise reach a viewer as raw UTF-8 bytes decoded one by one through
+// CP1252, i.e. mojibake: it is drawn with a program fonts offers that covers
+// it, embedded as a Type0 font, matched to the /DA font's family.
+func valueFont(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, catalogDict ast.PdfDict, fonts *textFonts, fontName, text string) (*fieldFont, error) {
+	if _, ok := winAnsiEncode(text); !ok {
+		return embeddedFieldFont(ctx, doc, alloc, fonts, standardFontOf(ctx, doc, alloc, catalogDict, fontName), text)
+	}
+	res, resourceName, err := appearanceFont(ctx, doc, alloc, catalogDict, fontName, fonts)
+	if err != nil {
+		return nil, err
+	}
+	standard := ""
+	if resourceName == fallbackFontName {
+		standard = fieldTextHelvetica
+	}
+	// The font name comes from the document's /DA, so it is spelled by the
+	// writer: written raw, a name holding white space, a delimiter or a "#"
+	// reads back as another name (ISO 32000-1, 7.3.5), and the Tf selects no
+	// font. One holding a NUL has no spelling at all, and the widget stays.
+	return winAnsiFieldFont(ctx, doc, alloc, fonts, res, resourceName, standard)
 }
 
 // widgetDefaultAppearance returns the /DA string the widget draws its value

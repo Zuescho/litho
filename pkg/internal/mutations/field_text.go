@@ -248,14 +248,14 @@ func splitAfterSpaces(s string) []string {
 // fieldTextBody writes the content that draws runs at size with f, in the
 // colour colourOps sets, clipped to box less its inset, after boxOps, inside
 // the /Tx marked content a viewer replaces when it edits the value (ISO
-// 32000-1, 12.7.3.3).
-func fieldTextBody(boxOps, colourOps string, f *fieldFont, box fieldBox, size float64, runs []textRun) (string, error) {
+// 32000-1, 12.7.3.3). underOps paints inside the clip, under the text.
+func fieldTextBody(boxOps, underOps, colourOps string, f *fieldFont, box fieldBox, size float64, runs []textRun) (string, error) {
 	var b strings.Builder
 	b.WriteString(boxOps)
-	fmt.Fprintf(&b, "/Tx BMC\nq\n%s %s %s %s re\nW\nn\nBT\n%s\n%s %s Tf\n",
+	fmt.Fprintf(&b, "/Tx BMC\nq\n%s %s %s %s re\nW\nn\n%sBT\n%s\n%s %s Tf\n",
 		formatFloat(box.inset), formatFloat(box.inset),
 		formatFloat(max(box.width-2*box.inset, 0)), formatFloat(max(box.height-2*box.inset, 0)),
-		colourOps, f.operand, formatFloat(size))
+		underOps, colourOps, f.operand, formatFloat(size))
 	x, y := 0.0, 0.0
 	for _, r := range runs {
 		shown, err := f.show(r.text)
@@ -299,10 +299,20 @@ func layoutBox(ctx context.Context, doc *document.Document, alloc *writer.ObjAll
 // inheritedIntEntry reads the integer entry key of the widget annotDict or
 // of the nearest ancestor field that states it (ISO 32000-1, 12.7.3.1).
 func inheritedIntEntry(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, annotDict ast.PdfDict, key ast.PdfName) (int, bool) {
+	obj, ok := inheritedEntry(ctx, doc, alloc, annotDict, key)
+	if !ok {
+		return 0, false
+	}
+	return intEntry(ctx, doc, obj)
+}
+
+// inheritedEntry returns the entry key of the widget annotDict or of the
+// nearest ancestor field that states it (ISO 32000-1, 12.7.3.1).
+func inheritedEntry(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, annotDict ast.PdfDict, key ast.PdfName) (ast.PdfObject, bool) {
 	dict := annotDict
 	seen := make(map[int]bool)
 	for depth := 0; depth < maxFieldAncestorDepth && dict != nil; depth++ {
-		if v, ok := intEntry(ctx, doc, dict[key]); ok {
+		if v, ok := dict[key]; ok {
 			return v, true
 		}
 		_, parent, ok := fieldParentAllocFirst(ctx, alloc, doc, dict, seen)
@@ -311,7 +321,7 @@ func inheritedIntEntry(ctx context.Context, doc *document.Document, alloc *write
 		}
 		dict = parent
 	}
-	return 0, false
+	return nil, false
 }
 
 // winAnsiFieldFont returns the font that draws a value WinAnsiEncoding
@@ -435,3 +445,6 @@ func embeddedFieldFont(ctx context.Context, doc *document.Document, alloc *write
 	}
 	return f, nil
 }
+
+// lineOf returns the height in points of a line of f at size.
+func (f *fieldFont) lineOf(size float64) float64 { return float64(f.lineHeight*size) / 1000 }

@@ -241,3 +241,75 @@ func TestGeneratedCheckMarkIsTheCaptionGlyph(t *testing.T) {
 		})
 	}
 }
+
+// TestGeneratedListBoxMarksItsSelection pins a list box drawn as Acrobat
+// draws it: its items a row each from /TI, the selected rows filled under
+// their text.
+//
+// # Corpus evidence
+//
+//   - pdfjs evaljs.pdf, List Box7: 100 × 72 under /Helv 12 Tf, the rows a, b,
+//     c, d at 59.612, 45.74, 31.868, 17.996, the selected d filled at
+//     1 15.5117 98 13.8721 re.
+func TestGeneratedListBoxMarksItsSelection(t *testing.T) {
+	t.Parallel()
+
+	const opt = "/Opt [(a) (b) (c) [(dx) (d)]]"
+	for _, tc := range []struct {
+		name, entries string
+		rows          []drawnRun
+		fills         []string
+	}{
+		{"one", "/V (dx)", []drawnRun{{12, 2, 59.612, "a"}, {12, 2, 45.74, "b"}, {12, 2, 31.868, "c"}, {12, 2, 17.996, "d"}},
+			[]string{"1 15.512 98 13.872 re"}},
+		{"top index", "/V (b) /TI 1", []drawnRun{{12, 2, 59.612, "b"}, {12, 2, 45.74, "c"}, {12, 2, 31.868, "d"}},
+			[]string{"1 57.128 98 13.872 re"}},
+		{"several", "/Ff 2097152 /V [(a) (c)]", []drawnRun{{12, 2, 59.612, "a"}, {12, 2, 45.74, "b"}, {12, 2, 31.868, "c"}, {12, 2, 17.996, "d"}},
+			[]string{"1 57.128 98 13.872 re", "1 29.384 98 13.872 re"}},
+		{"none", "", []drawnRun{{12, 2, 59.612, "a"}, {12, 2, 45.74, "b"}, {12, 2, 31.868, "c"}, {12, 2, 17.996, "d"}}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			drawn := generatedFor(t, "<< /Type /Annot /Subtype /Widget /FT /Ch /T (l) "+opt+" "+tc.entries+" /DA (/Helv 12 Tf 0 g) /Rect [0 0 100 72] >>")
+			runs := drawnRuns(t, drawn)
+			if len(runs) != len(tc.rows) {
+				t.Fatalf("drew %+v, want %+v", runs, tc.rows)
+			}
+			for i, w := range tc.rows {
+				if g := runs[i]; g.text != w.text || !near(g.x, w.x, 0.01) || !near(g.y, w.y, 0.01) || g.size != w.size {
+					t.Errorf("row %d is %+v, want %+v", i, g, w)
+				}
+			}
+			if got := strings.Count(drawn, " re\nf\n"); got != len(tc.fills) {
+				t.Errorf("filled %d rows, want %d: %q", got, len(tc.fills), drawn)
+			}
+			for _, f := range tc.fills {
+				if !strings.Contains(drawn, f) {
+					t.Errorf("no %q in %q", f, drawn)
+				}
+			}
+		})
+	}
+}
+
+// TestFilledListBoxFlattensItsNewSelection pins that a list box set to a new
+// value and then flattened shows the new selection, not the one its stored
+// appearance drew.
+func TestFilledListBoxFlattensItsNewSelection(t *testing.T) {
+	t.Parallel()
+
+	ctx, doc, alloc := flattenDoc(t,
+		"<< /Type /Annot /Subtype /Widget /FT /Ch /T (l) /Opt [(a) (b)] /V (a) /DA (/Helv 12 Tf 0 g) /Rect [0 0 100 72] /AP << /N 6 0 R >> >>",
+		"<< /Type /XObject /Subtype /Form /BBox [0 0 100 72] /Length 33 >>\nstream\n0 0 1 rg 1 57.128 98 13.872 re f\nendstream")
+	if err := SetFormField(ctx, alloc, doc, "l", "b", FieldOptions{}); err != nil {
+		t.Fatalf("SetFormField: %v", err)
+	}
+	if err := FlattenForm(ctx, alloc, doc); err != nil {
+		t.Fatalf("FlattenForm: %v", err)
+	}
+	_, drawn := flattenedPage(t, alloc)
+	if len(drawn) != 1 || !strings.Contains(drawn[0], "1 43.256 98 13.872 re") || strings.Contains(drawn[0], "57.128") {
+		t.Errorf("the flattened list box does not show b selected: %q", drawn)
+	}
+}
+
