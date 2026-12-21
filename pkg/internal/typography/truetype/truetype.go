@@ -532,7 +532,7 @@ func parseCmapFormat12(ctx context.Context, data []byte) (map[uint16]rune, error
 	}
 
 	numGroups := intconv.Clamp(binary.BigEndian.Uint32(data[12:16]))
-	if len(data) < 16+numGroups*12 {
+	if numGroups > (len(data)-16)/12 {
 		return nil, fmt.Errorf("%w: format 12 data truncated", ErrInvalidFont)
 	}
 
