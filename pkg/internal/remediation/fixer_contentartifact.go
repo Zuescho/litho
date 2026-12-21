@@ -51,8 +51,9 @@ import (
 //     ([untaggedBlocks], [placeUntaggedBlocks]).
 //   - A text run that cannot be tagged faithfully stays as it is, and its
 //     finding stays a residual: on a page whose content stream other pages
-//     share, which one set of /MCID values cannot serve; on a page with no
-//     /ParentTree entry to extend; and a run whose glyphs map to no character,
+//     share, which one set of /MCID values cannot serve; on a page whose
+//     /ParentTree entry is no array, or that has none and a /ParentTree with
+//     /Kids to put one in; and a run whose glyphs map to no character,
 //     the pictures of a Type 3 font among them, which no reader can tell from
 //     decoration.
 //
@@ -133,6 +134,7 @@ func fixContentArtifact(ctx context.Context, alloc *writer.ObjAllocator, doc *do
 			up.contentsNum = contentsRef.ObjectNum
 		}
 		up.key, up.slots = tree.pageSlots(ctx, doc, pageDict)
+		up.unregistered = up.slots == nil && tree.flat && !tree.registered(ctx, doc, pageDict)
 		read = append(read, up)
 	}
 	if len(read) == 0 {

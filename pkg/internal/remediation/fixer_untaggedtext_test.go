@@ -1,6 +1,7 @@
 package remediation
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"slices"
@@ -198,5 +199,44 @@ func TestFixContentArtifact_SharedContentsKeepText(t *testing.T) {
 		if got := pageMarks(ctx, t, doc, alloc, objNum); got != want {
 			t.Errorf("page %d reads %q, want %q", objNum, got, want)
 		}
+	}
+}
+
+// TestFixContentArtifact_TagsUnregisteredPage pins that a tagged page the
+// /ParentTree holds no entry for yet still has its untagged text tagged: the
+// paragraph is placed after the element holding the text above it, and the
+// page gets an entry holding both, which the parent-tree fixer keeps.
+func TestFixContentArtifact_TagsUnregisteredPage(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	body := "/P <</MCID 0>> BDC BT /F1 12 Tf 72 500 Td (Tagged body) Tj ET EMC BT /F1 12 Tf 72 400 Td (Untagged below) Tj ET"
+	data := partlyTaggedPDF(false, body)
+	data = bytes.Replace(data, []byte("/ParentTree << /Nums [0 [5 0 R]] >> /ParentTreeNextKey 1"), []byte("/ParentTree << /Nums [] >>"), 1)
+	doc, alloc := newTestDoc(t, data)
+	if _, err := fixContentArtifact(ctx, alloc, doc, Options{}, nil, "PDF/UA-1"); err != nil {
+		t.Fatalf("fixContentArtifact: %v", err)
+	}
+	if got, want := pageMarks(ctx, t, doc, alloc, 6), "BDC:P0 Tj EMC BDC:P1 Tj EMC"; got != want {
+		t.Errorf("page reads %q, want %q", got, want)
+	}
+	docElem := resolveFromAllocOrDoc(ctx, alloc, doc, ast.PdfIndirectRef{ObjectNum: 4})
+	kids, _ := docElem["K"].(ast.PdfArray)
+	if len(kids) != 2 || kids[0] != (ast.PdfIndirectRef{ObjectNum: 5}) {
+		t.Fatalf("Document /K = %v, want the tagged paragraph, then the new one", docElem["K"])
+	}
+	elem := resolveFromAllocOrDoc(ctx, alloc, doc, kids[1].(ast.PdfIndirectRef))
+	if elem["Pg"] != (ast.PdfIndirectRef{ObjectNum: 6}) || elem["K"] != ast.PdfInt(1) {
+		t.Errorf("new paragraph = %v, want /Pg 6 0 R and /K 1", elem)
+	}
+	if _, err := fixParentTree(ctx, alloc, doc, Options{}, nil, "PDF/UA-1"); err != nil {
+		t.Fatalf("fixParentTree: %v", err)
+	}
+	root := resolveFromAllocOrDoc(ctx, alloc, doc, ast.PdfIndirectRef{ObjectNum: 3})
+	nums, _ := root["ParentTree"].(ast.PdfDict)["Nums"].(ast.PdfArray)
+	if len(nums) != 2 {
+		t.Fatalf("ParentTree /Nums = %v, want the page registered", root["ParentTree"])
+	}
+	if slots, _ := nums[1].(ast.PdfArray); len(slots) != 2 || slots[1] != kids[1] {
+		t.Errorf("page slots = %v, want MCID 1 on the new paragraph", nums[1])
 	}
 }

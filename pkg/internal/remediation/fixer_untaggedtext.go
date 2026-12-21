@@ -51,6 +51,13 @@ const uprightAngle = 0.05
 // anchor, so the block goes at the end of the container.
 const maxAnchorClimb = 64
 
+// maxAnchorWalk bounds how many structure elements [untaggedTree.kidByMCID]
+// reads to find which kid of the container holds a page's tagged content.
+// Anti-DoS guard, not spec-mandated: past it the rest of the tree reads as
+// holding no anchor, so a block whose anchor is beyond goes at the end of the
+// container.
+const maxAnchorWalk = 1 << 16
+
 // pageRun is one unmarked run of a tagged page, with what its text reads.
 type pageRun struct {
 	// start and end are the bytes of the run's operations.
@@ -97,6 +104,9 @@ type untaggedPage struct {
 	// when the page has none.
 	key   int
 	slots ast.PdfArray
+	// unregistered reports a page the /ParentTree holds no entry for yet:
+	// [placeUntaggedBlocks] gives it one, from the elements' /Pg and /K.
+	unregistered bool
 }
 
 // readUntaggedPage reads the text of the runs scan found on page, and where
@@ -419,7 +429,7 @@ func untaggedBlocks(ctx context.Context, pages []*untaggedPage, tree *untaggedTr
 		if ctx.Err() != nil {
 			return nil
 		}
-		if up.shared || up.slots == nil || !tree.ok {
+		if up.shared || (up.slots == nil && !up.unregistered) || !tree.ok {
 			for i := range up.runs {
 				if up.runs[i].mark == markTag {
 					up.runs[i].mark = markNone
@@ -474,6 +484,9 @@ func untaggedBlocks(ctx context.Context, pages []*untaggedPage, tree *untaggedTr
 func (t *untaggedTree) anchorOf(ctx context.Context, b *untaggedBlock) (ast.PdfIndirectRef, bool) {
 	up := b.page
 	kidOfMCID := func(mcid int) ast.PdfIndirectRef {
+		if up.unregistered {
+			return t.ownerOf(ctx, up.page.Ref.ObjectNum, mcid).kid
+		}
 		if mcid < 0 || mcid >= len(up.slots) {
 			return ast.PdfIndirectRef{}
 		}
@@ -561,6 +574,9 @@ func placeUntaggedBlocks(ctx context.Context, alloc *writer.ObjAllocator, doc *d
 			"Pg":   b.page.page.Ref,
 			"K":    k,
 		})
+		if b.page.unregistered {
+			continue
+		}
 		if slots[b.page.key] == nil {
 			slots[b.page.key] = make(map[int]ast.PdfIndirectRef)
 		}
@@ -678,7 +694,90 @@ func placeUntaggedBlocks(ctx context.Context, alloc *writer.ObjAllocator, doc *d
 		updated["ParentTree"] = ptree
 		alloc.AllocAt(tree.stRef.ObjectNum, updated)
 	}
+	if !tree.registerPages(ctx, blocks, refs) {
+		return abandon()
+	}
 	return len(blocks)
+}
+
+// registerPages gives each unregistered page that blocks tag a /ParentTree
+// entry, under its /StructParents key or a new one: the element holding each
+// /MCID of the page, read from the elements' /Pg and /K, and refs for the
+// blocks' own. It reports false when the /ParentTree cannot take them.
+func (t *untaggedTree) registerPages(ctx context.Context, blocks []*untaggedBlock, refs []ast.PdfIndirectRef) bool {
+	var pages []*untaggedPage
+	own := make(map[*untaggedPage]map[int]ast.PdfIndirectRef)
+	for i, b := range blocks {
+		up := b.page
+		if !up.unregistered {
+			continue
+		}
+		if own[up] == nil {
+			own[up] = make(map[int]ast.PdfIndirectRef)
+			pages = append(pages, up)
+		}
+		for _, ri := range b.runs {
+			own[up][up.runs[ri].mcid] = refs[i]
+		}
+	}
+	if len(pages) == 0 {
+		return true
+	}
+	root := resolveFromAllocOrDoc(ctx, t.alloc, t.doc, t.stRef)
+	if root == nil {
+		return false
+	}
+	nums, nextKey, flat := existingParentTreeNums(ctx, t.alloc, t.doc, root)
+	if !flat {
+		return false
+	}
+	if k, err := document.ResolveInt(ctx, t.doc, root["ParentTreeNextKey"]); err == nil {
+		nextKey = max(nextKey, intconv.Clamp(k))
+	}
+	for _, up := range pages {
+		key, err := document.ResolveInt(ctx, t.doc, up.dict["StructParents"])
+		if err != nil || key < 0 {
+			key = ast.PdfInt(nextKey)
+			updated := maps.Clone(up.dict)
+			updated["StructParents"] = key
+			up.dict = updated
+			t.alloc.AllocAt(up.page.Ref.ObjectNum, updated)
+		}
+		nextKey = max(nextKey, intconv.Clamp(key)+1)
+		last := max(up.maxMCID, maxKey(own[up]))
+		slots := make(ast.PdfArray, 0, last+1)
+		for mcid := 0; mcid <= last; mcid++ {
+			ref, ok := own[up][mcid]
+			if !ok {
+				ref = t.ownerOf(ctx, up.page.Ref.ObjectNum, mcid).elem
+			}
+			if ref.ObjectNum == 0 {
+				slots = append(slots, ast.PdfNull{})
+				continue
+			}
+			slots = append(slots, ref)
+		}
+		nums = append(nums, key, slots)
+	}
+	updated := maps.Clone(root)
+	pt := ast.PdfDict{"Nums": nums}
+	if ref, isRef := root["ParentTree"].(ast.PdfIndirectRef); isRef {
+		t.alloc.AllocAt(ref.ObjectNum, pt)
+	} else {
+		updated["ParentTree"] = pt
+	}
+	updated["ParentTreeNextKey"] = ast.PdfInt(nextKey)
+	t.alloc.AllocAt(t.stRef.ObjectNum, updated)
+	return true
+}
+
+// maxKey returns the largest key of m, -1 when it is empty.
+func maxKey(m map[int]ast.PdfIndirectRef) int {
+	top := -1
+	for k := range m {
+		top = max(top, k)
+	}
+	return top
 }
 
 // untaggedTree is the structure tree [fixContentArtifact] adds to: the
@@ -691,7 +790,12 @@ type untaggedTree struct {
 	container ast.PdfIndirectRef
 	values    map[int]ast.PdfObject
 	kids      map[int]ast.PdfIndirectRef
-	ok        bool
+	// byPage maps a page's object number and an /MCID to the element that
+	// holds it, read once for the unregistered pages.
+	byPage map[int]map[int]mcidOwner
+	ok     bool
+	// flat reports a /ParentTree whose /Nums can take a new entry.
+	flat bool
 }
 
 // readUntaggedTree reads the structure tree as alloc stages it. ok is false
@@ -739,7 +843,103 @@ func readUntaggedTree(ctx context.Context, alloc *writer.ObjAllocator, doc *docu
 		return t
 	}
 	t.ok = true
+	_, _, t.flat = existingParentTreeNums(ctx, alloc, doc, root)
 	return t
+}
+
+// registered reports whether the /ParentTree holds an entry for the page
+// dictionary's /StructParents key.
+func (t *untaggedTree) registered(ctx context.Context, doc *document.Document, pageDict ast.PdfDict) bool {
+	key, err := document.ResolveInt(ctx, doc, pageDict["StructParents"])
+	if err != nil || key < 0 {
+		return false
+	}
+	_, ok := t.values[intconv.Clamp(key)]
+	return ok
+}
+
+// mcidOwner is the structure element that holds a marked-content item, and
+// the kid of the container whose subtree holds that element.
+type mcidOwner struct {
+	elem, kid ast.PdfIndirectRef
+}
+
+// ownerOf returns which element holds the content item /MCID mcid of page
+// pageNum, read from the elements' /K and /Pg (ISO 32000-1, 14.7.4.2), or the
+// zero owner.
+func (t *untaggedTree) ownerOf(ctx context.Context, pageNum, mcid int) mcidOwner {
+	if t.byPage == nil {
+		t.byPage = make(map[int]map[int]mcidOwner)
+		container := resolveFromAllocOrDoc(ctx, t.alloc, t.doc, t.container)
+		seen := make(map[int]bool)
+		budget := maxAnchorWalk
+		var walk func(owner mcidOwner, obj ast.PdfObject, pg ast.PdfObject)
+		walk = func(owner mcidOwner, obj ast.PdfObject, pg ast.PdfObject) {
+			var d ast.PdfDict
+			switch v := obj.(type) {
+			case ast.PdfInt:
+				if ref, isRef := pg.(ast.PdfIndirectRef); isRef && v >= 0 && v <= maxParentTreeMCID {
+					if t.byPage[ref.ObjectNum] == nil {
+						t.byPage[ref.ObjectNum] = make(map[int]mcidOwner)
+					}
+					if _, dup := t.byPage[ref.ObjectNum][intconv.Clamp(v)]; !dup {
+						t.byPage[ref.ObjectNum][intconv.Clamp(v)] = owner
+					}
+				}
+				return
+			case ast.PdfIndirectRef:
+				if seen[v.ObjectNum] || budget <= 0 {
+					return
+				}
+				seen[v.ObjectNum] = true
+				budget--
+				d = resolveFromAllocOrDoc(ctx, t.alloc, t.doc, v)
+				if _, isElem := d["S"]; isElem {
+					owner.elem = v
+					if owner.kid.ObjectNum == 0 {
+						owner.kid = v
+					}
+				}
+			case ast.PdfDict:
+				d = v
+			default:
+				return
+			}
+			if d == nil {
+				return
+			}
+			if own, has := d["Pg"]; has {
+				pg = own
+			}
+			if typ, _ := document.ResolveName(ctx, t.doc, d["Type"]); typ == "MCR" {
+				walk(owner, d["MCID"], pg)
+				return
+			}
+			if _, isElem := d["S"]; !isElem {
+				return
+			}
+			k := d["K"]
+			if arr := liveArray(ctx, t.alloc, t.doc, k); arr != nil {
+				for _, item := range arr {
+					walk(owner, item, pg)
+				}
+				return
+			}
+			walk(owner, k, pg)
+		}
+		if container != nil {
+			kids := liveArray(ctx, t.alloc, t.doc, container["K"])
+			if kids == nil {
+				kids = ast.PdfArray{container["K"]}
+			}
+			for _, item := range kids {
+				if ref, isRef := item.(ast.PdfIndirectRef); isRef {
+					walk(mcidOwner{}, ref, nil)
+				}
+			}
+		}
+	}
+	return t.byPage[pageNum][mcid]
 }
 
 // pageSlots returns the /StructParents key of the page dictionary and the

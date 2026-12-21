@@ -35,8 +35,8 @@ func contentArtifactPDF(body string) []byte {
 
 // TestFixContentArtifact pins that a tagged page's graphics outside every
 // marked-content sequence go in /Artifact sequences (ISO 14289-1, 7.1 t3), a
-// path whole, and that text the page cannot tag, a page with no marked
-// content, a form that marks content and the source stream are left alone.
+// path whole, its text in a paragraph, and that a page with no marked content,
+// a form that marks content and the source stream are left alone.
 func TestFixContentArtifact(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -49,9 +49,9 @@ func TestFixContentArtifact(t *testing.T) {
 		fixed bool
 	}{
 		{
-			name:  "a path is an artifact, and text with no /ParentTree array to tag it stays",
+			name:  "a path is an artifact and the text beside it a paragraph",
 			body:  tag + "q 1 0 0 RG 0 0 m 10 0 l S Q BT /F1 9 Tf 0 0 Td (footer) Tj ET 0 0 5 5 re f",
-			want:  "BDC BT Tf Tj ET EMC q RG BMC m l S EMC Q BT Tf Td Tj ET BMC re f EMC",
+			want:  "BDC BT Tf Tj ET EMC q RG BMC m l S EMC Q BT Tf Td BDC Tj EMC ET BMC re f EMC",
 			fixed: true,
 		},
 		{
@@ -138,7 +138,7 @@ func TestFixContentArtifact(t *testing.T) {
 			if strings.Join(got, " ") != tc.want {
 				t.Errorf("page reads %q, want %q", strings.Join(got, " "), tc.want)
 			}
-			if got := len(descs) == 1; got != tc.fixed {
+			if got := len(descs) > 0; got != tc.fixed {
 				t.Errorf("descriptions = %v, want a fix: %v", descs, tc.fixed)
 			}
 		})

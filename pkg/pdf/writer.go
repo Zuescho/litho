@@ -2870,8 +2870,8 @@ func (w *Writer) remediateFlattening(ctx context.Context, target remediationTarg
 // and only running headers, footers and page numbers that repeat across the
 // pages, decoration and untagged images are marked as artifacts (ISO 14289-1,
 // 7.1). Text it cannot tag faithfully, on pages that share one content stream
-// or have no /ParentTree entry, or in glyphs that map to no character, stays
-// untagged and its finding stays in Residual. A repair that leaves a reader of the structure less text than
+// or in glyphs that map to no character, stays untagged and its finding stays
+// in Residual. A repair that leaves a reader of the structure less text than
 // the source gave, past [models.RegressionTolerance.MaxTextDropRatio], is a
 // regression.
 //
