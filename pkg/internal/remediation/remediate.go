@@ -5,10 +5,12 @@ import (
 	"encoding/binary"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/compliance"
+	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/core/writer"
 	"github.com/gotenberg/litho/pkg/internal/graphics/content"
@@ -174,6 +176,7 @@ func remediate(ctx context.Context, doc *document.Document, alloc *writer.ObjAll
 	if err := reserveDefinedObjects(ctx, doc, alloc); err != nil {
 		return nil, err
 	}
+	catalogNumbered := numberSynthesisedCatalog(ctx, doc, alloc)
 	fonts := &fontLedger{}
 	opts.fonts = fonts
 	flat := &flattenLedger{}
@@ -209,7 +212,9 @@ func remediate(ctx context.Context, doc *document.Document, alloc *writer.ObjAll
 	// after a content fixer lost its repair to the rollback while the report
 	// still listed it as fixed.
 	var fixed, flattened []string
-	var needsRewrite bool
+	// A catalog given a number of its own is written through a full
+	// rewrite, which follows the trailer's /Root to it.
+	needsRewrite := catalogNumbered
 	handled := make(map[int]bool) // indices of handled violations
 
 	others, content := splitContentTier(plan)
@@ -317,6 +322,42 @@ func remediate(ctx context.Context, doc *document.Document, alloc *writer.ObjAll
 		Flattened:        flattened,
 		FlattenedImages:  flat.images,
 	}, nil
+}
+
+// numberSynthesisedCatalog gives a catalog the reader synthesised a number
+// of its own, and reports whether it did. When the trailer's /Root names no
+// catalog and the object table holds none either, the reader recovers one
+// over the page tree's root ([document.ResolveCatalog]), a dictionary that is
+// no object of the file. Every catalog repair writes the catalog at its
+// number ([catalogRefForFixer]), so without one the remediation had nowhere
+// to write the XMP metadata, the output intent or anything else ISO 19005
+// and ISO 14289 require of the catalog. The dictionary is queued as a new
+// object and the trailer's /Root names it, as ISO 32000-1, 7.5.5, Table 15
+// requires, which is what the plain rewrite writes too.
+//
+// # Corpus evidence
+//
+//   - pdfjs issue18986.pdf: its cross-reference stream marks the /Root
+//     object free, and every profile's remediation failed resolving the
+//     catalog while the plain rewrite, rendering and text succeeded.
+func numberSynthesisedCatalog(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator) bool {
+	if _, ok := doc.CatalogRef(ctx); ok {
+		return false
+	}
+	catalog, err := document.ResolveCatalog(ctx, doc)
+	if err != nil || catalog == nil || catalog.Dict == nil {
+		return false
+	}
+	ref := alloc.Alloc(maps.Clone(catalog.Dict))
+	// The trailer is the document's own (see [document.Document.Fork]), and
+	// the entry is replaced in a copy, never in the dictionary it held.
+	trailer := maps.Clone(doc.Index.Trailer)
+	if trailer == nil {
+		trailer = make(ast.PdfDict, 1)
+	}
+	trailer["Root"] = ref
+	doc.Index.Trailer = trailer
+	return true
 }
 
 // splitContentTier returns the entries of plan outside the content tier and
