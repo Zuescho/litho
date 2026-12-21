@@ -101,7 +101,9 @@ func (r *renderer) flushText(s *scope) error {
 		return err
 	}
 	if g == nil {
-		r.report.count(TransparencyOverBudget)
+		if err := r.overBudget(); err != nil {
+			return err
+		}
 		for _, k := range held {
 			if err := r.paintSolid(k.cov, k.color, k.fx); err != nil {
 				return err

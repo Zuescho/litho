@@ -129,7 +129,9 @@ func (r *renderer) softMask(sm *graphics.SoftMask) (*blend.Mask, error) {
 	switch {
 	case err == nil:
 	case errors.Is(err, errOverBudget):
-		r.report.count(TransparencyOverBudget)
+		if err := r.overBudget(); err != nil {
+			return nil, err
+		}
 		r.doc.Logger.Debug("render: hiding what a soft mask masks", slog.Any("err", err))
 		m = blend.ConstantMask(0)
 	case fatal(err):
@@ -223,7 +225,9 @@ func (r *renderer) maskOf(sm *graphics.SoftMask, kind ast.PdfName, ref ast.PdfIn
 
 	width, height, device := r.width, r.height, r.device
 	if scale > 1 {
-		r.report.CoarseMasks++
+		if err := r.coarseMask(); err != nil {
+			return nil, err
+		}
 		width, height = ceilDiv(width, scale), ceilDiv(height, scale)
 		device = device.Mul(geom.Matrix{1 / float64(scale), 0, 0, 1 / float64(scale), 0, 0})
 	}

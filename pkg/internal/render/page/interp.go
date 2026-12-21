@@ -45,6 +45,9 @@ type renderer struct {
 	// shared is [Options.Shared], nil in the renderers of pattern cells and
 	// soft masks.
 	shared *Shared
+	// stopOver and stopCoarse are [Options.StopOverBudget] and
+	// [Options.StopCoarseMasks].
+	stopOver, stopCoarse bool
 
 	m *graphics.Machine
 	// clips is the clip of each graphics state of m.Stack, index for index.

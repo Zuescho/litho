@@ -261,7 +261,9 @@ func (r *renderer) group(ops []content.Operation, resources ast.PdfDict, base ge
 		return err
 	}
 	if g == nil {
-		r.report.count(TransparencyOverBudget)
+		if err := r.overBudget(); err != nil {
+			return err
+		}
 		// The content paints into the parent without the group's
 		// compositing (11.4), each element carrying the group's blend mode,
 		// constant alpha and soft mask in place of the initial values 11.6.6

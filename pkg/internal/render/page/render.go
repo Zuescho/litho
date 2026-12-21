@@ -242,6 +242,13 @@ type Options struct {
 	// area a reader holding the font's program may ink, which a caller
 	// reading where text paints needs whole.
 	SolidPlaceholders bool
+	// StopOverBudget ends the render with an error wrapping [ErrStopped]
+	// at the first construct it counts in [TransparencyOverBudget], and
+	// StopCoarseMasks at the first soft mask it counts in
+	// [Report.CoarseMasks]: a caller that discards such a render, to draw
+	// the page again at a lower resolution, pays for none of the rest of
+	// it. The report returned with the error holds that count.
+	StopOverBudget, StopCoarseMasks bool
 }
 
 // Report says what a render left out.
@@ -276,6 +283,26 @@ type Report struct {
 	// there, so a caller that must see what the page paints cannot see it
 	// inside these bounds.
 	UnreadForms [][4]float64
+}
+
+// overBudget counts a construct in [TransparencyOverBudget], and returns
+// [ErrStopped] when [Options.StopOverBudget] asks the render to end there.
+func (r *renderer) overBudget() error {
+	r.report.count(TransparencyOverBudget)
+	if r.stopOver {
+		return fmt.Errorf("%w: %s", ErrStopped, TransparencyOverBudget)
+	}
+	return nil
+}
+
+// coarseMask counts a soft mask in [Report.CoarseMasks], and returns
+// [ErrStopped] when [Options.StopCoarseMasks] asks the render to end there.
+func (r *renderer) coarseMask() error {
+	r.report.CoarseMasks++
+	if r.stopCoarse {
+		return fmt.Errorf("%w: a soft mask drawn coarse", ErrStopped)
+	}
+	return nil
 }
 
 func (r *Report) count(key string) {
@@ -435,6 +462,8 @@ func RenderGroup(ctx context.Context, doc *document.Document, pg *document.Page,
 		solid:       opts.SolidPlaceholders,
 		within:      opts.Within,
 		shared:      opts.Shared,
+		stopOver:    opts.StopOverBudget,
+		stopCoarse:  opts.StopCoarseMasks,
 		forms:       newFormCache(),
 	}
 	if opts.Shared != nil {
