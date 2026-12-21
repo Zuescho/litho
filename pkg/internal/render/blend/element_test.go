@@ -32,6 +32,7 @@ func TestDirectMatchesPaint(t *testing.T) {
 					continue
 				}
 				plane := g.Direct()
+				g.Touch(e.rect)
 				for y := e.rect.Min.Y; y < e.rect.Max.Y; y++ {
 					for x := e.rect.Min.X; x < e.rect.Max.X; x++ {
 						plane.BlendOver(x, y, e.color[0], e.color[1], e.color[2], e.coverage*e.opacity)

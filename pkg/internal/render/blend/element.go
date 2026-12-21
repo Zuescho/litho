@@ -26,7 +26,8 @@ const rowsPerContextCheck = 64
 // group (11.4.6, the one place shape and alpha part).
 //
 // The plane's origin is at [Group.Bounds].Min. A caller that paints on it
-// does so before [Group.Into], as it would call Paint.
+// does so before [Group.Into], as it would call Paint, and says where first
+// ([Group.Touch]).
 func (g *Group) Direct() *surface.Canvas {
 	if !g.attrs.Isolated || g.attrs.Knockout || g.rgb == nil {
 		return nil
@@ -47,6 +48,7 @@ func (g *Group) Direct() *surface.Canvas {
 // as its alpha.
 func (g *Group) PaintCanvas(ctx context.Context, src *surface.Canvas, origin image.Point, params Params) error {
 	area := image.Rect(origin.X, origin.Y, origin.X+src.Width, origin.Y+src.Height).Intersect(g.bounds)
+	g.Touch(area)
 	// An element repeats its colours pixel after pixel, an image scaled up
 	// most of all, so the last conversion is kept, as [Group.RGB] keeps it.
 	var (
@@ -100,6 +102,7 @@ func (g *Group) PaintPlanes(ctx context.Context, planes []*surface.Canvas, origi
 		}
 	}
 	area := image.Rect(origin.X, origin.Y, origin.X+src.Width, origin.Y+src.Height).Intersect(g.bounds)
+	g.Touch(area)
 	for y := area.Min.Y; y < area.Max.Y; y++ {
 		if (y-area.Min.Y)%rowsPerContextCheck == 0 {
 			if err := ctx.Err(); err != nil {
@@ -135,6 +138,7 @@ func (g *Group) PaintCoverage(ctx context.Context, rect image.Rectangle, coverag
 		return fmt.Errorf("%w: %d values for a %dx%d coverage", ErrCoverage, len(coverage), rect.Dx(), rect.Dy())
 	}
 	area := rect.Intersect(g.bounds)
+	g.Touch(area)
 	w := rect.Dx()
 	for y := area.Min.Y; y < area.Max.Y; y++ {
 		if (y-area.Min.Y)%rowsPerContextCheck == 0 {

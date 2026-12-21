@@ -149,6 +149,9 @@ func (r *renderer) paintAs(bounds image.Rectangle, fx effects, native *blend.Com
 		return nil
 	}
 	if v, ok := r.directView(); ok && !fx.blends() {
+		// A pixel of margin holds what the view's shifted matrix rounds past
+		// the bounds.
+		r.top().group.Touch(bounds.Inset(-1))
 		return draw(v, fx.opacity)
 	}
 	if native == nil {
@@ -248,7 +251,9 @@ func (r *renderer) paintSolid(cov *raster.Coverage, c solid, fx effects) error {
 	if cov == nil || cov.Empty() || fx.opacity.Transparent() {
 		return nil
 	}
+	rect := image.Rect(cov.X, cov.Y, cov.X+cov.Width, cov.Y+cov.Height)
 	if v, ok := r.directView(); ok && !fx.blends() {
+		r.top().group.Touch(rect)
 		raster.PaintSolid(v.canvas, v.coverage(cov), c.rgb[0], c.rgb[1], c.rgb[2], fx.opacity.Alpha())
 		return nil
 	}
@@ -256,7 +261,6 @@ func (r *renderer) paintSolid(cov *raster.Coverage, c solid, fx effects) error {
 	if err != nil {
 		return err
 	}
-	rect := image.Rect(cov.X, cov.Y, cov.X+cov.Width, cov.Y+cov.Height)
 	if err := r.top().group.PaintCoverage(r.ctx, rect, cov.A, c.in, fx.params(mask)); err != nil {
 		return fmt.Errorf("compositing: %w", err)
 	}

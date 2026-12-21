@@ -76,6 +76,8 @@ type Group struct {
 	// direct marks a group [Group.Direct] handed its colour plane to, whose
 	// shape plane misses what was painted there.
 	direct bool
+	// touched holds the pixels painted so far ([Group.Touch]).
+	touched image.Rectangle
 	// spots holds the ink of each spot colorant plane premultiplied by the
 	// alpha, [MaxSpots] of them a pixel, nil until [Group.EnableSpots].
 	spots *surface.Plane
@@ -375,6 +377,7 @@ func (r *RGBReader) Alpha(x, y int) float32 {
 // call for the same element replaces the first rather than adding to it, as
 // a second element would. Pixels outside the group are ignored.
 func (g *Group) Paint(x, y int, mode Mode, cs Components, fs, as float32) {
+	g.Touch(image.Rect(x, y, x+1, y+1))
 	g.paint(x, y, mode, g.space.store(cs), fs, as, 0, Components{})
 }
 
@@ -584,6 +587,14 @@ func (g *Group) result(i int) (c Components, f, a float32) {
 	return c, f, a
 }
 
+// Touch records that what is painted next may reach the pixels of r, device
+// pixels: outside what was touched the group holds its initial backdrop and
+// no shape, and nothing reads it. The Paint methods call it, and a caller
+// that paints on [Group.Direct]'s canvas does so itself.
+func (g *Group) Touch(r image.Rectangle) {
+	g.touched = g.touched.Union(r.Intersect(g.bounds))
+}
+
 // Into composites the finished group into parent as one element (ISO
 // 32000-1, 11.4.4): the group's colour, shape and alpha become the
 // element's colour, object shape and object alpha, combined with params'
@@ -592,7 +603,10 @@ func (g *Group) result(i int) (c Components, f, a float32) {
 // parent's (Table 147, /CS: the group's space is the colour space of the
 // group as a whole when it is painted onto its backdrop).
 func (g *Group) Into(ctx context.Context, parent *Group, params Params) error {
-	area := g.bounds.Intersect(parent.bounds)
+	// A pixel nothing was painted on has no shape, and leaves the parent as
+	// it is.
+	area := g.touched.Intersect(parent.bounds)
+	parent.Touch(area)
 	w := g.bounds.Dx()
 	same := g.space.Same(parent.space)
 	for y := area.Min.Y; y < area.Max.Y; y++ {

@@ -251,6 +251,7 @@ func TestIntoHonoursCancellation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	g.Touch(g.Bounds())
 	if err := g.Into(ctx, page, Params{}); !errors.Is(err, context.Canceled) {
 		t.Errorf("err = %v, want context.Canceled", err)
 	}

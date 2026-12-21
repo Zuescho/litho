@@ -62,9 +62,9 @@ func (t transfer) apply(v float32) float32 {
 
 // Mask is a soft mask over the device (ISO 32000-1, 11.6.5.2): its values
 // over a rectangle of device pixels, and one value everywhere else. A mask
-// derived from a group holds values over the group's bounds alone, since
-// outside them the group is transparent and the mask constant, so a small
-// group makes a small mask whatever the page's size.
+// derived from a group holds values over the pixels painted in the group
+// alone, since outside them the group is transparent and the mask constant,
+// so a small drawing makes a small mask whatever the size of its group.
 //
 // A mask derived from a group rendered at a fraction of the device
 // resolution ([Mask.Coarse]) holds one value for a square of device pixels
@@ -159,8 +159,8 @@ func (m *Mask) Pixels() int64 {
 // AlphaMask derives a soft mask of /S /Alpha from the rendered group g (ISO
 // 32000-1, 11.5.2): the group alpha αgn, the backdrop factored out, through
 // the transfer function tr (nil for /Identity). Outside the group's bounds,
-// the mask is tr(0) (11.6.5.2). Its values cover the group's bounds and are
-// refused beyond maxPixels.
+// the mask is tr(0) (11.6.5.2). Its values cover the pixels painted in the
+// group and are refused beyond maxPixels.
 func AlphaMask(ctx context.Context, g *Group, tr *function.Function, maxPixels int64) (*Mask, error) {
 	t, err := newTransfer(tr)
 	if err != nil {
@@ -177,8 +177,8 @@ func AlphaMask(ctx context.Context, g *Group, tr *function.Function, maxPixels i
 // backdrop of colour bc, the /BC entry as components of the group's blending
 // colour space, then reduced to luminosity and passed through the transfer
 // function tr (nil for /Identity). Outside the group's bounds the mask is
-// tr(Y(bc)) (11.6.5.2). Its values cover the group's bounds and are refused
-// beyond maxPixels.
+// tr(Y(bc)) (11.6.5.2). Its values cover the pixels painted in the group and
+// are refused beyond maxPixels.
 //
 // A non-isolated g is built over [Opaque](bc), so its elements blend with
 // the backdrop the mask defines. The luminosity of an RGB group is the
@@ -203,21 +203,31 @@ func LuminosityMask(ctx context.Context, g *Group, bc Components, tr *function.F
 	})
 }
 
-// deriveMask returns the mask holding value(i) at every pixel of the
-// group's bounds, i the group-local index, and outside elsewhere.
+// deriveMask returns the mask holding value(i) at every pixel painted in the
+// group, i the group-local index, and outside elsewhere, which is the value
+// of a pixel nothing was painted on: a mask costs what it paints, not the
+// page its group spans. A pixel more on each side holds outside too, so a
+// coarse reading between two pixels ([Mask.Coarse]) ends on it.
 func deriveMask(ctx context.Context, g *Group, maxPixels int64, outside float32, value func(i int) float32) (*Mask, error) {
-	w, h := g.bounds.Dx(), g.bounds.Dy()
-	m, err := surface.NewMask(w, h, maxPixels)
+	area := g.touched.Inset(-1).Intersect(g.bounds)
+	if g.touched.Empty() {
+		area = image.Rectangle{Min: g.bounds.Min, Max: g.bounds.Min.Add(image.Pt(1, 1))}
+	}
+	m, err := surface.NewMask(area.Dx(), area.Dy(), maxPixels)
 	if err != nil {
 		return nil, fmt.Errorf("allocating soft mask: %w", err)
 	}
-	for y := range h {
+	w := g.bounds.Dx()
+	at := 0
+	for y := area.Min.Y; y < area.Max.Y; y++ {
 		if err := ctx.Err(); err != nil {
 			return nil, fmt.Errorf("deriving soft mask: %w", err)
 		}
-		for x := range w {
-			m.A[y*w+x] = value(y*w + x)
+		row := (y - g.bounds.Min.Y) * w
+		for x := area.Min.X; x < area.Max.X; x++ {
+			m.A[at] = value(row + x - g.bounds.Min.X)
+			at++
 		}
 	}
-	return NewMask(m, g.bounds.Min, outside), nil
+	return NewMask(m, area.Min, outside), nil
 }

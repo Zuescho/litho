@@ -159,3 +159,45 @@ func TestTransferArity(t *testing.T) {
 		t.Errorf("err = %v, want ErrTransfer", err)
 	}
 }
+
+// TestMaskCoversWhatIsPainted checks that a mask holds values over the pixels
+// painted in its group alone, and reads as one over the whole group does,
+// at device resolution and coarse.
+func TestMaskCoversWhatIsPainted(t *testing.T) {
+	ctx := context.Background()
+	bounds := image.Rect(2, 3, 42, 33)
+	mask := func(whole bool) *Mask {
+		g, err := NewGroup(bounds, Backdrop{}, Attributes{Isolated: true}, testBudget)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for y := 10; y < 14; y++ {
+			for x := 20; x < 27; x++ {
+				g.Paint(x, y, Normal, Components{0.2, 0.9, 0.4}, 1, 0.7)
+			}
+		}
+		if whole {
+			g.Touch(bounds)
+		}
+		m, err := LuminosityMask(ctx, g, Components{0.3, 0.3, 0.3}, nil, testBudget)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	small, whole := mask(false), mask(true)
+	if got, want := small.Pixels(), int64(9*6); got != want {
+		t.Errorf("the mask holds %d pixels, want %d", got, want)
+	}
+	for _, scale := range []int{1, 4} {
+		a := small.Coarse(scale, image.Point{}, image.Point{})
+		b := whole.Coarse(scale, image.Point{}, image.Point{})
+		for y := range 40 * scale {
+			for x := range 50 * scale {
+				if got, want := a.At(x, y), b.At(x, y); got != want {
+					t.Fatalf("scale %d: pixel (%d, %d) = %v, want %v", scale, x, y, got, want)
+				}
+			}
+		}
+	}
+}
