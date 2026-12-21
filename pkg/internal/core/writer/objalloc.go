@@ -12,12 +12,13 @@ import (
 // maintains a registry of pending objects to be written.
 type ObjAllocator struct {
 	nextObjNum int
-	// floor is the number up to which [ObjAllocator.Alloc] hands out none, set
-	// by [ObjAllocator.ReserveOnAlloc] at the first Alloc. Restore leaves it.
-	floor int
-	// reserve computes floor; nil once it ran or when none was given.
-	reserve func() int
-	pending map[int]ast.PdfObject
+	// skip holds the numbers [ObjAllocator.Alloc] passes over, set by
+	// [ObjAllocator.SkipUndefinedReferences] at the first Alloc. Restore
+	// leaves it.
+	skip *document.UndefinedReferences
+	// skipFrom computes skip; nil once it ran or when none was given.
+	skipFrom func() *document.UndefinedReferences
+	pending  map[int]ast.PdfObject
 	// writes counts the objects queued, see [ObjAllocator.Writes].
 	writes int
 	// keptCopyBytes counts the data of the streams [Copier] copied into the
@@ -39,30 +40,33 @@ func NewObjAllocator(maxExisting int) *ObjAllocator {
 
 // Alloc reserves a new object number and registers the object.
 func (a *ObjAllocator) Alloc(obj ast.PdfObject) ast.PdfIndirectRef {
-	if a.reserve != nil {
-		a.floor = a.reserve()
-		a.reserve = nil
-	}
-	if a.nextObjNum <= a.floor {
-		a.nextObjNum = a.floor + 1
-	}
-	num := a.nextObjNum
-	a.nextObjNum++
+	num := a.freeNumber()
+	a.nextObjNum = num + 1
 	a.pending[num] = obj
 	a.writes++
 	return ast.PdfIndirectRef{ObjectNum: num, GenNum: 0}
 }
 
+// freeNumber returns the number the next [ObjAllocator.Alloc] hands out
+// without taking it: the next number, moved past those the skip set names.
+// The first call computes the set.
+func (a *ObjAllocator) freeNumber() int {
+	if a.skipFrom != nil {
+		a.skip = a.skipFrom()
+		a.skipFrom = nil
+	}
+	return a.skip.Next(a.nextObjNum)
+}
+
 // NewDocumentAllocator creates an allocator that adds objects to doc's own
-// numbering: it starts after [document.Document.HighestObjectNumber], and its
-// first [ObjAllocator.Alloc] moves past
-// [document.Document.HighestReferencedObjectNumber] too, so a new object
-// never takes a number a reference to an undefined object names. Replacing
-// objects at their own numbers walks nothing. The caller checks ctx.Err()
-// after allocating, as after HighestObjectNumber.
+// numbering: it starts after [document.Document.HighestObjectNumber] and
+// skips the numbers a reference to an undefined object names (see
+// [ObjAllocator.SkipUndefinedReferences]). Replacing objects at their own
+// numbers walks nothing. The caller checks ctx.Err() after allocating, as
+// after HighestObjectNumber.
 func NewDocumentAllocator(ctx context.Context, doc *document.Document) *ObjAllocator {
 	a := NewObjAllocator(doc.HighestObjectNumber(ctx))
-	a.ReserveOnAlloc(func() int { return doc.HighestReferencedObjectNumber(ctx) })
+	a.SkipUndefinedReferences(ctx, doc)
 	return a
 }
 
@@ -106,14 +110,18 @@ func (a *ObjAllocator) Reserve(maxExisting int) {
 	}
 }
 
-// ReserveOnAlloc defers a [ObjAllocator.Reserve] to the first
-// [ObjAllocator.Alloc]: highest runs then, once, and no number up to what it
-// returns is handed out, a [ObjAllocator.Restore] to an earlier state
-// included. An allocator that only replaces objects at their own numbers
-// never runs it, so a bound costly to compute costs nothing to an edit that
-// adds no object.
-func (a *ObjAllocator) ReserveOnAlloc(highest func() int) {
-	a.reserve = highest
+// SkipUndefinedReferences makes [ObjAllocator.Alloc] pass over the numbers
+// above doc's highest object that a reference names
+// ([document.Document.UndefinedReferences]): such a reference reads as null
+// (ISO 32000-1, 7.3.10), and an object written at its number would become what
+// it names. New objects stay dense otherwise, so a file naming one stray high
+// number does not push them past it. The walk runs at the first number handed
+// out, once; an allocator that only replaces objects at their own numbers
+// never runs it. The skip holds after a [ObjAllocator.Restore] too. The
+// allocator keeps ctx for the walk, so it must not outlive the call ctx came
+// with.
+func (a *ObjAllocator) SkipUndefinedReferences(ctx context.Context, doc *document.Document) {
+	a.skipFrom = func() *document.UndefinedReferences { return doc.UndefinedReferences(ctx) }
 }
 
 // Pending returns all registered objects as a map from object number to object.
@@ -121,8 +129,10 @@ func (a *ObjAllocator) Pending() map[int]ast.PdfObject {
 	return a.pending
 }
 
-// NextObjNum returns the next available object number (also the /Size value
-// for the xref table).
+// NextObjNum returns one above the highest number handed out or registered,
+// the /Size value for the xref table. The next [ObjAllocator.Alloc] may hand
+// out a higher number, past those [ObjAllocator.SkipUndefinedReferences]
+// names.
 func (a *ObjAllocator) NextObjNum() int {
 	return a.nextObjNum
 }

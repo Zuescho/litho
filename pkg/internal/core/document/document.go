@@ -245,9 +245,9 @@ type Document struct {
 	// so a later call returns at once.
 	promotedDone atomic.Bool
 
-	// highestReferenced caches [Document.HighestReferencedObjectNumber]
-	// once a walk ran to the end; zero until then.
-	highestReferenced atomic.Int64
+	// undefinedRefs caches [Document.UndefinedReferences] once a walk ran
+	// to the end; nil until then. The value is never modified once stored.
+	undefinedRefs atomic.Pointer[UndefinedReferences]
 }
 
 // ComplianceMode reports whether parser-level format violation

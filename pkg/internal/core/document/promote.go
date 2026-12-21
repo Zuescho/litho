@@ -189,7 +189,8 @@ func (d *Document) highestPromoted() int {
 
 // kidPromoter walks a page tree for [Document.PromoteDirectKids]. staged holds
 // what it stages, next the number the next promoted kid takes (see
-// [kidPromoter.number]), first the first it took, and done the
+// [kidPromoter.number]), skip the numbers it passes over, first the first it
+// took, and done the
 // indirect nodes, and the /Kids arrays written as objects of their own, already
 // walked: a page tree is a strict tree (ISO 32000-1, 7.7.3.2), so a node or an
 // array reached again, through a cycle or a second parent, is walked once, as
@@ -197,23 +198,28 @@ func (d *Document) highestPromoted() int {
 type kidPromoter struct {
 	doc    *Document
 	next   int
+	skip   *UndefinedReferences
 	first  int
 	staged map[int]ast.PdfObject
 	done   map[int]bool
 }
 
 // number returns the number the next promoted node takes. The first call
-// starts above every number the document defines or names in a reference
-// ([Document.HighestReferencedObjectNumber]), so a promoted node never takes
-// a number a reference to an undefined object names; a tree with nothing to
-// promote never walks the document for it.
+// starts above every number the document defines and the numbers go up from
+// there, past those a reference to an undefined object names
+// ([Document.UndefinedReferences]), so a promoted node never becomes what such
+// a reference names; a tree with nothing to promote never walks the document
+// for it.
 func (p *kidPromoter) number(ctx context.Context) int {
 	if p.next == 0 {
-		p.next = p.doc.HighestReferencedObjectNumber(ctx) + 1
-		p.first = p.next
+		p.next = p.doc.HighestObjectNumber(ctx) + 1
+		p.skip = p.doc.UndefinedReferences(ctx)
 	}
-	n := p.next
-	p.next++
+	n := p.skip.Next(p.next)
+	if p.first == 0 {
+		p.first = n
+	}
+	p.next = n + 1
 	return n
 }
 

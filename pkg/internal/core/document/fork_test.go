@@ -75,7 +75,7 @@ var forkFields = map[string]string{
 	"CMYKProfile":             "shared",
 	"promoted":                "shared",
 	"promotedDone":            "copied",
-	"highestReferenced":       "copied",
+	"undefinedRefs":           "shared",
 }
 
 // TestForkDecidesEveryField pins that [forkFields] names every field of

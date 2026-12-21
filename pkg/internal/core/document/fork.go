@@ -85,8 +85,9 @@ func (d *Document) Fork() *Document {
 	// is never modified once stored, so both documents share it.
 	f.promoted.Store(d.promoted.Load())
 	f.promotedDone.Store(d.promotedDone.Load())
-	// The fork reads the same bytes, so the same references.
-	f.highestReferenced.Store(d.highestReferenced.Load())
+	// The fork reads the same bytes, so the same references; the set is
+	// never modified once stored, so both documents share it.
+	f.undefinedRefs.Store(d.undefinedRefs.Load())
 	return f
 }
 

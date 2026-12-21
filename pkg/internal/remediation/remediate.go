@@ -156,7 +156,7 @@ func RemediateWTPDF(ctx context.Context, doc *document.Document, alloc *writer.O
 //     every page first write the same bytes.
 func reserveDefinedObjects(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator) error {
 	alloc.Reserve(doc.HighestObjectNumber(ctx))
-	alloc.ReserveOnAlloc(func() int { return doc.HighestReferencedObjectNumber(ctx) })
+	alloc.SkipUndefinedReferences(ctx, doc)
 	if err := ctx.Err(); err != nil {
 		return fmt.Errorf("reserving the object numbers the file defines: %w", err)
 	}
