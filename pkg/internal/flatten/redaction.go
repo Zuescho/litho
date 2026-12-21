@@ -12,10 +12,8 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/core/writer"
 	"github.com/gotenberg/litho/pkg/internal/graphics/content"
-	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/mutations"
 	"github.com/gotenberg/litho/pkg/internal/render/geom"
-	"github.com/gotenberg/litho/pkg/internal/render/page"
 	"github.com/gotenberg/litho/pkg/internal/render/surface"
 )
 
@@ -188,17 +186,15 @@ func redaction(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Do
 	removed := make(map[int]bool)
 	clippedBy := make(map[int][]Rect)
 	var cover *coverage
+	var comp *composited
 	if drawn {
-		shared := page.NewShared(limits.WithDefaults(doc.Limits()).MaxRenderPixels)
-		res, g, dpi, _, err := f.render(ctx, pg, shared)
+		comp, err = f.composite(ctx, pg, a, func(r Region) bool { return !covers(zones, r.Box) })
 		if err != nil {
 			return out, err
 		}
-		cover = &coverage{f: f, pg: pg, g: g, dpi: dpi, result: res, shared: shared, holes: disjoint(zones)}
-		// The renderings are read no further than this page.
-		defer cover.release()
+		cover = &coverage{f: f, g: comp.g, classes: comp.classes, holes: disjoint(zones)}
 	}
-	for _, r := range a.Regions {
+	for i, r := range a.Regions {
 		if !covers(zones, r.Box) {
 			var holes []Rect
 			for _, z := range cover.holes {
@@ -213,7 +209,7 @@ func redaction(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Do
 			if f.quality > 0 {
 				vector = f.vectorBoxes(ctx, a, ops, r)
 			}
-			img, ok, err := f.regionImage(ctx, cover.result, cover.g, a.crop, r.Box, xobjects, vector, zones)
+			img, ok, err := f.regionImage(ctx, comp, i, r.Box, xobjects, vector, zones)
 			if err != nil {
 				return out, err
 			}

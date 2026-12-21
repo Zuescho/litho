@@ -36,8 +36,10 @@ type flattenOpts struct {
 // Default 300, the resolution of print. A page whose composite would pass the
 // render pixel budget ([models.Limits.MaxRenderPixels]) is composited at the
 // highest resolution that fits, which [models.FlattenedPage.DPI] reports. A
-// dpi that is not a positive finite number makes [Writer.FlattenTransparency]
-// fail with [ErrInvalidFlattenOptions].
+// page whose composite fits but whose renderings together do not is drawn in
+// bands of rows at dpi (see [models.Limits.MaxRenderPixels]). A dpi that is
+// not a positive finite number makes [Writer.FlattenTransparency] fail with
+// [ErrInvalidFlattenOptions].
 func WithFlattenDPI(dpi float64) FlattenOption {
 	return func(o *flattenOpts) { o.dpi = dpi }
 }

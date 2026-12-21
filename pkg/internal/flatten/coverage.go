@@ -9,7 +9,6 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/limits"
-	"github.com/gotenberg/litho/pkg/internal/render/blend"
 	"github.com/gotenberg/litho/pkg/internal/render/geom"
 	"github.com/gotenberg/litho/pkg/internal/render/page"
 	"github.com/gotenberg/litho/pkg/internal/render/surface"
@@ -48,7 +47,8 @@ const maxCoverRects = 4096
 // show in the source, the image is drawn again after it, clipped to the
 // glyph pixels it covered, so they stay hidden as they were. Which pixels
 // those are is read from three renderings at the composite's resolution:
-// the composite, the page drawn whole, and its text drawn alone. Both draw a
+// the composite, the page drawn whole, and its text drawn alone
+// ([flattener.classifyBand]), each pixel's class kept in classes. Both draw a
 // glyph of a font the document does not embed as its whole box
 // ([page.Options.SolidPlaceholders]): a reader holding the font inks
 // anywhere inside it, where litho's hollow frame would keep only the frame
@@ -64,23 +64,11 @@ const maxCoverRects = 4096
 //     took its flattening from 43 s to 38 s of CPU, and reading each area
 //     the text units share once, from 38 s to 37 s.
 type coverage struct {
-	f   *flattener
-	pg  *document.Page
-	g   page.Geometry
-	dpi float64
-	// result is the composite; it, the page drawn whole and its text
-	// alone are drawn when a region first needs them, each with the page
-	// group in the space the composite blended in, and read in sRGB pixel by
-	// pixel: only the pixels of the text units are read, so none is
-	// converted whole.
-	result                 *page.Result
-	composite, whole, text *blend.RGBReader
-	// shared is what the renderings of the page share ([page.Shared]), and
-	// wholeRes and textRes the renderings the readers read.
-	shared            *page.Shared
-	wholeRes, textRes *page.Result
-	// classes caches the class of each page pixel read ([coverage.classify]),
-	// and hidden, visible and grown are scratch the units share.
+	f *flattener
+	g page.Geometry
+	// classes holds the class of each page pixel the regions read
+	// ([composited.classes]), and hidden, visible and grown are scratch the
+	// units share.
 	classes                []uint8
 	hidden, visible, grown []bool
 	// areas keeps what [coverage.read] found, by area.
@@ -90,37 +78,50 @@ type coverage struct {
 	holes []Rect
 }
 
-// renders draws the text of the page alone, then the page whole, once. The
-// page drawn whole is read only at the glyph pixels of the text units the
-// regions keep hidden ([coverage.classify]), so it is drawn there alone
-// ([page.Options.Within]): its other pixels cost nothing.
-func (c *coverage) renders(ctx context.Context, a *Analysis) error {
-	if c.whole != nil {
-		return nil
+// glyphPixels returns the pixels whose class region r's covered units read
+// ([coverage.read]): each unit's pixels within the pixels px of r's image.
+func glyphPixels(a *Analysis, g page.Geometry, r Region, px image.Rectangle) []image.Rectangle {
+	var out []image.Rectangle
+	for _, u := range coveredUnits(a, r) {
+		if p := unitPixels(a, g, u).Intersect(px); !p.Empty() {
+			out = append(out, p)
+		}
 	}
-	budget := limits.WithDefaults(c.f.doc.Limits()).MaxRenderPixels
-	shared := c.shared
-	text, _, err := page.RenderGroup(ctx, c.f.doc, c.pg, page.Options{DPI: c.dpi, Omit: models.RenderPaths | models.RenderImages | models.RenderShadings | models.RenderAnnotations, GroupSpace: true, DefaultGroupSpace: c.f.deviceSpace(ctx, c.pg), Shared: shared, Pool: c.f.pool, Overprint: c.f.overprint, SolidPlaceholders: true, WholePixels: true})
+	return out
+}
+
+// classifyBand sets the class of every pixel of want within band, the rows of
+// the page comp, the composite drawn there, covers: it draws the page's text
+// alone over band, keeps its colour at the glyph pixels of want, lets go of
+// it, then draws the page whole at the glyph pixels of the units the regions
+// keep hidden ([page.Options.Within]), its other pixels costing nothing. So
+// it holds two renderings of band at once, the composite and the page whole.
+// window is the band as [page.Options.Window] takes it, empty for the whole
+// page.
+func (f *flattener) classifyBand(ctx context.Context, pg *document.Page, a *Analysis, g page.Geometry, dpi float64, comp *page.Result, band, window image.Rectangle, want []image.Rectangle, classes []uint8, shared *page.Shared) error {
+	budget := limits.WithDefaults(f.doc.Limits()).MaxRenderPixels
+	text, _, err := page.RenderGroup(ctx, f.doc, pg, page.Options{DPI: dpi, Omit: models.RenderPaths | models.RenderImages | models.RenderShadings | models.RenderAnnotations, GroupSpace: true, DefaultGroupSpace: f.deviceSpace(ctx, pg), Shared: shared, Pool: f.pool, Overprint: f.overprint, SolidPlaceholders: true, WholePixels: true, Window: window})
 	if err != nil {
-		return fmt.Errorf("rendering the page's text at %v dpi: %w", c.dpi, err)
+		return fmt.Errorf("rendering the page's text at %v dpi: %w", dpi, err)
 	}
-	c.textRes = text
-	size := c.result.Group.Bounds().Size()
+	size := comp.Group.Bounds().Size()
 	if text.Group.Bounds().Size() != size {
-		return fmt.Errorf("%w: renderings of the page at %v dpi differ in size", ErrTooComplex, c.dpi)
+		text.Release(f.pool)
+		return fmt.Errorf("%w: renderings of the page at %v dpi differ in size", ErrTooComplex, dpi)
 	}
-	c.text = text.Group.RGBReader()
+	textPx := text.Group.RGBReader()
 	within, err := surface.NewMask(size.X, size.Y, budget)
 	if err != nil {
-		return fmt.Errorf("%w: the glyph pixels of the page at %v dpi: %w", ErrTooComplex, c.dpi, err)
+		text.Release(f.pool)
+		return fmt.Errorf("%w: the glyph pixels of the page at %v dpi: %w", ErrTooComplex, dpi, err)
 	}
 	// The units' boxes overlap, often as large as the page: they are marked
 	// first, and each marked pixel read once.
-	bounds := image.Rect(0, 0, size.X, size.Y)
+	local := image.Rect(0, 0, size.X, size.Y)
 	var units image.Rectangle
 	for _, r := range a.Regions {
 		for _, u := range coveredUnits(a, r) {
-			px := c.unitPixels(a, u).Intersect(bounds)
+			px := unitPixels(a, g, u).Intersect(band).Sub(band.Min).Intersect(local)
 			units = units.Union(px)
 			for y := px.Min.Y; y < px.Max.Y; y++ {
 				row := within.A[y*size.X+px.Min.X : y*size.X+px.Max.X]
@@ -132,31 +133,60 @@ func (c *coverage) renders(ctx context.Context, a *Analysis) error {
 	}
 	for y := units.Min.Y; y < units.Max.Y; y++ {
 		for x := units.Min.X; x < units.Max.X; x++ {
-			if i := y*size.X + x; within.A[i] != 0 && belowGlyphAlpha(c.text.Alpha(x, y)) {
+			if i := y*size.X + x; within.A[i] != 0 && belowGlyphAlpha(textPx.Alpha(x, y)) {
 				within.A[i] = 0
 			}
 		}
 	}
-	whole, _, err := page.RenderGroup(ctx, c.f.doc, c.pg, page.Options{DPI: c.dpi, Background: [4]float32{1, 1, 1, 1}, Omit: models.RenderAnnotations, GroupSpace: true, DefaultGroupSpace: c.f.deviceSpace(ctx, c.pg), Within: within, Shared: shared, Pool: c.f.pool, Overprint: c.f.overprint, SolidPlaceholders: true, WholePixels: true})
+	// The text's colour at the glyph pixels whose class is asked for is kept,
+	// and the rendering let go of: the page drawn whole takes its place.
+	var glyphs []glyphPixel
+	for _, rect := range want {
+		rect = rect.Intersect(band)
+		for y := rect.Min.Y; y < rect.Max.Y; y++ {
+			for x := rect.Min.X; x < rect.Max.X; x++ {
+				i := y*g.Width + x // fits int: y < Height; Width*Height <= MaxRenderPixels, flattener.composite (int64)
+				if classes[i] != pixelUnread {
+					continue
+				}
+				lx, ly := x-band.Min.X, y-band.Min.Y
+				if !(textPx.Alpha(lx, ly) >= glyphAlpha) {
+					classes[i] = pixelNoGlyph
+					continue
+				}
+				// Marked pending, so a pixel of two areas is kept once.
+				classes[i] = pixelPending
+				tr, tg, tb, ta := textPx.At(lx, ly)
+				glyphs = append(glyphs, glyphPixel{x: lx, y: ly, i: i, c: [4]float32{tr, tg, tb, ta}})
+			}
+		}
+	}
+	text.Release(f.pool)
+	if len(glyphs) == 0 {
+		return nil
+	}
+	whole, _, err := page.RenderGroup(ctx, f.doc, pg, page.Options{DPI: dpi, Background: [4]float32{1, 1, 1, 1}, Omit: models.RenderAnnotations, GroupSpace: true, DefaultGroupSpace: f.deviceSpace(ctx, pg), Within: within, Shared: shared, Pool: f.pool, Overprint: f.overprint, SolidPlaceholders: true, WholePixels: true, Window: window})
 	if err != nil {
-		return fmt.Errorf("rendering the page whole at %v dpi: %w", c.dpi, err)
+		return fmt.Errorf("rendering the page whole at %v dpi: %w", dpi, err)
 	}
-	c.wholeRes = whole
+	defer whole.Release(f.pool)
 	if whole.Group.Bounds().Size() != size {
-		return fmt.Errorf("%w: renderings of the page at %v dpi differ in size", ErrTooComplex, c.dpi)
+		return fmt.Errorf("%w: renderings of the page at %v dpi differ in size", ErrTooComplex, dpi)
 	}
-	c.composite, c.whole = c.result.Group.RGBReader(), whole.Group.RGBReader()
+	wholePx, compPx := whole.Group.RGBReader(), comp.Group.RGBReader()
+	for _, p := range glyphs {
+		wr, wg, wb, _ := wholePx.At(p.x, p.y)
+		cr, cg, cb, _ := compPx.At(p.x, p.y)
+		classes[p.i] = classify(p.c, [3]float32{wr, wg, wb}, [3]float32{cr, cg, cb})
+	}
 	return nil
 }
 
-// release hands the pixels of the composite and of the renderings to the
-// flattening's pool once the page is done with them.
-func (c *coverage) release() {
-	c.composite, c.whole, c.text = nil, nil, nil
-	for _, res := range []*page.Result{c.result, c.wholeRes, c.textRes} {
-		res.Release(c.f.pool)
-	}
-	c.result, c.wholeRes, c.textRes = nil, nil, nil
+// glyphPixel is the text drawn alone at a glyph pixel whose class is asked
+// for: its place in the band, x and y, and in the page, i, and its colour.
+type glyphPixel struct {
+	x, y, i int
+	c       [4]float32
 }
 
 // coveredUnits returns the units showing text whose glyphs region r may
@@ -177,10 +207,10 @@ func coveredUnits(a *Analysis, r Region) []int {
 	return units
 }
 
-// unitPixels returns the device pixels unit u's box touches, with a pixel
-// of margin for the antialiasing of its glyphs.
-func (c *coverage) unitPixels(a *Analysis, u int) image.Rectangle {
-	dev := transformRect(c.g.Matrix, a.Units[u].Box)
+// unitPixels returns the device pixels unit u's box touches under g, with a
+// pixel of margin for the antialiasing of its glyphs.
+func unitPixels(a *Analysis, g page.Geometry, u int) image.Rectangle {
+	dev := transformRect(g.Matrix, a.Units[u].Box)
 	return image.Rect(int(math.Floor(dev.MinX))-1, int(math.Floor(dev.MinY))-1, int(math.Ceil(dev.MaxX))+1, int(math.Ceil(dev.MaxY))+1)
 }
 
@@ -193,9 +223,6 @@ func (c *coverage) hideCovered(ctx context.Context, a *Analysis, r Region, img r
 	if len(units) == 0 {
 		return 0, nil
 	}
-	if err := c.renders(ctx, a); err != nil {
-		return 0, err
-	}
 	transparent := make(map[int]bool, len(a.TransparentText))
 	for _, u := range a.TransparentText {
 		transparent[u] = true
@@ -205,7 +232,7 @@ func (c *coverage) hideCovered(ctx context.Context, a *Analysis, r Region, img r
 		if err := ctx.Err(); err != nil {
 			return 0, err
 		}
-		px := c.unitPixels(a, u).Intersect(img.px)
+		px := unitPixels(a, c.g, u).Intersect(img.px)
 		if px.Empty() {
 			continue
 		}
@@ -265,7 +292,7 @@ func (c *coverage) read(px image.Rectangle) readArea {
 	for y := px.Min.Y; y < px.Max.Y; y++ {
 		for x := px.Min.X; x < px.Max.X; x++ {
 			i := (y-px.Min.Y)*w + x - px.Min.X
-			switch c.classify(x, y) {
+			switch c.class(x, y) {
 			case pixelHidden:
 				hidden[i] = true
 				nHidden++
@@ -290,7 +317,7 @@ func (c *coverage) read(px image.Rectangle) readArea {
 	return got
 }
 
-// The classes of a page pixel [coverage.classify] tells apart.
+// The classes of a page pixel [classify] tells apart.
 const (
 	pixelUnread uint8 = iota
 	// pixelNoGlyph holds no glyph pixel of the text drawn alone.
@@ -302,37 +329,41 @@ const (
 	// one it draws further off.
 	pixelVisible
 	pixelApproximated
+	// pixelPending is a glyph pixel [flattener.classifyBand] classifies
+	// once the page is drawn whole.
+	pixelPending
 )
 
-// classify returns the class of page pixel (x, y), read from the three
-// renderings once: the text units of a page overlap, and a pixel under
-// several is read for the first only.
-func (c *coverage) classify(x, y int) uint8 {
-	i := y*c.g.Width + x // fits int: y < Height; Width*Height <= MaxRenderPixels, flattener.render (int64)
-	if c.classes == nil {
-		c.classes = make([]uint8, c.g.Width*c.g.Height) // fits int: <= MaxRenderPixels (<= MaxInt/16), checked in int64 by flattener.render
+// classify returns the class of a glyph pixel from the text drawn alone
+// there, t, premultiplied with its alpha, the page drawn whole, w, and the
+// composite, c.
+func classify(t [4]float32, w, c [3]float32) uint8 {
+	tr, tg, tb, ta := t[0], t[1], t[2], t[3]
+	wr, wg, wb := w[0], w[1], w[2]
+	cr, cg, cb := c[0], c[1], c[2]
+	// The text drawn over the composite, source over (11.3.3).
+	keep := 1 - ta
+	switch {
+	case max(abs32(wr-cr), abs32(wg-cg), abs32(wb-cb)) <= coverLevel:
+		return pixelHidden
+	case max(abs32(tr+float32(cr*keep)-wr), abs32(tg+float32(cg*keep)-wg), abs32(tb+float32(cb*keep)-wb)) > approxLevel:
+		return pixelApproximated
 	}
-	if cl := c.classes[i]; cl != pixelUnread {
+	return pixelVisible
+}
+
+// class returns the class of page pixel (x, y), as [flattener.classifyBand]
+// set it. A pixel it did not reach holds no glyph pixel the regions read.
+func (c *coverage) class(x, y int) uint8 {
+	if c.classes == nil {
+		return pixelNoGlyph
+	}
+	switch cl := c.classes[y*c.g.Width+x]; cl { // fits int: y < Height; Width*Height <= MaxRenderPixels, flattener.composite (int64)
+	case pixelUnread, pixelPending:
+		return pixelNoGlyph
+	default:
 		return cl
 	}
-	cl := pixelNoGlyph
-	if c.text.Alpha(x, y) >= glyphAlpha {
-		tr, tg, tb, ta := c.text.At(x, y)
-		wr, wg, wb, _ := c.whole.At(x, y)
-		cr, cg, cb, _ := c.composite.At(x, y)
-		// The text drawn over the composite, source over (11.3.3).
-		keep := 1 - ta
-		switch {
-		case max(abs32(wr-cr), abs32(wg-cg), abs32(wb-cb)) <= coverLevel:
-			cl = pixelHidden
-		case max(abs32(tr+float32(cr*keep)-wr), abs32(tg+float32(cg*keep)-wg), abs32(tb+float32(cb*keep)-wb)) > approxLevel:
-			cl = pixelApproximated
-		default:
-			cl = pixelVisible
-		}
-	}
-	c.classes[i] = cl
-	return cl
 }
 
 // runs returns the rectangles holding the hidden pixels of px, each grown by
