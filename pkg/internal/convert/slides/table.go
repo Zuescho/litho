@@ -113,7 +113,7 @@ func (b *builder) table(s *Shape, parent *typeset.StructElem) []typeset.Fragment
 	// spanned holds, for each grid cell a span covers, 1 plus the grid
 	// index of the cell whose span it is, 0 for none, so that a row the
 	// source lists short still counts every column (ISO 14289-1, 7.2).
-	spanned := make([]int, len(rows)*len(cols))
+	spanned := make([]int, len(rows)*len(cols)) // fits int: rows*cols <= maxTableCells (2^14), cut at lines 64-70
 	var fills, texts, borders []typeset.Fragment
 	if t.Background != nil {
 		whole := typeset.Rect{X: xs[0], Y: ys[0], Width: xs[len(xs)-1] - xs[0], Height: ys[len(ys)-1] - ys[0]}
@@ -226,7 +226,7 @@ func sharedEdgeBefore(rows []TableRow, spanned []int, ncols, r, c int, side css.
 	if rows[r].Cells[c].Stated[side] {
 		return true
 	}
-	k := spanned[br*ncols+bc] - 1
+	k := spanned[br*ncols+bc] - 1 // fits int: br < len(rows), ncols = len(cols): product <= maxTableCells (2^14)
 	if k < 0 {
 		return false
 	}

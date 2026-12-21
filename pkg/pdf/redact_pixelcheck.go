@@ -473,7 +473,7 @@ func (cp *redactCheckPage) outside(x, y int) bool {
 			return false
 		}
 	}
-	return cp.excluded.A[y*cp.w+x] == 0
+	return cp.excluded.A[y*cp.w+x] == 0 // fits int: y < cp.h; cp.w*cp.h <= MaxRenderPixels, NewMask at line 269
 }
 
 // exclude marks the pixels the device box b meets as excluded from the
@@ -555,7 +555,7 @@ func renderCheckRasterReport(ctx context.Context, doc *document.Document, pg *do
 	if err != nil {
 		return nil, page.Report{}, err
 	}
-	out := make([]uint8, 3*canvas.Width*canvas.Height)
+	out := make([]uint8, 3*canvas.Width*canvas.Height) // fits int: canvas of a render held to MaxRenderPixels (<= MaxInt/16)
 	for i := range canvas.Width * canvas.Height {
 		r, g, b, a := canvas.Pix[4*i], canvas.Pix[4*i+1], canvas.Pix[4*i+2], canvas.Pix[4*i+3]
 		if a > 0 {

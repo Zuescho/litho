@@ -420,10 +420,10 @@ func (pc ninePiece) tiles() []typeset.Rect {
 	}
 	xs := tileSpans(pc.rep[0], pc.dst.X, pc.dst.Width, pc.src.Width, pc.sx)
 	ys := tileSpans(pc.rep[1], pc.dst.Y, pc.dst.Height, pc.src.Height, pc.sy)
-	if len(xs)*len(ys) > maxBackgroundTiles {
+	if len(xs)*len(ys) > maxBackgroundTiles { // fits int: each tileSpans result <= maxBackgroundTiles (10,000)
 		return nil
 	}
-	out := make([]typeset.Rect, 0, len(xs)*len(ys))
+	out := make([]typeset.Rect, 0, len(xs)*len(ys)) // fits int: <= maxBackgroundTiles (10,000), checked at line 423
 	for _, y := range ys {
 		for _, x := range xs {
 			out = append(out, typeset.Rect{X: x.at, Y: y.at, Width: x.size, Height: y.size})

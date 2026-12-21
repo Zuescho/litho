@@ -349,7 +349,7 @@ func blankImage(
 			"Filter":           ast.PdfName("FlateDecode"),
 		}
 	} else {
-		rgb := make([]byte, 0, w*h*3)
+		rgb := make([]byte, 0, w*h*3) // fits int: w*h*3 < len(canvas.Pix) = 4*w*h, allocated by image.NewNRGBA above
 		for y := range h {
 			for x := range w {
 				i := canvas.PixOffset(bounds.Min.X+x, bounds.Min.Y+y)
@@ -456,7 +456,7 @@ func blankedMaskStream(ctx context.Context, alloc *writer.ObjAllocator, box grap
 	}); err != nil {
 		return nil, fmt.Errorf("%q: soft mask: %w", box.Name, err)
 	}
-	samples := make([]byte, 0, w*h)
+	samples := make([]byte, 0, w*h) // fits int: w*h == len(gray.Pix): from image.NewGray, or the w x h JPX opacity plane
 	for y := range h {
 		i := gray.PixOffset(0, y)
 		samples = append(samples, gray.Pix[i:i+w]...)
@@ -623,7 +623,7 @@ func blankNative(
 		return fmt.Errorf("%w: %q: %w", ErrImageNotDecodable, box.Name, err)
 	}
 	blanked, err := forCoveredSamples(box, zones, native.Width, native.Height, func(px, py int) {
-		i := (py*native.Width + px) * n
+		i := (py*native.Width + px) * n // fits int: captureNative holds Width x Height x n samples
 		copy(native.Data[i:i+n], black)
 	})
 	if err != nil {
@@ -672,7 +672,7 @@ func blankNative(
 func packStencilBits(canvas *image.NRGBA, w, h int) []byte {
 	bounds := canvas.Bounds()
 	rowBytes := (w + 7) / 8
-	out := make([]byte, rowBytes*h)
+	out := make([]byte, rowBytes*h) // fits int: rowBytes*h <= w*h < len(canvas.Pix) = 4*w*h (rowBytes = ceil(w/8))
 
 	for y := range h {
 		for x := range w {
@@ -964,7 +964,7 @@ func touchedSamplesAlreadyBlank(
 		}
 		sw, sh = native.Width, native.Height
 		blank = func(px, py int) bool {
-			i := (py*native.Width + px) * n
+			i := (py*native.Width + px) * n // fits int: captureNative holds Width x Height x n samples
 			return slices.Equal(native.Data[i:i+n], black)
 		}
 	} else {

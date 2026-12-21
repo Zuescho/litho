@@ -91,7 +91,7 @@ func deriveKey(h digest, id byte, password, salt []byte, iterations, n int) []by
 		if len(src) == 0 {
 			return nil
 		}
-		out := make([]byte, v*((len(src)+v-1)/v))
+		out := make([]byte, v*((len(src)+v-1)/v)) // fits int: len(src) rounded up to a block of v bytes
 		for i := range out {
 			out[i] = src[i%len(src)]
 		}

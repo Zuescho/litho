@@ -654,12 +654,12 @@ func (r *renderer) nativeImage(s *scope, name ast.PdfName, stream ast.PdfStream,
 	if !ok || native.Width != width || native.Height != height || (native.Components != n && (native.Components != 1 || n != 4)) {
 		return nil
 	}
-	px := width * height
-	if len(native.Data) < px*native.Components {
+	px := width * height                         // fits int: bounds of the decoded image: <= MaxImagePixels (<= MaxInt/4)
+	if len(native.Data) < px*native.Components { // fits int: px <= MaxImagePixels (<= MaxInt/4), Components <= 4
 		return nil
 	}
 	comps := func(i int) (c blend.Components) {
-		d := native.Data[i*native.Components:]
+		d := native.Data[i*native.Components:] // fits int: i < px <= MaxImagePixels (<= MaxInt/4), Components <= 4
 		if native.Components == 1 && n == 4 {
 			// ISO 32000-1, 10.3: a DeviceGray colour enters CMYK as black
 			// alone.

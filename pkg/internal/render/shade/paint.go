@@ -486,7 +486,7 @@ func (p *painter) paintMesh(ctx context.Context) error {
 	}
 	w, h := area.x1-area.x0, area.y1-area.y0
 	buf := &meshBuffer{
-		area: area, w: w, prim: make([]int32, w*h), a: make([]float32, w*h), b: make([]float32, w*h), exact: make([]bool, w*h),
+		area: area, w: w, prim: make([]int32, w*h), a: make([]float32, w*h), b: make([]float32, w*h), exact: make([]bool, w*h), // fits int: area within the Target canvas or clip, held to MaxRenderPixels
 		work: max(meshOverdraw*int64(w)*int64(h), minMeshWork),
 	}
 	for i := range buf.prim {

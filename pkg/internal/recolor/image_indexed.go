@@ -93,7 +93,7 @@ func (im *Images) indexedSpace(ctx context.Context, sp imageSpace, resources, pa
 		return nil, err
 	}
 	tc := im.cfg.Components
-	out := make([]byte, entries*tc)
+	out := make([]byte, entries*tc) // fits int: entries <= 256 (hival <= 255), tc <= 32, checked by NewImages
 	in := make([]float64, base.comps)
 	res := make([]float64, tc)
 	for i := range entries {

@@ -244,7 +244,7 @@ func blendSplit(stack []float64, k int) (int, bool) {
 	n := int(nv)
 	// rest bounds n, and k counts the regions of a uint16-sized
 	// regionIndexes array, so the product stays well inside an int.
-	need := n * (k + 1)
+	need := n * (k + 1) // fits int: n <= len(stack), k < 2^16
 	if need > rest {
 		return 0, false
 	}

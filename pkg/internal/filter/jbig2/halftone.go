@@ -228,7 +228,7 @@ func decodeGrayScale(ctx context.Context, p grayParams, data []byte, b *budget) 
 	}
 	// A dictionary of one pattern needs zero bits: every value is 0 and no
 	// plane is coded (6.6.5 step 3, HBPP = log2 of 1).
-	values := make([]int, p.width*p.height)
+	values := make([]int, p.width*p.height) // fits int: gridW*gridH <= byteCap, checked by areaExceeds in decodeHalftone
 	if p.bits == 0 {
 		return values, nil
 	}

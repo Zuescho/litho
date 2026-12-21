@@ -51,7 +51,7 @@ func coverageOf(c *surface.Canvas) *raster.Coverage {
 		return &raster.Coverage{}
 	}
 	cov := &raster.Coverage{X: x0, Y: y0, Width: x1 - x0 + 1, Height: y1 - y0 + 1}
-	cov.A = make([]float32, cov.Width*cov.Height)
+	cov.A = make([]float32, cov.Width*cov.Height) // fits int: cov within a NewCanvas held to r.budget (MaxRenderPixels)
 	for y := range cov.Height {
 		for x := range cov.Width {
 			cov.A[y*cov.Width+x] = c.Pix[4*((y0+y)*c.Width+x0+x)+3]

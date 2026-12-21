@@ -192,7 +192,7 @@ func paintedDataMask(ctx context.Context, doc *document.Document, name ast.PdfNa
 // unset.
 func withDataAlpha(img image.Image, m *DataSoftMask) image.Image {
 	b := img.Bounds()
-	if len(m.Alpha) < b.Dx()*b.Dy() {
+	if len(m.Alpha) < b.Dx()*b.Dy() { // fits int: Dx*Dy = w*h <= MaxImagePixels, validateImageDimensions in decode
 		return img
 	}
 	out := image.NewNRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))

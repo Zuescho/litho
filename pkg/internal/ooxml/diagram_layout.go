@@ -606,7 +606,7 @@ func (w *walker) forEach(a *DiagramAtom) {
 	if step > 1 && !followSib {
 		// A layout node instanced once an iteration counts the
 		// iterations; the points they step over are step times as many.
-		n = min(n, maxForEachPoints/step) * step
+		n = min(n, maxForEachPoints/step) * step // fits int: at most maxForEachPoints
 	}
 	cnt := n
 	if a.Iter.Cnt != -1 {

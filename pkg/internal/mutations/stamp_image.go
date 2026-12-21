@@ -293,8 +293,8 @@ func buildPNGXObject(alloc *writer.ObjAllocator, data []byte) (ast.PdfStream, in
 	nrgba := image.NewNRGBA(bounds)
 	draw.Draw(nrgba, bounds, img, bounds.Min, draw.Src)
 
-	rgb := make([]byte, 0, w*h*3)
-	alpha := make([]byte, 0, w*h)
+	rgb := make([]byte, 0, w*h*3) // fits int: w*h*3 < len(nrgba.Pix) = 4*w*h, allocated by image.NewNRGBA above
+	alpha := make([]byte, 0, w*h) // fits int: w*h < len(nrgba.Pix) = 4*w*h, allocated by image.NewNRGBA above
 	hasAlpha := false
 	for y := range h {
 		for x := range w {

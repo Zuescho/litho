@@ -279,8 +279,8 @@ func (f *Function) initSampled(ctx context.Context, doc *document.Document, dict
 	if err != nil {
 		return fmt.Errorf("decoding function samples: %w", err)
 	}
-	want := total * f.outputs
-	if need := (want*bps + 7) / 8; len(data) < need {
+	want := total * f.outputs                         // fits int: total <= maxSampleCount (2^20), outputs <= maxOutputs (32), checked
+	if need := (want*bps + 7) / 8; len(data) < need { // fits int: want <= 2^25 (2^20 samples x 32 outputs), bps <= 32
 		return fmt.Errorf("%w: sample stream holds %d bytes, want %d", ErrMalformed, len(data), need)
 	}
 
@@ -560,7 +560,7 @@ func (f *Function) evalExponential(x float64) []float64 {
 // bitsAt reads the i-th sample of width bps, packed most significant bit first
 // with no padding, per ISO 32000-1, 7.10.2.
 func bitsAt(data []byte, i, bps int) uint64 {
-	start := i * bps
+	start := i * bps // fits int: i < want <= 2^25, bps <= 32 (only caller initSampled)
 	var v uint64
 	for k := range bps {
 		bit := start + k

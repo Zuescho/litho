@@ -51,7 +51,7 @@ func (im *Images) convertPixelsByRows(ctx context.Context, label ast.PdfName, st
 	}
 	maxStream := im.doc.Limits().MaxStreamBytes
 	// A source row is at most 512 bits a pixel, 32 components of 16 bits.
-	if w64 > maxStream/64 || (w64*int64(sp.comps*bpc)+7)/8 > maxStream {
+	if w64 > maxStream/64 || (w64*int64(sp.comps*bpc)+7)/8 > maxStream { // fits int: comps <= 32 (maxImageComponents), bpc <= 16, checked above
 		return stream, ImageUnchanged, im.pastBudget(w64, h64, fmt.Sprintf("in rows past the stream budget of %d bytes", maxStream))
 	}
 	width, height := intconv.Clamp(w64), intconv.Clamp(h64)
@@ -73,7 +73,7 @@ func (im *Images) convertPixelsByRows(ctx context.Context, label ast.PdfName, st
 		outBPC = 16
 	}
 	tc := im.cfg.Components
-	outRow := w64 * int64(tc*outBPC/8)
+	outRow := w64 * int64(tc*outBPC/8) // fits int: tc <= 32 (NewImages), outBPC <= 16
 	if h64 > maxStream/outRow {
 		return stream, ImageUnchanged, im.pastBudget(w64, h64, fmt.Sprintf("converting to more than the stream budget of %d bytes", maxStream))
 	}
@@ -172,7 +172,7 @@ func (im *Images) colourKeyByRows(ctx context.Context, label ast.PdfName, stream
 // so a read that fails there fails here too. A nil each only reads. The
 // caller has held a row to the stream budget.
 func readRows(ctx context.Context, doc *document.Document, stream ast.PdfStream, width, height int64, comps, bpc int, each func(y int, row []byte) error) error {
-	rowBytes := (width*int64(comps*bpc) + 7) / 8
+	rowBytes := (width*int64(comps*bpc) + 7) / 8 // fits int: comps <= 32 (maxImageComponents), bpc in 1..16, checked by callers
 	want := satMul(rowBytes, height)
 	limit := max(want, satMul(satMul(width, height), 4))
 	rc, err := doc.NewStreamReaderChecked(ctx, stream)

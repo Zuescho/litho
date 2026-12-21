@@ -160,7 +160,7 @@ func morphDisc(ctx context.Context, s *Surface, r float64, grow bool) error {
 	widths := discWidths(q)
 	ch := int(s.F)
 	n := max(s.W, s.H)
-	plane := s.W * s.H
+	plane := s.W * s.H // fits int: W*H <= effect.MaxPixels (2^24), checked by effect.New
 	var sc scratch
 	defer sc.release()
 	if err := sc.take(ctx, 3*int64(plane)+int64(n)*2+int64(n+2*len(widths)+1)*8); err != nil {
@@ -208,7 +208,7 @@ func morphDisc(ctx context.Context, s *Surface, r float64, grow bool) error {
 						}
 						continue
 					}
-					fold(dst, run[from*s.W:(from+1)*s.W], grow)
+					fold(dst, run[from*s.W:(from+1)*s.W], grow) // fits int: 0 <= from < s.H checked above: < W*H <= 2^24
 					if dy == 0 {
 						break
 					}

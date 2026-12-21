@@ -144,7 +144,7 @@ func Tinted(ctx context.Context, cov *effect.Surface, c typeset.Color) (*image.N
 // each alpha times c's.
 func Tint(alpha []uint8, w, h int, c effect.Color) *image.NRGBA {
 	img := image.NewNRGBA(image.Rect(0, 0, w, h))
-	for i, v := range alpha[:w*h] {
+	for i, v := range alpha[:w*h] { // fits int: 4*w*h checked by image.NewNRGBA on the line above
 		p := img.Pix[4*i : 4*i+4 : 4*i+4]
 		p[0], p[1], p[2], p[3] = c.R, c.G, c.B, uint8((uint32(v)*uint32(c.A)+127)/255) //nolint:gosec // a byte times a fraction of 1
 	}

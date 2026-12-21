@@ -61,7 +61,7 @@ func StencilMask(img image.Image, interpolate bool) *Alpha {
 // returns beside straight colour. It stands where an /SMask plane stands.
 func OwnAlpha(img *image.NRGBA, interpolate bool) *Alpha {
 	b := img.Bounds()
-	out := &Alpha{Width: b.Dx(), Height: b.Dy(), A: make([]uint8, b.Dx()*b.Dy()), Interpolate: interpolate}
+	out := &Alpha{Width: b.Dx(), Height: b.Dy(), A: make([]uint8, b.Dx()*b.Dy()), Interpolate: interpolate} // fits int: bounds of a decoded NRGBA in memory: 4*w*h <= len(Pix)
 	for y := range out.Height {
 		row := img.Pix[img.PixOffset(b.Min.X, b.Min.Y+y):]
 		for x := range out.Width {
@@ -73,7 +73,7 @@ func OwnAlpha(img *image.NRGBA, interpolate bool) *Alpha {
 
 func greyPlane(img image.Image, interpolate, invert bool) *Alpha {
 	b := img.Bounds()
-	out := &Alpha{Width: b.Dx(), Height: b.Dy(), A: make([]uint8, b.Dx()*b.Dy()), Interpolate: interpolate}
+	out := &Alpha{Width: b.Dx(), Height: b.Dy(), A: make([]uint8, b.Dx()*b.Dy()), Interpolate: interpolate} // fits int: decoded mask, w*h <= MaxImagePixels (<= MaxInt/4) via DecodeMaskAt
 	g, isGray := img.(*image.Gray)
 	for y := range out.Height {
 		for x := range out.Width {
@@ -111,7 +111,7 @@ func ColorKey(data []byte, width, height, components, bpc int, ranges []int, max
 		return nil, err
 	}
 	rowBytes64 := (int64(width)*int64(components)*int64(bpc) + 7) / 8
-	out := &Alpha{Width: width, Height: height, A: make([]uint8, width*height)}
+	out := &Alpha{Width: width, Height: height, A: make([]uint8, width*height)} // fits int: width*height <= maxPixels (MaxImagePixels), checked in int64 at 111
 	for i := range out.A {
 		out.A[i] = 255
 	}

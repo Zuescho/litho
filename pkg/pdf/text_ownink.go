@@ -395,7 +395,7 @@ func (s *textScene) ownBox(run []int) (image.Rectangle, []uint16) {
 	if box.Empty() {
 		return box, nil
 	}
-	own := make([]uint16, box.Dx()*box.Dy())
+	own := make([]uint16, box.Dx()*box.Dy()) // fits int: box within the raster; w*h <= MaxRenderPixels, inkMask's NewMask
 	for _, i := range run {
 		r := s.rects[i]
 		for y := r.Min.Y; y < r.Max.Y; y++ {
@@ -459,7 +459,7 @@ func (s *textScene) groupRuns(ctx context.Context, runs [][]int, pending []int) 
 		return nil, nil, nil
 	}
 	w := s.geo.Width
-	held := make([]runGroups, w*s.geo.Height)
+	held := make([]runGroups, w*s.geo.Height) // fits int: <= MaxRenderPixels, inkMask's NewMask at line 332 runs first
 	for n, k := range pending {
 		if n%100 == 0 {
 			if err := ctx.Err(); err != nil {

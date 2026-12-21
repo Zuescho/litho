@@ -292,7 +292,7 @@ func (m *mesh) readPatches(ctx context.Context, r *bitReader, p meshParams) erro
 			pt.c[1] = prev.c[(f+1)%4]
 			first, firstColor = 4, 2
 		}
-		need := 2*(12-first) + (4-firstColor)*p.nvals
+		need := 2*(12-first) + (4-firstColor)*p.nvals // fits int: <= 4 x maxComponents (32), checked when the shading is read
 		if p.kind == 7 {
 			need += 8
 		}

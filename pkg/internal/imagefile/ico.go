@@ -54,8 +54,8 @@ func readICO(ctx context.Context, data []byte, o *Options, fn func(*Picture) err
 			continue
 		}
 		entry := icoEntry{width: w, height: h, bits: int(binary.LittleEndian.Uint16(e[6:])), data: data[off : off+size]}
-		if best == nil || entry.width*entry.height > best.width*best.height ||
-			entry.width*entry.height == best.width*best.height && entry.bits > best.bits {
+		if best == nil || entry.width*entry.height > best.width*best.height || // fits int: <= 256*256, sizes are directory bytes (0 reads 256)
+			entry.width*entry.height == best.width*best.height && entry.bits > best.bits { // fits int: <= 256*256, sizes are directory bytes (0 reads 256)
 			best = &entry
 		}
 	}

@@ -480,7 +480,7 @@ func placementCovers(
 				out[objNum] = append(out[objNum], fullCover(w, h))
 				continue
 			}
-			out[objNum] = append(out[objNum], make([]uint64, (w*h+63)/64))
+			out[objNum] = append(out[objNum], make([]uint64, (w*h+63)/64)) // fits int: w*h <= MaxImagePixels: targets are images blankImage decoded and rewrote
 		}
 	}
 
@@ -492,7 +492,7 @@ func placementCovers(
 		if err != nil {
 			return nil, nil, err
 		}
-		set := make([]uint64, (w*h+63)/64)
+		set := make([]uint64, (w*h+63)/64) // fits int: w*h <= MaxImagePixels: targets are images blankImage decoded and rewrote
 		if len(zones) > 0 {
 			if _, err := forCoveredSamples(box, zones, w, h, func(px, py int) {
 				i := py*w + px
@@ -817,7 +817,7 @@ func resourcesNameTarget(ctx context.Context, alloc *writer.ObjAllocator, doc *d
 // fullCover returns the covered-sample set of a placement whose every sample
 // a region covers, in [placementCovers]' layout: a bitset over w x h.
 func fullCover(w, h int) []uint64 {
-	n := w * h
+	n := w * h // fits int: w*h <= MaxImagePixels: imageSize reads a blanked image's decoded size
 	set := make([]uint64, (n+63)/64)
 	for i := range set {
 		set[i] = ^uint64(0)

@@ -696,7 +696,7 @@ func (d *decoder) finish() (*Bitmap, error) {
 	}
 	if d.heightUnknown && d.stripeEnd > 0 && d.stripeEnd < d.page.Height {
 		d.page.Height = d.stripeEnd
-		d.page.Data = d.page.Data[:d.stripeEnd*d.page.Stride]
+		d.page.Data = d.page.Data[:d.stripeEnd*d.page.Stride] // fits int: stripeEnd < page.Height: product < len(page.Data)
 	}
 	return d.page, nil
 }

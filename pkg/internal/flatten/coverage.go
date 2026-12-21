@@ -254,7 +254,7 @@ type readArea struct {
 // text drawn over the composite draws past approxLevel.
 func (c *coverage) read(px image.Rectangle) readArea {
 	w := px.Dx()
-	n := w * px.Dy()
+	n := w * px.Dy() // fits int: px within the page raster: <= MaxRenderPixels, flattener.render
 	if len(c.hidden) < n {
 		c.hidden, c.visible, c.grown = make([]bool, n), make([]bool, n), make([]bool, n)
 	}
@@ -308,9 +308,9 @@ const (
 // renderings once: the text units of a page overlap, and a pixel under
 // several is read for the first only.
 func (c *coverage) classify(x, y int) uint8 {
-	i := y*c.g.Width + x
+	i := y*c.g.Width + x // fits int: y < Height; Width*Height <= MaxRenderPixels, flattener.render (int64)
 	if c.classes == nil {
-		c.classes = make([]uint8, c.g.Width*c.g.Height)
+		c.classes = make([]uint8, c.g.Width*c.g.Height) // fits int: <= MaxRenderPixels (<= MaxInt/16), checked in int64 by flattener.render
 	}
 	if cl := c.classes[i]; cl != pixelUnread {
 		return cl

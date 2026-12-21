@@ -75,10 +75,10 @@ type checkedPackage struct {
 	name string
 	// firstFile names the package's first file, "" when it has none.
 	firstFile string
-	// narrowing, bounded and parses are what [narrowingConversions],
-	// [boundedAfterNarrowing] and [widthDependentParses] return for the
-	// package's files.
-	narrowing, bounded, parses guardResult
+	// narrowing, bounded, parses and products are what
+	// [narrowingConversions], [boundedAfterNarrowing], [widthDependentParses]
+	// and [uncheckedProducts] return for the package's files.
+	narrowing, bounded, parses, products guardResult
 }
 
 // guardResult is what one guard counted in a package and the offenders it
@@ -216,6 +216,7 @@ func (im *moduleImporter) check(importPath string) (*checkedPackage, error) {
 	}
 	info := &types.Info{
 		Types:      map[goast.Expr]types.TypeAndValue{},
+		Defs:       map[*goast.Ident]types.Object{},
 		Uses:       map[*goast.Ident]types.Object{},
 		Selections: map[*goast.SelectorExpr]*types.Selection{},
 	}
@@ -235,6 +236,7 @@ func (im *moduleImporter) check(importPath string) (*checkedPackage, error) {
 	pkg.narrowing.n, pkg.narrowing.found = narrowingConversions(im.fset, files, info)
 	pkg.bounded.n, pkg.bounded.found = boundedAfterNarrowing(im.fset, files, info)
 	pkg.parses.n, pkg.parses.found = widthDependentParses(im.fset, files, info)
+	pkg.products.n, pkg.products.found = uncheckedProducts(im.fset, files, info)
 	im.checked[importPath] = pkg
 	return pkg, nil
 }

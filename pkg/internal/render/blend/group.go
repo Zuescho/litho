@@ -183,7 +183,7 @@ func (g *Group) copyBackdrop(backdrop Backdrop) {
 	for y := area.Min.Y; y < area.Max.Y; y++ {
 		dst := s * ((y-g.bounds.Min.Y)*w + area.Min.X - g.bounds.Min.X)
 		from := s * ((y-p.bounds.Min.Y)*pw + area.Min.X - p.bounds.Min.X)
-		copy(g.initial[dst:dst+s*area.Dx()], src[from:from+s*area.Dx()])
+		copy(g.initial[dst:dst+s*area.Dx()], src[from:from+s*area.Dx()]) // fits int: s <= 5, area.Dx() <= group width; group planes <= MaxRenderPixels
 	}
 }
 
@@ -213,7 +213,7 @@ func (g *Group) Components(x, y int) (Components, float32) {
 	if x < 0 || y < 0 || x >= g.bounds.Dx() || y >= g.bounds.Dy() {
 		return Components{}, 0
 	}
-	p := g.color.Pix[g.stride*(y*g.bounds.Dx()+x):]
+	p := g.color.Pix[g.stride*(y*g.bounds.Dx()+x):] // fits int: pixel inside the group: < 5*w*h, w*h <= MaxRenderPixels (MaxInt/16)
 	a := p[g.n]
 	if a <= 0 {
 		return Components{}, 0
@@ -237,7 +237,7 @@ func (g *Group) ComponentsRow(x0, y int, out []Components) {
 			out[i] = Components{}
 			continue
 		}
-		p := g.color.Pix[g.stride*(y*w+x):]
+		p := g.color.Pix[g.stride*(y*w+x):] // fits int: pixel inside the group: < 5*w*h, w*h <= MaxRenderPixels (MaxInt/16)
 		a := p[g.n]
 		if a <= 0 {
 			out[i] = Components{}
@@ -281,7 +281,7 @@ func (g *Group) RGB(ctx context.Context, maxPixels int64) (*surface.Canvas, erro
 		}
 		for x := range w {
 			i := y*w + x
-			p := g.color.Pix[g.stride*i:]
+			p := g.color.Pix[g.stride*i:] // fits int: i < w*h <= MaxRenderPixels (<= MaxInt/16), stride <= 5
 			a := p[g.n]
 			if a <= 0 {
 				continue
@@ -330,7 +330,7 @@ func (r *RGBReader) At(x, y int) (red, green, blue, alpha float32) {
 	if x < 0 || y < 0 || x >= g.bounds.Dx() || y >= g.bounds.Dy() {
 		return 0, 0, 0, 0
 	}
-	p := g.color.Pix[g.stride*(y*g.bounds.Dx()+x):]
+	p := g.color.Pix[g.stride*(y*g.bounds.Dx()+x):] // fits int: pixel inside the group: < 5*w*h, w*h <= MaxRenderPixels (MaxInt/16)
 	a := p[g.n]
 	if a <= 0 {
 		return 0, 0, 0, 0
@@ -357,7 +357,7 @@ func (r *RGBReader) Alpha(x, y int) float32 {
 	if x < 0 || y < 0 || x >= g.bounds.Dx() || y >= g.bounds.Dy() {
 		return 0
 	}
-	a := g.color.Pix[g.stride*(y*g.bounds.Dx()+x)+g.n]
+	a := g.color.Pix[g.stride*(y*g.bounds.Dx()+x)+g.n] // fits int: pixel inside the group: < 5*w*h, w*h <= MaxRenderPixels (MaxInt/16)
 	if a <= 0 {
 		return 0
 	}
@@ -399,7 +399,7 @@ func (g *Group) paint(x, y int, mode Mode, cs Components, fs, as float32, keep u
 	}
 	n, s := g.n, g.stride
 	i := (y-g.bounds.Min.Y)*g.bounds.Dx() + x - g.bounds.Min.X
-	p := g.color.Pix[s*i : s*i+s : s*i+s]
+	p := g.color.Pix[s*i : s*i+s : s*i+s] // fits int: i < w*h <= MaxRenderPixels (<= MaxInt/16), stride <= 5
 
 	// Per 11.4.8, b is 0 in a knockout group and i-1 otherwise: the element
 	// composites with the initial backdrop or with the stack so far.
@@ -408,7 +408,7 @@ func (g *Group) paint(x, y int, mode Mode, cs Components, fs, as float32, keep u
 	case !g.attrs.Knockout:
 		copy(b[:], p)
 	case g.initial != nil:
-		copy(b[:], g.initial[s*i:s*i+s])
+		copy(b[:], g.initial[s*i:s*i+s]) // fits int: i < w*h <= MaxRenderPixels (<= MaxInt/16), stride <= 5
 	}
 	ab := b[n]
 
@@ -501,7 +501,7 @@ func (g *Group) paintSpots(i int, mode Mode, spot Components, fs, as, ab float32
 // keeps in registers, so opaque and blended painting cost what they did
 // before blending spaces existed. fs and as arrive clamped.
 func (g *Group) paintRGB(x, y int, mode Mode, cs [3]float32, fs, as float32) {
-	i := (y-g.bounds.Min.Y)*g.bounds.Dx() + x - g.bounds.Min.X
+	i := (y-g.bounds.Min.Y)*g.bounds.Dx() + x - g.bounds.Min.X // fits int: pixel inside the group: < w*h <= MaxRenderPixels (<= MaxInt/16)
 	p := g.rgb.Pix[4*i : 4*i+4 : 4*i+4]
 
 	var b [4]float32
@@ -549,7 +549,7 @@ func (g *Group) paintRGB(x, y int, mode Mode, cs [3]float32, fs, as float32) {
 // the group holds it, the shape f and the alpha α.
 func (g *Group) result(i int) (c Components, f, a float32) {
 	n, s := g.n, g.stride
-	p := g.color.Pix[s*i : s*i+s]
+	p := g.color.Pix[s*i : s*i+s] // fits int: i < w*h <= MaxRenderPixels (<= MaxInt/16), stride <= 5
 	a = p[n]
 	if g.shape != nil {
 		f = g.shape.A[i]
@@ -573,7 +573,7 @@ func (g *Group) result(i int) (c Components, f, a float32) {
 	if g.initial != nil {
 		// C = Cn + (Cn - C0)·(α0/αgn - α0): remove the backdrop's
 		// contribution so compositing the group with it counts it once.
-		if a0 := g.initial[s*i+n]; a0 > 0 {
+		if a0 := g.initial[s*i+n]; a0 > 0 { // fits int: i < w*h <= MaxRenderPixels (<= MaxInt/16), stride <= 5
 			k := a0/a - a0
 			for j := range n {
 				c0 := g.initial[s*i+j] / a0

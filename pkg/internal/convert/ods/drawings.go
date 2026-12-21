@@ -399,7 +399,7 @@ func (r *reader) liveGrid(ref string, visible bool) [][]chart.Value {
 		return nil
 	}
 	vals := sheet.ChartValues(sh, rg)
-	if len(vals) != rows*cols || visible && len(sheet.ChartVisibleValues(sh, rg)) != len(vals) {
+	if len(vals) != rows*cols || visible && len(sheet.ChartVisibleValues(sh, rg)) != len(vals) { // fits int: rows, cols <= chart.MaxPoints (32,000), checked at line 396
 		return nil
 	}
 	out := make([][]chart.Value, rows)

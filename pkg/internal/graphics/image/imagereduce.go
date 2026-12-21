@@ -104,11 +104,11 @@ func ReduceImageAt(ctx context.Context, doc *document.Document, name ast.PdfName
 		}
 	}()
 
-	out := make([]byte, rw*rh*n) // at most MaxStreamBytes, by the grid
+	out := make([]byte, rw*rh*n) // fits int: at most MaxStreamBytes, by the grid
 	row := make([]byte, rowBytes)
-	sums := make([]uint64, rw*n)
+	sums := make([]uint64, rw*n) // fits int: at most rw*rh*n
 	flush := func(ry int) {
-		bh := min(ky, height-ry*ky) // ry < ceil(height/ky), so 1 to ky rows
+		bh := min(ky, height-ry*ky) // ry < ceil(height/ky), so 1 to ky rows (fits int: ry = y/ky, so ry*ky <= y < height)
 		for rx := range rw {
 			cn := uint64(min(kx, width-rx*kx) * bh) //nolint:gosec // at most kx x ky, positive
 			for k := range n {
@@ -189,7 +189,7 @@ func ReduceImageAt(ctx context.Context, doc *document.Document, name ast.PdfName
 func accumulateImageRow(sums []uint64, row []byte, width, n, bpc, kx int) {
 	switch bpc {
 	case 8:
-		for i, v := range row[:width*n] {
+		for i, v := range row[:width*n] { // fits int: width*n = rowBytes at 8 bits <= MaxStreamBytes, int64 check
 			sums[i/n/kx*n+i%n] += uint64(v)
 		}
 	case 16:

@@ -131,7 +131,7 @@ func (g *Group) PaintPlanes(ctx context.Context, planes []*surface.Canvas, origi
 // params adds the graphics state's mode, constant alpha and soft mask.
 func (g *Group) PaintCoverage(ctx context.Context, rect image.Rectangle, coverage []float32, cs Components, params Params) error {
 	stored := g.space.store(cs)
-	if len(coverage) < rect.Dx()*rect.Dy() {
+	if len(coverage) < rect.Dx()*rect.Dy() { // fits int: rect is a layer or coverage inside the page raster (<= MaxRenderPixels)
 		return fmt.Errorf("%w: %d values for a %dx%d coverage", ErrCoverage, len(coverage), rect.Dx(), rect.Dy())
 	}
 	area := rect.Intersect(g.bounds)

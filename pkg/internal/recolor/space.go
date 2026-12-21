@@ -561,13 +561,13 @@ func (s *session) planIndexed(ctx context.Context, arr ast.PdfArray, depth int) 
 	}
 	// 8.6.6.3: the table holds m × (hival + 1) bytes; a shorter one reads
 	// its missing entries as 0, as the image decoder does.
-	need := base.n * (hival + 1)
+	need := base.n * (hival + 1) // fits int: base.n <= 32 (maxComponents; ICC n <= 4), hival <= 255, checked above
 	if len(lookup) < need {
 		lookup = append(lookup, make([]byte, need-len(lookup))...)
 	}
 	in := make([]float64, base.n)
 	out := make([]float64, s.t.n)
-	palette := make([]byte, 0, s.t.n*(hival+1))
+	palette := make([]byte, 0, s.t.n*(hival+1)) // fits int: t.n <= 4 (target is Gray/RGB/CMYK), hival <= 255, checked above
 	lo, hi := s.baseRange(ctx, arr[1], base.n)
 	for i := range hival + 1 {
 		for j := range base.n {

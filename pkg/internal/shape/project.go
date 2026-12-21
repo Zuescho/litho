@@ -407,7 +407,7 @@ func (pr *projection) image(v *typeset.Image, m typeset.Matrix) typeset.Fragment
 		{Kind: typeset.LineTo, P: [3]typeset.Point{pr.at(m, corner(0, 1))}},
 		{Kind: typeset.ClosePath},
 	}
-	pieces := make([]typeset.Fragment, 0, n*n)
+	pieces := make([]typeset.Fragment, 0, n*n) // fits int: n <= maxImageMesh (16); a NaN stray leaves n = 1
 	for j := range n {
 		for i := range n {
 			u0, u1 := float64(i)/float64(n), float64(i+1)/float64(n)

@@ -216,7 +216,7 @@ func (e Encoder) Tiles(ctx context.Context, samples []byte, px, inner image.Rect
 	cell := func(c, r int) image.Rectangle {
 		return image.Rect(px.Min.X+c*Size, px.Min.Y+r*Size, px.Min.X+(c+1)*Size, px.Min.Y+(r+1)*Size).Intersect(px)
 	}
-	photo := make([]bool, cols*rows)
+	photo := make([]bool, cols*rows) // fits int: cols*rows <= w*h <= len(samples), the raster of px in memory
 	found := false
 	for r := range rows {
 		if err := ctx.Err(); err != nil {
@@ -306,7 +306,7 @@ func (e Encoder) underlay(ctx context.Context, samples []byte, px, inner image.R
 		return single, nil
 	}
 	base := slices.Clone(samples)
-	stride := px.Dx() * comps
+	stride := px.Dx() * comps // fits int: Dx*comps <= len(samples), samples hold px at comps a pixel
 	for _, t := range jpegTiles {
 		fill := t.Px.Inset(UnderlayBand)
 		if fill.Empty() {
@@ -314,7 +314,7 @@ func (e Encoder) underlay(ctx context.Context, samples []byte, px, inner image.R
 		}
 		for y := fill.Min.Y; y < fill.Max.Y; y++ {
 			row := (y - px.Min.Y) * stride
-			src := row + (fill.Min.X-1-px.Min.X)*comps
+			src := row + (fill.Min.X-1-px.Min.X)*comps // fits int: fill inside t inside px: < Dx*comps = stride <= len(samples)
 			for x := fill.Min.X; x < fill.Max.X; x++ {
 				i := row + (x-px.Min.X)*comps
 				copy(base[i:i+comps], base[src:src+comps])
@@ -345,12 +345,12 @@ func PadOutside(samples []byte, px, inner image.Rectangle, comps int, t image.Re
 		return CropSamples(samples, px, comps, t)
 	}
 	stride := px.Dx() * comps
-	out := make([]byte, 0, t.Dx()*t.Dy()*comps)
+	out := make([]byte, 0, t.Dx()*t.Dy()*comps) // fits int: t inside px: <= Dx*Dy*comps <= len(samples)
 	for y := t.Min.Y; y < t.Max.Y; y++ {
 		sy := min(max(y, inner.Min.Y), inner.Max.Y-1)
 		for x := t.Min.X; x < t.Max.X; x++ {
 			sx := min(max(x, inner.Min.X), inner.Max.X-1)
-			i := (sy-px.Min.Y)*stride + (sx-px.Min.X)*comps
+			i := (sy-px.Min.Y)*stride + (sx-px.Min.X)*comps // fits int: sx in inner, inner inside px: < stride <= len(samples)
 			out = append(out, samples[i:i+comps]...)
 		}
 	}
@@ -363,11 +363,11 @@ func CropSamples(samples []byte, px image.Rectangle, comps int, t image.Rectangl
 	if t == px {
 		return samples
 	}
-	stride := px.Dx() * comps
-	out := make([]byte, 0, t.Dx()*t.Dy()*comps)
+	stride := px.Dx() * comps                   // fits int: Dx*comps <= len(samples), samples hold px at comps a pixel
+	out := make([]byte, 0, t.Dx()*t.Dy()*comps) // fits int: t inside px: <= Dx*Dy*comps <= len(samples)
 	for y := t.Min.Y; y < t.Max.Y; y++ {
-		row := (y-px.Min.Y)*stride + (t.Min.X-px.Min.X)*comps
-		out = append(out, samples[row:row+t.Dx()*comps]...)
+		row := (y-px.Min.Y)*stride + (t.Min.X-px.Min.X)*comps // fits int: t inside px: < stride <= len(samples)
+		out = append(out, samples[row:row+t.Dx()*comps]...)   // fits int: t inside px: <= stride <= len(samples)
 	}
 	return out
 }

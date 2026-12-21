@@ -35,8 +35,8 @@ func Offset(ctx context.Context, s *Surface, dx, dy float64) error {
 	if err := sc.take(ctx, 2*int64(n)*int64(ch)); err != nil {
 		return err
 	}
-	line := make([]uint8, n*ch)
-	col := make([]uint8, s.H*ch)
+	line := make([]uint8, n*ch)  // fits int: n = max(W, H) <= effect.MaxPixels (2^24), ch <= 4
+	col := make([]uint8, s.H*ch) // fits int: H <= effect.MaxPixels (2^24), ch <= 4, checked by effect.New
 	stride := s.stride()
 	if qx != 0 {
 		for y := range s.H {
@@ -61,7 +61,7 @@ func Offset(ctx context.Context, s *Surface, dx, dy float64) error {
 				copy(col[y*ch:(y+1)*ch], s.Pix[y*stride+x*ch:y*stride+x*ch+ch])
 			}
 			copy(line, col)
-			shift(col, line[:s.H*ch], s.H, ch, ch, qy)
+			shift(col, line[:s.H*ch], s.H, ch, ch, qy) // fits int: H <= effect.MaxPixels (2^24), ch <= 4, checked by effect.New
 			for y := range s.H {
 				copy(s.Pix[y*stride+x*ch:y*stride+x*ch+ch], col[y*ch:(y+1)*ch])
 			}
@@ -212,8 +212,8 @@ func Tile(ctx context.Context, dst, src *Surface, x0, y0, x1, y1 int) error {
 		}
 		sy := y0 + int(mod(int64(y-y0), int64(th))) // fits int: within the rectangle
 		for x := range dst.W {
-			sx := x0 + int(mod(int64(x-x0), int64(tw))) // fits int: within the rectangle
-			copy(dst.Pix[y*ds+x*ch:y*ds+x*ch+ch], src.Pix[sy*ss+sx*ch:sy*ss+sx*ch+ch])
+			sx := x0 + int(mod(int64(x-x0), int64(tw)))                                // fits int: within the rectangle
+			copy(dst.Pix[y*ds+x*ch:y*ds+x*ch+ch], src.Pix[sy*ss+sx*ch:sy*ss+sx*ch+ch]) // fits int: sy < src.H: sy*stride < W*H*F <= 2^26, checked by effect.New
 		}
 	}
 	return nil

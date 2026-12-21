@@ -96,7 +96,7 @@ func Decode(ctx context.Context, data []byte, maxSamples int64) (*Image, error) 
 	}
 	for i := range img.Components {
 		c := &img.Components[i]
-		c.Samples = make([]int32, c.Width*c.Height)
+		c.Samples = make([]int32, c.Width*c.Height) // fits int: w*h <= maxSamples (<= MaxInt), checked by newImage
 	}
 	err = img.decodeTiles(ctx, func(c int, tc *tileComponent) error {
 		img.Components[c].place(tc)

@@ -40,7 +40,7 @@ func NewCanvas(width, height int, maxPixels int64) (*Canvas, error) {
 	if err := checkSize(width, height, maxPixels); err != nil {
 		return nil, err
 	}
-	return &Canvas{Width: width, Height: height, Pix: make([]float32, 4*width*height)}, nil
+	return &Canvas{Width: width, Height: height, Pix: make([]float32, 4*width*height)}, nil // fits int: w*h <= maxPixels by checkSize; callers pass MaxRenderPixels (MaxInt/16)
 }
 
 // Fill sets every pixel to the unpremultiplied colour r, g, b at alpha a.
@@ -116,7 +116,7 @@ func NewMask(width, height int, maxPixels int64) (*Mask, error) {
 	if err := checkSize(width, height, maxPixels); err != nil {
 		return nil, err
 	}
-	return &Mask{Width: width, Height: height, A: make([]float32, width*height)}, nil
+	return &Mask{Width: width, Height: height, A: make([]float32, width*height)}, nil // fits int: w*h <= maxPixels by checkSize; callers pass MaxRenderPixels (MaxInt/16)
 }
 
 // At returns the value of (x, y), and zero outside the mask.

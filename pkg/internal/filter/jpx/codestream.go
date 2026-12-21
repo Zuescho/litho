@@ -384,7 +384,7 @@ func parseSIZ(body []byte) (*codestream, error) {
 			return nil, fmt.Errorf("%w: component %d has Ssiz 0x%02X and separation %dx%d", ErrMalformed, i, c.Ssiz, c.XRsiz, c.YRsiz)
 		}
 	}
-	cs.tiles = make([]*tile, cs.tilesX*cs.tilesY)
+	cs.tiles = make([]*tile, cs.tilesX*cs.tilesY) // fits int: tilesX <= maxTiles/tilesY, checked above: <= 65535
 	return cs, nil
 }
 

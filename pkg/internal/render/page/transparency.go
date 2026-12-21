@@ -183,7 +183,7 @@ func (r *renderer) paintAs(bounds image.Rectangle, fx effects, native *blend.Com
 		return err
 	}
 	if native != nil && top.group.Space() != nil {
-		alpha := make([]float32, layer.Width*layer.Height)
+		alpha := make([]float32, layer.Width*layer.Height) // fits int: layer from NewCanvas held to r.budget (MaxRenderPixels <= MaxInt/16)
 		for i := range alpha {
 			alpha[i] = layer.Pix[4*i+3]
 		}

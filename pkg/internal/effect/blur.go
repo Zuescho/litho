@@ -170,7 +170,7 @@ func Blur(ctx context.Context, s *Surface, kx, ky Kernel, edge Edge) error {
 	}
 	ch := int(s.F)
 	w, h := s.W, s.H
-	n := w * ch
+	n := w * ch // fits int: W*H <= effect.MaxPixels (2^24), ch <= 4, checked by effect.New
 	nx, ny := max(len(kx.W)-1, 0), max(len(ky.W)-1, 0)
 	// work is the scratch a pass takes beside the plane: a padded line and
 	// the column sums of a direct convolution, or two padded lines of
@@ -194,7 +194,7 @@ func Blur(ctx context.Context, s *Surface, kx, ky Kernel, edge Edge) error {
 	if err := sc.take(ctx, int64(n)*int64(h)*2+work); err != nil {
 		return err
 	}
-	plane := make([]uint16, n*h)
+	plane := make([]uint16, n*h) // fits int: W*H*F <= effect.MaxPixels (2^24) x 4, checked by effect.New
 	if err := blurRows(ctx, s, plane, kx, edge); err != nil {
 		return err
 	}
@@ -206,10 +206,10 @@ func Blur(ctx context.Context, s *Surface, kx, ky Kernel, edge Edge) error {
 func blurRows(ctx context.Context, s *Surface, plane []uint16, k Kernel, edge Edge) error {
 	ch := int(s.F)
 	w, h := s.W, s.H
-	n := w * ch
+	n := w * ch // fits int: W*H <= effect.MaxPixels (2^24), ch <= 4, checked by effect.New
 	r := max(len(k.W)-1, 0)
 	if r == 0 {
-		for i, v := range s.Pix[:n*h] {
+		for i, v := range s.Pix[:n*h] { // fits int: W*H*F <= effect.MaxPixels (2^24) x 4, checked by effect.New
 			plane[i] = uint16(v) << 8
 		}
 		return nil
@@ -243,7 +243,7 @@ func blurRows(ctx context.Context, s *Surface, plane []uint16, k Kernel, edge Ed
 			for i := range wide {
 				wide[i] = 0
 				if x, ok := edgeIndex(i-r, w, edge); ok {
-					wide[i] = uint64(row[x*ch+c])
+					wide[i] = uint64(row[x*ch+c]) // fits int: x < W <= effect.MaxPixels (2^24), ch <= 4, checked by effect.New
 				}
 			}
 			for x, v := range boxSums(wide, tmp, k.boxes) {
@@ -259,10 +259,10 @@ func blurRows(ctx context.Context, s *Surface, plane []uint16, k Kernel, edge Ed
 func blurColumns(ctx context.Context, s *Surface, plane []uint16, k Kernel, edge Edge) error {
 	ch := int(s.F)
 	w, h := s.W, s.H
-	n := w * ch
+	n := w * ch // fits int: W*H <= effect.MaxPixels (2^24), ch <= 4, checked by effect.New
 	r := max(len(k.W)-1, 0)
 	if r == 0 {
-		for i, v := range plane[:n*h] {
+		for i, v := range plane[:n*h] { // fits int: W*H*F <= effect.MaxPixels (2^24) x 4, checked by effect.New
 			s.Pix[i] = uint8((uint32(v) + 128) >> 8) //nolint:gosec // at most 255 by 256, shifted back
 		}
 		return nil
@@ -283,7 +283,7 @@ func blurColumns(ctx context.Context, s *Surface, plane []uint16, k Kernel, edge
 			for i := range wide {
 				wide[i] = 0
 				if y, ok := edgeIndex(i-r, h, edge); ok {
-					wide[i] = uint64(plane[y*n+x])
+					wide[i] = uint64(plane[y*n+x]) // fits int: y < H: y*n < W*H*F <= 2^26, checked by effect.New
 				}
 			}
 			for y, v := range boxSums(wide, tmp, k.boxes) {
@@ -307,7 +307,7 @@ func blurColumns(ctx context.Context, s *Surface, plane []uint16, k Kernel, edge
 				continue
 			}
 			kv := uint64(k.W[abs(i)])
-			for x, v := range plane[row*n : (row+1)*n] {
+			for x, v := range plane[row*n : (row+1)*n] { // fits int: row < H: row*n < W*H*F <= 2^26, checked by effect.New
 				acc[x] += kv * uint64(v)
 			}
 		}
@@ -339,7 +339,7 @@ func spansMirror(k Kernel, n int, edge Edge) bool {
 func meanRows(s *Surface, plane []uint16) {
 	ch := int(s.F)
 	w, h := s.W, s.H
-	n := w * ch
+	n := w * ch // fits int: W*H <= effect.MaxPixels (2^24), ch <= 4, checked by effect.New
 	for y := range h {
 		row := s.Pix[y*n : (y+1)*n]
 		for c := range ch {
@@ -360,7 +360,7 @@ func meanRows(s *Surface, plane []uint16) {
 func meanColumns(s *Surface, plane []uint16) {
 	ch := int(s.F)
 	w, h := s.W, s.H
-	n := w * ch
+	n := w * ch // fits int: W*H <= effect.MaxPixels (2^24), ch <= 4, checked by effect.New
 	for x := range n {
 		var sum uint64
 		for y := range h {

@@ -362,7 +362,7 @@ func RenderGroup(ctx context.Context, doc *document.Document, pg *document.Page,
 		return nil, report, err
 	}
 	budget := limits.WithDefaults(doc.Limits()).MaxRenderPixels
-	if w := opts.Within; w != nil && (w.Width != g.Width || w.Height != g.Height || len(w.A) != g.Width*g.Height) {
+	if w := opts.Within; w != nil && (w.Width != g.Width || w.Height != g.Height || len(w.A) != g.Width*g.Height) { // fits int: reached only when sides equal Within's, a NewMask under MaxRenderPixels
 		return nil, report, fmt.Errorf("%w: a %dx%d Within on a %dx%d page", ErrInvalidOptions, w.Width, w.Height, g.Width, g.Height)
 	}
 	ops, err := content.ParsePageContent(ctx, doc, pg.Dict, content.SplitGluedOperators(), content.InlineImageData(), content.ViewerFilterChains())

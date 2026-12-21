@@ -199,7 +199,7 @@ func encodeBlankedPhotograph(ctx context.Context, alloc *writer.ObjAllocator, do
 	}
 	pixels := int(w) * int(h) // fits int: at most len(samples), checked above
 	comps := len(samples) / pixels
-	if (comps != 1 && comps != 3 && comps != 4) || len(samples) != comps*pixels {
+	if (comps != 1 && comps != 3 && comps != 4) || len(samples) != comps*pixels { // fits int: comps*pixels <= len(samples): comps is len(samples)/pixels
 		return keep("its samples are not 1, 3 or 4 components a pixel")
 	}
 

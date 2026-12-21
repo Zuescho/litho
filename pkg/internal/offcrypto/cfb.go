@@ -197,7 +197,7 @@ func (f *cfbFile) readFAT(ctx context.Context, nFAT int, firstDIFAT uint32, nDIF
 		next = le.Uint32(s[4*perDIFAT:])
 	}
 	perFAT := f.sectorSize / 4
-	f.fat = make([]uint32, 0, nFAT*perFAT)
+	f.fat = make([]uint32, 0, nFAT*perFAT) // fits int: nFAT <= nSectors, so at most len(data)/4
 	for i, loc := range locs {
 		if i%256 == 255 {
 			if err := ctx.Err(); err != nil {

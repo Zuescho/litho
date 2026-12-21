@@ -119,7 +119,7 @@ func (r *reader) table(c *shapeCtx, tbl *ooxml.Element) (*slides.Table, error) {
 	var trs []*ooxml.Element
 	for _, tr := range tbl.Kids() {
 		if tr.Is(ooxml.NSA, "tr") {
-			if len(trs) >= maxTableRows || (len(trs)+1)*ncols > maxTableCells {
+			if len(trs) >= maxTableRows || (len(trs)+1)*ncols > maxTableCells { // fits int: len(trs) < maxTableRows (1000) first, ncols <= maxTableColumns (1000)
 				r.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("a table has more than %d rows or %d cells: the rest are left out", maxTableRows, maxTableCells))
 				break
 			}

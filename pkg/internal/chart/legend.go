@@ -336,7 +336,7 @@ func (rd *renderer) legend(page typeset.Rect, rem *typeset.Rect) {
 		}
 		cols = officeSizedColumns(sized.Width, widest, fs, inset, n)
 		rows = min(officeSizedRows(entries, sized.Height, fs), (n+cols-1)/cols)
-		n = min(n, rows*cols)
+		n = min(n, rows*cols) // fits int: rows*cols < 2*len(entries): cols <= n, rows <= ceil(n/cols)
 		entries = entries[:n]
 	case officeRows:
 		// Office keeps a legend beside the plot area in one column and

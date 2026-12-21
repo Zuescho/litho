@@ -425,7 +425,7 @@ func readPalette(body []byte) (*palette, error) {
 		rowBytes += (p.columns[i].precision + 7) / 8
 	}
 	data := body[3+columns:]
-	if len(data) < entries*rowBytes {
+	if len(data) < entries*rowBytes { // fits int: entries <= 1024, rowBytes <= 255 columns x 5 bytes
 		return nil, fmt.Errorf("%w: Palette box holds %d bytes of entries, %d wanted", ErrMalformed, len(data), entries*rowBytes)
 	}
 	// Values are stored entry by entry, each padded to whole bytes with the

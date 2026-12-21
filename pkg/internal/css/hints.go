@@ -796,7 +796,7 @@ func (h *hints) frameEdges(n *html.Node) {
 			i++
 		}
 	}
-	if i >= cols*rows {
+	if i >= cols*rows { // fits int: frameTracks keeps maxFrameTracks of each
 		return
 	}
 	col, row := i%cols, i/cols

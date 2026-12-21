@@ -252,7 +252,7 @@ func (img *Image) Render(ctx context.Context, chs []Channel, conv func(v int32, 
 	}
 	w, h := img.DefaultSize()
 	n := len(chs)
-	out := make([]byte, w*h*n)
+	out := make([]byte, w*h*n) // fits int: w*h*n <= maxSamples (4*MaxImagePixels <= MaxInt), checkChannels
 	// The grids and channel lists are made before any tile is decoded:
 	// tiles may be emitted at once, from several workers.
 	grids := make([]*componentGrid, len(img.Components))

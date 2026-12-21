@@ -729,7 +729,7 @@ func retint(ctx context.Context, src *typeset.ImageSource, c typeset.Color) *typ
 	if err := typeset.ChargeImage(ctx, w, h, color.NRGBAModel); err != nil {
 		return nil
 	}
-	a := make([]uint8, w*h)
+	a := make([]uint8, w*h) // fits int: w*h of a decoded NRGBA held in memory: 4*w*h <= len(img.Pix)
 	for i := range a {
 		a[i] = img.Pix[4*i+3]
 	}

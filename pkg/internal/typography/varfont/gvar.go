@@ -72,8 +72,8 @@ func parseGvar(data []byte, axisCount, numGlyphs int) (*gvarTable, error) {
 	if g.long {
 		width = 4
 	}
-	offsetsEnd := gvarHeaderSize + (g.glyphCount+1)*width
-	sharedEnd := sharedAt + uint64(g.sharedN*axisCount*2) //nolint:gosec // a product of uint16 counts and maxAxes, not negative
+	offsetsEnd := gvarHeaderSize + (g.glyphCount+1)*width // fits int: a uint16 count of 2 or 4 bytes
+	sharedEnd := sharedAt + uint64(g.sharedN*axisCount*2) //nolint:gosec // fits int: a product of uint16 counts and maxAxes, not negative
 	if offsetsEnd > len(data) || sharedEnd > uint64(len(data)) || arrayAt > uint64(len(data)) {
 		return nil, fmt.Errorf("%w: gvar arrays past the table", ErrInvalid)
 	}
@@ -168,7 +168,7 @@ func (g *gvarTable) glyphDeltas(gid int, coords []int16, orig []point, ends []in
 			if i >= g.sharedN {
 				return nil, nil, fmt.Errorf("%w: shared tuple %d of %d", ErrInvalid, i, g.sharedN)
 			}
-			peak = g.shared[2*g.axisCount*i : 2*g.axisCount*(i+1)]
+			peak = g.shared[2*g.axisCount*i : 2*g.axisCount*(i+1)] // fits int: i < sharedN, a uint16 count, of maxAxes
 		}
 		var startT, endT []byte
 		if index&intermediateRegion != 0 {

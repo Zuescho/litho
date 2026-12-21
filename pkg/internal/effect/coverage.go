@@ -682,8 +682,8 @@ func (z *rasterizer) piece(row int, xa, ya, xb, yb, dir int64) {
 	if xa >= width {
 		return
 	}
-	cells := z.cover[row*z.w : (row+1)*z.w]
-	areas := z.area[row*z.w : (row+1)*z.w]
+	cells := z.cover[row*z.w : (row+1)*z.w] // fits int: row of the band, top+row < z.h: <= W*H <= effect.MaxPixels (2^24)
+	areas := z.area[row*z.w : (row+1)*z.w]  // fits int: row of the band, top+row < z.h: <= W*H <= effect.MaxPixels (2^24)
 	touch := func(c int64) {
 		z.lo[row], z.hi[row] = min(z.lo[row], int(c)), max(z.hi[row], int(c)) // fits int: a cell of the row
 	}
@@ -742,8 +742,8 @@ func (z *rasterizer) sweep(pix []uint8, top, bot int, rule FillRule) {
 		if hi < 0 {
 			continue
 		}
-		cells := z.cover[i*z.w : (i+1)*z.w]
-		areas := z.area[i*z.w : (i+1)*z.w]
+		cells := z.cover[i*z.w : (i+1)*z.w] // fits int: i = r-top, r < z.h: <= W*H <= effect.MaxPixels (2^24)
+		areas := z.area[i*z.w : (i+1)*z.w]  // fits int: i = r-top, r < z.h: <= W*H <= effect.MaxPixels (2^24)
 		dst := pix[r*z.w : (r+1)*z.w]
 		var acc int64
 		for x := lo; x <= hi; x++ {

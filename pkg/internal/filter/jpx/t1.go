@@ -514,7 +514,7 @@ func (t *t1) coefficient(j, mb, roi, zeroPlanes int) (int64, int) {
 			nb = max(0, nb-roi)
 		}
 	}
-	i := (j/t.w+1)*t.stride + j%t.w + 1
+	i := (j/t.w+1)*t.stride + j%t.w + 1 // fits int: code-block w*h <= 2^12 (cbw+cbh <= 12 in COD): < (h+1)*(w+2)
 	if t.flags[i]&flagNeg != 0 {
 		mag = -mag
 	}

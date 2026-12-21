@@ -91,7 +91,7 @@ func (g *Group) CompositeSpots(ctx context.Context, tables []SpotTable) error {
 		for x := range w {
 			i := y*w + x
 			q := g.spots.Pix[ss*i : ss*i+MaxSpots]
-			p := g.color.Pix[s*i : s*i+s]
+			p := g.color.Pix[s*i : s*i+s] // fits int: i < w*h <= MaxRenderPixels (<= MaxInt/16), stride <= 5
 			a := p[n]
 			if a <= 0 {
 				continue

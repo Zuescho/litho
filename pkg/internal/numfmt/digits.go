@@ -67,7 +67,7 @@ func (r *Result) nativeDigits(zero rune) {
 		r.Blanks[i].Start, r.Blanks[i].End = at(r.Blanks[i].Start), at(r.Blanks[i].End)
 	}
 	var b strings.Builder
-	b.Grow(len(r.Text) + extra*len(r.Text))
+	b.Grow(len(r.Text) + extra*len(r.Text)) // fits int: extra <= 2; r.Text is one number formatted by a code <= 1024 bytes
 	for _, c := range r.Text {
 		if isASCIIDigit(c) {
 			b.WriteRune(zero + c - '0')

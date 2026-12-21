@@ -107,7 +107,7 @@ func DecodeBlock(ctx context.Context, data []byte, p Params) ([]byte, int, error
 	if err != nil {
 		return nil, 0, err
 	}
-	if want := p.Rows * ((p.Columns + 7) / 8); len(out) < want {
+	if want := p.Rows * ((p.Columns + 7) / 8); len(out) < want { // fits int: Rows <= MaxOutput/rowBytes, checked in decode
 		return nil, 0, fmt.Errorf("%w: data ends after %d of %d rows", ErrMalformed, len(out)/((p.Columns+7)/8), p.Rows)
 	}
 	return out, used, nil

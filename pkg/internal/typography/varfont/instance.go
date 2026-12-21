@@ -290,7 +290,7 @@ func readLoca(loca []byte, glyfLen, n int, long bool) ([]int, error) {
 	if long {
 		width = 4
 	}
-	if (n+1)*width > len(loca) {
+	if (n+1)*width > len(loca) { // fits int: n counts uint16 glyph IDs, width is 2 or 4
 		return nil, fmt.Errorf("%w: loca shorter than %d glyphs", ErrInvalid, n)
 	}
 	out := make([]int, n+1)

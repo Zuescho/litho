@@ -198,7 +198,7 @@ func glyphOffsets(loca []byte, glyfLen, numGlyphs int, long bool) ([]int, error)
 	if long {
 		size = 4
 	}
-	if len(loca) < (numGlyphs+1)*size {
+	if len(loca) < (numGlyphs+1)*size { // fits int: numGlyphs is a uint16 count
 		return nil, fmt.Errorf("%w: loca table holds fewer than %d offsets", ErrInvalidFont, numGlyphs+1)
 	}
 	offsets := make([]int, numGlyphs+1)

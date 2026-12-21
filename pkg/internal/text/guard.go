@@ -124,7 +124,7 @@ func checkLoca(head, maxp, loca []byte, glyfLen int64) error {
 	if long {
 		size = 4
 	}
-	if len(loca) < size*(numGlyphs+1) {
+	if len(loca) < size*(numGlyphs+1) { // fits int: numGlyphs is a uint16 count
 		return nil
 	}
 	glyf := uint64(max(glyfLen, 0))

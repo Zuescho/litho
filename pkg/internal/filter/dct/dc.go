@@ -121,7 +121,7 @@ func (d *decoder) dcPixels(colorTransform int) ([]byte, int, int) {
 	n := len(d.comps)
 	w, h := ceilDiv(d.width, 8), ceilDiv(d.height, 8)
 	transform := d.transform(colorTransform)
-	out := make([]byte, w*h*n)
+	out := make([]byte, w*h*n) // fits int: w, h <= 8192 (16-bit frame size / 8), n <= 4 checked in frame
 	sample := make([]byte, n)
 	for y := range h {
 		for x := range w {

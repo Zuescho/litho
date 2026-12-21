@@ -422,7 +422,7 @@ func (c *clip) in(box image.Rectangle, width, height int, budget int64) ([]float
 
 // maskIn returns the values of m over box, row by row.
 func maskIn(m *surface.Mask, box image.Rectangle) []float32 {
-	out := make([]float32, box.Dx()*box.Dy())
+	out := make([]float32, box.Dx()*box.Dy()) // fits int: box within the page raster, w*h <= MaxRenderPixels (page group)
 	for y := box.Min.Y; y < box.Max.Y; y++ {
 		at := (y - box.Min.Y) * box.Dx()
 		copy(out[at:at+box.Dx()], m.A[y*m.Width+box.Min.X:y*m.Width+box.Max.X])
@@ -433,7 +433,7 @@ func maskIn(m *surface.Mask, box image.Rectangle) []float32 {
 // rectIn returns the values [rectMask] gives over box, row by row, values
 // holding the values it multiplies by over box, or nil.
 func rectIn(rect geom.Rect, values []float32, box image.Rectangle, width, height int) []float32 {
-	out := make([]float32, box.Dx()*box.Dy())
+	out := make([]float32, box.Dx()*box.Dy()) // fits int: box within the page raster, w*h <= MaxRenderPixels (page group)
 	x0, x1, y0, y1 := (&clip{rect: rect}).span(width, height)
 	span := image.Rect(x0, y0, x1, y1).Intersect(box)
 	w := box.Dx()
@@ -540,7 +540,7 @@ func (n *clipNode) in(box image.Rectangle) ([]float32, error) {
 	if n.values != nil {
 		return maskIn(n.values, box), nil
 	}
-	out := make([]float32, box.Dx()*box.Dy())
+	out := make([]float32, box.Dx()*box.Dy()) // fits int: box within the page raster, w*h <= MaxRenderPixels (page group)
 	part := box.Intersect(n.bounds)
 	if part.Empty() {
 		return out, nil

@@ -193,7 +193,7 @@ func (l *Language) parse() bool {
 	p += 4 * k
 	n := intconv.Clamp(l.u32(p))
 	p += 4
-	if n < 1 || n > len(d) || len(d) < p+2*(n+1)+(1+l.opWidth)*n+2 {
+	if n < 1 || n > len(d) || len(d) < p+2*(n+1)+(1+l.opWidth)*n+2 { // fits int: n <= len(d), the embedded patterns of one language, under 1 MiB
 		return false
 	}
 	l.nodes, l.first = n, p
@@ -201,7 +201,7 @@ func (l *Language) parse() bool {
 	l.labels = p
 	p += n
 	l.ops = p
-	p += l.opWidth * n
+	p += l.opWidth * n // fits int: n <= len(d), the embedded patterns of one language, under 1 MiB
 	for i := range n {
 		f, g := l.u16(l.first+2*i), l.u16(l.first+2*i+2)
 		if f > g || f <= i || g > n {

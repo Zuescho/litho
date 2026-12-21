@@ -174,7 +174,7 @@ func (s *Shape) Bounds() image.Rectangle {
 // is that of box's rows, not the raster's.
 func (s *Shape) CoverageIn(box image.Rectangle, clip []float32) []float32 {
 	box = box.Intersect(image.Rect(0, 0, s.width, s.height))
-	out := make([]float32, box.Dx()*box.Dy())
+	out := make([]float32, box.Dx()*box.Dy()) // fits int: box cut to the raster, w*h <= MaxRenderPixels (page group allocated)
 	part := box.Intersect(s.bounds)
 	if part.Empty() {
 		return out
@@ -348,7 +348,7 @@ func scan(edges []edge, rule FillRule, clip *surface.Mask) *Coverage {
 		return &Coverage{}
 	}
 	cov := &Coverage{X: bx0, Y: by0, Width: bx1 - bx0, Height: by1 - by0}
-	cov.A = make([]float32, cov.Width*cov.Height)
+	cov.A = make([]float32, cov.Width*cov.Height) // fits int: edges clipped to the raster: <= w*h <= MaxRenderPixels (page group)
 
 	acc := make([]float64, cov.Width)
 	diff := make([]float64, cov.Width+1)

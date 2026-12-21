@@ -272,9 +272,9 @@ collect:
 		tc.coeffs = plane{stride: w}
 		samples += int64(w) * int64(h)
 		if tc.style.reversible {
-			tc.coeffs.ints = make([]int32, w*h)
+			tc.coeffs.ints = make([]int32, w*h) // fits int: tile-component w*h <= component samples <= maxSamples, by newImage
 		} else {
-			tc.coeffs.floats = make([]float32, w*h)
+			tc.coeffs.floats = make([]float32, w*h) // fits int: tile-component w*h <= component samples <= maxSamples, by newImage
 		}
 		for r := range tc.resolutions {
 			res := &tc.resolutions[r]

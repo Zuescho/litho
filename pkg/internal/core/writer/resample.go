@@ -38,7 +38,7 @@ func resampleArea(ctx context.Context, samples []byte, w, h, c, w2, h2 int) ([]b
 	rowBytes := w * c // fits int: at most len(samples), checked above
 	i := 0
 	return resampleRows(ctx, w, h, c, w2, h2, func() ([]byte, error) {
-		row := samples[i*rowBytes : (i+1)*rowBytes]
+		row := samples[i*rowBytes : (i+1)*rowBytes] // fits int: i < h and h*w*c <= len(samples), checked in int64 above
 		i++
 		return row, nil
 	})
@@ -51,10 +51,10 @@ func resampleRows(ctx context.Context, w, h, c, w2, h2 int, next func() ([]byte,
 	if w < 1 || h < 1 || c < 1 || w2 < 1 || h2 < 1 || w2 > w || h2 > h || int64(w)*int64(h) > 1<<31 {
 		return nil, fmt.Errorf("%w: %dx%d of %d components to %dx%d", errResampleInput, w, h, c, w2, h2)
 	}
-	out := make([]byte, 0, w2*h2*c)
-	hsum := make([]uint64, w2*c)
-	acc := make([]uint64, w2*c)
-	total := uint64(w) * uint64(h) //nolint:gosec // Both positive, checked above.
+	out := make([]byte, 0, w2*h2*c) // fits int: w2*h2*c <= w*h*c <= MaxStreamBytes, checked by planReduction
+	hsum := make([]uint64, w2*c)    // fits int: w2*c <= w*c <= w*h*c <= MaxStreamBytes, checked by planReduction
+	acc := make([]uint64, w2*c)     // fits int: w2*c <= w*c <= w*h*c <= MaxStreamBytes, checked by planReduction
+	total := uint64(w) * uint64(h)  //nolint:gosec // Both positive, checked above.
 	half := total / 2
 
 	// Down the image, in units of 1/h2 of a source row: target row y covers

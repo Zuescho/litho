@@ -190,7 +190,7 @@ func mlucText(b []byte) (string, error) {
 			break
 		}
 	}
-	rec := b[16+pick*intconv.Clamp(size):]
+	rec := b[16+pick*intconv.Clamp(size):] // fits int: pick < count, count*size+16 <= len(b) checked in uint64 above
 	length, offset := binary.BigEndian.Uint32(rec[4:]), binary.BigEndian.Uint32(rec[8:])
 	if uint64(offset)+uint64(length) > uint64(len(b)) || length%2 != 0 {
 		return "", fmt.Errorf("%w: multiLocalizedUnicode record past its tag", ErrMalformed)

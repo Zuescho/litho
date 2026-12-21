@@ -629,7 +629,7 @@ func (r *renderer) anyWithin(b image.Rectangle) bool {
 	}
 	tw := (r.width + withinTile - 1) / withinTile
 	if r.withinTiles == nil {
-		r.withinTiles = make([]bool, tw*((r.height+withinTile-1)/withinTile))
+		r.withinTiles = make([]bool, tw*((r.height+withinTile-1)/withinTile)) // fits int: ceil(w/32)*ceil(h/32) <= w*h <= MaxRenderPixels (page group)
 		for y := range r.height {
 			row := r.within.A[y*r.width : (y+1)*r.width]
 			for x, v := range row {

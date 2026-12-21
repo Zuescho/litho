@@ -304,7 +304,7 @@ func (td *tableData) cellAt(r, c int) *box {
 	if r < 0 || r >= len(td.rows) || c < 0 || c >= td.nCols {
 		return nil
 	}
-	i := td.grid[r*td.nCols+c]
+	i := td.grid[r*td.nCols+c] // fits int: r < len(rows) <= maxTableRows (65,534), nCols <= maxTableColumns (1000)
 	if i < 0 {
 		return nil
 	}
@@ -903,11 +903,11 @@ func (e *engine) placeCells(td *tableData, head, foot *box) {
 					}
 				}
 			}
-			if area+rs*cs > maxTableSlots {
+			if area+rs*cs > maxTableSlots { // fits int: rs <= maxTableRows (65,534), cs <= maxTableColumns (1000)
 				tooLarge(fmt.Sprintf("%d slots", maxTableSlots))
 				continue
 			}
-			area += rs * cs
+			area += rs * cs // fits int: rs <= maxTableRows (65,534), cs <= maxTableColumns (1000)
 			if c.elem != nil && c.node != nil && c.elem.RowSpan > rs && (c.node.Role == "TD" || c.node.Role == "TH") {
 				// The structure element counts the rows the cell covers,
 				// its span clamped to its row group (HTML Standard,
@@ -941,7 +941,7 @@ func (e *engine) placeCells(td *tableData, head, foot *box) {
 		}
 	}
 	td.cols = td.cols[:min(len(td.cols), nc)]
-	if nc > 0 && nr*nc > maxTableSlots {
+	if nc > 0 && nr*nc > maxTableSlots { // fits int: nr <= maxTableRows (65,534), nc <= maxTableColumns (1000)
 		// The grid is too large: keep the rows that fit.
 		tooLarge(fmt.Sprintf("%d slots", maxTableSlots))
 		keep := maxTableSlots / nc
@@ -952,7 +952,7 @@ func (e *engine) placeCells(td *tableData, head, foot *box) {
 	for len(td.cols) < nc {
 		td.cols = append(td.cols, tableCol{})
 	}
-	td.grid = make([]int32, nr*nc)
+	td.grid = make([]int32, nr*nc) // fits int: nr <= maxTableRows (65,534), nc <= maxTableColumns (1000)
 	for i := range td.grid {
 		td.grid[i] = -1
 	}
@@ -1156,13 +1156,13 @@ func (td *tableData) resolveBorders() {
 	if nc == 0 {
 		return
 	}
-	td.hl = make([]cborder, (nr+1)*nc)
+	td.hl = make([]cborder, (nr+1)*nc) // fits int: nr+1 <= 65,535 rows, nc <= maxTableColumns (1000)
 	for j := 0; j <= nr; j++ {
 		for c := range nc {
 			td.hl[j*nc+c] = td.hEdge(j-1, j, c)
 		}
 	}
-	td.vl = make([]cborder, nr*(nc+1))
+	td.vl = make([]cborder, nr*(nc+1)) // fits int: nr <= maxTableRows (65,534), nc+1 <= 1001
 	for r := range nr {
 		for i := 0; i <= nc; i++ {
 			td.vl[r*(nc+1)+i] = td.vEdge(r, i)

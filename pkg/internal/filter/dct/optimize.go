@@ -478,7 +478,7 @@ func walkScan(
 		}
 		c := &frame.comps[k]
 		sc = append(sc, seqScanComp{c: c, dc: td, ac: ta})
-		blocks += c.h * c.v
+		blocks += c.h * c.v // fits int: c.h, c.v <= 4, checked by parseSeqFrame
 	}
 	// A sequential scan codes every coefficient at full precision (T.81,
 	// B.2.3).

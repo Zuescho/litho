@@ -776,7 +776,7 @@ func (f *flattener) deviceSpace(ctx context.Context, pg *document.Page) ast.PdfO
 // under the sRGB profile.
 func (f *flattener) compositeSamples(res *page.Result, px image.Rectangle) ([]byte, ast.PdfObject) {
 	if res.Space == nil {
-		samples := make([]byte, 0, 3*px.Dx()*px.Dy())
+		samples := make([]byte, 0, 3*px.Dx()*px.Dy()) // fits int: px within the page raster: <= 3*MaxRenderPixels (<= 3*MaxInt/16)
 		for y := px.Min.Y; y < px.Max.Y; y++ {
 			for x := px.Min.X; x < px.Max.X; x++ {
 				r, gr, b, a := res.Group.Canvas().At(x, y)
@@ -789,7 +789,7 @@ func (f *flattener) compositeSamples(res *page.Result, px image.Rectangle) ([]by
 		return samples, ast.PdfArray{ast.PdfName("ICCBased"), f.srgbProfile()}
 	}
 	n := res.Group.Space().Kind().Channels()
-	samples := make([]byte, 0, n*px.Dx()*px.Dy())
+	samples := make([]byte, 0, n*px.Dx()*px.Dy()) // fits int: n <= 4 channels, px in the page raster (<= MaxRenderPixels)
 	row := make([]blend.Components, px.Dx())
 	for y := px.Min.Y; y < px.Max.Y; y++ {
 		// The page group lies over opaque white paper, so every pixel's

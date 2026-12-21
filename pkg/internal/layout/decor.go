@@ -516,7 +516,7 @@ func tileRects(l *css.BackgroundLayer, pic *Picture, area, clip typeset.Rect) ([
 	rep := l.Repeat
 	xs := positions(rep[0], x0, w, area.X, area.Width, clip.X, clip.Width)
 	ys := positions(rep[1], y0, h, area.Y, area.Height, clip.Y, clip.Height)
-	if len(xs)*len(ys) > maxBackgroundTiles || len(xs) > maxBackgroundTiles || len(ys) > maxBackgroundTiles {
+	if len(xs)*len(ys) > maxBackgroundTiles || len(xs) > maxBackgroundTiles || len(ys) > maxBackgroundTiles { // fits int: each positions result <= maxBackgroundTiles+1 (10,001)
 		return []typeset.Rect{{X: x0, Y: y0, Width: w, Height: h}}, true
 	}
 	var out []typeset.Rect

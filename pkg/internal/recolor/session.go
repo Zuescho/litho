@@ -320,7 +320,7 @@ func (s *session) sampledFunction(ctx context.Context, domain []float64, outN in
 	for range m {
 		total *= k
 	}
-	data := make([]byte, 0, total*outN*2)
+	data := make([]byte, 0, total*outN*2) // fits int: total <= ScaleImageCap(65536) <= 703,687, outN = t.n <= 4
 	in := make([]float64, m)
 	out := make([]float64, outN)
 	idx := make([]int, m)

@@ -29,7 +29,7 @@ func (g *Group) CMYK(ctx context.Context) (*image.CMYK, error) {
 		}
 		for x := range w {
 			i := y*w + x
-			p := g.color.Pix[g.stride*i : g.stride*(i+1)]
+			p := g.color.Pix[g.stride*i : g.stride*(i+1)] // fits int: i < w*h <= MaxRenderPixels (<= MaxInt/16), stride <= 5
 			a := p[4]
 			o := out.Pix[4*i : 4*i+4]
 			// The plane holds each ink's complement premultiplied by the

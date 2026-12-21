@@ -489,7 +489,7 @@ func planReduction(ctx context.Context, in reduceInput) (reducePlan, string, err
 	if err != nil {
 		return reducePlan{}, "", err
 	}
-	if !ok || len(again) != tw*th*space.comps {
+	if !ok || len(again) != tw*th*space.comps { // fits int: tw*th*comps <= w*h*comps <= MaxStreamBytes, checked above (tw<=w, th<=h)
 		return reducePlan{}, keptNotSmaller, nil
 	}
 	plan.saved = before - after
@@ -653,7 +653,7 @@ func (p reducePlan) streamSamples(ctx context.Context, raw func(context.Context)
 		}
 		return nil, false, nil //nolint:nilerr // A stream that does not decode is left as it is, which is not a failed write.
 	}
-	row := make([]byte, p.width*p.comps) // at most MaxStreamBytes, checked by the plan
+	row := make([]byte, p.width*p.comps) // at most MaxStreamBytes, checked by the plan (fits int: width*comps <= w*h*comps <= MaxStreamBytes, checked by planReduction)
 	out, err := resampleRows(ctx, p.width, p.height, p.comps, p.targetWidth, p.targetHeight, func() ([]byte, error) {
 		_, err := io.ReadFull(rc, row)
 		return row, err
