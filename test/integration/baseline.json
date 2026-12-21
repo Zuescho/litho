@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-21T08:12:50Z",
+  "captured_at": "2026-12-21T12:23:36Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -75662,6 +75662,7 @@
           "skipped": 741,
           "metrics": {
             "pages_wrong": 0,
+            "promise_broken": 0,
             "qpdf_failed": 0,
             "reopen_failed": 0,
             "ruleset_changed": 0,
@@ -75670,9 +75671,9 @@
           }
         },
         "mutate-sign": {
-          "matched": 3341,
+          "matched": 3367,
           "mismatched": 0,
-          "skipped": 26,
+          "skipped": 0,
           "metrics": {
             "field_refused": 1,
             "field_signed": 6,
@@ -75758,20 +75759,20 @@
           }
         },
         "remediation": {
-          "matched": 1574,
-          "mismatched": 1793,
+          "matched": 1566,
+          "mismatched": 1801,
           "skipped": 0,
           "metrics": {
             "disagreement": 11,
-            "fully_fixed": 1574,
+            "fully_fixed": 1566,
             "fully_fixed_stated": 213,
-            "litho_fixed": 16363,
-            "litho_post": 3497,
+            "litho_fixed": 16354,
+            "litho_post": 3506,
             "litho_pre": 19860,
             "litho_regressed": 0,
             "parse_failed": 0,
-            "verapdf_fixed": 16344,
-            "verapdf_post": 3486,
+            "verapdf_fixed": 16335,
+            "verapdf_post": 3495,
             "verapdf_pre": 19830,
             "verapdf_regressed": 0
           }
@@ -75803,10 +75804,10 @@
             "disagreement": 1,
             "fully_fixed": 109,
             "fully_fixed_stated": 88,
-            "litho_post": 570,
+            "litho_post": 572,
             "litho_pre": 2889,
             "parse_failed": 0,
-            "verapdf_post": 569
+            "verapdf_post": 571
           }
         },
         "render": {
@@ -99831,7 +99832,7 @@
             "pages_checked": 484,
             "pages_skipped": 1,
             "poppler_mismatch": 8,
-            "poppler_no_oracle": 26,
+            "poppler_no_oracle": 25,
             "poppler_unavailable": 0,
             "render_failed": 1,
             "reopen_failed": 0,
@@ -121781,39 +121782,39 @@
           }
         },
         "remediation": {
-          "matched": 33531,
-          "mismatched": 5484,
+          "matched": 33514,
+          "mismatched": 5501,
           "skipped": 0,
           "metrics": {
             "disagreement": 2,
-            "fully_fixed": 33531,
+            "fully_fixed": 33514,
             "fully_fixed_stated": 8161,
-            "litho_fixed": 169996,
-            "litho_post": 6078,
+            "litho_fixed": 169977,
+            "litho_post": 6097,
             "litho_pre": 176074,
             "litho_regressed": 0,
             "parse_failed": 0,
-            "verapdf_fixed": 169916,
-            "verapdf_post": 6080,
+            "verapdf_fixed": 169897,
+            "verapdf_post": 6099,
             "verapdf_pre": 175996,
             "verapdf_regressed": 0
           }
         },
         "remediation-aggressive": {
-          "matched": 34406,
-          "mismatched": 4609,
+          "matched": 34405,
+          "mismatched": 4610,
           "skipped": 0,
           "metrics": {
             "disagreement": 2,
-            "fully_fixed": 34406,
+            "fully_fixed": 34405,
             "fully_fixed_stated": 8254,
-            "litho_fixed": 171090,
-            "litho_post": 4984,
+            "litho_fixed": 171089,
+            "litho_post": 4985,
             "litho_pre": 176074,
             "litho_regressed": 0,
             "parse_failed": 0,
-            "verapdf_fixed": 171010,
-            "verapdf_post": 4986,
+            "verapdf_fixed": 171009,
+            "verapdf_post": 4987,
             "verapdf_pre": 175996,
             "verapdf_regressed": 0
           }
