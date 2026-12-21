@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 )
 
 func writeImageGolden(t *testing.T, dir string, g imageGolden) {
@@ -224,6 +225,27 @@ func TestImageDecodeFeature_Compare(t *testing.T) {
 	}
 	if blank := f.Compare("blank", []byte(`{}`)); !blank.Skipped {
 		t.Errorf("blank: got Skipped false, want true")
+	}
+}
+
+// TestImageDecodeFeature_FixtureTimeoutGrowsWithThePixels pins the deadline of
+// a fixture: the runner's own, and a time for the pixels its golden lists.
+func TestImageDecodeFeature_FixtureTimeoutGrowsWithThePixels(t *testing.T) {
+	t.Parallel()
+	f := newImageDecodeFeature()
+	f.goldens["large"] = &imageGolden{Pages: []imagePageGroup{
+		{Page: 1, Images: []imageSignature{{Width: 10_000, Height: 10_000}}},
+		{Page: 2, Images: []imageSignature{{Width: 10_000, Height: 10_000}}},
+	}}
+	f.goldens["small"] = &imageGolden{Pages: []imagePageGroup{{Page: 1, Images: []imageSignature{{Width: 10, Height: 10}}}}}
+	for id, want := range map[string]time.Duration{
+		"large":   perFileTimeout + 200*decodeTimePerMegapixel,
+		"small":   perFileTimeout,
+		"missing": 0,
+	} {
+		if got := f.FixtureTimeout(id); got != want {
+			t.Errorf("%s: %s, want %s", id, got, want)
+		}
 	}
 }
 

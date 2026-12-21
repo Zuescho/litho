@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/gotenberg/litho/pkg/pdf"
 )
@@ -218,6 +219,35 @@ func (f *imageDecodeFeature) golden(fixtureID string) *imageGolden {
 	f.mu.RLock()
 	defer f.mu.RUnlock()
 	return f.goldens[baseFixtureID(fixtureID)]
+}
+
+// decodeTimePerMegapixel is what [imageDecodeFeature.FixtureTimeout] allows
+// for a million pixels of the golden's images. Anti-hang guard: the slowest
+// fixture takes 0.09 seconds a million pixels on one core.
+const decodeTimePerMegapixel = 250 * time.Millisecond
+
+// FixtureTimeout adds to the runner's own deadline a time that grows with
+// the pixels the golden lists, so that whether a file of many large images
+// is compared does not depend on what else the machine runs.
+//
+// # Corpus evidence
+//
+//   - pdfjs issue6365, jbig2_huffman_2 and issue17061: 62, 199 and 420
+//     images of 2,003, 904 and 239 million pixels, 9 to 22 seconds of
+//     decoding on one core, which the runner's deadline of 20 cut or not
+//     with the load of the machine.
+func (f *imageDecodeFeature) FixtureTimeout(fixtureID string) time.Duration {
+	golden := f.golden(fixtureID)
+	if golden == nil {
+		return 0
+	}
+	var pixels int64
+	for _, gp := range golden.Pages {
+		for _, im := range gp.Images {
+			pixels += int64(im.Width) * int64(im.Height)
+		}
+	}
+	return perFileTimeout + time.Duration(pixels/1_000_000)*decodeTimePerMegapixel
 }
 
 // Run decodes the images of the pages the golden lists images on. Pages
