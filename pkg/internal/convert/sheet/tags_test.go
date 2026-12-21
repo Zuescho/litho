@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"image"
+	"strconv"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -58,6 +59,58 @@ func cellText(pg *typeset.Page, el *typeset.StructElem) string {
 	}
 	walk(pg.Content)
 	return sb.String()
+}
+
+// TestConvert_TableHeadersHeadEveryCell locks that every data cell finds
+// its header cells by their Scope (ISO 14289-1, 7.5): an empty cell in a
+// table's header row, beside it, continues the row as a header cell, and
+// a cell with content beside the header row takes that row's header cells
+// out, as do cells under a first column that no header row heads.
+//
+// # Corpus evidence
+//
+//   - litho/xlsx tables: the gap between two tables' header rows was a TD
+//     that the first table's column headers did not head.
+func TestConvert_TableHeadersHeadEveryCell(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		rows    []Row
+		headers []Header
+		want    string
+	}{
+		{"gap beside the header row", []Row{
+			{Index: 0, Cells: []Cell{textCell(0, "A", nil), textCell(1, "B", nil), textCell(3, "C", nil)}},
+			{Index: 1, Cells: []Cell{textCell(0, "1", nil), textCell(1, "2", nil), textCell(3, "3", nil)}},
+		}, []Header{{Cells: Range{LastColumn: 1}}, {Cells: Range{FirstColumn: 3, LastColumn: 3}}}, "TH2 TH2 TH2 TH2|TD TD TD TD"},
+		{"content beside the header row", []Row{
+			{Index: 0, Cells: []Cell{textCell(0, "A", nil), textCell(1, "B", nil), textCell(2, "note", nil)}},
+			{Index: 1, Cells: []Cell{textCell(0, "1", nil), textCell(1, "2", nil), textCell(2, "3", nil)}},
+		}, []Header{{Cells: Range{LastColumn: 1}}}, "TD TD TD|TD TD TD"},
+		{"first column alone", []Row{
+			{Index: 0, Cells: []Cell{textCell(0, "A", nil), textCell(1, "1", nil)}},
+			{Index: 1, Cells: []Cell{textCell(0, "B", nil), textCell(1, "2", nil)}},
+			{Index: 2, Cells: []Cell{textCell(0, "below", nil), textCell(1, "3", nil)}},
+		}, []Header{{Cells: Range{LastRow: 1}, Row: true}}, "TD TD|TD TD|TD TD"},
+	} {
+		sh := &Sheet{Name: "S", Rows: tc.rows, Headers: tc.headers}
+		out := convert(t, newDoc(sh), office.Options{})
+		tbl := out.Structure.Kids[0]
+		var trs []string
+		for _, tr := range tbl.Kids {
+			var cs []string
+			for _, c := range tr.Kids {
+				if c.Role == "TH" {
+					cs = append(cs, "TH"+strconv.Itoa(int(c.Scope)))
+				} else {
+					cs = append(cs, c.Role)
+				}
+			}
+			trs = append(trs, strings.Join(cs, " "))
+		}
+		if got := strings.Join(trs, "|"); got != tc.want {
+			t.Errorf("%s: cells %s, want %s", tc.name, got, tc.want)
+		}
+	}
 }
 
 // TestConvert_TableHeaders locks the header cells of a table the sheet

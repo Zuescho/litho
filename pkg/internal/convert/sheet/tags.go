@@ -120,6 +120,7 @@ func (b *pageBuilder) tagTable(table *layout.Node, root *typeset.StructElem, fra
 	rows = kept
 	cellAt := map[[2]int]*typeset.StructElem{}
 	taken := make([]bool, len(rows)*len(cols)) // fits int: len(rows) <= maxPageCells/len(cols) (2^17), line 63; rows only shrink
+	var placed []placedCell
 	trs := make([]*typeset.StructElem, len(rows))
 	for i := range rows {
 		trs[i] = &typeset.StructElem{Role: "TR"}
@@ -185,8 +186,12 @@ func (b *pageBuilder) tagTable(table *layout.Node, root *typeset.StructElem, fra
 			if _, ok := cellAt[k]; !ok {
 				cellAt[k] = el
 			}
+			if heads != nil {
+				placed = append(placed, placedCell{el: el, row: i, col: j, rows: rs, cols: cs, empty: !filled[k]})
+			}
 		}
 	}
+	connectHeaders(placed, len(rows), len(cols))
 	remap := map[*typeset.StructElem]*typeset.StructElem{tbl: nil}
 	b.dropRepeatedMerges(elems, target, rows, cols, links, remap)
 	for i := range nodes {
@@ -252,6 +257,113 @@ func (b *pageBuilder) dropRepeatedMerges(elems []*typeset.StructElem, target [][
 	}
 	for e := range gone {
 		remap[e] = nil
+	}
+}
+
+// placedCell is a cell element of a page's Table at its row and column
+// in the table's grid, with its spans, and whether it holds no content.
+type placedCell struct {
+	el                    *typeset.StructElem
+	row, col, rows, cols  int
+	empty, fixed, demoted bool
+}
+
+// connectHeaders makes every data cell of cells find its header cells by
+// their Scope (ISO 14289-1, 7.5; ISO 32000-1, 14.8.5.7, Table 349: a
+// column header heads the cells below it, a row header the cells after
+// it). A data cell that a header cell precedes in its row or column but
+// none of them heads, a cell beside a table's header row or under its
+// first column, would leave its headers undeterminable. An empty one
+// becomes a header cell of the header row or column it continues, as a
+// gap in a header row is; one that holds content takes the header cells
+// it stands beside out, as TD, since they head its row or column only in
+// part. A cell is made a header once at most and taken out once at most,
+// so the passes end. rows and cols are the grid's size.
+func connectHeaders(cells []placedCell, rows, cols int) {
+	if len(cells) == 0 {
+		return
+	}
+	byRow := make([][]int, rows)
+	byCol := make([][]int, cols)
+	index := func() {
+		for i := range byRow {
+			byRow[i] = byRow[i][:0]
+		}
+		for j := range byCol {
+			byCol[j] = byCol[j][:0]
+		}
+		for n, c := range cells {
+			if c.el.Role != "TH" {
+				continue
+			}
+			for i := c.row; i < c.row+c.rows; i++ {
+				byRow[i] = append(byRow[i], n)
+			}
+			for j := c.col; j < c.col+c.cols; j++ {
+				byCol[j] = append(byCol[j], n)
+			}
+		}
+	}
+	for changed := true; changed; {
+		changed = false
+		index()
+		for n := range cells {
+			t := &cells[n]
+			if t.el.Role != "TD" {
+				continue
+			}
+			connected := false
+			var beside []int
+			scope := typeset.ScopeNone
+			look := func(h int, left bool) {
+				th := cells[h]
+				if left && th.col >= t.col || !left && th.row >= t.row {
+					return
+				}
+				switch th.el.Scope {
+				case typeset.ScopeBoth:
+					connected = true
+				case typeset.ScopeRow:
+					connected = connected || left
+				case typeset.ScopeColumn:
+					connected = connected || !left
+				case typeset.ScopeNone:
+				}
+				if !connected {
+					beside = append(beside, h)
+					if scope == typeset.ScopeNone {
+						scope = typeset.ScopeColumn
+						if !left {
+							scope = typeset.ScopeRow
+						}
+					}
+				}
+			}
+			for i := t.row; i < t.row+t.rows && !connected; i++ {
+				for _, h := range byRow[i] {
+					look(h, true)
+				}
+			}
+			for j := t.col; j < t.col+t.cols && !connected; j++ {
+				for _, h := range byCol[j] {
+					look(h, false)
+				}
+			}
+			if connected || len(beside) == 0 {
+				continue
+			}
+			if t.empty && !t.demoted && !t.fixed {
+				t.el.Role, t.el.Scope, t.fixed = "TH", scope, true
+				changed = true
+				continue
+			}
+			for _, h := range beside {
+				if th := &cells[h]; th.el.Role == "TH" {
+					th.el.Role, th.el.Scope, th.demoted = "TD", typeset.ScopeNone, true
+					changed = true
+				}
+			}
+		}
 	}
 }
 
