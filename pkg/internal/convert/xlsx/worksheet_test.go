@@ -368,6 +368,9 @@ func TestRead_TableHeaders(t *testing.T) {
 			t.Errorf("column %d = %q, want %q", col, c.Value.Text, want)
 		}
 	}
+	if want := []sheet.Header{{Cells: sheet.Range{FirstRow: 1, LastRow: 1, LastColumn: 2}}}; !slices.Equal(sh.Headers, want) {
+		t.Errorf("headers %+v, want %+v", sh.Headers, want)
+	}
 }
 
 // TestRead_TableStyles checks a preset table style laid over a table's

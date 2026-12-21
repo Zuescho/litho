@@ -26,8 +26,9 @@ import (
 // sheet repeats on every page (its print titles) are header cells, TH
 // with a column scope for a repeated row and a row scope for a repeated
 // column (Table 349): they are what the sheet's author asked to title
-// every page with. A spreadsheet has no other header notion, so every
-// other cell is a TD.
+// every page with. So are the header row of a table the sheet holds,
+// heading its columns, and the table's first column when its style sets
+// it apart, heading its rows (Sheet.Headers). Every other cell is a TD.
 //
 // A cell whose text overflows into the page from a column the page does
 // not print belongs to the printed cell of its row nearest that column.
@@ -73,6 +74,7 @@ func (b *pageBuilder) tagTable(table *layout.Node, root *typeset.StructElem, fra
 	ps := &g.sh.Page
 	inRows := func(rg *Range, r int) bool { return rg != nil && r >= rg.FirstRow && r <= rg.LastRow }
 	inCols := func(rg *Range, c int) bool { return rg != nil && c >= rg.FirstColumn && c <= rg.LastColumn }
+	heads := b.headerCells(rows, cols)
 	printed := map[[2]int]bool{}
 	for _, r := range rows {
 		for _, c := range cols {
@@ -102,7 +104,7 @@ func (b *pageBuilder) tagTable(table *layout.Node, root *typeset.StructElem, fra
 	for _, r := range rows {
 		keep := inRows(ps.RepeatRows, r)
 		for _, c := range cols {
-			if k := key(r, c); keep || filled[k] || !g.single(k, r, c) || inCols(ps.RepeatColumns, c) {
+			if k := key(r, c); keep || filled[k] || !g.single(k, r, c) || inCols(ps.RepeatColumns, c) || heads[[2]int{r, c}] != typeset.ScopeNone {
 				keep = true
 				break
 			}
@@ -129,6 +131,12 @@ func (b *pageBuilder) tagTable(table *layout.Node, root *typeset.StructElem, fra
 			}
 			k := key(r, c)
 			colHead, rowHead := inRows(ps.RepeatRows, r), inCols(ps.RepeatColumns, c)
+			switch heads[[2]int{r, c}] {
+			case typeset.ScopeColumn:
+				colHead = true
+			case typeset.ScopeRow:
+				rowHead = true
+			}
 			cs := 1
 			if g.single(k, r, c) && !filled[k] && !colHead && !rowHead {
 				// A run of empty cells is one cell spanning them: the
@@ -136,7 +144,7 @@ func (b *pageBuilder) tagTable(table *layout.Node, root *typeset.StructElem, fra
 				// element per empty cell.
 				for j+cs < len(cols) && !taken[i*len(cols)+j+cs] {
 					c2 := cols[j+cs]
-					if k2 := key(r, c2); !g.single(k2, r, c2) || filled[k2] || inCols(ps.RepeatColumns, c2) {
+					if k2 := key(r, c2); !g.single(k2, r, c2) || filled[k2] || inCols(ps.RepeatColumns, c2) || heads[[2]int{r, c2}] != typeset.ScopeNone {
 						break
 					}
 					cs++
@@ -191,6 +199,50 @@ func (b *pageBuilder) tagTable(table *layout.Node, root *typeset.StructElem, fra
 		}
 	}
 	tbl.Kids = trs
+}
+
+// headerCells returns the printed cells of rows and cols that head a
+// table of the sheet (Sheet.Headers), each with the scope it heads: its
+// column for a table's header row, its row for a table's first column. A
+// header range is one row or one column, so each adds at most a row or a
+// column of the page.
+func (b *pageBuilder) headerCells(rows, cols []int) map[[2]int]typeset.TableScope {
+	if len(b.g.sh.Headers) == 0 {
+		return nil
+	}
+	out := map[[2]int]typeset.TableScope{}
+	var rs, cs []int
+	for _, h := range b.g.sh.Headers {
+		rg := h.Cells
+		rs, cs = rs[:0], cs[:0]
+		for _, r := range rows {
+			if r >= rg.FirstRow && r <= rg.LastRow {
+				rs = append(rs, r)
+			}
+		}
+		for _, c := range cols {
+			if c >= rg.FirstColumn && c <= rg.LastColumn {
+				cs = append(cs, c)
+			}
+		}
+		if len(rs) > 1 && len(cs) > 1 {
+			// A range of more than one row and one column heads nothing
+			// a reader could follow.
+			continue
+		}
+		scope := typeset.ScopeColumn
+		if h.Row {
+			scope = typeset.ScopeRow
+		}
+		for _, r := range rs {
+			for _, c := range cs {
+				if _, ok := out[[2]int{r, c}]; !ok {
+					out[[2]int{r, c}] = scope
+				}
+			}
+		}
+	}
+	return out
 }
 
 // single reports that the cell at r, c, whose key is k, is no part of a

@@ -139,6 +139,18 @@ type Sheet struct {
 	// order Calc applied them (ODF 1.3 Part 3, 9.3.3 table:operation): the
 	// builder replays them into the arrows Calc draws over the cells.
 	Traces []Trace
+	// Headers are the cells that head the other cells of a table the
+	// sheet holds (ECMA-376 Part 1, 18.5.1.2 table: its header row, and
+	// its first column when its style shows that column apart), which
+	// the page's Table tags as header cells.
+	Headers []Header
+}
+
+// Header is a range of cells that head the cells of their column, or of
+// their row when Row is set.
+type Header struct {
+	Cells Range
+	Row   bool
 }
 
 // Trace is one formula trace a cell records (ODF 1.3 Part 3, 9.3.3

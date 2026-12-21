@@ -60,6 +60,50 @@ func cellText(pg *typeset.Page, el *typeset.StructElem) string {
 	return sb.String()
 }
 
+// TestConvert_TableHeaders locks the header cells of a table the sheet
+// holds: its header row TH heading the columns, its first column below it
+// TH heading the rows when the table sets it apart, every other cell a
+// TD; a sheet without tables keeps TD alone.
+func TestConvert_TableHeaders(t *testing.T) {
+	rows := []Row{
+		{Index: 0, Cells: []Cell{textCell(0, "Region", nil), textCell(1, "Sales", nil)}},
+		{Index: 1, Cells: []Cell{textCell(0, "North", nil), textCell(1, "10", nil)}},
+		{Index: 2, Cells: []Cell{textCell(0, "South", nil), textCell(1, "20", nil)}},
+	}
+	type cell struct {
+		role  string
+		scope typeset.TableScope
+	}
+	for _, tc := range []struct {
+		name    string
+		headers []Header
+		want    [3][2]cell
+	}{
+		{"none", nil, [3][2]cell{{{"TD", 0}, {"TD", 0}}, {{"TD", 0}, {"TD", 0}}, {{"TD", 0}, {"TD", 0}}}},
+		{"header row", []Header{{Cells: Range{LastColumn: 1}}}, [3][2]cell{
+			{{"TH", typeset.ScopeColumn}, {"TH", typeset.ScopeColumn}}, {{"TD", 0}, {"TD", 0}}, {{"TD", 0}, {"TD", 0}}}},
+		{"first column", []Header{{Cells: Range{LastColumn: 1}}, {Cells: Range{FirstRow: 1, LastRow: 2}, Row: true}}, [3][2]cell{
+			{{"TH", typeset.ScopeColumn}, {"TH", typeset.ScopeColumn}}, {{"TH", typeset.ScopeRow}, {"TD", 0}}, {{"TH", typeset.ScopeRow}, {"TD", 0}}}},
+	} {
+		sh := &Sheet{Name: "S", Rows: rows, Headers: tc.headers}
+		out := convert(t, newDoc(sh), office.Options{})
+		if len(out.Structure.Kids) != 1 || out.Structure.Kids[0].Role != "Table" {
+			t.Fatalf("%s: structure %+v", tc.name, out.Structure.Kids)
+		}
+		tbl := out.Structure.Kids[0]
+		if len(tbl.Kids) != 3 {
+			t.Fatalf("%s: %d rows, want 3", tc.name, len(tbl.Kids))
+		}
+		for i, tr := range tbl.Kids {
+			for j, c := range tr.Kids {
+				if j < 2 && (c.Role != tc.want[i][j].role || c.Scope != tc.want[i][j].scope) {
+					t.Errorf("%s: cell %d, %d is %s scope %d, want %s %d", tc.name, i, j, c.Role, c.Scope, tc.want[i][j].role, tc.want[i][j].scope)
+				}
+			}
+		}
+	}
+}
+
 // TestConvert_TableIsRegular locks the structure of a printed page: a
 // Table of a TR for every printed row that holds content, holding a
 // cell for every printed column, a merge one cell with its spans, a run

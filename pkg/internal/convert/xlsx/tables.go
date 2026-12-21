@@ -73,6 +73,7 @@ func (w *sheetReader) tables(parts *ooxml.Element) error {
 				w.styleTable(ts, info)
 			}
 		}
+		w.tableHeaders(info)
 		if !info.header {
 			continue
 		}
@@ -91,6 +92,23 @@ func (w *sheetReader) tables(parts *ooxml.Element) error {
 		}
 	}
 	return nil
+}
+
+// tableHeaders records the cells that head the table of info: its header
+// row, heading the columns below it, and, when its style shows the first
+// column apart (18.5.1.5 tableStyleInfo showFirstColumn), that column
+// below the header row, heading the rows. A table without a header row
+// and without a first column heads nothing: its cells stay data cells.
+func (w *sheetReader) tableHeaders(info tableInfo) {
+	rg := info.area
+	first := rg.FirstRow
+	if info.header {
+		w.sh.Headers = append(w.sh.Headers, sheet.Header{Cells: sheet.Range{FirstRow: first, FirstColumn: rg.FirstColumn, LastRow: first, LastColumn: rg.LastColumn}})
+		first++
+	}
+	if info.firstCol && first <= rg.LastRow {
+		w.sh.Headers = append(w.sh.Headers, sheet.Header{Cells: sheet.Range{FirstRow: first, FirstColumn: rg.FirstColumn, LastRow: rg.LastRow, LastColumn: rg.FirstColumn}, Row: true})
+	}
 }
 
 // row returns the row at index row, added when the sheet lacks it.
