@@ -8,6 +8,7 @@ import (
 	"math"
 
 	"github.com/gotenberg/litho/pkg/internal/detmath"
+	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/limits"
 )
 
@@ -322,7 +323,13 @@ func (d *decoder) frame(b []byte, progressive bool) error {
 	}
 	for _, c := range d.comps {
 		if !d.checkOnly {
-			c.coeffs = make([]int16, c.bw*c.bh*64)
+			// The padded blocks of a frame the sample cap admits may pass
+			// a 32-bit int by the padding alone.
+			n, ok := intconv.Mul(c.bw, c.bh, 64)
+			if !ok {
+				return fmt.Errorf("%w: %dx%d blocks", ErrLimit, c.bw, c.bh)
+			}
+			c.coeffs = make([]int16, n)
 		}
 	}
 	return nil
@@ -469,7 +476,7 @@ func (d *decoder) scan(ctx context.Context, b []byte, dataStart int) (int, error
 		if d.dcOnly {
 			return d.dcOnlyBlock(r, s, bx, by, ah, al)
 		}
-		coef := s.c.coeffs[(by*s.c.bw+bx)*64 : (by*s.c.bw+bx+1)*64]
+		coef := s.c.coeffs[(by*s.c.bw+bx)*64 : (by*s.c.bw+bx+1)*64] // fits int: by < c.bh, bx < c.bw: index < bw*bh*64 = len(c.coeffs)
 		switch {
 		case !d.progressive:
 			return d.baseline(r, s, coef)
@@ -486,11 +493,11 @@ func (d *decoder) scan(ctx context.Context, b []byte, dataStart int) (int, error
 	}
 	// A scan of one component codes its blocks in raster order over the
 	// component's own blocks (T.81, A.2.2); an interleaved scan codes MCUs.
-	units, perRow := d.mcusX*d.mcusY, d.mcusX
+	units, perRow := d.mcusX*d.mcusY, d.mcusX // fits int: mcusX, mcusY <= 8192 (16-bit frame size / 8)
 	if ns == 1 {
 		c := sc[0].c
 		perRow = ceilDiv(c.width, 8)
-		units = perRow * ceilDiv(c.height, 8)
+		units = perRow * ceilDiv(c.height, 8) // fits int: component size <= 65535 a side: <= 8192 x 8192 blocks
 	}
 	for u := 0; u < units; u++ {
 		if d.restartInterval > 0 && u > 0 && u%d.restartInterval == 0 {
@@ -737,7 +744,7 @@ func (d *decoder) pixels(colorTransform int) []byte {
 	planes := make([][]byte, len(d.comps))
 	var block [64]byte
 	for ci, c := range d.comps {
-		plane := make([]byte, c.bw*8*c.bh*8)
+		plane := make([]byte, c.bw*8*c.bh*8) // fits int: c.bw*c.bh*64, which frame formed with intconv.Mul
 		stride := c.bw * 8
 		for by := range c.bh {
 			for bx := range c.bw {
@@ -751,7 +758,7 @@ func (d *decoder) pixels(colorTransform int) []byte {
 	}
 	n := len(d.comps)
 	transform := d.transform(colorTransform)
-	out := make([]byte, d.width*d.height*n)
+	out := make([]byte, d.width*d.height*n) // fits int: w*h <= maxSamples/n, checked in frame; maxSamples = 4*MaxImagePixels <= MaxInt
 	sample := make([]byte, n)
 	for y := range d.height {
 		for x := range d.width {

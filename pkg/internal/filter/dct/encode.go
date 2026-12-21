@@ -7,6 +7,7 @@ import (
 	"math"
 
 	"github.com/gotenberg/litho/pkg/internal/detmath"
+	"github.com/gotenberg/litho/pkg/internal/intconv"
 )
 
 // MaxDimension is the largest width or height [Encode] writes: the frame
@@ -247,7 +248,7 @@ func downsample(p []byte, width, height, f int) []byte {
 		return p
 	}
 	cw, ch := ceilDiv(width, f), ceilDiv(height, f)
-	out := make([]byte, cw*ch)
+	out := make([]byte, cw*ch) // fits int: cw*ch <= width*height <= len(samples), checked by checkEncode
 	for y := range ch {
 		for x := range cw {
 			sum, n := 0, 0
@@ -275,7 +276,11 @@ func (e *encoder) transform(ctx context.Context) error {
 	blocks := 0
 	for _, c := range e.comps {
 		div := fdctDivisors(&e.quant[c.table])
-		c.coeffs = make([]int16, c.bw*c.bh*64)
+		n, ok := intconv.Mul(c.bw, c.bh, 64)
+		if !ok {
+			return fmt.Errorf("%w: %dx%d blocks", ErrInvalidInput, c.bw, c.bh)
+		}
+		c.coeffs = make([]int16, n)
 		for by := range c.bh {
 			for bx := range c.bw {
 				if blocks++; blocks%ctxBlocks == 0 {
@@ -285,7 +290,7 @@ func (e *encoder) transform(ctx context.Context) error {
 				}
 				for y := range 8 {
 					sy := min(by*8+y, c.ch-1)
-					row := c.plane[sy*c.cw : (sy+1)*c.cw]
+					row := c.plane[sy*c.cw : (sy+1)*c.cw] // fits int: sy < c.ch: sy*cw < cw*ch = len(c.plane)
 					for x := range 8 {
 						in[y*8+x] = float64(row[min(bx*8+x, c.cw-1)]) - 128
 					}
