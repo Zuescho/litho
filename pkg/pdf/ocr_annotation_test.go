@@ -5,7 +5,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"image"
+	"sync"
 	"testing"
+
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 // scanWithFieldPDF builds a page of 200 by 200 points that a grey image of
@@ -59,5 +63,89 @@ func TestExtractText_AnnotationTextOverAScan(t *testing.T) {
 				t.Errorf("ExtractText = %q, %v; want %q, asking for OCR %v", text, err, tc.want, tc.ocr)
 			}
 		})
+	}
+}
+
+// inkOCR is an OCR engine that recognizes every image as "SCAN" and records
+// whether an image it was handed holds a black pixel, which the grey scan
+// alone does not.
+type inkOCR struct {
+	mu    sync.Mutex
+	black bool
+}
+
+func (o *inkOCR) Extract(img image.Image) (string, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	b := img.Bounds()
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			if r, g, bl, _ := img.At(x, y).RGBA(); r < 0x1000 && g < 0x1000 && bl < 0x1000 {
+				o.black = true
+				return "SCAN", nil
+			}
+		}
+	}
+	return "SCAN", nil
+}
+
+// TestExtractText_OCRReadsAScanUnderAField pins that the page's own content
+// decides whether a scan goes to the OCR engine: a widget showing text over
+// the scan does not keep it from the engine, and its text follows what the
+// engine reads. The page drawn for the engine leaves the widget out when its
+// text is asked for, so the engine does not read it a second time, and keeps
+// it otherwise.
+func TestExtractText_OCRReadsAScanUnderAField(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name        string
+		limits      models.Limits
+		annotations bool
+		want        string
+		black       bool
+	}{
+		{"the image, with annotation text", models.Limits{}, true, "SCAN\nAda", false},
+		{"the page drawn, with annotation text", models.Limits{MaxImagePixels: 1000}, true, "SCAN\nAda", false},
+		{"the page drawn, without annotation text", models.Limits{MaxImagePixels: 1000}, false, "SCAN", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			data := scanWithFieldPDF("[10 10 90 30]")
+			engine := &inkOCR{}
+			r, err := Open(ctx, bytes.NewReader(data), int64(len(data)), WithOCREngine(engine), WithLimits(tc.limits))
+			if err != nil {
+				t.Fatalf("Open: %v", err)
+			}
+			defer r.Close()
+			var opts []ExtractTextOption
+			if tc.annotations {
+				opts = append(opts, WithAnnotationText())
+			}
+			text, err := r.ExtractText(ctx, 1, opts...)
+			if err != nil || text != tc.want {
+				t.Fatalf("ExtractText = %q, %v; want %q", text, err, tc.want)
+			}
+			if engine.black != tc.black {
+				t.Errorf("the engine saw the widget's text: %v, want %v", engine.black, tc.black)
+			}
+		})
+	}
+}
+
+// TestExtractMarkdown_OCRReadsAScanUnderAField pins the same for Markdown: the
+// recognized text, then the widget's.
+func TestExtractMarkdown_OCRReadsAScanUnderAField(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	data := scanWithFieldPDF("[10 10 90 30]")
+	r, err := Open(ctx, bytes.NewReader(data), int64(len(data)), WithOCREngine(&inkOCR{}))
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer r.Close()
+	md, err := r.ExtractMarkdown(ctx, nil, WithAnnotationText())
+	if err != nil || md != "SCAN\n\nAda\n" {
+		t.Errorf("ExtractMarkdown = %q, %v; want the recognized text, then the widget's", md, err)
 	}
 }

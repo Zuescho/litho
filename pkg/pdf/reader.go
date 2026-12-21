@@ -111,6 +111,11 @@ func WithPassword(password string) OpenOption {
 // the lower resolution that fits MaxRenderPixels, as [Reader.RenderPage]
 // draws it. A page whose drawing leaves an image out fails with
 // [ErrOCRFailed].
+//
+// The page's own content decides whether it is a scan: text an annotation
+// shows over it, a filled form field for one, does not. With
+// [WithAnnotationText] that text follows what the engine reads, and the page
+// drawn for the engine leaves the annotations out, so none is read twice.
 func WithOCREngine(engine plugins.OCREngine) OpenOption {
 	return func(o *openOpts) {
 		o.ocr = engine
@@ -1009,6 +1014,11 @@ func WithClippedText() ExtractTextOption {
 // part of its content. [WithHiddenText] does not include them. An annotation
 // that is hidden or has no appearance stream contributes nothing; no
 // appearance is synthesized from its dictionary.
+//
+// Their text never stands in for the page's: a scanned page under a filled
+// field still goes to the [WithOCREngine] engine, and the field's text
+// follows what it reads. With no engine, such a page returns the
+// annotations' text.
 func WithAnnotationText() ExtractTextOption {
 	return func(o *extractTextOpts) {
 		o.includeAnnotations = true
@@ -1098,13 +1108,14 @@ func (r *Reader) extractText(ctx context.Context, pageNum int, parse pageOperati
 	}
 
 	machine, config := r.textExtraction(targetPage, o)
-	text, err := typography.ExtractText(ctx, r.doc, machine, targetPage, ops, config)
+	shown, err := typography.ExtractShownText(ctx, r.doc, machine, targetPage, ops, config)
 	if err != nil {
 		if errors.Is(err, typography.ErrFontNotFound) {
 			return "", fmt.Errorf("text extraction halted: %w", ErrFontMissing)
 		}
 		return "", err
 	}
+	text := shown.Text(ctx)
 
 	r.doc.Logger.Debug("text extracted",
 		slog.Int("page", pageNum),
@@ -1113,17 +1124,29 @@ func (r *Reader) extractText(ctx context.Context, pageNum int, parse pageOperati
 		slog.Bool("include_hidden", o.includeHidden),
 	)
 
-	// OCR triage: if no text was extracted, check whether the page looks
-	// like a scanned image and either hand off to the OCR engine or return
-	// the sentinel error.
-	if strings.TrimSpace(text) == "" {
+	// OCR triage: if the page's own content shows no text, check whether
+	// the page looks like a scanned image and either hand off to the OCR
+	// engine or return the sentinel error. The text annotations show over
+	// the scan follows what the engine reads, as it follows the page's
+	// content; with no engine, a page whose annotations show text returns
+	// that text.
+	if !showsOwnText(shown) {
 		pageW, pageH := mediaBoxDimensions(targetPage.MediaBox)
 		images := pdfimage.ExtractImages(ctx, r.doc, targetPage)
 		if heuristics.RequiresOCR(nil, images, pageW, pageH) {
 			if r.ocr != nil {
-				return r.runOCR(ctx, targetPage, images)
+				recognized, err := r.runOCR(ctx, targetPage, images, o.includeAnnotations)
+				if err != nil {
+					return "", err
+				}
+				if annotations := strings.TrimSpace(text); annotations != "" {
+					recognized = strings.TrimRight(recognized, "\n") + "\n" + annotations
+				}
+				return recognized, nil
 			}
-			return "", ErrRequiresOCR
+			if strings.TrimSpace(text) == "" {
+				return "", ErrRequiresOCR
+			}
 		}
 	}
 

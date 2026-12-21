@@ -37,8 +37,9 @@ import (
 // The options select the text as they do for [Reader.ExtractText].
 // [WithArtifacts] keeps the running headers, footers and page numbers, and
 // [WithAnnotationText] adds the text annotations show after the page's other
-// blocks. A page that shows no text and looks scanned contributes the text
-// the [WithOCREngine] engine reads, and nothing without one.
+// blocks. A page whose content shows no text and looks scanned contributes
+// the text the [WithOCREngine] engine reads, and nothing without one; the
+// text of its annotations follows it.
 //
 // Not supported: images themselves, colour and font styling beyond strong
 // and emphasized text, and footnotes as Markdown footnotes.
@@ -119,11 +120,11 @@ func (r *Reader) markdownPage(ctx context.Context, page *document.Page, num int,
 		}
 	}
 
-	if len(read.Shown.Elements) == 0 && r.ocr != nil {
+	if !showsOwnText(read.Shown) && r.ocr != nil {
 		pageW, pageH := mediaBoxDimensions(page.MediaBox)
 		images := pdfimage.ExtractImages(ctx, r.doc, page)
 		if heuristics.RequiresOCR(nil, images, pageW, pageH) {
-			read.Recognized, err = r.runOCR(ctx, page, images)
+			read.Recognized, err = r.runOCR(ctx, page, images, o.includeAnnotations)
 			if err != nil {
 				return markdown.Page{}, err
 			}

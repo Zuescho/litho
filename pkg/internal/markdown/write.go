@@ -436,7 +436,7 @@ func firstPage(n *node) int {
 // withLeftovers places, after the blocks of each page, the text of the page
 // no block holds: content the structure does not reach, such as a form
 // XObject's text in an untagged page or a tagged page's artifacts, and the
-// text recognized on a scanned page.
+// text recognized on a scanned page, before the text of its annotations.
 func (w *writer) withLeftovers(body []block) []block {
 	var out []block
 	next := 0
@@ -466,7 +466,7 @@ func (w *writer) leftovers(page int) []block {
 	}
 	text := w.pages[page].Recognized
 	if len(indices) > 0 {
-		text = w.pages[page].Shown.TextOf(w.ctx, indices)
+		text = strings.TrimRight(text+"\n"+w.pages[page].Shown.TextOf(w.ctx, indices), "\n")
 	}
 	var out []block
 	for line := range strings.SplitSeq(text, "\n") {

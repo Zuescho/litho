@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image"
 	"math"
+	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
@@ -12,6 +13,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/render/annot"
 	"github.com/gotenberg/litho/pkg/internal/render/page"
+	"github.com/gotenberg/litho/pkg/internal/typography"
 	"github.com/gotenberg/litho/pkg/models"
 )
 
@@ -26,7 +28,10 @@ const ocrDPI = 300
 // decoded. A page of several images, strips or tiles of one scan, or of an
 // image past the budget, hands over the page drawn whole at [ocrDPI] (see
 // [Reader.ocrRender]), every image placed by its transform and masked.
-func (r *Reader) runOCR(ctx context.Context, pg *document.Page, images []models.ImageMeta) (string, error) {
+// withoutAnnotations leaves the annotations out of that drawing: a caller that
+// reads their text from their appearances adds it to the result itself, and
+// the engine would read it a second time.
+func (r *Reader) runOCR(ctx context.Context, pg *document.Page, images []models.ImageMeta, withoutAnnotations bool) (string, error) {
 	bestArea := int64(0)
 	bestName := ""
 	for _, img := range images {
@@ -48,7 +53,7 @@ func (r *Reader) runOCR(ctx context.Context, pg *document.Page, images []models.
 		}
 		img = decoded
 	} else {
-		drawn, err := r.ocrRender(ctx, pg)
+		drawn, err := r.ocrRender(ctx, pg, withoutAnnotations)
 		if err != nil {
 			return "", fmt.Errorf("%w: %w", ErrOCRFailed, err)
 		}
@@ -68,7 +73,8 @@ func (r *Reader) runOCR(ctx context.Context, pg *document.Page, images []models.
 // [models.Limits.MaxImagePixels] is drawn from a reduced reading, as
 // [Reader.RenderPage] draws it. A page the drawing leaves an image out of
 // fails rather than hand the engine a page missing part of its text.
-func (r *Reader) ocrRender(ctx context.Context, pg *document.Page) (image.Image, error) {
+// withoutAnnotations draws the page without its annotations.
+func (r *Reader) ocrRender(ctx context.Context, pg *document.Page, withoutAnnotations bool) (image.Image, error) {
 	dpi := float64(ocrDPI)
 	budget := limits.WithDefaults(r.doc.Limits()).MaxRenderPixels
 	for {
@@ -84,11 +90,15 @@ func (r *Reader) ocrRender(ctx context.Context, pg *document.Page) (image.Image,
 		// under the budget and the loop ends in a step or two.
 		dpi *= math.Sqrt(float64(budget)/float64(px)) * 0.999
 	}
-	img, report, err := renderImage(ctx, r.doc, pg, models.RenderRGB, page.Options{
+	opts := page.Options{
 		DPI:         dpi,
 		Background:  [4]float32{1, 1, 1, 1},
 		Annotations: annot.View,
-	})
+	}
+	if withoutAnnotations {
+		opts.Omit = models.RenderAnnotations
+	}
+	img, report, err := renderImage(ctx, r.doc, pg, models.RenderRGB, opts)
 	if err != nil {
 		return nil, fmt.Errorf("drawing the page at %v dpi: %w", dpi, err)
 	}
@@ -96,4 +106,21 @@ func (r *Reader) ocrRender(ctx context.Context, pg *document.Page) (image.Image,
 		return nil, fmt.Errorf("drawing the page at %v dpi left %d part(s) out", dpi, n)
 	}
 	return img, nil
+}
+
+// showsOwnText reports whether the page's own content drew a glyph with text
+// among the glyphs shown keeps: a glyph an annotation's appearance drew
+// ([typography.OriginUnattributable] in its PageOps) does not count. Whether a
+// page is a scan that needs OCR is a question about its content; the text a
+// widget shows over it does not answer it.
+func showsOwnText(shown typography.ShownText) bool {
+	for i, el := range shown.Elements {
+		if i < len(shown.PageOps) && shown.PageOps[i] == typography.OriginUnattributable {
+			continue
+		}
+		if strings.TrimSpace(el.Text) != "" {
+			return true
+		}
+	}
+	return false
 }
