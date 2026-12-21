@@ -1,0 +1,199 @@
+package mutations
+
+import (
+	"context"
+	"math"
+	"strings"
+	"testing"
+
+	"github.com/gotenberg/litho/pkg/internal/core/ast"
+	"github.com/gotenberg/litho/pkg/internal/graphics/content"
+)
+
+// drawnRun is one string a generated appearance shows: the font size, the
+// origin of the text in the form's space, and the string's bytes.
+type drawnRun struct {
+	size, x, y float64
+	text       string
+}
+
+// drawnRuns reads the strings appearance shows, following Tf, Td and Tm.
+func drawnRuns(t *testing.T, appearance string) []drawnRun {
+	t.Helper()
+	ops, err := content.ParseStreamData(context.Background(), []byte(appearance))
+	if err != nil {
+		t.Fatalf("parsing the appearance %q: %v", appearance, err)
+	}
+	var (
+		runs       []drawnRun
+		size, x, y float64
+	)
+	num := func(o ast.PdfObject) float64 {
+		switch v := o.(type) {
+		case ast.PdfInt:
+			return float64(v)
+		case ast.PdfReal:
+			return float64(v)
+		}
+		return 0
+	}
+	for _, op := range ops {
+		switch op.Operator {
+		case "BT":
+			x, y = 0, 0
+		case "Tf":
+			if len(op.Operands) == 2 {
+				size = num(op.Operands[1])
+			}
+		case "Td":
+			if len(op.Operands) == 2 {
+				x += num(op.Operands[0])
+				y += num(op.Operands[1])
+			}
+		case "Tm":
+			if len(op.Operands) == 6 {
+				x, y = num(op.Operands[4]), num(op.Operands[5])
+			}
+		case "Tj":
+			if len(op.Operands) == 1 {
+				s, _ := op.Operands[0].(ast.PdfString)
+				runs = append(runs, drawnRun{size: size, x: x, y: y, text: string(s)})
+			}
+		}
+	}
+	return runs
+}
+
+// generatedFor flattens a document holding widget and returns the one
+// appearance the flatten drew for it.
+func generatedFor(t *testing.T, widget string) string {
+	t.Helper()
+	ctx, doc, alloc := flattenDoc(t, widget)
+	if err := FlattenForm(ctx, alloc, doc); err != nil {
+		t.Fatalf("FlattenForm: %v", err)
+	}
+	_, drawn := flattenedPage(t, alloc)
+	if len(drawn) != 1 {
+		t.Fatalf("the flatten drew %d appearances, want 1", len(drawn))
+	}
+	return drawn[0]
+}
+
+// near reports whether got lies within tol of want.
+func near(got, want, tol float64) bool { return math.Abs(got-want) <= tol }
+
+// TestGeneratedTextIsLaidOutAsAcrobatLaysItOut pins the layout of a drawn
+// text value against appearances Acrobat wrote for the same field and value:
+// a baseline centred on the line of the font's bounding box, the value
+// aligned by /Q, one character a cell in a comb field, lines wrapped and set
+// from the top in a multiline one, and an auto size fitted to the box.
+//
+// # Corpus evidence
+//
+//   - pdfjs bug1844576.pdf, issue16473.pdf, widget_hidden_print.pdf and 27
+//     other Acrobat-written text fields of 150 × 22 points under /Helv 12 Tf:
+//     the value starts at 2 6.548.
+//   - pdfjs bug1811510.pdf: "5,25" in a 52.352-point field of /Q 1 starts at
+//     x 14.5.
+//   - pdfjs annotation-tx3.pdf: a multiline field 733.621 high sets its first
+//     line at 717.749 and the next 13.872 below.
+//   - pdfjs pr12828.pdf: "Hello World" in a field 37.446 high under 0 Tf is
+//     drawn at 26.267 points, its baseline at 8.978.
+func TestGeneratedTextIsLaidOutAsAcrobatLaysItOut(t *testing.T) {
+	t.Parallel()
+
+	helloWidth := 5.167 // "Hello World" in Helvetica, in ems
+	for _, tc := range []struct {
+		name   string
+		widget string
+		want   []drawnRun
+		tol    float64
+	}{
+		{"single line", "<< /Type /Annot /Subtype /Widget /FT /Tx /T (t) /V (Hello World) /DA (/Helv 12 Tf 0 g) /Rect [0 0 150 22] >>",
+			[]drawnRun{{12, 2, 6.548, "Hello World"}}, 0.02},
+		{"centred", "<< /Type /Annot /Subtype /Widget /FT /Tx /T (t) /V (5,25) /Q 1 /DA (/Helv 12 Tf 0 g) /Rect [0 0 52.352 17.914] >>",
+			[]drawnRun{{12, 14.5, 4.505, "5,25"}}, 0.03},
+		{"right", "<< /Type /Annot /Subtype /Widget /FT /Tx /T (t) /V (Hello World) /Q 2 /DA (/Helv 12 Tf 0 g) /Rect [0 0 150 22] >>",
+			[]drawnRun{{12, 150 - 2 - helloWidth*12, 6.548, "Hello World"}}, 0.02},
+		{"comb", "<< /Type /Annot /Subtype /Widget /FT /Tx /T (t) /V (00) /Ff 16777216 /MaxLen 9 /DA (/Helv 12 Tf 0 g) /Rect [0 0 134.051 14] >>",
+			[]drawnRun{{12, (134.051/9 - 6.672) / 2, 2.548, "0"}, {12, 134.051/9 + (134.051/9-6.672)/2, 2.548, "0"}}, 0.02},
+		{"multiline", "<< /Type /Annot /Subtype /Widget /FT /Tx /T (t) /V (tx annotation\rLine2) /Ff 4096 /DA (/Helv 12 Tf 0 g) /Rect [0 0 299.928 733.621] >>",
+			[]drawnRun{{12, 2, 717.749, "tx annotation"}, {12, 2, 703.877, "Line2"}}, 0.02},
+		{"auto size", "<< /Type /Annot /Subtype /Widget /FT /Tx /T (t) /V (Hello World) /DA (/Helv 0 Tf 0 g) /Rect [0 0 290.269 37.446] >>",
+			[]drawnRun{{26.267, 2, 8.978, "Hello World"}}, 0.05},
+		{"auto size fits the width", "<< /Type /Annot /Subtype /Widget /FT /Tx /T (t) /V (Hello World) /DA (/Helv 0 Tf 0 g) /Rect [0 0 64 37.446] >>",
+			[]drawnRun{{60 / helloWidth, 2, 18.723 - 0.371*60/helloWidth, "Hello World"}}, 0.05},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			runs := drawnRuns(t, generatedFor(t, tc.widget))
+			if len(runs) != len(tc.want) {
+				t.Fatalf("drew %+v, want %+v", runs, tc.want)
+			}
+			for i, w := range tc.want {
+				g := runs[i]
+				if g.text != w.text || !near(g.size, w.size, tc.tol) || !near(g.x, w.x, tc.tol) || !near(g.y, w.y, tc.tol) {
+					t.Errorf("run %d is %+v, want %+v within %v", i, g, w, tc.tol)
+				}
+			}
+		})
+	}
+}
+
+// TestGeneratedMultilineWrapsAndShrinks pins a multiline value: wrapped at
+// the box's width less the padding, and, under an auto size, drawn at 12
+// points shrunk until every line fits the box.
+func TestGeneratedMultilineWrapsAndShrinks(t *testing.T) {
+	t.Parallel()
+
+	runs := drawnRuns(t, generatedFor(t,
+		"<< /Type /Annot /Subtype /Widget /FT /Tx /T (t) /V (one two three four five six seven eight) /Ff 4096 /DA (/Helv 0 Tf 0 g) /Rect [0 0 80 40] >>"))
+	if len(runs) < 2 {
+		t.Fatalf("drew %+v, want the value wrapped", runs)
+	}
+	size := runs[0].size
+	if size >= 12 || size < 4 {
+		t.Errorf("the auto size is %v, want 12 shrunk to fit", size)
+	}
+	lineHeight := 1.156 * size
+	var joined []string
+	for i, r := range runs {
+		if r.x != 2 {
+			t.Errorf("line %d starts at %v, want 2", i, r.x)
+		}
+		if width := measureHelvetica(r.text) * size; width > 80-4+0.01 {
+			t.Errorf("line %d, %q, is %v wide, past the box", i, r.text, width)
+		}
+		joined = append(joined, r.text)
+	}
+	if last := runs[len(runs)-1].y - 0.207*size; last < 2-0.01 {
+		t.Errorf("the last line's descent reaches %v, below the box", last)
+	}
+	if got := runs[0].y; !near(got, 40-2-lineHeight, 0.01) {
+		t.Errorf("the first line sits at %v, want %v", got, 40-2-lineHeight)
+	}
+	if strings.Join(joined, " ") != "one two three four five six seven eight" {
+		t.Errorf("the lines read %q", joined)
+	}
+}
+
+// measureHelvetica returns the width of s in Helvetica, in ems.
+func measureHelvetica(s string) float64 {
+	widths := map[rune]float64{' ': 278, 'e': 556, 'f': 278, 'g': 556, 'h': 556, 'i': 222, 'n': 556, 'o': 556, 'r': 333, 's': 500, 't': 278, 'u': 556, 'v': 500, 'w': 722}
+	total := 0.0
+	for _, r := range s {
+		total += widths[r]
+	}
+	return total / 1000
+}
+
+// TestGeneratedTextTakesTheDAColour pins that the value is drawn in the
+// colour /DA sets.
+func TestGeneratedTextTakesTheDAColour(t *testing.T) {
+	t.Parallel()
+
+	drawn := generatedFor(t, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (t) /V (red) /DA (/Helv 9 Tf 1 0 0 rg) /Rect [0 0 150 22] >>")
+	if i, j := strings.Index(drawn, "1 0 0 rg"), strings.Index(drawn, "(red) Tj"); i < 0 || j < i {
+		t.Errorf("the value is not drawn in the /DA colour: %q", drawn)
+	}
+}

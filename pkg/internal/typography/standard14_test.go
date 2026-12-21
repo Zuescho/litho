@@ -28,3 +28,26 @@ func TestStandard14Width(t *testing.T) {
 		t.Errorf("IsStandard14 misreads the alternative names")
 	}
 }
+
+// TestStandard14LineMetrics pins the line a form field's value is laid out
+// in: the FontBBox height and the AFM Descender, or the FontBBox bottom for
+// the two fonts whose AFM states no Descender.
+func TestStandard14LineMetrics(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		font            string
+		height, descent float64
+		ok              bool
+	}{
+		{"Helvetica", 1156, 207, true},
+		{"Arial", 1156, 207, true},
+		{"Times-Roman", 1116, 217, true},
+		{"ZapfDingbats", 963, 143, true},
+		{"Verdana", 0, 0, false},
+	} {
+		height, descent, ok := Standard14LineMetrics(tc.font)
+		if height != tc.height || descent != tc.descent || ok != tc.ok {
+			t.Errorf("Standard14LineMetrics(%q) = %v, %v, %v, want %v, %v, %v", tc.font, height, descent, ok, tc.height, tc.descent, tc.ok)
+		}
+	}
+}

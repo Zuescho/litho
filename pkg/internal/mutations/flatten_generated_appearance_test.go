@@ -329,7 +329,7 @@ func TestTextFieldAppearanceSpellsTheFontName(t *testing.T) {
 	catalog := ast.PdfDict{"AcroForm": ast.PdfDict{"DR": ast.PdfDict{"Font": ast.PdfDict{"Helv Bold": font}}}}
 	annot := ast.PdfDict{"DA": ast.PdfString("/Helv#20Bold 9 Tf 0 g")}
 
-	stream, ok, err := textFieldAppearance(ctx, doc, alloc, catalog, annot, nil, newTextFonts(nil), "", "Ada", 120, 20)
+	stream, ok, err := textFieldAppearance(ctx, doc, alloc, catalog, annot, nil, newTextFonts(nil), widgetBox{}, "Ada", 120, 20)
 	if err != nil || !ok {
 		t.Fatal("no appearance was generated")
 	}
@@ -369,7 +369,7 @@ func TestTextFieldAppearanceRefusesANullFontName(t *testing.T) {
 	catalog := ast.PdfDict{"AcroForm": ast.PdfDict{"DR": ast.PdfDict{"Font": ast.PdfDict{"F\x001": font}}}}
 	annot := ast.PdfDict{"DA": ast.PdfString("/F#001 9 Tf 0 g")}
 
-	if _, ok, err := textFieldAppearance(ctx, doc, alloc, catalog, annot, nil, newTextFonts(nil), "", "Ada", 120, 20); ok || err == nil {
+	if _, ok, err := textFieldAppearance(ctx, doc, alloc, catalog, annot, nil, newTextFonts(nil), widgetBox{}, "Ada", 120, 20); ok || err == nil {
 		t.Error("an appearance was generated through a font name holding NUL")
 	}
 }

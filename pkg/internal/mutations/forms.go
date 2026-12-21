@@ -1312,18 +1312,13 @@ func fieldHoldsText(ctx context.Context, doc *document.Document, alloc *writer.O
 	return ok && len(document.DecodePdfString(text)) > 0
 }
 
-// Sizing for a generated field appearance. None of these are spec values: ISO
-// 32000-1, 12.7.3.3 leaves an auto-sized field's size to the viewer, so these
-// are the proportions that keep one line legible inside a widget's box.
+// Sizing for a generated check mark. None of these are spec values: ISO
+// 32000-1, 12.7.3.3 leaves the appearance to the viewer, so these are the
+// proportions that keep the tick legible inside a widget's box.
 const (
-	autoFontSizeRatio      = 0.66
-	autoFontSizeMax        = 12.0
-	autoFontSizeMin        = 4.0
-	baselineDescenderRatio = 0.25
-	textInsetX             = 2.0
-	checkMarkInset         = 0.25
-	checkMarkStroke        = 0.12
-	fallbackFontName       = "LithoHelv"
+	checkMarkInset   = 0.25
+	checkMarkStroke  = 0.12
+	fallbackFontName = "LithoHelv"
 )
 
 // maxFieldAncestorDepth bounds the walk up a field's /Parent chain. This is an
@@ -1530,7 +1525,7 @@ func generatedAppearance(
 	// The background and border /MK states are painted under the value, as
 	// a viewer paints them when it builds the appearance (ISO 32000-1,
 	// 12.5.6.19, Table 189).
-	boxOps := appearanceCharacteristicsOps(ctx, doc, annotDict, width, height)
+	boxOps, borderWidth := appearanceCharacteristicsOps(ctx, doc, annotDict, width, height)
 
 	fieldType, value := inheritedFieldTypeAndValue(ctx, doc, alloc, annotDict)
 	switch fieldType {
@@ -1562,7 +1557,7 @@ func generatedAppearance(
 			// 26.11.0 draws it.
 			text = strings.Repeat("*", utf8.RuneCountInString(text))
 		}
-		return textFieldAppearance(ctx, doc, alloc, catalogDict, annotDict, inheritedDA, fonts, boxOps, text, width, height)
+		return textFieldAppearance(ctx, doc, alloc, catalogDict, annotDict, inheritedDA, fonts, widgetBox{ops: boxOps, border: borderWidth}, text, width, height)
 	case "Btn":
 		state := ""
 		if n, ok := buttonShownState(ctx, doc, alloc, annotDict, value).(ast.PdfName); ok {
@@ -1587,12 +1582,13 @@ func generatedAppearance(
 // 32000-1, 12.5.6.19, Table 189): the /BG colour fills the box, and the /BC
 // colour strokes its edge at the /BS /W width (12.5.4, Table 166), 1 by
 // default. An empty array is transparent. It returns "" when /MK paints
-// neither.
-func appearanceCharacteristicsOps(ctx context.Context, doc *document.Document, annotDict ast.PdfDict, width, height float64) string {
+// neither, and the width of the border it strokes, 0 for none.
+func appearanceCharacteristicsOps(ctx context.Context, doc *document.Document, annotDict ast.PdfDict, width, height float64) (string, float64) {
 	mk, err := document.ResolveDict(ctx, doc, annotDict["MK"])
 	if err != nil || mk == nil {
-		return ""
+		return "", 0
 	}
+	stroked := 0.0
 	var ops strings.Builder
 	if fill, ok := colourOperator(ctx, doc, mk["BG"], false); ok {
 		fmt.Fprintf(&ops, "q\n%s\n0 0 %s %s re\nf\nQ\n", fill, formatFloat(width), formatFloat(height))
@@ -1607,12 +1603,13 @@ func appearanceCharacteristicsOps(ctx context.Context, doc *document.Document, a
 			}
 		}
 		if lineWidth > 0 {
+			stroked = lineWidth
 			inset := lineWidth / 2
 			fmt.Fprintf(&ops, "q\n%s\n%s w\n%s %s %s %s re\nS\nQ\n", stroke, formatFloat(lineWidth),
 				formatFloat(inset), formatFloat(inset), formatFloat(width-lineWidth), formatFloat(height-lineWidth))
 		}
 	}
-	return ops.String()
+	return ops.String(), stroked
 }
 
 // colourOperator returns the operator that sets a colour an /MK array
@@ -1725,7 +1722,15 @@ func inheritedFieldTypeAndValue(ctx context.Context, doc *document.Document, all
 	return fieldType, value
 }
 
-// textFieldAppearance draws a single line of text inside the widget's box.
+// widgetBox is what a widget's /MK paints under its value: the content
+// that paints it and the width of the border it strokes, 0 for none.
+type widgetBox struct {
+	ops    string
+	border float64
+}
+
+// textFieldAppearance draws text, the value of a text or choice field, inside
+// the widget's box as [layoutFieldText] lays it out, over the box /MK paints.
 //
 // # Corpus evidence
 //
@@ -1738,81 +1743,52 @@ func textFieldAppearance(
 	annotDict ast.PdfDict,
 	inheritedDA ast.PdfObject,
 	fonts *textFonts,
-	boxOps string,
+	box widgetBox,
 	text string,
 	width, height float64,
 ) (ast.PdfStream, bool, error) {
 	fontName, size, colourOps := parseDefaultAppearance(widgetDefaultAppearance(ctx, doc, alloc, annotDict, inheritedDA))
-	if size <= 0 {
-		// An auto-sized field (0 Tf) leaves the size to the viewer. Fit the line
-		// to the box, which is what a viewer does, and keep it readable.
-		size = height * autoFontSizeRatio
-		if size > autoFontSizeMax {
-			size = autoFontSizeMax
-		}
-	}
-	if size < autoFontSizeMin {
-		size = autoFontSizeMin
-	}
 	if colourOps == "" {
 		colourOps = "0 g"
 	}
-	// Sit the baseline so the line is vertically centred in the box, with a
-	// small left inset so the glyphs do not touch the border.
-	baseline := float64((height - size) / 2)
-	if baseline < 0 {
-		baseline = 0
-	}
-	baseline += float64(size * baselineDescenderRatio)
-
-	var (
-		fontOperand string
-		showText    string
-		fontRes     ast.PdfDict
-	)
 	// The /DA font draws through WinAnsiEncoding, so the value has to be
 	// expressible in it. A value that is not, such as a Cyrillic one, would
 	// otherwise reach a viewer as raw UTF-8 bytes decoded one by one through
 	// CP1252, i.e. mojibake: it is drawn with a program the fonts offer that
 	// covers it, embedded as a Type0 font, matched to the /DA font's family.
-	if encoded, ok := winAnsiEncode(text); ok {
-		res, resourceName, err := appearanceFont(ctx, doc, alloc, catalogDict, fontName, fonts)
-		if err != nil {
-			return ast.PdfStream{}, false, err
-		}
-		// The font name comes from the document's /DA, so it is spelled by the
-		// writer: written raw, a name holding white space, a delimiter or a "#"
-		// reads back as another name (ISO 32000-1, 7.3.5), and the Tf selects no
-		// font. One holding a NUL has no spelling at all, and the widget stays.
-		var operand bytes.Buffer
-		if _, err := writer.SerializeName(&operand, ast.PdfName(resourceName)); err != nil {
-			return ast.PdfStream{}, false, fmt.Errorf("the /DA names a font with no PDF spelling: %w", err)
-		}
-		fontOperand = operand.String()
-		showText = escapePdfString(encoded)
-		fontRes = ast.PdfDict{ast.PdfName(resourceName): res}
-	} else {
-		drawn, err := fonts.draw(ctx, alloc, doc, TextFontRequest{
-			StandardFont: standardFontOf(ctx, doc, alloc, catalogDict, fontName),
-			Text:         text,
-		})
-		if err != nil {
-			return ast.PdfStream{}, false, err
-		}
-		fontOperand = "/" + drawn.resName
-		showText = drawn.encoded
-		fontRes = ast.PdfDict{ast.PdfName(drawn.resName): drawn.ref}
-	}
-	body := fmt.Sprintf("%s/Tx BMC\nq\nBT\n%s\n%s %s Tf\n%s %s Td\n%s Tj\nET\nQ\nEMC\n",
-		boxOps,
-		colourOps,
-		fontOperand,
-		formatFloat(size),
-		formatFloat(textInsetX),
-		formatFloat(baseline),
-		showText,
+	var (
+		font *fieldFont
+		err  error
 	)
-	return formXObject(body, fontRes, width, height), true, nil
+	if _, ok := winAnsiEncode(text); ok {
+		res, resourceName, ferr := appearanceFont(ctx, doc, alloc, catalogDict, fontName, fonts)
+		if ferr != nil {
+			return ast.PdfStream{}, false, ferr
+		}
+		standard := ""
+		if resourceName == fallbackFontName {
+			standard = fieldTextHelvetica
+		}
+		// The font name comes from the document's /DA, so it is spelled by
+		// the writer: written raw, a name holding white space, a delimiter or
+		// a "#" reads back as another name (ISO 32000-1, 7.3.5), and the Tf
+		// selects no font. One holding a NUL has no spelling at all, and the
+		// widget stays.
+		font, err = winAnsiFieldFont(ctx, doc, alloc, fonts, res, resourceName, standard)
+	} else {
+		font, err = embeddedFieldFont(ctx, doc, alloc, fonts, standardFontOf(ctx, doc, alloc, catalogDict, fontName), text)
+	}
+	if err != nil {
+		return ast.PdfStream{}, false, err
+	}
+	fieldType, _ := inheritedFieldTypeAndValue(ctx, doc, alloc, annotDict)
+	layout := layoutBox(ctx, doc, alloc, catalogDict, annotDict, fieldType, width, height, box.border, size)
+	drawnSize, runs := layoutFieldText(text, font, layout)
+	body, err := fieldTextBody(box.ops, colourOps, font, layout, drawnSize, runs)
+	if err != nil {
+		return ast.PdfStream{}, false, err
+	}
+	return formXObject(body, font.res, width, height), true, nil
 }
 
 // widgetDefaultAppearance returns the /DA string the widget draws its value

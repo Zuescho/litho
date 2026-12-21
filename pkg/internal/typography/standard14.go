@@ -95,6 +95,24 @@ func IsStandard14(baseFont string) bool {
 	return standard14Name(baseFont) != ""
 }
 
+// Standard14LineMetrics returns the vertical extent of a line of the standard
+// font baseFont names, read as [Standard14Width] reads it, in glyph space
+// units: height, the height of its FontBBox, and descent, how far its
+// Descender lies below the baseline, or the bottom of its FontBBox for a font
+// whose AFM file states no Descender (Symbol and ZapfDingbats). ok is false
+// for a name that is not a standard font.
+func Standard14LineMetrics(baseFont string) (height, descent float64, ok bool) {
+	d, ok := standard14Descriptors[standard14Name(baseFont)]
+	if !ok {
+		return 0, 0, false
+	}
+	bottom := d.bbox[1]
+	if d.vertical {
+		bottom = d.descender
+	}
+	return float64(d.bbox[3]) - float64(d.bbox[1]), -float64(bottom), true
+}
+
 // Standard14GlyphBounds returns the bounding box the Adobe Font Metrics give
 // glyph in the standard font baseFont names, as llx, lly, urx and ury in glyph
 // space units, and whether baseFont names one and that font carries the

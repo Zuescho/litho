@@ -56,6 +56,33 @@ type textFonts struct {
 	// standard is the standard Helvetica the edit's appearances fall back
 	// on ([appearanceFont]), written at its first use; zero before.
 	standard ast.PdfIndirectRef
+	// fontMetrics caches the /DR fonts read for their widths, by object
+	// number ([textFonts.metrics]).
+	fontMetrics map[int]*typography.Font
+}
+
+// metrics returns the font dict, reached as obj, read for its widths as text
+// extraction reads them, or nil when it does not read. An indirect font is
+// read once an edit.
+func (f *textFonts) metrics(ctx context.Context, doc *document.Document, obj ast.PdfObject, dict ast.PdfDict) *typography.Font {
+	ref, indirect := obj.(ast.PdfIndirectRef)
+	if indirect {
+		if font, ok := f.fontMetrics[ref.ObjectNum]; ok {
+			return font
+		}
+	}
+	font, err := typography.ResolveFont(ctx, doc, dict)
+	if err != nil {
+		doc.Logger.Debug("reading a form font for its widths", slog.Any("err", err))
+		font = nil
+	}
+	if indirect {
+		if f.fontMetrics == nil {
+			f.fontMetrics = make(map[int]*typography.Font)
+		}
+		f.fontMetrics[ref.ObjectNum] = font
+	}
+	return font
 }
 
 // standardFont returns the standard Helvetica of the edit, writing it at the
