@@ -4827,13 +4827,14 @@ func TestWriter_RebuiltSourceForcesFullRewrite(t *testing.T) {
 	}
 }
 
-// TestWriter_EncryptedSourceRewrittenDecrypted guards the encrypted-source
-// write path: this writer has no encryptor bound to a source's crypto
-// handler, so the previous incremental path appended plaintext strings and
-// streams into the encrypted file, which conforming readers decrypted into
-// garbage. An edit on an encrypted source must produce a full rewrite of
-// the decrypted object graph instead.
-func TestWriter_EncryptedSourceRewrittenDecrypted(t *testing.T) {
+// TestWriter_EncryptedSourceRewrittenUnderItsEncryption guards the
+// encrypted-source write path: the previous incremental path appended
+// plaintext strings and streams into the encrypted file, which conforming
+// readers decrypted into garbage. An edit on an encrypted source produces a
+// full rewrite of the object graph under the source's own handler, which
+// opens with the source's password, with the edit applied and the original
+// content intact.
+func TestWriter_EncryptedSourceRewrittenUnderItsEncryption(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 
@@ -4865,11 +4866,12 @@ func TestWriter_EncryptedSourceRewrittenDecrypted(t *testing.T) {
 		t.Fatalf("WriteTo (edit): %v", err)
 	}
 
-	// The output must be a decrypted rewrite: readable without a password,
-	// with the edit applied and the original content intact.
-	r3, err := Open(ctx, bytes.NewReader(out.Bytes()), int64(out.Len()))
+	if opensWithoutAPassword(t, out.Bytes()) {
+		t.Fatal("the output opens without the source's password")
+	}
+	r3, err := Open(ctx, bytes.NewReader(out.Bytes()), int64(out.Len()), WithPassword("user123"))
 	if err != nil {
-		t.Fatalf("output still requires a password or is corrupt: %v", err)
+		t.Fatalf("output does not open with the source's password: %v", err)
 	}
 	meta, err := r3.Metadata(ctx)
 	if err != nil {

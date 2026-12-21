@@ -259,6 +259,12 @@ type Reader struct {
 	// through earlier intermediate files (see [Reader.derivesFromEncrypted]).
 	// It is set once, before concurrent use begins.
 	encryptedOrigin bool
+	// originCrypto is the security handler of the encrypted document a
+	// [Pipeline] wrote r's intermediate file from in the clear, nil when there
+	// is none or when the file came from several documents: the encryption
+	// the pipeline's output keeps (see [Reader.keptEncryption]). It is set
+	// once, before concurrent use begins.
+	originCrypto *crypto.Handler
 }
 
 // Close releases any resources held by the [Reader]. When the Reader
@@ -773,7 +779,19 @@ func (r *Reader) fork() *Reader {
 		// intermediate still derives from an encrypted source, and
 		// [Writer.Sign] must refuse it as it refuses the Reader.
 		encryptedOrigin: r.encryptedOrigin,
+		originCrypto:    r.originCrypto,
 	}
+}
+
+// keptEncryption returns the security handler an output written from r's
+// document alone keeps: its own when the document is encrypted, the one of
+// the encrypted document a [Pipeline] wrote it from otherwise, nil when there
+// is none.
+func (r *Reader) keptEncryption() *crypto.Handler {
+	if r.doc.IsEncrypted {
+		return r.doc.Crypto
+	}
+	return r.originCrypto
 }
 
 // reopenFile opens path, a file litho wrote from r's document, with the

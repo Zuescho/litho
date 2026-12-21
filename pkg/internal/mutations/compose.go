@@ -158,5 +158,5 @@ func Compose(ctx context.Context, cfg ComposeConfig, dst io.Writer) error {
 		version = "1.4"
 	}
 	trailer := ast.PdfDict{"Root": catalogRef}
-	return finishRewrite(ctx, dst, cfg.Sources[0].Doc, alloc, trailer, version, cfg.XRefStream, cfg.Compact, cfg.Encrypt, "composed output")
+	return finishRewrite(ctx, dst, cfg.Sources[0].Doc, alloc, trailer, version, cfg.XRefStream, cfg.Compact, newEncryption(cfg.Encrypt), "composed output")
 }

@@ -328,6 +328,19 @@ var (
 	// is written to the destination when it is returned.
 	ErrSignaturesDropped = errors.New("the output would drop the signatures of the input")
 
+	// ErrEncryptionDropped is returned by [Merge], [Compose] and
+	// [Pipeline.MergePipelines] when a source is encrypted and neither
+	// [WithEncryption] nor [WithEncryptionRemoval] says what the output takes.
+	//
+	// An output written from one encrypted source keeps its encryption (see
+	// [Writer.WriteTo]). One written from several cannot keep each source's
+	// key, and writing it in the clear would drop the protection a source
+	// carries without the caller asking. A [Pipeline] stage that merges a
+	// document a Split or an edit of an encrypted document produced counts
+	// that document as encrypted. Nothing is written to the destination when
+	// it is returned.
+	ErrEncryptionDropped = errors.New("the output would drop the encryption of an input")
+
 	// ErrSignatureFieldUnavailable is returned by [Writer.WriteTo] when the
 	// field [WithSignatureField] names cannot take the signature. Nothing is
 	// written.
@@ -1189,6 +1202,7 @@ var invalidInputErrors = []error{
 	ErrInvalidStampPosition,
 	ErrSignFullRewriteIncompatible,
 	ErrSignaturesDropped,
+	ErrEncryptionDropped,
 	ErrSignatureFieldUnavailable,
 	ErrSignatureFieldLocked,
 	ErrSeedValueUnmet,

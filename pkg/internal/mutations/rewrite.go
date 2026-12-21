@@ -10,6 +10,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/core/writer"
+	"github.com/gotenberg/litho/pkg/internal/crypto"
 	"github.com/gotenberg/litho/pkg/internal/fontsubset"
 	"github.com/gotenberg/litho/pkg/models"
 )
@@ -76,9 +77,22 @@ func (c CompactOptions) passes(doc *document.Document) writer.CompactConfig {
 // the three write paths, [FullRewrite], [Split] and [Merge], share it so that
 // they cannot drift. doc is the document the fonts and images are read under,
 // and what names the output in an error.
-func finishRewrite(ctx context.Context, dst io.Writer, doc *document.Document, alloc *writer.ObjAllocator, trailer ast.PdfDict, version string, xrefStream bool, compact CompactOptions, encryptCfg *models.EncryptConfig, what string) error {
+func finishRewrite(ctx context.Context, dst io.Writer, doc *document.Document, alloc *writer.ObjAllocator, trailer ast.PdfDict, version string, xrefStream bool, compact CompactOptions, enc *Encryption, what string) error {
 	if compact.Log != nil {
 		*compact.Log = models.CompactionReport{}
+	}
+	// A kept encryption that cannot be written as the source has it fails
+	// before any pass runs.
+	var kept *crypto.Encryptor
+	var keptDict ast.PdfDict
+	if enc != nil && enc.Config == nil && enc.Keep != nil {
+		var err error
+		if kept, keptDict, err = crypto.KeepEncryptor(enc.Keep); err != nil {
+			return fmt.Errorf("keeping the source's encryption: %w", err)
+		}
+		if compact.PackObjectStreams && kept.StringsInTheClear() {
+			return fmt.Errorf("keeping the source's encryption: %w: object streams would hold strings its /StmF and /StrF encipher differently", crypto.ErrUnsupportedEncryption)
+		}
 	}
 	if err := compact.subsetFonts(ctx, doc, alloc, trailer); err != nil {
 		return err
@@ -91,8 +105,13 @@ func finishRewrite(ctx context.Context, dst io.Writer, doc *document.Document, a
 	// Last, after every allocation above, the object streams packing
 	// allocated included: see [applyEncryption] on why an object allocated
 	// after the sweep is written in the clear.
-	if encryptCfg != nil {
-		if err := applyEncryption(ctx, alloc, trailer, encryptCfg, version); err != nil {
+	switch {
+	case enc != nil && enc.Config != nil:
+		if err := applyEncryption(ctx, alloc, trailer, enc.Config, version); err != nil {
+			return fmt.Errorf("encrypting %s: %w", what, err)
+		}
+	case kept != nil:
+		if err := keepEncryption(ctx, alloc, trailer, kept, keptDict, enc.Keep.DocumentID()); err != nil {
 			return fmt.Errorf("encrypting %s: %w", what, err)
 		}
 	}
@@ -209,8 +228,9 @@ func (c CompactOptions) streamCompression(doc *document.Document) *writer.Stream
 
 // FullRewriteConfig holds the parameters for a full document rewrite.
 type FullRewriteConfig struct {
-	Doc             *document.Document
-	EncryptCfg      *models.EncryptConfig
+	Doc *document.Document
+	// Encryption encrypts the output, nil to write it in the clear.
+	Encryption      *Encryption
 	Decrypt         bool
 	Version         string
 	RequiredVersion string
@@ -380,7 +400,7 @@ func FullRewrite(ctx context.Context, dst io.Writer, cfg FullRewriteConfig) erro
 	// Decryption: the reader already decrypted all objects during resolution,
 	// and the copier copies the decrypted data. All that remains is to omit
 	// /Encrypt from the trailer, which the trailer built above never copies.
-	return finishRewrite(ctx, dst, doc, alloc, trailer, version, cfg.XRefStream, cfg.Compact, cfg.EncryptCfg, "rewrite output")
+	return finishRewrite(ctx, dst, doc, alloc, trailer, version, cfg.XRefStream, cfg.Compact, cfg.Encryption, "rewrite output")
 }
 
 // sourceVersion returns the version a rewrite of doc declares in its header

@@ -202,8 +202,8 @@
 //     [WithFullRewrite], [WithVersion], [WithXRefStream], [WithWriteLogger],
 //     [WithBookmarks], [WithPipelineTempDir], [WithPipelineConcurrency],
 //     [WithTempDir],
-//     [WithEncryption], [WithObjectStreams], [WithDedup],
-//     [WithImageRecompression], [WithStreamCompression], [WithFontSubsetting],
+//     [WithEncryption], [WithEncryptionRemoval], [WithObjectStreams],
+//     [WithDedup], [WithImageRecompression], [WithStreamCompression], [WithFontSubsetting],
 //     [WithImageQuality], [WithMaxImageDPI], [WithCompactionSkipped],
 //     [WithCompactionReport], [WithDroppedSignatures], [WithSignatureRemoval],
 //     [WithDefaultPageSize]. [NewWriter] takes them
@@ -288,9 +288,14 @@
 // serialization controls. The defaults suit most callers:
 // content-modifying operations escalate to a full rewrite on their own.
 //
-// [WithEncryption] is how an output becomes encrypted. No operation preserves
-// a source's encryption, so an edited document is written in the clear unless
-// this option asks otherwise. [WithObjectStreams], [WithDedup],
+// An edit of an encrypted document keeps its encryption: the output carries
+// the source's /Encrypt dictionary, passwords, permissions, file key and first
+// /ID string, and opens as the source does. [WithEncryption] replaces it with
+// a new one, and [WithEncryptionRemoval] or [Writer.RemoveEncryption] writes
+// the output in the clear. A PDF/A remediation always writes in the clear.
+// [Merge], [Compose] and [Pipeline.MergePipelines] cannot keep several keys
+// at once, so an encrypted source fails them with [ErrEncryptionDropped]
+// unless the caller gives one of those two options. [WithObjectStreams], [WithDedup],
 // [WithImageRecompression], [WithStreamCompression] and [WithFontSubsetting]
 // shrink a full rewrite, losslessly, and the first three decline on an
 // encrypted output. [WithImageQuality] and [WithMaxImageDPI] shrink it

@@ -75,19 +75,19 @@ func TestPipelineRefusesToSignAfterRestructuringAnEncryptedSource(t *testing.T) 
 		{
 			name: "a merge of a plaintext document into it",
 			build: func(enc, other *Reader, signer plugins.Signer) *Pipeline {
-				return NewPipeline().Open(enc).Merge([]*Reader{other}).Apply(sign(signer))
+				return NewPipeline().Open(enc).Merge([]*Reader{other}, WithEncryptionRemoval()).Apply(sign(signer))
 			},
 		},
 		{
 			name: "a merge of it into a plaintext document",
 			build: func(enc, other *Reader, signer plugins.Signer) *Pipeline {
-				return NewPipeline().Open(other).Merge([]*Reader{enc}).Apply(sign(signer))
+				return NewPipeline().Open(other).Merge([]*Reader{enc}, WithEncryptionRemoval()).Apply(sign(signer))
 			},
 		},
 		{
 			name: "a split, then a merge of a plaintext document",
 			build: func(enc, other *Reader, signer plugins.Signer) *Pipeline {
-				return NewPipeline().Open(enc).Split([]int{1}).Merge([]*Reader{other}).Apply(sign(signer))
+				return NewPipeline().Open(enc).Split([]int{1}).Merge([]*Reader{other}, WithEncryptionRemoval()).Apply(sign(signer))
 			},
 		},
 		{

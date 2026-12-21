@@ -185,6 +185,7 @@ var readerForkFields = map[string]string{
 	"schPhase":        "copied",
 	"lenient":         "copied",
 	"encryptedOrigin": "copied",
+	"originCrypto":    "copied",
 }
 
 // TestReaderForkDecidesEveryField pins that [readerForkFields] names every

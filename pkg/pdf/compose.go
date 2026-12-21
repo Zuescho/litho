@@ -76,13 +76,15 @@ type Placement struct {
 // Compose honours [WithVersion], [WithXRefStream], [WithObjectStreams],
 // [WithDedup], [WithImageRecompression], [WithStreamCompression],
 // [WithFontSubsetting], [WithImageQuality], [WithMaxImageDPI],
-// [WithEncryption], [WithWriteLogger], [WithDroppedSignatures] and
+// [WithEncryption], [WithEncryptionRemoval], [WithWriteLogger],
+// [WithDroppedSignatures] and
 // [WithCompactionSkipped]. The output declares at least the highest version
 // of its sources. [WithBookmarks] and [WithDefaultPageSize] do not apply:
 // the output has no outline, and every page has a media box. A
 // [WithDefaultPageSize] out of range still fails with [ErrInvalidPageSize].
-// The output is written in the clear unless [WithEncryption] is passed, even
-// when a source is encrypted.
+// A source that is encrypted makes Compose return [ErrEncryptionDropped], as
+// it makes [Merge] return it, unless [WithEncryption] or
+// [WithEncryptionRemoval] says what the output takes.
 //
 // Identical sources, placements and options write identical bytes, unless
 // the output is encrypted.
@@ -161,6 +163,9 @@ func Compose(ctx context.Context, width, height float64, placements []Placement,
 		if pl.Scale == 0 {
 			internal[i].Scale = 1
 		}
+	}
+	if err := cfg.refuseDroppingEncryption("Compose", forks); err != nil {
+		return err
 	}
 	if cfg.logger != nil {
 		forks[0].doc.Logger = cfg.logger
@@ -324,7 +329,7 @@ func (s *composeStage) apply(ctx context.Context, ex *executor) error {
 	// pipeline does not own that Reader.
 	ex.cur = sources[0]
 	ex.curOwned = false
-	if err := ex.reopenAsCurrent(ctx, f, sources); err != nil {
+	if err := ex.reopenAsCurrent(ctx, f, sources, nil); err != nil {
 		return err
 	}
 	var size int64

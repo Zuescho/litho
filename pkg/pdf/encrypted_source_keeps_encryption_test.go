@@ -1,7 +1,9 @@
 package pdf
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/models"
@@ -10,11 +12,12 @@ import (
 // encryptedPassword is the user password of the encrypted fixtures below.
 const encryptedPassword = "s3cret"
 
-// TestWriter_AnEditOnAnEncryptedSourceWritesAPlaintextOutput pins the
-// default for every edit of a Writer over a source opened with its password:
-// with no [Writer.Encrypt] and no [WithEncryption], the output opens without
-// a password. The Reader decrypts every object it resolves, and the Writer
-// encrypts only when asked.
+// TestWriter_AnEditOnAnEncryptedSourceKeepsItsEncryption pins the default
+// for every edit of a Writer over a source opened with its password: with no
+// [Writer.Encrypt], [Writer.RemoveEncryption], [WithEncryption] or
+// [WithEncryptionRemoval], the output is encrypted as the source is, under
+// the same parameters and file key, and opens with the source's password
+// alone. A PDF/A remediation writes in the clear, as its profile requires.
 //
 // GenerateBookmarks runs with SkipHeaderFooter, PreferStructureTree and
 // DetectNumbering set, the choices the removed command made for its callers;
@@ -27,7 +30,7 @@ const encryptedPassword = "s3cret"
 // FlattenTransparency runs on a page it flattens. On an opaque document it
 // queues no edit, and a Writer with no edit copies its source, encryption
 // included; the removed command passed [WithFullRewrite] to rewrite it.
-func TestWriter_AnEditOnAnEncryptedSourceWritesAPlaintextOutput(t *testing.T) {
+func TestWriter_AnEditOnAnEncryptedSourceKeepsItsEncryption(t *testing.T) {
 	t.Parallel()
 
 	doc := encryptBytes(t, threePagePDF(), encryptedPassword)
@@ -106,68 +109,122 @@ func TestWriter_AnEditOnAnEncryptedSourceWritesAPlaintextOutput(t *testing.T) {
 			if err := tc.edit(t.Context(), t, w); err != nil {
 				t.Fatalf("%s: %v", tc.name, err)
 			}
-			if !opensWithoutAPassword(t, writeAll(t, w)) {
-				t.Errorf("the output of %s needs a password, though no encryption was asked", tc.name)
+			out := writeAll(t, w)
+			if tc.name == "RemediatePDFA" {
+				if !opensWithoutAPassword(t, out) {
+					t.Errorf("the PDF/A output needs a password")
+				}
+				return
 			}
+			assertKeepsEncryption(t, tc.src, out, encryptedPassword)
 		})
 	}
 }
 
-// TestPipeline_APageOperationOnAnEncryptedSourceWritesAPlaintextOutput is the
-// pipeline half of [TestWriter_AnEditOnAnEncryptedSourceWritesAPlaintextOutput]:
-// a page operation on an encrypted document, or one that copies pages from an
-// encrypted source into a plain one, writes an output that opens without a
-// password when no stage asks for encryption.
-func TestPipeline_APageOperationOnAnEncryptedSourceWritesAPlaintextOutput(t *testing.T) {
+// TestPipeline_APageOperationOnAnEncryptedSourceKeepsItsEncryption is the
+// pipeline half of [TestWriter_AnEditOnAnEncryptedSourceKeepsItsEncryption]:
+// a page operation on one encrypted document keeps its encryption across the
+// intermediate files, written in the clear. A merge with an encrypted source
+// is refused unless the caller says what the output takes, and pages copied
+// from an encrypted source into a plain document stay in the clear.
+func TestPipeline_APageOperationOnAnEncryptedSourceKeepsItsEncryption(t *testing.T) {
 	t.Parallel()
 
 	enc := encryptBytes(t, threePagePDF(), encryptedPassword)
 	for _, tc := range []struct {
 		name  string
 		build func(t *testing.T, encrypted, plain *Reader) *Pipeline
+		opts  []WriteOption
+		// kept is true for an output encrypted as the source, false for one
+		// in the clear.
+		kept bool
+		// refused is the error the pipeline returns, nil when it writes.
+		refused error
 	}{
 		{"delete", func(_ *testing.T, encrypted, _ *Reader) *Pipeline {
 			return NewPipeline().Open(encrypted).Apply(func(_ context.Context, w *Writer) error { return w.DeletePages(1) })
-		}},
+		}, nil, true, nil},
 		{"rotate", func(_ *testing.T, encrypted, _ *Reader) *Pipeline {
 			return NewPipeline().Open(encrypted).Apply(func(_ context.Context, w *Writer) error { return w.RotatePages(90) })
-		}},
+		}, nil, true, nil},
 		{"split", func(_ *testing.T, encrypted, _ *Reader) *Pipeline {
 			return NewPipeline().Open(encrypted).Split([]int{1})
-		}},
+		}, nil, true, nil},
+		{"split, then rotate", func(_ *testing.T, encrypted, _ *Reader) *Pipeline {
+			return NewPipeline().Open(encrypted).Split([]int{1, 2}).Apply(func(_ context.Context, w *Writer) error { return w.RotatePages(90) })
+		}, nil, true, nil},
+		{"rotate, then split", func(_ *testing.T, encrypted, _ *Reader) *Pipeline {
+			return NewPipeline().Open(encrypted).Apply(func(_ context.Context, w *Writer) error { return w.RotatePages(90) }).Split([]int{2})
+		}, nil, true, nil},
+		{"split, the removal given to the stage", func(_ *testing.T, encrypted, _ *Reader) *Pipeline {
+			return NewPipeline().Open(encrypted).Split([]int{1}, WithEncryptionRemoval()).Apply(func(_ context.Context, w *Writer) error { return w.RotatePages(90) })
+		}, nil, false, nil},
+		{"rotate, the removal given to the pipeline", func(_ *testing.T, encrypted, _ *Reader) *Pipeline {
+			return NewPipeline().Open(encrypted).Apply(func(_ context.Context, w *Writer) error { return w.RotatePages(90) })
+		}, []WriteOption{WithEncryptionRemoval()}, false, nil},
 		{"merge, only the source is encrypted", func(_ *testing.T, encrypted, plain *Reader) *Pipeline {
 			return NewPipeline().Open(plain).Merge([]*Reader{encrypted})
-		}},
+		}, nil, false, ErrEncryptionDropped},
+		{"split, then a merge", func(_ *testing.T, encrypted, plain *Reader) *Pipeline {
+			return NewPipeline().Open(encrypted).Split([]int{1}).Merge([]*Reader{plain})
+		}, nil, false, ErrEncryptionDropped},
+		{"merge, the removal given to the stage", func(_ *testing.T, encrypted, plain *Reader) *Pipeline {
+			return NewPipeline().Open(plain).Merge([]*Reader{encrypted}, WithEncryptionRemoval())
+		}, nil, false, nil},
+		{"merge, the removal given to the pipeline", func(_ *testing.T, encrypted, plain *Reader) *Pipeline {
+			return NewPipeline().Open(plain).Merge([]*Reader{encrypted}).Apply(func(_ context.Context, w *Writer) error { return w.RotatePages(90) })
+		}, []WriteOption{WithEncryptionRemoval()}, false, nil},
+		{"merge pipelines", func(_ *testing.T, encrypted, plain *Reader) *Pipeline {
+			return NewPipeline().MergePipelines([]*Pipeline{NewPipeline().Open(encrypted).Split([]int{1}), NewPipeline().Open(plain)})
+		}, nil, false, ErrEncryptionDropped},
+		{"compose", func(_ *testing.T, encrypted, _ *Reader) *Pipeline {
+			return NewPipeline().Compose(612, 792, []Placement{{Source: encrypted, Page: 1}})
+		}, nil, false, ErrEncryptionDropped},
 		{"insert, only the source is encrypted", func(_ *testing.T, encrypted, plain *Reader) *Pipeline {
 			return NewPipeline().Open(plain).Apply(func(_ context.Context, w *Writer) error { return w.InsertPages(0, encrypted) })
-		}},
+		}, nil, false, nil},
 		{"stamp, only the stamp is encrypted", func(_ *testing.T, encrypted, plain *Reader) *Pipeline {
 			return NewPipeline().Open(plain).Apply(func(_ context.Context, w *Writer) error {
 				return w.StampPDF(PDFStamp{Source: encrypted})
 			})
-		}},
+		}, nil, false, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
 			p := tc.build(t, openColorPDF(t, enc, WithPassword(encryptedPassword)), openColorPDF(t, untaggedHeadingPDF()))
-			if !opensWithoutAPassword(t, runPipeline(t, p)) {
-				t.Errorf("the output of %s needs a password, though no encryption was asked", tc.name)
+			if tc.refused != nil {
+				var out bytes.Buffer
+				if _, err := p.WriteTo(context.Background(), &out, tc.opts...); !errors.Is(err, tc.refused) {
+					t.Fatalf("Pipeline.WriteTo = %v, want %v", err, tc.refused)
+				}
+				if out.Len() != 0 {
+					t.Errorf("the refused pipeline wrote %d bytes", out.Len())
+				}
+				return
 			}
+			out := runPipeline(t, p, tc.opts...)
+			if !tc.kept {
+				if !opensWithoutAPassword(t, out) {
+					t.Errorf("the output of %s needs a password", tc.name)
+				}
+				return
+			}
+			assertKeepsEncryption(t, enc, out, encryptedPassword)
 		})
 	}
 }
 
-// TestPipeline_ACompactingRewriteOfAnEncryptedSourceWritesAPlaintextOutput
-// pins the same default on a pipeline with no stage, written in full with
-// every compaction pass: compaction encrypts nothing on its own.
-func TestPipeline_ACompactingRewriteOfAnEncryptedSourceWritesAPlaintextOutput(t *testing.T) {
+// TestPipeline_ACompactingRewriteOfAnEncryptedSourceKeepsItsEncryption pins
+// the same default on a pipeline with no stage, written in full with every
+// compaction pass: the passes run before the objects are encrypted, under the
+// source's handler.
+func TestPipeline_ACompactingRewriteOfAnEncryptedSourceKeepsItsEncryption(t *testing.T) {
 	t.Parallel()
 
-	r := openColorPDF(t, encryptBytes(t, threePagePDF(), encryptedPassword), WithPassword(encryptedPassword))
+	src := encryptBytes(t, threePagePDF(), encryptedPassword)
+	r := openColorPDF(t, src, WithPassword(encryptedPassword))
 	out := runPipeline(t, NewPipeline().Open(r),
 		WithFullRewrite(), WithObjectStreams(), WithDedup(), WithImageRecompression(), WithFontSubsetting())
-	if !opensWithoutAPassword(t, out) {
-		t.Error("the compacted rewrite needs a password, though no encryption was asked")
-	}
+	assertKeepsEncryption(t, src, out, encryptedPassword)
 }

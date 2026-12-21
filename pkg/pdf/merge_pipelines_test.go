@@ -494,9 +494,10 @@ func TestMergePipelinesCarriesEncryptionToTheOutput(t *testing.T) {
 }
 
 // TestMergePipelinesReadsAnEncryptedSource pins a merged pipeline that only
-// opens an encrypted source: its output is decrypted, not copied as the
-// ciphertext no password reopens, and the merge counts as encrypted, so a
-// later signature is refused.
+// opens an encrypted source: the merge refuses it with ErrEncryptionDropped
+// unless the stage allows the removal, and its output is then decrypted, not
+// copied as the ciphertext no password reopens, and the merge counts as
+// encrypted, so a later signature is refused.
 func TestMergePipelinesReadsAnEncryptedSource(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -510,7 +511,10 @@ func TestMergePipelinesReadsAnEncryptedSource(t *testing.T) {
 	defer r.Close()
 
 	var out bytes.Buffer
-	if _, err := NewPipeline().MergePipelines([]*Pipeline{NewPipeline().Open(src), mergedPages(r, 1)}).WriteTo(ctx, &out); err != nil {
+	if _, err := NewPipeline().MergePipelines([]*Pipeline{NewPipeline().Open(src), mergedPages(r, 1)}).WriteTo(ctx, &out); !errors.Is(err, ErrEncryptionDropped) || out.Len() != 0 {
+		t.Fatalf("WriteTo without the removal = %v, %d bytes; want ErrEncryptionDropped", err, out.Len())
+	}
+	if _, err := NewPipeline().MergePipelines([]*Pipeline{NewPipeline().Open(src), mergedPages(r, 1)}, WithEncryptionRemoval()).WriteTo(ctx, &out); err != nil {
 		t.Fatalf("WriteTo: %v", err)
 	}
 	got, err := Open(ctx, bytes.NewReader(out.Bytes()), int64(out.Len()))
@@ -522,7 +526,7 @@ func TestMergePipelinesReadsAnEncryptedSource(t *testing.T) {
 		t.Error("the output is encrypted")
 	}
 
-	_, err = NewPipeline().MergePipelines([]*Pipeline{NewPipeline().Open(src), mergedPages(r, 1)}).
+	_, err = NewPipeline().MergePipelines([]*Pipeline{NewPipeline().Open(src), mergedPages(r, 1)}, WithEncryptionRemoval()).
 		Apply(func(_ context.Context, w *Writer) error { w.Sign(newCMSTestSigner(t)); return nil }).
 		WriteTo(ctx, &bytes.Buffer{})
 	if !errors.Is(err, ErrSignFullRewriteIncompatible) {

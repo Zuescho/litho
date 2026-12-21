@@ -11,6 +11,7 @@ import (
 	"slices"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
+	"github.com/gotenberg/litho/pkg/internal/crypto"
 	"github.com/gotenberg/litho/pkg/models"
 )
 
@@ -34,8 +35,16 @@ import (
 // closure contents; incompatible-operation checks (e.g., Sign +
 // encryption) are enforced by [Writer.WriteTo] at execution time.
 //
-// Every intermediate file is written in the clear, and the encryption a stage
-// asks for, [Writer.Encrypt] in an Apply stage or [WithEncryption] on a Split
+// Every intermediate file is written in the clear, and the pipeline's output
+// keeps the encryption of the document it was made from, as an edit on one
+// [Writer] does (see [Writer.WriteTo]): a Split or an Apply stage carries it
+// on. A Merge or Compose stage, or [Pipeline.MergePipelines], with an
+// encrypted source fails with [ErrEncryptionDropped] unless the stage, or
+// [Pipeline.WriteTo], gives [WithEncryptionRemoval] or [WithEncryption].
+// [WithEncryptionRemoval] given to a stage writes the stage's output in the
+// clear, and given to Pipeline.WriteTo, the pipeline's.
+//
+// The encryption a stage asks for, [Writer.Encrypt] in an Apply stage or [WithEncryption] on a Split
 // or Merge, goes on the pipeline's output instead. The [Writer] of each later
 // Apply stage starts with it, as if the stage had called [Writer.Encrypt]
 // first, so a later [Writer.Sign] or PDF/A remediation is refused as it is on
@@ -306,15 +315,16 @@ func (p *Pipeline) WriteTo(ctx context.Context, dst io.Writer, opts ...WriteOpti
 		concurrency = min(runtime.GOMAXPROCS(0), defaultPipelineConcurrency)
 	}
 	ex := &executor{
-		concurrency:      concurrency,
-		tempDir:          cfg.tempDir,
-		pageSize:         cfg.pageSize,
-		finalOpts:        opts,
-		signatureRemoval: cfg.signatureRemoval,
-		finalDst:         dst,
-		totalStages:      len(p.stages),
-		logger:           logger,
-		result:           &models.PipelineResult{},
+		concurrency:       concurrency,
+		tempDir:           cfg.tempDir,
+		pageSize:          cfg.pageSize,
+		finalOpts:         opts,
+		signatureRemoval:  cfg.signatureRemoval,
+		encryptionRemoval: cfg.encryptionRemoval,
+		finalDst:          dst,
+		totalStages:       len(p.stages),
+		logger:            logger,
+		result:            &models.PipelineResult{},
 	}
 	defer ex.cleanup()
 
@@ -469,6 +479,10 @@ type executor struct {
 	// options of [Pipeline.WriteTo] allow it, or, for a merged pipeline,
 	// those of the MergePipelines stage that runs it.
 	signatureRemoval bool
+	// encryptionRemoval tells that every stage may write an encrypted
+	// document's output in the clear (see [WithEncryptionRemoval]), scoped as
+	// signatureRemoval is.
+	encryptionRemoval bool
 }
 
 func (ex *executor) isLastStage() bool { return ex.stageIdx == ex.totalStages-1 }
@@ -548,11 +562,14 @@ func (ex *executor) flushToTempFile(ctx context.Context, stage string) error {
 		cfg := *ex.writer.encryptCfg
 		encrypt = &cfg
 	}
+	// The encryption the Writer's output would keep is carried to the
+	// pipeline's output, as a requested one is.
+	keep := ex.writer.keptEncryption(writeOpts{})
 	if err := ex.writer.WriteTo(ctx, f, ex.intermediateOptions(ex.carryEncryption(encrypt))...); err != nil {
 		return fmt.Errorf("flushing pending mutations: %w", err)
 	}
 	ex.recordDropped(ex.writer.DroppedSignatures()...)
-	return ex.reopenAsCurrent(ctx, f, []*Reader{ex.cur})
+	return ex.reopenAsCurrent(ctx, f, []*Reader{ex.cur}, keep)
 }
 
 // recordDropped adds to the result the signatures a stage's output does not
@@ -609,16 +626,25 @@ func (ex *executor) restructureOptions(stageOpts []WriteOption) []WriteOption {
 }
 
 // intermediateOptions returns opts, the options of an intermediate file, with
-// the signature removal the options of [Pipeline.WriteTo] allow.
+// the signature removal the options of [Pipeline.WriteTo] allow, and the
+// encryption removal they allow or an encryption a stage asked for makes
+// moot: the pipeline's output is then written under that encryption, so a
+// Merge or a Compose of an encrypted document drops none.
 func (ex *executor) intermediateOptions(opts ...WriteOption) []WriteOption {
 	if ex.signatureRemoval {
 		opts = append(opts, WithSignatureRemoval())
+	}
+	if ex.encryptionRemoval || ex.encrypt != nil {
+		opts = append(opts, WithEncryptionRemoval())
 	}
 	return opts
 }
 
 // reopenAsCurrent makes f, an intermediate file the pipeline wrote from the
-// documents of from, the current document.
+// documents of from, the current document. keep is the security handler of
+// the encrypted document f was written from in the clear, whose encryption
+// the pipeline's output keeps, nil for none: a Split or an Apply stage carries
+// its document's, and a Merge or a Compose, which may not keep one, none.
 //
 // The Reader over f counts as encrypted when a document it was written from
 // was (see [Reader.derivesFromEncrypted]), although f is written in the clear
@@ -636,7 +662,7 @@ func (ex *executor) intermediateOptions(opts ...WriteOption) []WriteOption {
 //     into a plaintext document signed 84. Both refuse all 84 now.
 //   - pdfjs issue19484_1.pdf, issue19484_2.pdf: neither splits nor merges, on
 //     an object stream that does not inflate.
-func (ex *executor) reopenAsCurrent(ctx context.Context, f *os.File, from []*Reader) error {
+func (ex *executor) reopenAsCurrent(ctx context.Context, f *os.File, from []*Reader, keep *crypto.Handler) error {
 	stat, err := f.Stat()
 	if err != nil {
 		return fmt.Errorf("stat intermediate file: %w", err)
@@ -650,6 +676,7 @@ func (ex *executor) reopenAsCurrent(ctx context.Context, f *os.File, from []*Rea
 	}
 	next.adoptConfiguration(ex.cur)
 	next.encryptedOrigin = slices.ContainsFunc(from, (*Reader).derivesFromEncrypted)
+	next.originCrypto = keep
 	if ex.curOwned && ex.cur != nil {
 		if closeErr := ex.cur.Close(); closeErr != nil {
 			ex.logger.Debug("closing previous reader failed", slog.Any("err", closeErr))
@@ -752,7 +779,15 @@ func (s *splitStage) apply(ctx context.Context, ex *executor) error {
 		return err
 	}
 	ex.recordRestructured(ctx, ex.cur)
-	if err := ex.reopenAsCurrent(ctx, f, []*Reader{ex.cur}); err != nil {
+	stageCfg := writeOpts{}
+	for _, o := range s.opts {
+		o(&stageCfg)
+	}
+	var keep *crypto.Handler
+	if !stageCfg.encryptionRemoval {
+		keep = ex.cur.keptEncryption()
+	}
+	if err := ex.reopenAsCurrent(ctx, f, []*Reader{ex.cur}, keep); err != nil {
 		return err
 	}
 	var size int64
@@ -798,7 +833,7 @@ func (s *mergeStage) apply(ctx context.Context, ex *executor) error {
 		return err
 	}
 	ex.recordRestructured(ctx, sources...)
-	if err := ex.reopenAsCurrent(ctx, f, sources); err != nil {
+	if err := ex.reopenAsCurrent(ctx, f, sources, nil); err != nil {
 		return err
 	}
 	var size int64

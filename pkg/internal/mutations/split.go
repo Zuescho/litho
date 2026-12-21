@@ -17,10 +17,10 @@ import (
 // each a page of its own (see [pageRanks] and [shareRepeatedPages]).
 // bookmarkCfg controls how bookmarks are produced for the output.
 //
-// A non-nil encryptCfg encrypts the output. Passing nil writes it in the
-// clear, which is what a split of an encrypted source produced before the
-// parameter existed: the reader decrypts every object as it resolves it, so
-// the copied graph is plaintext whatever the source was.
+// A non-nil enc encrypts the output, under a new handler or the source's own
+// (see [Encryption]). Passing nil writes it in the clear: the reader decrypts
+// every object as it resolves it, so the copied graph is plaintext whatever
+// the source was.
 //
 // A page that neither states nor inherits a media box a viewer uses gets the
 // first size of doc's pages, the one most pages have first, then
@@ -28,7 +28,7 @@ import (
 // Letter, what a viewer drew, when none does (see [document.MediaBoxDefault]).
 // The sizes come from the whole of doc, not the pages the split keeps: a split
 // of the one page missing its media box from an A4 document is an A4 page.
-func Split(ctx context.Context, doc *document.Document, allPages []*document.Page, pages []int, dst io.Writer, version string, xrefStream bool, compact CompactOptions, bookmarkCfg BookmarkConfig, encryptCfg *models.EncryptConfig, mediaBoxFallback ast.PdfArray) error {
+func Split(ctx context.Context, doc *document.Document, allPages []*document.Page, pages []int, dst io.Writer, version string, xrefStream bool, compact CompactOptions, bookmarkCfg BookmarkConfig, enc *Encryption, mediaBoxFallback ast.PdfArray) error {
 	if len(pages) == 0 {
 		return fmt.Errorf("no pages specified")
 	}
@@ -225,7 +225,7 @@ func Split(ctx context.Context, doc *document.Document, allPages []*document.Pag
 		version = sourceVersion(doc)
 	}
 
-	return finishRewrite(ctx, dst, doc, alloc, trailer, version, xrefStream, compact, encryptCfg, "split output")
+	return finishRewrite(ctx, dst, doc, alloc, trailer, version, xrefStream, compact, enc, "split output")
 }
 
 // copyCatalogEntries copies select catalog-level entries that should survive

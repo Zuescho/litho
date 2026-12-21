@@ -233,7 +233,7 @@ func Merge(ctx context.Context, sources []MergeSource, dst io.Writer, version st
 		version = "1.4"
 	}
 
-	return finishRewrite(ctx, dst, sources[0].Doc, alloc, trailer, version, xrefStream, compact, encryptCfg, "merge output")
+	return finishRewrite(ctx, dst, sources[0].Doc, alloc, trailer, version, xrefStream, compact, newEncryption(encryptCfg), "merge output")
 }
 
 // allocPageTree allocates the root /Pages node of a rewrite over pageRefs, the

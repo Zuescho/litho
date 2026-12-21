@@ -57,6 +57,9 @@ type writeOpts struct {
 	// inTheClear writes the output unencrypted, whatever [Writer.Encrypt] or
 	// [WithEncryption] asks for (see [inTheClear]).
 	inTheClear bool
+	// encryptionRemoval writes the output in the clear rather than under its
+	// source's encryption (see [WithEncryptionRemoval]).
+	encryptionRemoval bool
 	// droppedSignatures receives the signatures the output drops (see
 	// [WithDroppedSignatures]).
 	droppedSignatures *[]models.DroppedSignature
@@ -176,13 +179,15 @@ func WithFullRewrite() WriteOption {
 }
 
 // WithEncryption encrypts the output with cfg. It applies to
-// [Writer.WriteTo], [Split] and [Merge], and to [NewWriter], where it asks for
-// the encryption as [Writer.Encrypt] does.
+// [Writer.WriteTo], [Split], [Merge], [Compose] and [Pipeline.WriteTo], and to
+// [NewWriter], where it asks for the encryption as [Writer.Encrypt] does.
 //
-// The standalone operations need it because a source's encryption cannot
-// survive them unaided: the reader decrypts every object as it resolves it,
-// so the graph they copy is already plaintext and the output is written in
-// the clear. Omitting the option preserves exactly that behaviour.
+// Without it, an output written from one encrypted source keeps that
+// source's encryption: the same /Encrypt dictionary, so the same passwords,
+// permissions and methods, and the same file key (see [Writer.WriteTo]). An
+// output written from several sources cannot keep several keys, so [Merge]
+// and [Compose] of an encrypted source need this option or
+// [WithEncryptionRemoval], and return [ErrEncryptionDropped] otherwise.
 //
 // Encryption describes the OUTPUT, not the input. [Merge] may therefore take
 // sources opened under different passwords and write them all under the
@@ -190,15 +195,39 @@ func WithFullRewrite() WriteOption {
 //
 // On [Writer.WriteTo] this is equivalent to [Writer.Encrypt] and likewise
 // forces a full rewrite, since every string and stream must be encrypted. It
-// replaces the encryption Encrypt or NewWriter asked for.
+// replaces the encryption Encrypt or NewWriter asked for, and it overrides
+// [WithEncryptionRemoval].
 func WithEncryption(cfg models.EncryptConfig) WriteOption {
 	return func(o *writeOpts) {
 		o.encrypt = &cfg
 	}
 }
 
+// WithEncryptionRemoval writes the output in the clear rather than under the
+// encryption of its source. It is the option form of
+// [Writer.RemoveEncryption], and applies to [Writer.WriteTo], [Split],
+// [Merge], [Compose] and [Pipeline.WriteTo]. [WithEncryption] or
+// [Writer.Encrypt], given with it, overrides it. On an unencrypted source it
+// changes nothing.
+//
+// Without it, [Writer.WriteTo] and [Split] keep an encrypted source's
+// encryption, and [Merge] and [Compose] of an encrypted source return
+// [ErrEncryptionDropped]. Given to [Pipeline.WriteTo], it applies to every
+// stage of the pipeline and of the pipelines a [Pipeline.MergePipelines]
+// stage merges; given to [Pipeline.Split], [Pipeline.Merge] or
+// [Pipeline.Compose], that stage only; given to [Pipeline.MergePipelines],
+// that stage and every stage of the pipelines it merges, as
+// [WithSignatureRemoval] does.
+func WithEncryptionRemoval() WriteOption {
+	return func(o *writeOpts) {
+		o.encryptionRemoval = true
+	}
+}
+
 // inTheClear writes the output unencrypted, whatever encryption
-// [Writer.Encrypt] or [WithEncryption] asks for. A [Pipeline] writes each
+// [Writer.Encrypt] or [WithEncryption] asks for, and whatever its source's
+// encryption is. Unlike [WithEncryptionRemoval], it does not allow [Merge] or
+// [Compose] of an encrypted source. A [Pipeline] writes each
 // intermediate file it reopens with it: it has no password to reopen an
 // encrypted one with, and it encrypts its own output instead (see
 // [executor.carryEncryption]). The guards of [Writer.WriteTo] still read the
@@ -208,6 +237,51 @@ func inTheClear() WriteOption {
 	return func(o *writeOpts) {
 		o.inTheClear = true
 	}
+}
+
+// outputEncryption returns how a write with these options encrypts an output
+// written from a source whose security handler is keep, nil when the source
+// is not encrypted: under the encryption [WithEncryption] asks for, under
+// keep, or in the clear.
+func (o writeOpts) outputEncryption(keep *crypto.Handler) *mutations.Encryption {
+	switch {
+	case o.inTheClear:
+		return nil
+	case o.encrypt != nil:
+		internal := *o.encrypt
+		return &mutations.Encryption{Config: &internal}
+	case o.encryptionRemoval || keep == nil:
+		return nil
+	}
+	return &mutations.Encryption{Keep: keep}
+}
+
+// refuseDroppingEncryption returns [ErrEncryptionDropped] for an output
+// written from several sources, which cannot keep the encryption of the one
+// of sources that is encrypted, or that a [Pipeline] wrote from an encrypted
+// document, unless o gives [WithEncryption] or [WithEncryptionRemoval]. what
+// names the operation.
+func (o writeOpts) refuseDroppingEncryption(what string, sources []*Reader) error {
+	if o.encrypt != nil || o.encryptionRemoval {
+		return nil
+	}
+	for i, src := range sources {
+		if src != nil && src.derivesFromEncrypted() {
+			return fmt.Errorf("%w: %s source %d is encrypted; pass WithEncryptionRemoval or WithEncryption", ErrEncryptionDropped, what, i)
+		}
+	}
+	return nil
+}
+
+// keptEncryptionError translates a refusal to keep a source's encryption,
+// which the security handler reports wrapping
+// [crypto.ErrUnsupportedEncryption], into [ErrUnsupportedEncryption] with the
+// way out.
+func keptEncryptionError(err error) error {
+	if err != nil && errors.Is(err, crypto.ErrUnsupportedEncryption) {
+		return fmt.Errorf("%w: %v; pass WithEncryptionRemoval or WithEncryption", ErrUnsupportedEncryption, err)
+	}
+	return err
 }
 
 // compactOptions maps the public write options onto the mutations layer's
@@ -1562,7 +1636,7 @@ func (w *Writer) writeTempFile(ctx context.Context, src *Writer, pattern string)
 	src.encryptCfg = nil
 	// A scratch file is not the caller's output: the write that is decides
 	// on the signatures it drops (see [WithSignatureRemoval]).
-	writeErr := src.writeToInternal(ctx, tf, nil, WithSignatureRemoval(), withDroppedDeferred())
+	writeErr := src.writeToInternal(ctx, tf, nil, WithSignatureRemoval(), withDroppedDeferred(), inTheClear())
 	src.encryptCfg = encrypt
 	closeErr := f.Close()
 	closed = true
@@ -2020,9 +2094,9 @@ func (w *Writer) askEncryption(cfg models.EncryptConfig, by string) {
 	w.forceRewrite = true
 }
 
-// RemoveEncryption writes the output document without encryption. It forces a
-// full rewrite, and a full rewrite writes plaintext unless [Writer.Encrypt] or
-// [WithEncryption] asks for encryption. Either of those, given before or after
+// RemoveEncryption writes the output document without encryption, where an
+// edit would otherwise keep the source's (see [Writer.WriteTo]). It forces a
+// full rewrite. [Writer.Encrypt] or [WithEncryption], given before or after
 // RemoveEncryption, overrides it. On an unencrypted document it is a full
 // rewrite and nothing more.
 //
@@ -4512,9 +4586,26 @@ func (w *Writer) copyFromPreSerialized(ctx context.Context, dst io.Writer) error
 // which the Writer serializes from. A failed write keeps it for the retry, and
 // it goes once a write succeeds, or at [Writer.Close].
 //
+// The output of an encrypted source keeps the source's encryption: its
+// /Encrypt dictionary, passwords, permissions, file key and first /ID string,
+// each string, stream and embedded file encrypted under the crypt filter the
+// source gives its class, and a metadata stream in the clear where the source
+// sets /EncryptMetadata false. The source's handler draws the AES
+// initialization vectors afresh. [Writer.Encrypt] or [WithEncryption]
+// replaces that encryption, and [Writer.RemoveEncryption] or
+// [WithEncryptionRemoval] writes in the clear, as a PDF/A remediation always
+// does. An edit of an encrypted source is a full rewrite.
+//
 // WriteTo writes nothing, and returns the refusal, in these cases:
 //
 //   - A call was refused after a remediation ([ErrEditAfterRemediation]).
+//   - The source's encryption uses a security handler or crypt filter method
+//     litho cannot write, which is not the standard handler with RC4, AES or
+//     Identity filters, and neither [WithEncryptionRemoval] nor
+//     [WithEncryption] replaces it ([ErrUnsupportedEncryption]), or it keeps
+//     strings in the clear under [WithObjectStreams].
+//   - A PDF/UA-1 remediation would keep a source encryption whose permissions
+//     bar extraction for accessibility ([ErrPDFUAForbidsBarringAccessibility]).
 //   - [WithEncryption] asks to encrypt the output of a PDF/A remediation
 //     ([ErrPDFAForbidsEncryption]).
 //   - [WithEncryption] asks to encrypt the output of a PDF/UA-1 remediation
@@ -4624,6 +4715,11 @@ func (w *Writer) WriteTo(ctx context.Context, dst io.Writer, opts ...WriteOption
 	if (w.signer != nil || w.timestamp != nil) && (w.encryptCfg != nil || encrypt != nil || w.decrypt || w.signsEncrypted()) {
 		return ErrSignFullRewriteIncompatible
 	}
+	// The source's encryption, kept, must allow what the remediation's
+	// profile requires as a requested one must.
+	if keep := w.keptEncryption(cfg); keep != nil && encrypt == nil && w.accessibilityClause != "" && !permitsAccessibility(int32(keep.PermissionFlags())) { //nolint:gosec // /P is a 32-bit flag field reinterpreted as-is.
+		return fmt.Errorf("%w (%s): the source's encryption after Writer.%s; pass WithEncryptionRemoval or WithEncryption", ErrPDFUAForbidsBarringAccessibility, w.accessibilityClause, w.remediation)
+	}
 	if encrypt != nil {
 		w.encryptCfg = encrypt
 		w.encryptBy = "WithEncryption given to Writer.WriteTo"
@@ -4685,6 +4781,34 @@ func (w *Writer) WriteTo(ctx context.Context, dst io.Writer, opts ...WriteOption
 	// failed write keeps it, since a retry serializes from it.
 	if err := w.releaseBase(); err != nil {
 		w.reader.doc.Logger.Debug("writer: releasing the remediation output failed", slog.Any("err", err))
+	}
+	return nil
+}
+
+// keptEncryption returns the security handler of the encrypted source whose
+// encryption the output of a write with cfg keeps, nil when it keeps none: the
+// source is not encrypted, or [Writer.RemoveEncryption], [Writer.Encrypt],
+// [WithEncryption], [WithEncryptionRemoval] or a pipeline intermediate's
+// clear write asks otherwise, or a PDF/A remediation wrote the document, whose
+// profile forbids encryption (ISO 19005-2, 6.1.3). The source is the one the
+// Writer was built on, not a temp file a remediation or a staged edit
+// rebased it on, which is written in the clear.
+func (w *Writer) keptEncryption(cfg writeOpts) *crypto.Handler {
+	if w.decrypt || w.encryptCfg != nil || cfg.encrypt != nil || cfg.inTheClear || cfg.encryptionRemoval || w.pdfaClause != "" {
+		return nil
+	}
+	return w.source.keptEncryption()
+}
+
+// rewriteEncryption returns how a full rewrite encrypts the output: under the
+// encryption [Writer.Encrypt] or [WithEncryption] asked for, under keep, the
+// source's handler (see [Writer.keptEncryption]), or in the clear.
+func (w *Writer) rewriteEncryption(keep *crypto.Handler) *mutations.Encryption {
+	switch {
+	case w.encryptCfg != nil:
+		return &mutations.Encryption{Config: w.encryptCfg}
+	case keep != nil:
+		return &mutations.Encryption{Keep: keep}
 	}
 	return nil
 }
@@ -4976,8 +5100,12 @@ func (w *Writer) writeToInternal(ctx context.Context, dst io.Writer, step *signi
 	// streaming it would silently drop it. No edit can follow a remediation.
 	// The remediation overrides persist in w.rewriteOverrides, so a fresh
 	// serialization keeps the applied fixes.
+	// The document the Writer edits may be a temp file written in the clear
+	// from an encrypted source: the output is the source's, encrypted as it
+	// is, so it is rewritten under its handler.
+	keep := w.keptEncryption(cfg)
 	if w.preSerializedPath != "" {
-		stale := w.encryptCfg != nil ||
+		stale := w.encryptCfg != nil || keep != nil ||
 			step != nil ||
 			cfg.fullRewrite || cfg.version != "" || cfg.xrefStream ||
 			cfg.compacts() ||
@@ -4998,12 +5126,11 @@ func (w *Writer) writeToInternal(ctx context.Context, dst io.Writer, step *signi
 	// this writer use the physical file start, while Acrobat and veraPDF
 	// resolve offsets relative to the header, so any appended section is
 	// wrong for one convention (veraPDF rejects the mix outright). An
-	// encrypted source has no encryptor bound to its crypto handler in
-	// this writer, so appended strings and streams would be plaintext
-	// where conforming readers expect ciphertext and decrypt them into
-	// garbage. Force a full rewrite in all three cases: it re-derives
-	// every offset, drops pre-header junk, and copies the decrypted
-	// object graph without /Encrypt (use Writer.Encrypt to re-protect).
+	// incremental update of an encrypted source would append strings and
+	// streams in the clear where conforming readers expect ciphertext and
+	// decrypt them into garbage. Force a full rewrite in all three cases:
+	// it re-derives every offset, drops pre-header junk, and writes the
+	// object graph under the source's encryption or the one asked for.
 	// A write with no edits stays a byte-identical pass-through, and the
 	// signing path below is exempt: it is structurally incremental, so
 	// Writer.WriteTo signs such a source through writeSignedRewrite, on top
@@ -5022,6 +5149,9 @@ func (w *Writer) writeToInternal(ctx context.Context, dst io.Writer, step *signi
 	// forceRewrite since: an incremental update keeps every superseded object
 	// in the file, the original content stream among them.
 	if len(w.redactions) > 0 {
+		cfg.fullRewrite = true
+	}
+	if keep != nil && !w.reader.doc.IsEncrypted && step == nil {
 		cfg.fullRewrite = true
 	}
 
@@ -5158,7 +5288,7 @@ func (w *Writer) writeToInternal(ctx context.Context, dst io.Writer, step *signi
 		overrides = enforced
 		if err := mutations.FullRewrite(ctx, dst, mutations.FullRewriteConfig{
 			Doc:              w.reader.doc,
-			EncryptCfg:       w.encryptCfg,
+			Encryption:       w.rewriteEncryption(keep),
 			Decrypt:          w.decrypt,
 			Version:          cfg.version,
 			RequiredVersion:  w.requiredVersion,
@@ -5168,7 +5298,7 @@ func (w *Writer) writeToInternal(ctx context.Context, dst io.Writer, step *signi
 			Overrides:        overrides,
 			MediaBoxFallback: w.mediaBoxDefault(cfg).Fallback,
 		}); err != nil {
-			return err
+			return keptEncryptionError(err)
 		}
 		w.droppedSignatures.add(dropped)
 		return nil
@@ -5288,9 +5418,9 @@ func (w *Writer) writeToInternal(ctx context.Context, dst io.Writer, step *signi
 // (14.7.4.4): the copies after the first join the tree as a later source's
 // elements join a [Merge]'s. Each copy shows its page's label.
 //
-// The output is written in the clear unless [WithEncryption] is passed, even
-// when src is encrypted: see that option for why a source's encryption cannot
-// carry across on its own.
+// The output of an encrypted src keeps its encryption, as [Writer.WriteTo]
+// keeps it, unless [WithEncryption] asks for another or
+// [WithEncryptionRemoval] for none.
 //
 // The form fields the extracted pages' widgets present stay fields of the
 // output's form, but a signed signature field does not: its digest covers
@@ -5365,13 +5495,13 @@ func Split(ctx context.Context, src *Reader, pages []int, dst io.Writer, opts ..
 	version := cfg.version
 	bookmarkCfg := buildSplitBookmarkConfig(src, cfg.bookmarks)
 	storeCompaction := cfg.recordCompaction()
-	if err := mutations.Split(ctx, src.doc, allPages, pages, dst, version, cfg.xrefStream, cfg.compactOptions(), bookmarkCfg, cfg.internalEncrypt(), cfg.pageSize); err != nil {
+	if err := mutations.Split(ctx, src.doc, allPages, pages, dst, version, cfg.xrefStream, cfg.compactOptions(), bookmarkCfg, cfg.outputEncryption(src.keptEncryption()), cfg.pageSize); err != nil {
 		// Translate at the boundary so a caller can match with errors.Is
 		// without importing pkg/internal.
 		if errors.Is(err, mutations.ErrAttachmentTreeIncomplete) {
 			return fmt.Errorf("%w: %w", ErrAttachmentTreeIncomplete, err)
 		}
-		return err
+		return keptEncryptionError(err)
 	}
 	if cfg.droppedSignatures != nil {
 		*cfg.droppedSignatures = dropped.list
@@ -5391,9 +5521,12 @@ func Split(ctx context.Context, src *Reader, pages []int, dst io.Writer, opts ..
 // receive structured debug logs from the merge engine (logs are emitted via
 // the first source's document logger).
 //
-// The output is written in the clear unless [WithEncryption] is passed, even
-// when the sources are encrypted. Sources opened under different passwords
-// are written under the single key that option supplies.
+// An output of several sources cannot keep the encryption of each, so a
+// source that is encrypted makes Merge return [ErrEncryptionDropped], a
+// single source and one listed twice included, unless [WithEncryption] or
+// [WithEncryptionRemoval] says what the output takes. Sources opened under
+// different passwords are written under the single key WithEncryption
+// supplies.
 //
 // Fields that share a fully qualified name across sources are one field of
 // the output's form (ISO 32000-1, 12.7.3.2). A signed signature field is drawn
@@ -5447,6 +5580,9 @@ func Merge(ctx context.Context, sources []*Reader, dst io.Writer, opts ...WriteO
 		forks[i] = src.fork()
 	}
 	sources = forks
+	if err := cfg.refuseDroppingEncryption("Merge", sources); err != nil {
+		return err
+	}
 	if len(sources) > 0 && cfg.logger != nil {
 		sources[0].doc.Logger = cfg.logger
 	}

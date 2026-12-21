@@ -102,7 +102,7 @@ func (s *mergePipelinesStage) apply(ctx context.Context, ex *executor) error {
 		ex.cur = sources[0]
 		ex.curOwned = false
 	}
-	if err := ex.reopenAsCurrent(ctx, f, sources); err != nil {
+	if err := ex.reopenAsCurrent(ctx, f, sources, nil); err != nil {
 		return err
 	}
 	if stat, statErr := f.Stat(); statErr == nil {
@@ -139,13 +139,14 @@ func (s *mergePipelinesStage) runAll(ctx context.Context, ex *executor, outs []m
 		o(&cfg)
 	}
 	removal := ex.signatureRemoval || cfg.signatureRemoval
+	encRemoval := ex.encryptionRemoval || cfg.encryptionRemoval
 	errs := make([]error, len(outs))
 	next := make(chan int)
 	var wg sync.WaitGroup
 	for range min(ex.concurrency, len(outs)) {
 		wg.Go(func() {
 			for i := range next {
-				err := ex.runMerged(runCtx, i, s.pipelines[i], &outs[i], removal)
+				err := ex.runMerged(runCtx, i, s.pipelines[i], &outs[i], removal, encRemoval)
 				if err == nil {
 					continue
 				}
@@ -215,10 +216,11 @@ func mergedFailure(ctx context.Context, errs []error, outs []mergedOutput) error
 // directory and the default page size of the merging pipeline, and writes
 // its output in the clear (see [executor.terminalOptions]). removal allows
 // every stage of p to drop signatures: the merging pipeline's own allowance
-// or the stage's (see [WithSignatureRemoval]). A panic of the pipeline is
+// or the stage's (see [WithSignatureRemoval]), and encRemoval the same for
+// encryption (see [WithEncryptionRemoval]). A panic of the pipeline is
 // recovered here, on the worker that raised it, into an error wrapping
 // [ErrInternalPanic].
-func (ex *executor) runMerged(ctx context.Context, i int, p *Pipeline, out *mergedOutput, removal bool) (err error) {
+func (ex *executor) runMerged(ctx context.Context, i int, p *Pipeline, out *mergedOutput, removal, encRemoval bool) (err error) {
 	defer func() {
 		if rec := recover(); rec != nil {
 			err = panicerr.Log(ex.logger, &panicerr.Error{
@@ -230,21 +232,25 @@ func (ex *executor) runMerged(ctx context.Context, i int, p *Pipeline, out *merg
 	if removal {
 		opts = append(opts, WithSignatureRemoval())
 	}
+	if encRemoval {
+		opts = append(opts, WithEncryptionRemoval())
+	}
 	pageSize := slices.Clone(ex.pageSize)
 	if pageSize != nil {
 		opts = append(opts, func(o *writeOpts) { o.pageSize = pageSize })
 	}
 	sub := &executor{
-		merged:           true,
-		concurrency:      ex.concurrency,
-		tempDir:          ex.tempDir,
-		pageSize:         pageSize,
-		finalOpts:        opts,
-		signatureRemoval: removal,
-		finalDst:         out.file,
-		totalStages:      len(p.stages),
-		logger:           ex.logger,
-		result:           &models.PipelineResult{},
+		merged:            true,
+		concurrency:       ex.concurrency,
+		tempDir:           ex.tempDir,
+		pageSize:          pageSize,
+		finalOpts:         opts,
+		signatureRemoval:  removal,
+		encryptionRemoval: encRemoval,
+		finalDst:          out.file,
+		totalStages:       len(p.stages),
+		logger:            ex.logger,
+		result:            &models.PipelineResult{},
 	}
 	defer sub.cleanup()
 	if err := sub.run(ctx, p.stages); err != nil {

@@ -13,6 +13,64 @@ import (
 	"github.com/gotenberg/litho/pkg/models"
 )
 
+// Encryption is how a full rewrite encrypts its output: under a new security
+// handler, or under the one its source was read with.
+type Encryption struct {
+	// Config, when not nil, encrypts the output under a new handler built
+	// from it, with a new /ID (see [applyEncryption]).
+	Config *models.EncryptConfig
+	// Keep, when Config is nil, encrypts the output under this handler, the
+	// source's: its /Encrypt dictionary as read, its file key, and its first
+	// /ID string (see [keepEncryption]).
+	Keep *crypto.Handler
+}
+
+// newEncryption returns the Encryption of cfg, nil when cfg is nil.
+func newEncryption(cfg *models.EncryptConfig) *Encryption {
+	if cfg == nil {
+		return nil
+	}
+	return &Encryption{Config: cfg}
+}
+
+// keepEncryption encrypts every pending object under enc, an Encryptor bound
+// to a source's handler, and installs dict, the source's /Encrypt dictionary,
+// with id as the first /ID string, in the trailer.
+//
+// It follows [applyEncryption] in order and for the same reasons, but keeps
+// what that one replaces. The file key of the RC4 and AES-128 handlers is
+// derived from the first /ID string (ISO 32000-1, 7.6.3.3, Algorithm 2), so
+// that string stays the source's; the second stays whatever the rewrite
+// copied, the source's own when it had one. AES-256 derives no key from it
+// (ISO 32000-2, 7.6.4.3.3), and it is kept all the same. A stream keeps its
+// own Crypt filter and is enciphered under the method a reader decrypts it
+// with (see [crypto.Handler.StreamMethod]), so a stream the source keeps in
+// the clear, Identity or the metadata under /EncryptMetadata false, stays so.
+// The dictionary is allocated after the sweep, unencrypted (7.6.1).
+func keepEncryption(ctx context.Context, alloc *writer.ObjAllocator, trailer ast.PdfDict, enc *crypto.Encryptor, dict ast.PdfDict, id []byte) error {
+	if _, err := writer.HoistDirectStreams(ctx, alloc, trailer); err != nil {
+		return fmt.Errorf("hoisting direct streams: %w", err)
+	}
+	if err := EncryptPendingObjects(ctx, alloc, enc); err != nil {
+		return fmt.Errorf("encrypting objects: %w", err)
+	}
+	trailer["Encrypt"] = alloc.Alloc(dict)
+	if id == nil {
+		// No /ID entered the key: a /ID the rewrite carries from elsewhere
+		// would enter it for every other reader.
+		delete(trailer, "ID")
+		return nil
+	}
+	second := ast.PdfObject(ast.PdfString(string(id)))
+	if arr, ok := trailer["ID"].(ast.PdfArray); ok && len(arr) == 2 {
+		if s, ok := arr[1].(ast.PdfString); ok {
+			second = s
+		}
+	}
+	trailer["ID"] = ast.PdfArray{ast.PdfString(string(id)), second}
+	return nil
+}
+
 // applyEncryption encrypts every pending object and installs the /Encrypt
 // dictionary and the matching /ID in the trailer. cfg must be non-nil.
 //
@@ -112,21 +170,28 @@ func encryptObject(ctx context.Context, obj ast.PdfObject, enc *crypto.Encryptor
 		}
 		return ast.PdfString(string(encrypted)), nil
 	case ast.PdfStream:
-		// Encrypt stream data.
 		data, err := v.Bytes(ctx)
 		if err != nil {
 			return nil, err
 		}
-		encrypted, err := encFn(data)
-		if err != nil {
-			return nil, err
+		// A new handler has one crypt filter, so a stream's own goes (see
+		// [withoutCryptFilters]); the source's handler has every filter the
+		// stream may name, so it stays and selects the method.
+		dict := v.Dict
+		if !enc.Kept() {
+			dict = withoutCryptFilters(dict)
+		}
+		if streamFn := enc.StreamEncryptFunc(objNum, genNum, dict); streamFn != nil {
+			if data, err = streamFn(data); err != nil {
+				return nil, err
+			}
 		}
 		// Encrypt strings in the dict (but not /Length, /Filter, /DecodeParms).
-		newDict, err := encryptDict(ctx, withoutCryptFilters(v.Dict), enc, objNum, genNum)
+		newDict, err := encryptDict(ctx, dict, enc, objNum, genNum)
 		if err != nil {
 			return nil, err
 		}
-		return ast.NewStream(newDict, encrypted), nil
+		return ast.NewStream(newDict, data), nil
 	case ast.PdfDict:
 		return encryptDict(ctx, v, enc, objNum, genNum)
 	case ast.PdfArray:
