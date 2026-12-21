@@ -363,6 +363,37 @@ func Metadata(ctx context.Context, doc *document.Document) (map[string]string, e
 	return metadata, nil
 }
 
+// RecoveredInfo returns the Info fields [Metadata] shows from the raw scan of
+// doc's bytes, keyed as Metadata keys them: the fields the scan recovers when
+// the trailer's /Info does not resolve to a dictionary, less those the XMP
+// packet supplies. It returns nil when the trailer's /Info resolves, or when
+// the scan recovers nothing XMP lacks.
+//
+// A rewrite writes its own trailer, so a value only the scan of the source's
+// bytes recovered would be gone from the output, whose bytes no longer hold
+// it. Written into a new Info dictionary, it reads back as the source showed
+// it.
+func RecoveredInfo(ctx context.Context, doc *document.Document) map[string]string {
+	if resolveInfoMetadata(ctx, doc) != nil {
+		return nil
+	}
+	metadata := make(map[string]string)
+	maps.Copy(metadata, resolveXMPMetadata(ctx, doc))
+	stated := maps.Clone(metadata)
+	scanRawInfoFields(ctx, doc, metadata)
+	var recovered map[string]string
+	for k, v := range metadata {
+		if _, ok := stated[k]; ok || v == "" {
+			continue
+		}
+		if recovered == nil {
+			recovered = make(map[string]string)
+		}
+		recovered[k] = v
+	}
+	return recovered
+}
+
 // maxRawInfoScanBytes bounds the raw Info-field recovery scan. Anti-DoS guard,
 // not spec-mandated: the scan reads the WHOLE file into one buffer, so without
 // a ceiling a large document would cost its own size in memory on what looks

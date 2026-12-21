@@ -6,12 +6,14 @@ import (
 	"io"
 	"log/slog"
 	"maps"
+	"slices"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/core/writer"
 	"github.com/gotenberg/litho/pkg/internal/crypto"
 	"github.com/gotenberg/litho/pkg/internal/fontsubset"
+	"github.com/gotenberg/litho/pkg/internal/semantics"
 	"github.com/gotenberg/litho/pkg/models"
 )
 
@@ -448,17 +450,32 @@ func sourceVersion(doc *document.Document) string {
 // encrypts it like every other object, where a direct dictionary has no
 // object number for 7.6.2, Algorithm 1 to key its strings with.
 //
+// A trailer /Info that does not resolve to a dictionary, missing or naming a
+// free object, leaves the values the reader recovers from the source's bytes
+// ([semantics.RecoveredInfo]): they are written in a new Info dictionary, so
+// the output reads as the source did.
+//
 // It allocates, so it runs before applyEncryption, which writes whatever is
 // allocated after it in the clear.
 //
 // # Corpus evidence
 //
+//   - pdfjs pr4731.pdf, issue9418.pdf, issue18986.pdf, issue15833.pdf: the
+//     trailer's /Info is missing or unusable, pdf.js and the reader recover
+//     the values, and the rewrite wrote none of them.
 //   - litho/pdf xrefstm_2b.pdf: its cross-reference stream holds a direct /Info,
 //     and page insertion and deletion, flattening and encryption each wrote
 //     the file without one.
 //   - All corpora: 2 of the 5196 files litho opens hold a direct /Info, litho
 //     xrefstm_2b.pdf and pdfjs issue9540.pdf.
 func copyTrailerInfo(ctx context.Context, doc *document.Document, copier *writer.Copier, alloc *writer.ObjAllocator) (ast.PdfIndirectRef, bool) {
+	if recovered := semantics.RecoveredInfo(ctx, doc); len(recovered) > 0 {
+		info := make(ast.PdfDict, len(recovered))
+		for _, key := range slices.Sorted(maps.Keys(recovered)) {
+			setInfoField(info, key, recovered[key])
+		}
+		return alloc.Alloc(info), true
+	}
 	switch info := doc.Index.Trailer["Info"].(type) {
 	case ast.PdfIndirectRef:
 		ref, err := copier.CopyRef(ctx, info)

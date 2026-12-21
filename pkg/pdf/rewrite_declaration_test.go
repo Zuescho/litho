@@ -241,6 +241,60 @@ func TestFullRewrite_CarriesADirectInfo(t *testing.T) {
 	}
 }
 
+// TestFullRewrite_CarriesRecoveredInfo pins that a full rewrite keeps the
+// Info values the reader recovers from the source's bytes when the trailer
+// names no /Info: the reader shows them as the document's, and the rewrite,
+// whose bytes no longer hold the dictionary they came from, writes them in a
+// new one.
+//
+// # Corpus evidence
+//
+//   - pdfjs pr4731.pdf: Author, Creator, Producer and CreationDate, which
+//     pdf.js shows, were gone after a plain rewrite.
+func TestFullRewrite_CarriesRecoveredInfo(t *testing.T) {
+	t.Parallel()
+	content := "BT /F1 12 Tf 72 700 Td (Hello) Tj ET"
+	data := buildPDF([]string{
+		"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [6 0 R] >> >>",
+		"<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 7 0 R /Annots [6 0 R] >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>",
+		"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+		"<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /V (value) /Rect [72 600 272 620] /P 3 0 R >>",
+		fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(content), content),
+		"<< /Author (Recovered author) /Producer (Recovered producer) >>",
+	})
+	for _, edit := range fullRewriteEdits() {
+		t.Run(edit.name, func(t *testing.T) {
+			t.Parallel()
+			ctx := context.Background()
+			r := openDeclaration(t, data, false)
+			defer r.Close()
+			if meta, err := r.Metadata(ctx); err != nil || meta["Author"] != "Recovered author" {
+				t.Fatalf("source Metadata = %v, %v; the fixture's leftover Info is not recovered", meta, err)
+			}
+
+			var out bytes.Buffer
+			if err := edit.write(ctx, r, &out); err != nil {
+				t.Fatalf("write: %v", err)
+			}
+
+			o := openDeclaration(t, out.Bytes(), edit.encrypts)
+			defer o.Close()
+			meta, err := o.Metadata(ctx)
+			if err != nil {
+				t.Fatalf("output Metadata: %v", err)
+			}
+			if meta["Author"] != "Recovered author" || meta["Producer"] != "Recovered producer" {
+				t.Errorf("output Author %q, Producer %q; want the values the source shows", meta["Author"], meta["Producer"])
+			}
+			if !indirectInfo.Match(out.Bytes()) {
+				t.Errorf("the output trailer holds no /Info reference (ISO 32000-1, Table 15)")
+			}
+		})
+	}
+}
+
 // latestSourceCase is two documents written as one, and the version the
 // output declares for them.
 type latestSourceCase struct {
