@@ -200,3 +200,21 @@ func TestWriteRewrite_DedupsThroughCompact(t *testing.T) {
 		t.Errorf("the output kept %d copies of the payload, want 1", n)
 	}
 }
+
+// TestWriteRewrite_SizeAfterDedupRemovesTheHighestObject pins /Size to one
+// greater than the highest object number the file defines (ISO 32000-1,
+// Table 15) when dedup drops the object numbered highest.
+func TestWriteRewrite_SizeAfterDedupRemovesTheHighestObject(t *testing.T) {
+	t.Parallel()
+	alloc := NewObjAllocator(0)
+	catalog := alloc.Alloc(ast.PdfDict{"Type": ast.PdfName("Catalog")})
+	alloc.Alloc(dupStream())
+	alloc.Alloc(dupStream())
+	out, err := compactAndRewrite(t, RewriteConfig{Allocator: alloc, Trailer: ast.PdfDict{"Root": catalog}}, CompactConfig{DedupStreams: true})
+	if err != nil {
+		t.Fatalf("compacting and rewriting: %v", err)
+	}
+	if !strings.Contains(out, "/Size 3") {
+		t.Errorf("trailer does not say /Size 3 for objects 0 to 2:\n%s", out[strings.LastIndex(out, "trailer"):])
+	}
+}

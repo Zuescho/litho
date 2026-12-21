@@ -294,7 +294,14 @@ func WriteRewrite(ctx context.Context, dst io.Writer, cfg RewriteConfig) error {
 		}
 		trailer[k] = v
 	}
-	trailer["Size"] = ast.PdfInt(cfg.Allocator.NextObjNum())
+	// /Size is one greater than the highest object number the file defines
+	// (ISO 32000-1, Table 15). A pass that removed objects, such as
+	// [DedupStreams], can leave the highest number handed out undefined.
+	size := 1
+	for _, rec := range records {
+		size = max(size, rec.ObjNum+1)
+	}
+	trailer["Size"] = ast.PdfInt(size)
 
 	// Write xref.
 	xrefOffset := offset
