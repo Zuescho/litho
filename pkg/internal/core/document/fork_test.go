@@ -23,6 +23,7 @@ var forkFields = map[string]string{
 	"r":                       "shared",
 	"size":                    "copied",
 	"Index":                   "copied",
+	"openedInfo":              "shared",
 	"xrefEntries":             "copied",
 	"objectCache":             "fresh",
 	"fontCache":               "fresh",
