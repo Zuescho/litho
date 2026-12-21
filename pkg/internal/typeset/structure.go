@@ -441,6 +441,9 @@ func (st *structState) write(ctx context.Context, w *docWriter, v Version) error
 		if e.Lang != "" {
 			dict["Lang"] = textString(e.Lang)
 		}
+		if e.Title != "" {
+			dict["T"] = textString(e.Title)
+		}
 		if e.Alt != "" {
 			dict["Alt"] = textString(e.Alt)
 		}

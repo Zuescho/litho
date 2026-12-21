@@ -204,7 +204,7 @@ func (e *engine) enter(n *Node, b *box, ctx genCtx) genCtx {
 		case out.structDepth >= maxStructDepth:
 			e.warnOnce(warn.LimitReached, warn.Approximated, fmt.Sprintf("structure roles nested deeper than %d hang from the deepest element", maxStructDepth), -1)
 		default:
-			el := &typeset.StructElem{Role: role, Lang: n.Lang, Scope: n.Scope, Numbering: n.Numbering, ActualText: n.ActualText}
+			el := &typeset.StructElem{Role: role, Lang: n.Lang, Title: n.Title, Scope: n.Scope, Numbering: n.Numbering, ActualText: n.ActualText}
 			if n.Role == "TH" || n.Role == "TD" {
 				// A span is the converter's count of the grid cells the
 				// cell covers; past typeset.MaxCellSpan no table holds

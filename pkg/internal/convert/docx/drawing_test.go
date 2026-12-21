@@ -271,7 +271,7 @@ func TestDrawings_Describe(t *testing.T) {
 		return `<w:p><w:r><w:drawing><wp:inline><wp:extent cx="1270000" cy="635000"/>` + docPr +
 			strings.Replace(graphic(""), ` descr="inner"`, ``, 1) + `</wp:inline></w:drawing></w:r></w:p>`
 	}
-	textBox := `<w:p><w:r><w:t>before</w:t></w:r><w:r><w:drawing><wp:inline><wp:extent cx="2540000" cy="1270000"/><wp:docPr id="4" name="t"/><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">` +
+	textBox := `<w:p><w:r><w:t>before</w:t></w:r><w:r><w:drawing><wp:inline><wp:extent cx="2540000" cy="1270000"/><wp:docPr id="4" name="t" descr="Contact card"/><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">` +
 		`<wps:wsp><wps:spPr><a:prstGeom prst="rect"/></wps:spPr><wps:txbx><w:txbxContent><w:p><w:r><w:t>Boxed</w:t></w:r></w:p><w:p><w:r><w:t>text</w:t></w:r></w:p></w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp>` +
 		`</a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`
 	// A text box holding an undescribed picture alone shows nothing to
@@ -303,6 +303,11 @@ func TestDrawings_Describe(t *testing.T) {
 	divs := role(b.root, "Div")
 	if len(divs) != 1 || divs[0].Kind != layout.Element || divs[0].Alt != "" || len(role(divs[0], "P")) != 2 {
 		t.Errorf("text box %+v, want a Div holding its two paragraphs", divs)
+	}
+	// The description of a box that shows text is its Div's title, which
+	// hides none of the paragraphs, as an Alt would.
+	if len(divs) == 1 && divs[0].Title != "Contact card" {
+		t.Errorf("text box title %q, want its description", divs[0].Title)
 	}
 }
 

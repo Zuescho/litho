@@ -1095,7 +1095,9 @@ func keepExtent(n *layout.Node, h float64) {
 // splits that paragraph around it, so the box keeps its place in reading
 // order. A box that shows no text, a picture or text drawn as outlines
 // alone, is a Figure whose alt is alt, the description of its drawing,
-// else what its pictures are described as (ISO 14289-1, 7.3).
+// else what its pictures are described as (ISO 14289-1, 7.3). The Div of
+// a box that shows text keeps alt as its title (ISO 32000-1, 14.7.2,
+// Table 323 /T): as /Alt it would replace the text a reader walks.
 func (d *document) textBox(s *story, content *ooxml.Element, w, h float64, ss ooxml.ShapeStyle, insets [4]float64, alt string, depth int) *layout.Node {
 	bs := d.blockStyle()
 	bs.Display = css.InlineBlock
@@ -1138,7 +1140,7 @@ func (d *document) textBox(s *story, content *ooxml.Element, w, h float64, ss oo
 	}
 	n := &layout.Node{Kind: layout.Element, Style: bs, Children: kids}
 	if office.HasText(kids) {
-		n.Role = "Div"
+		n.Role, n.Title = "Div", alt
 		return n
 	}
 	if alt == "" {

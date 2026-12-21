@@ -505,3 +505,15 @@ func TestWriteNoteIDs(t *testing.T) {
 		}
 	}
 }
+
+// TestWriteElementTitle pins that an element's title is written as its /T
+// (ISO 32000-1, 14.7.2, Table 323), not as an /Alt that would replace its
+// content.
+func TestWriteElementTitle(t *testing.T) {
+	t.Parallel()
+	doc, el := semanticDoc(t)
+	el["BlockQuote"].Title = "A cited passage"
+	out := writeVersion(t, doc, typeset.Version17)
+	mustContain(t, out, "/T (A cited passage)")
+	mustLack(t, out, "/Alt (A cited passage)")
+}

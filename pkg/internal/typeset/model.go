@@ -721,6 +721,9 @@ type StructElem struct {
 	Lang string
 	// Alt describes a Figure or a Link for a reader who cannot see it.
 	Alt string
+	// Title is the element's title (ISO 32000-1, 14.7.2, Table 323 /T),
+	// "" for none. Unlike Alt, it replaces none of the element's content.
+	Title string
 	// ActualText replaces the subtree's content for extraction, "" for
 	// none.
 	ActualText string

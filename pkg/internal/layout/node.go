@@ -187,6 +187,10 @@ type Node struct {
 	// who cannot see it. A link without one is described by the text it
 	// shows (typeset.Link Contents).
 	Alt string
+	// Title is the title of the structure element the node starts
+	// (typeset.StructElem Title), "" for none: it names the element and
+	// hides none of its content, as Alt would.
+	Title string
 	// ActualText replaces the text of the node's subtree for a reader of
 	// the structure tree (typeset.StructElem ActualText): the characters a
 	// run of glyphs stands for when the glyphs' own codes do not say it, as
