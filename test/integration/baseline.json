@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-21T16:21:12Z",
+  "captured_at": "2026-12-21T18:18:38Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -25628,12 +25628,12 @@
               "text_f1": 0.9524
             },
             "sc/tdf121612.ods": {
-              "layout": 0.9928,
+              "layout": 0.9925,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.9758
+              "text_f1": 0.9954
             },
             "sc/tdf121716_EvenHeaderFooter.ods": {
               "layout": 0.996,
@@ -25741,12 +25741,12 @@
               "text_f1": 1
             },
             "sc/tdf125580.ods": {
-              "layout": 0.9968,
+              "layout": 0.9983,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.9095
+              "text_f1": 1
             },
             "sc/tdf125938_anchor_after_copy_paste.ods": {
               "layout": 0.9936,
@@ -25909,12 +25909,12 @@
               "text_f1": 1
             },
             "sc/tdf136551.ods": {
-              "layout": 0.9886,
+              "layout": 0.9888,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 0.9767,
-              "text_f1": 0.9992
+              "text_f1": 0.9993
             },
             "sc/tdf137020_FlipVertical.ods": {
               "layout": 0.999,
@@ -26117,12 +26117,12 @@
               "text_f1": 1
             },
             "sc/tdf141914.ods": {
-              "layout": 0.9076,
+              "layout": 0.9078,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 0.7143,
-              "text_f1": 0.9916
+              "text_f1": 0.9925
             },
             "sc/tdf142231.ods": {
               "layout": 0.9977,
@@ -61436,12 +61436,12 @@
               "text_f1": 1
             },
             "long-report": {
-              "layout": 0.9402,
+              "layout": 0.9435,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0.6939,
-              "text_f1": 0.9967
+              "strict": 0.7143,
+              "text_f1": 0.9973
             },
             "margin-boxes": {
               "layout": 0.9424,
@@ -61572,12 +61572,12 @@
               "text_f1": 1
             },
             "multicol-article": {
-              "layout": 0.8609,
+              "layout": 0.9502,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0,
-              "text_f1": 0.9951
+              "strict": 0.3333,
+              "text_f1": 1
             },
             "multicol-newsletter": {
               "layout": 0.9387,
@@ -97941,12 +97941,12 @@
               "text_f1": 1
             },
             "O14ISOStrict/Excel/xl8galry.xlsx": {
-              "layout": 0.9124,
+              "layout": 0.913,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 0.6,
-              "text_f1": 0.9329
+              "text_f1": 0.9527
             },
             "O14ISOStrict/Graphics/3DRotation-O12-XL-OartTextEffects.xlsx": {
               "layout": 0.9047,
@@ -98077,12 +98077,12 @@
               "text_f1": 1
             },
             "v2FxTestFiles/spreadsheet/Connection.xlsx": {
-              "layout": 0.9625,
+              "layout": 0.9626,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.9976
+              "text_f1": 1
             },
             "v2FxTestFiles/spreadsheet/Dialogsheet.xlsx": {
               "layout": 0,
@@ -116715,7 +116715,7 @@
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.995
+              "text_f1": 1
             },
             "spreadsheet/Booleans.xlsx": {
               "layout": 0.9558,
