@@ -243,7 +243,7 @@ func circleMark(ctx context.Context, doc *document.Document, dict, mk ast.PdfDic
 //     border width wide, centred one and a half widths inside the disc.
 func roundWidgetBox(d drawing, b border, background []float64, rect geom.Rect) (drawing, float64) {
 	c := geom.Point{X: (rect.Min.X + rect.Max.X) / 2, Y: (rect.Min.Y + rect.Max.Y) / 2}
-	r := min(rect.Max.X-rect.Min.X, rect.Max.Y-rect.Min.Y) / 2
+	r := float64(min(rect.Max.X-rect.Min.X, rect.Max.Y-rect.Min.Y) / 2)
 	if background != nil {
 		var p geom.Path
 		ellipse(&p, c, r, r)
