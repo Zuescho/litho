@@ -67,6 +67,19 @@ func (d *document) diagram(s *story, data *ooxml.Element, st *css.Style, w, h fl
 		d.warn(warn.ContentUnsupported, warn.Omitted, "a SmartArt diagram is left out: the document holds neither its layout nor a drawing of it")
 		return d.box(st, w, h)
 	}
+	if office.HasText(n.Children) {
+		// A diagram that shows text is read as its text, a Div holding
+		// each shape's paragraphs, as a text box is ([document.textBox]);
+		// its shapes' outlines and fills decorate it (ISO 32000-1,
+		// 14.8.2.2.2).
+		n.Role = "Div"
+		for _, k := range n.Children {
+			if k.Kind == layout.Replaced && k.Role == "" {
+				k.Decorative = true
+			}
+		}
+		return n
+	}
 	n.Alt = office.ShownText(n.Children)
 	return n
 }

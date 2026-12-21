@@ -507,7 +507,7 @@ func TestConvert_FrameAnchorPage(t *testing.T) {
 			root, _ := b.document(odfBody(b))
 			clipped := false
 			walkNodes(root, func(n *layout.Node) {
-				if n.Role == "Figure" && n.Style.Overflow == css.OverflowHidden {
+				if n.Role == "Div" && n.Style.Overflow == css.OverflowHidden {
 					clipped = true
 				}
 			})

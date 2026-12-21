@@ -591,9 +591,12 @@ func (d *document) shape(s *story, sp *ooxml.Element, st *css.Style, w, h float6
 	if l := sp.Child(ooxml.NSWPS, "linkedTxbx"); l != nil && attrOr(l, "id") != "" {
 		d.textBoxEffectsOmitted(fx)
 		// A later link of a chain of text boxes holds none of the
-		// chain's content, which flows into it from the link before.
+		// chain's content, which flows into it from the link before: a
+		// Div, as its first link is, holding the share of the text it
+		// shows.
 		bodyPr := sp.Child(ooxml.NSWPS, "bodyPr")
 		n := d.textBox(s, nil, w, h, ss, bodyInsets(bodyPr), "", depth)
+		n.Role = "Div"
 		seq, _ := ooxml.Int(attrOr(l, "seq"))
 		setChain(n.Style, attrOr(l, "id"), seq, h)
 		d.turn(n, bodyVert(attrOr(bodyPr, "vert")))
@@ -1085,12 +1088,14 @@ func keepExtent(n *layout.Node, h float64) {
 // content's blocks, with the shape's fill and outline and the insets,
 // top, right, bottom and left.
 //
-// A text box with content is a Figure: it is anchored in a paragraph and
-// lies inside that paragraph's P, which ISO 32005, Table 5 lets hold a
-// Figure but not the P and Div elements of the box's content, while a
-// Figure holds them. Its alt is alt, the description of its drawing,
-// else the text it shows, so that a reader hears the box either way
-// (ISO 14289-1, 7.3).
+// A text box that shows text is a Div holding its content's paragraphs,
+// lists and tables as they are tagged anywhere else, so that a reader
+// walks them (ISO 32000-1, 14.8.4.2, Table 334). The box is anchored in a
+// paragraph, which ISO 32005, Table 5 does not let hold a Div: the layout
+// splits that paragraph around it, so the box keeps its place in reading
+// order. A box that shows no text, a picture or text drawn as outlines
+// alone, is a Figure whose alt is alt, the description of its drawing,
+// else what its pictures are described as (ISO 14289-1, 7.3).
 func (d *document) textBox(s *story, content *ooxml.Element, w, h float64, ss ooxml.ShapeStyle, insets [4]float64, alt string, depth int) *layout.Node {
 	bs := d.blockStyle()
 	bs.Display = css.InlineBlock
@@ -1132,6 +1137,10 @@ func (d *document) textBox(s *story, content *ooxml.Element, w, h float64, ss oo
 		d.nested--
 	}
 	n := &layout.Node{Kind: layout.Element, Style: bs, Children: kids}
+	if office.HasText(kids) {
+		n.Role = "Div"
+		return n
+	}
 	if alt == "" {
 		alt = office.ShownText(kids)
 	}

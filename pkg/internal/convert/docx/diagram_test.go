@@ -25,9 +25,9 @@ func TestDiagram_SavedDrawing(t *testing.T) {
 		`<dsp:txBody><a:bodyPr anchor="ctr"/><a:p><a:pPr algn="ctr"/><a:r><a:rPr sz="1800"/><a:t>Plan</a:t></a:r></a:p></dsp:txBody></dsp:sp>` +
 		`</dsp:spTree></dsp:drawing>`
 	b := build(t, frame, map[string]string{"word/diagrams/data1.xml": data, "word/diagrams/drawing1.xml": drawing})
-	figs := role(b.root, "Figure")
-	if len(figs) != 1 || figs[0].Alt != "Plan" {
-		t.Fatalf("%d figures, want 1 described Plan", len(figs))
+	figs := role(b.root, "Div")
+	if len(figs) != 1 || figs[0].Alt != "" || len(find(figs[0], func(n *layout.Node) bool { return n.Kind == layout.Replaced && n.Decorative })) != 1 {
+		t.Fatalf("%d divs, want 1 holding the text and its decorative shape", len(figs))
 	}
 	f := figs[0]
 	if len(f.Children) != 2 {

@@ -851,8 +851,45 @@ func TestConvert_ListsAreTagged(t *testing.T) {
 	}
 }
 
+// TestConvert_TextBoxesReadAsText locks that a reader walks the content
+// of a text box and of a shape that shows text as it walks any other: a
+// Div holding the box's paragraphs and list, no alt standing for them,
+// beside the paragraph that anchors the box, and a shape's undescribed
+// drawing an artifact.
+func TestConvert_TextBoxesReadAsText(t *testing.T) {
+	body := `<text:p>before<draw:frame text:anchor-type="as-char" svg:width="6cm" svg:height="3cm"><draw:text-box>` +
+		`<text:p>In the box</text:p><text:list><text:list-item><text:p>one</text:p></text:list-item><text:list-item><text:p>two</text:p></text:list-item></text:list>` +
+		`</draw:text-box></draw:frame>after</text:p>` +
+		`<text:p><draw:rect text:anchor-type="as-char" svg:width="4cm" svg:height="2cm"><text:p>On the shape</text:p></draw:rect></text:p>`
+	res := convertDoc(t, doc{body: body}.pack(t), office.Options{})
+	var tree func(*typeset.StructElem) string
+	tree = func(e *typeset.StructElem) string {
+		s := e.Role
+		if e.Alt != "" {
+			s += "(" + e.Alt + ")"
+		}
+		if len(e.Kids) > 0 {
+			parts := make([]string, len(e.Kids))
+			for i, k := range e.Kids {
+				parts[i] = tree(k)
+			}
+			s += "[" + strings.Join(parts, " ") + "]"
+		}
+		return s
+	}
+	got := tree(res.Structure)
+	for _, want := range []string{"P[Span] Div[P L[", "]]] P[Span] Div[P]"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("structure %s, want %s", got, want)
+		}
+	}
+	if strings.Contains(got, "Figure") {
+		t.Errorf("structure %s holds a Figure", got)
+	}
+}
+
 // TestConvert_DrawingsDescribed locks what a reader hears of a drawing: a
-// picture's svg:title, a text box's text as its Figure's alt, a shape's
+// picture's svg:title, a text box's paragraphs in a Div, a shape's
 // svg:desc, and nothing of an undescribed shape without text, an
 // artifact.
 func TestConvert_DrawingsDescribed(t *testing.T) {
@@ -863,18 +900,21 @@ func TestConvert_DrawingsDescribed(t *testing.T) {
 	b := newTestBuilder(t, doc{body: body, pictures: map[string][]byte{"Pictures/a.png": tinyPNG(t)}})
 	root, _ := b.document(odfBody(b))
 	var got []string
-	replaced := 0
+	replaced, divs := 0, 0
 	walkNodes(root, func(n *layout.Node) {
 		if n.Role == "Figure" {
 			got = append(got, n.Alt)
+		}
+		if n.Role == "Div" && n.Alt == "" && len(n.Children) == 2 {
+			divs++
 		}
 		if n.Kind == layout.Replaced {
 			replaced++
 		}
 	})
-	want := []string{"A logo", "In the box", "A red square"}
-	if !slices.Equal(got, want) || replaced != 3 {
-		t.Errorf("figures %q (%d drawings), want %q (3)", got, replaced, want)
+	want := []string{"A logo", "A red square"}
+	if !slices.Equal(got, want) || replaced != 3 || divs != 1 {
+		t.Errorf("figures %q (%d drawings, %d text boxes), want %q (3, 1)", got, replaced, divs, want)
 	}
 }
 

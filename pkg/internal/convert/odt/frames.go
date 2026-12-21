@@ -1677,13 +1677,13 @@ func (b *builder) frame(c *odf.Element, g frameGeom, depth int) *layout.Node {
 		case k.Is(odf.NSDraw, "text-box"):
 			n := b.textBox(k, b.bareFrame(c, g), depth)
 			if hasText(n.Children) {
-				n.Role, n.Alt = "Figure", alt
-				if alt == "" {
-					n.Alt = office.ShownText(n.Children)
-				}
+				n.Role = "Div"
 			}
 			if l, ok := b.chains[c.A(odf.NSDraw, "name")]; ok {
+				// Each link of a chain shows its share of the chain's
+				// text, which the first link holds.
 				applyChain(n.Style, l)
+				n.Role = "Div"
 			}
 			return n
 		case k.Is(odf.NSDraw, "object"):
@@ -1933,13 +1933,13 @@ func rectOps(r typeset.Rect) []typeset.PathOp {
 
 // textBox builds a draw:text-box (10.4.3): a block of its paragraphs in
 // the frame's box, at least its minimum height. [builder.frame] tags one
-// that shows text as a Figure: a frame is anchored in a paragraph and
-// lies inside its P, which ISO 32005, Table 5 lets hold a Figure but not
-// the P and Div elements of the box's content, while a Figure holds
-// them. Its alt is the frame's description, else the text it shows, so
-// that a reader hears the box either way (ISO 14289-1, 7.3). A box of
-// text turned to read upwards is its least height tall: its lines run
-// along it.
+// that shows text as a Div holding its paragraphs, lists and tables as
+// they are tagged anywhere else, so that a reader walks them (ISO
+// 32000-1, 14.8.4.2, Table 334): a frame is anchored in a paragraph,
+// which ISO 32005, Table 5 does not let hold a Div, and the layout splits
+// that paragraph around it, keeping the box's place in reading order. A
+// box of text turned to read upwards is its least height tall: its lines
+// run along it.
 //
 // # Corpus evidence
 //
@@ -2138,8 +2138,9 @@ func xmlEscape(s string) string {
 // with a warning for one it does not draw; its text, when it has
 // paragraphs, is left out with a warning.
 //
-// A shape that shows text is a Figure, its alt the shape's description,
-// else its text, as a text box is ([builder.textBox]). A shape without
+// A shape that shows text is a Div holding its paragraphs, as a text box
+// is ([builder.textBox]), its drawing a Figure when its source describes
+// it and an artifact when it does not. A shape without
 // text is a Figure when its source describes it and an artifact when it
 // does not: a line or a background shape with no text and no description
 // decorates the page (ISO 32000-1, 14.8.2.2.2; ISO 14289-1, 7.1).
@@ -2157,14 +2158,10 @@ func (b *builder) shape(c *odf.Element, g frameGeom, depth int) *layout.Node {
 		return n
 	}
 	if text := b.shapeText(c, depth); text != nil && n != nil {
-		if n.Role == "Figure" {
-			n.Role = ""
+		if n.Role, n.Alt = "Figure", alt; alt == "" {
+			n.Role, n.Decorative = "", true
 		}
-		w := b.withText(n, text, g)
-		if w.Alt = alt; alt == "" {
-			w.Alt = office.ShownText(text.Children)
-		}
-		return w
+		return b.withText(n, text, g)
 	}
 	if n != nil && n.Role == "Figure" {
 		n.Alt = alt
@@ -2289,7 +2286,7 @@ func (b *builder) withText(n, text *layout.Node, g frameGeom) *layout.Node {
 	pic.Right, pic.Bottom = css.Dimension{Kind: css.Auto}, css.Dimension{Kind: css.Auto}
 	n.Style = &pic
 	inner := b.node(&layout.Node{Kind: layout.Element, Style: area, Children: []*layout.Node{text}})
-	return b.node(&layout.Node{Kind: layout.Element, Style: st, Role: "Figure", Children: []*layout.Node{n, inner}})
+	return b.node(&layout.Node{Kind: layout.Element, Style: st, Role: "Div", Children: []*layout.Node{n, inner}})
 }
 
 // customShape returns the picture of a draw:custom-shape (ODF 1.3, Part

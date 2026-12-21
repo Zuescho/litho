@@ -263,8 +263,8 @@ func TestDrawings_AloneKeepALine(t *testing.T) {
 
 // TestDrawings_Describe locks what a reader hears of a drawing: a
 // picture's title when it has no description, nothing of a picture marked
-// decorative, an artifact, a text box's own text as the alt of its
-// Figure, and no Figure for a text box that shows nothing to read.
+// decorative, an artifact, a text box's paragraphs in a Div, and no
+// Figure for a text box that shows nothing to read.
 func TestDrawings_Describe(t *testing.T) {
 	t.Parallel()
 	pic := func(docPr string) string {
@@ -297,8 +297,12 @@ func TestDrawings_Describe(t *testing.T) {
 		t.Errorf("decorative picture: role %q alt %q", pics[1].Role, pics[1].Alt)
 	}
 	figs := role(b.root, "Figure")
-	if len(figs) != 3 || figs[1].Kind != layout.Element || figs[1].Alt != "Boxed text" || len(role(figs[1], "P")) != 2 || figs[2] != pics[2] {
-		t.Errorf("text box figure %+v", figs)
+	if len(figs) != 2 || figs[0] != pics[0] || figs[1] != pics[2] {
+		t.Errorf("figures %+v, want the titled and the boxed picture", figs)
+	}
+	divs := role(b.root, "Div")
+	if len(divs) != 1 || divs[0].Kind != layout.Element || divs[0].Alt != "" || len(role(divs[0], "P")) != 2 {
+		t.Errorf("text box %+v, want a Div holding its two paragraphs", divs)
 	}
 }
 
@@ -355,7 +359,7 @@ func TestTextBox_ShapeAndAnchor(t *testing.T) {
 	}
 	figure := func(body string) *layout.Node {
 		t.Helper()
-		figs := role(build(t, body, nil).root, "Figure")
+		figs := role(build(t, body, nil).root, "Div")
 		if len(figs) != 1 {
 			t.Fatalf("%d figures, want 1", len(figs))
 		}
@@ -401,7 +405,7 @@ func TestTextBox_TextRectangle(t *testing.T) {
 		{"triangle", [4]float64{3.6 + 50, 7.2 + 50, 3.6, 7.2 + 50}},
 		{"rect", [4]float64{3.6, 7.2, 3.6, 7.2}},
 	} {
-		figs := role(build(t, box(tc.prst), nil).root, "Figure")
+		figs := role(build(t, box(tc.prst), nil).root, "Div")
 		if len(figs) != 1 {
 			t.Fatalf("%s: %d figures, want 1", tc.prst, len(figs))
 		}
@@ -432,7 +436,7 @@ func TestTextBox_InsetsLeaveNoRoom(t *testing.T) {
 		{"room left", "508000", "635000", true},
 	} {
 		b := build(t, box(tc.tIns, tc.bIns), nil)
-		figs := role(b.root, "Figure")
+		figs := role(b.root, "Div")
 		warned := slices.ContainsFunc(b.d.warnings, func(w typeset.Warning) bool { return strings.Contains(w.Message, "leave it no height") })
 		if (len(figs) == 1) != tc.text || warned == tc.text {
 			t.Errorf("%s: %d figures, warned %v; want text %v", tc.name, len(figs), warned, tc.text)
@@ -450,7 +454,7 @@ func TestTextBox_VerticalAnchor(t *testing.T) {
 		body := `<w:p><w:r><w:drawing><wp:inline><wp:extent cx="1270000" cy="2540000"/><wp:docPr id="4" name="t"/><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">` +
 			`<wps:wsp><wps:spPr><a:prstGeom prst="rect"/></wps:spPr><wps:txbx><w:txbxContent><w:p><w:r><w:t>up</w:t></w:r></w:p></w:txbxContent></wps:txbx><wps:bodyPr vert="vert270" lIns="0" rIns="0" anchor="` + anchor + `"/></wps:wsp>` +
 			`</a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`
-		figs := role(build(t, body, nil).root, "Figure")
+		figs := role(build(t, body, nil).root, "Div")
 		if len(figs) != 1 {
 			t.Fatalf("%d figures, want 1", len(figs))
 		}
@@ -484,7 +488,7 @@ func TestTextBox_DashedOutline(t *testing.T) {
 		body := `<w:p><w:r><w:drawing><wp:inline><wp:extent cx="2540000" cy="1270000"/><wp:docPr id="4" name="t"/><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">` +
 			`<wps:wsp><wps:spPr><a:prstGeom prst="rect"/><a:ln w="57150"><a:solidFill><a:srgbClr val="C00000"/></a:solidFill><a:prstDash val="` + dash + `"/></a:ln></wps:spPr><wps:txbx><w:txbxContent><w:p><w:r><w:t>boxed</w:t></w:r></w:p></w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp>` +
 			`</a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`
-		figs := role(build(t, body, nil).root, "Figure")
+		figs := role(build(t, body, nil).root, "Div")
 		if len(figs) != 1 {
 			t.Fatalf("%d figures, want 1", len(figs))
 		}
@@ -509,7 +513,7 @@ func TestTextBox_AnchorInGroup(t *testing.T) {
 		`<wpg:wgp xmlns:wpg="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup"><wpg:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="3657600" cy="1828800"/><a:chOff x="0" y="0"/><a:chExt cx="3657600" cy="1828800"/></a:xfrm></wpg:grpSpPr>` +
 		`<wps:wsp><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1270000" cy="762000"/></a:xfrm><a:prstGeom prst="rect"/></wps:spPr>` +
 		`<wps:txbx><w:txbxContent><w:p><w:r><w:t>centred</w:t></w:r></w:p></w:txbxContent></wps:txbx><wps:bodyPr anchor="ctr"/></wps:wsp></wpg:wgp></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`
-	figs := role(build(t, body, nil).root, "Figure")
+	figs := role(build(t, body, nil).root, "Div")
 	if len(figs) != 1 || len(figs[0].Children) != 1 {
 		t.Fatalf("%d figures", len(figs))
 	}
@@ -689,7 +693,7 @@ func TestTextBox_Rotation(t *testing.T) {
 			`</a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`
 	}
 	b := build(t, box(`<wps:bodyPr/>`)+box(`<wps:bodyPr upright="1"/>`), nil)
-	figs := role(b.root, "Figure")
+	figs := role(b.root, "Div")
 	if len(figs) != 2 {
 		t.Fatalf("%d text boxes", len(figs))
 	}
@@ -889,7 +893,7 @@ func TestTextBox_FitToText(t *testing.T) {
 		{"vml fitted", vml(`mso-fit-shape-to-text:t`), true},
 		{"vml", vml(``), false},
 	} {
-		figs := role(build(t, tc.body, nil).root, "Figure")
+		figs := role(build(t, tc.body, nil).root, "Div")
 		if len(figs) != 1 {
 			t.Fatalf("%s: %d text boxes", tc.name, len(figs))
 		}
@@ -943,7 +947,7 @@ func TestTextBox_FitLineWidth(t *testing.T) {
 		{"vml wrapping", vml(""), false, 0},
 		{"vml aligned", vml("mso-wrap-style:none;mso-position-horizontal:center"), true, 0.5},
 	} {
-		figs := role(build(t, tc.body, nil).root, "Figure")
+		figs := role(build(t, tc.body, nil).root, "Div")
 		if len(figs) != 1 {
 			t.Fatalf("%s: %d text boxes", tc.name, len(figs))
 		}

@@ -1,6 +1,7 @@
 package docx
 
 import (
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/layout"
+	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
@@ -121,6 +123,71 @@ func TestSetChain_LinksTextBoxes(t *testing.T) {
 		if want.chain != "" && (!st.ClipOnly() || st.OverflowClipMargin.Box != css.ClipContentTopBottom || st.WordRules == 0) {
 			t.Errorf("box %d: clip %v at %v, Word rules %d, want a clip at the content box and set", i, st.ClipOnly(), st.OverflowClipMargin, st.WordRules)
 		}
+	}
+}
+
+// TestChain_ReadOnce locks that a reader hears the story of a chain of
+// linked text boxes once: each link is a Div holding the share of the
+// text it shows, and no alt repeats the story.
+func TestChain_ReadOnce(t *testing.T) {
+	t.Parallel()
+	box := func(txbx string) string {
+		return `<w:p><w:r><w:drawing><wp:inline><wp:extent cx="1270000" cy="635000"/><wp:docPr id="4" name="t"/><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">` +
+			`<wps:wsp><wps:spPr><a:prstGeom prst="rect"/></wps:spPr>` + txbx + `<wps:bodyPr/></wps:wsp>` +
+			`</a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`
+	}
+	var paras strings.Builder
+	for i := range 4 {
+		fmt.Fprintf(&paras, `<w:p><w:r><w:t>line%d</w:t></w:r></w:p>`, i)
+	}
+	d := convertBytes(t, docx(t, box(`<wps:txbx id="3"><w:txbxContent>`+paras.String()+`</w:txbxContent></wps:txbx>`)+box(`<wps:linkedTxbx id="3" seq="1"/>`), nil), office.Options{})
+	parent := map[*typeset.StructElem]*typeset.StructElem{}
+	var walk func(*typeset.StructElem)
+	walk = func(e *typeset.StructElem) {
+		if e.Alt != "" {
+			t.Errorf("%s says %q", e.Role, e.Alt)
+		}
+		for _, k := range e.Kids {
+			parent[k] = e
+			walk(k)
+		}
+	}
+	walk(d.Structure)
+	divs := map[*typeset.StructElem]string{}
+	var order []*typeset.StructElem
+	var frags func([]typeset.Fragment)
+	frags = func(fs []typeset.Fragment) {
+		for _, f := range fs {
+			switch v := f.(type) {
+			case *typeset.Group:
+				frags(v.Content)
+			case *typeset.Text:
+				e := v.Parent
+				for e != nil && e.Role != "Div" {
+					e = parent[e]
+				}
+				if e == nil {
+					t.Errorf("text %q outside a Div", v.GlyphText(0))
+					continue
+				}
+				if _, ok := divs[e]; !ok {
+					order = append(order, e)
+				}
+				for i := range v.Glyphs {
+					divs[e] += v.GlyphText(i)
+				}
+			}
+		}
+	}
+	for _, pg := range d.Pages {
+		frags(pg.Content)
+	}
+	var got []string
+	for _, e := range order {
+		got = append(got, strings.ReplaceAll(divs[e], " ", ""))
+	}
+	if len(got) != 2 || got[0]+got[1] != "line0line1line2line3" || got[0] == "" || got[1] == "" {
+		t.Errorf("links read %q, want the story once across two", got)
 	}
 }
 

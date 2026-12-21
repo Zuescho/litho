@@ -283,7 +283,7 @@ func TestVML_TextBoxShapes(t *testing.T) {
 	oval := `<w:p><w:r><w:pict><v:oval style="width:100pt;height:60pt" fillcolor="blue"><v:textbox><w:txbxContent><w:p><w:r><w:t>round</w:t></w:r></w:p></w:txbxContent></v:textbox></v:oval></w:pict></w:r></w:p>`
 	vertical := `<w:p><w:r><w:pict><v:rect style="width:40pt;height:300pt"><v:textbox style="layout-flow:vertical;mso-layout-flow-alt:bottom-to-top;mso-fit-shape-to-text:t"><w:txbxContent><w:p><w:r><w:t>date</w:t></w:r></w:p></w:txbxContent></v:textbox></v:rect></w:pict></w:r></w:p>`
 	b := build(t, oval+vertical, nil)
-	figs := role(b.root, "Figure")
+	figs := role(b.root, "Div")
 	if len(figs) != 2 {
 		t.Fatalf("%d text boxes", len(figs))
 	}
@@ -646,7 +646,7 @@ func TestVMLWrapDistance(t *testing.T) {
 		{"default", "", [4]float64{0, 9, 0, 9}},
 		{"stated", "mso-wrap-distance-left:2pt;mso-wrap-distance-right:0;mso-wrap-distance-top:3pt", [4]float64{3, 0, 0, 2}},
 	} {
-		figs := role(build(t, shape(tc.style), nil).root, "Figure")
+		figs := role(build(t, shape(tc.style), nil).root, "Div")
 		if len(figs) != 1 {
 			t.Fatalf("%s: %d text boxes", tc.name, len(figs))
 		}

@@ -67,6 +67,27 @@ func ShownText(nodes []*layout.Node) string {
 	return out
 }
 
+// HasText reports whether nodes hold text other than white space: the text
+// a box shows as text, which a reader reads in the box's structure. A
+// replaced node, a picture or text drawn as outlines, holds none.
+func HasText(nodes []*layout.Node) bool {
+	stack := slices.Clone(nodes)
+	for len(stack) > 0 {
+		n := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		switch {
+		case n == nil:
+		case n.Kind == layout.Text:
+			if strings.TrimSpace(n.Text) != "" || strings.TrimSpace(n.ActualText) != "" {
+				return true
+			}
+		case n.Kind != layout.Replaced:
+			stack = append(stack, n.Children...)
+		}
+	}
+	return false
+}
+
 // Caption returns the text of a caption as a picture's alt: its white
 // space collapsed, at most [MaxAltText] bytes cut at a character.
 func Caption(text string) string {
