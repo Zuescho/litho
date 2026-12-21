@@ -450,7 +450,7 @@ func sourceVersion(doc *document.Document) string {
 // encrypts it like every other object, where a direct dictionary has no
 // object number for 7.6.2, Algorithm 1 to key its strings with.
 //
-// A trailer /Info that does not resolve to a dictionary, missing or naming a
+// A trailer /Info that does not resolve to a dictionary, naming a missing or
 // free object, leaves the values the reader recovers from the source's bytes
 // ([semantics.RecoveredInfo]): they are written in a new Info dictionary, so
 // the output reads as the source did.

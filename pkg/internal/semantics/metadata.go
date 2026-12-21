@@ -369,12 +369,28 @@ func Metadata(ctx context.Context, doc *document.Document) (map[string]string, e
 // packet supplies. It returns nil when the trailer's /Info resolves, or when
 // the scan recovers nothing XMP lacks.
 //
+// It also returns nil unless the trailer still names the /Info reference doc
+// was opened with ([document.Document.TrailerInfoAsOpened]). A trailer with no
+// /Info states that the file has none: ISO 19005-4, 6.1.3 requires that of a
+// PDF/A-4 file without /PieceInfo, and an Info-like dictionary in its bytes,
+// an earlier revision's or the /PTEX.InfoDict of a figure pdfTeX included, is
+// not its metadata. An edit that removed or replaced /Info decided what the
+// trailer holds, and values recovered from the source's bytes would undo it.
+//
 // A rewrite writes its own trailer, so a value only the scan of the source's
 // bytes recovered would be gone from the output, whose bytes no longer hold
 // it. Written into a new Info dictionary, it reads back as the source showed
 // it.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odp sd/embedded-pdf.odp, libreoffice/odt
+//     odfexport/embedded-pdf.odt: the picture is a pdfTeX PDF whose figure
+//     keeps its /PTEX.InfoDict, and a PDF/A-4 remediation that dropped the
+//     trailer's /Info got one back from it, failing ISO 19005-4, 6.1.3 tests
+//     4 and 5.
 func RecoveredInfo(ctx context.Context, doc *document.Document) map[string]string {
-	if resolveInfoMetadata(ctx, doc) != nil {
+	if !doc.TrailerInfoAsOpened() || resolveInfoMetadata(ctx, doc) != nil {
 		return nil
 	}
 	metadata := make(map[string]string)

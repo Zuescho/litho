@@ -62,6 +62,7 @@ func (d *Document) Fork() *Document {
 		Filters:                 d.Filters,
 		CMYKProfile:             d.CMYKProfile,
 		Index:                   forkIndex(d.Index),
+		openedInfo:              d.openedInfo,
 	}
 
 	// A completed augmentation stores done after it releases d.mu, so done is

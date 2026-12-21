@@ -53,6 +53,7 @@ type Document struct {
 	r                io.ReaderAt
 	size             int64
 	Index            xref.Index
+	openedInfo       ast.PdfObject          // the trailer's /Info as the document was opened, nil for none
 	xrefEntries      map[int]xref.XRefEntry // cross-reference entries by object number, see [Document.XRefEntries]
 	objectCache      objectCache            // parsed objects by object number, at most maxCacheSize
 	fontCache        map[int]any
@@ -1261,6 +1262,8 @@ func newDocument(ctx context.Context, r io.ReaderAt, size int64, logger *slog.Lo
 	// when present (allows incremental updates to bump the version).
 	doc.initCatalogVersion(ctx)
 
+	doc.openedInfo = doc.Index.Trailer["Info"]
+
 	doc.Logger.Debug("document opened",
 		slog.Int64("size_bytes", size),
 		slog.String("version", doc.Version),
@@ -1781,4 +1784,18 @@ func (d *Document) resolveEncryptValue(ctx context.Context, value ast.PdfObject)
 		return value
 	}
 	return obj
+}
+
+// TrailerInfoAsOpened reports whether the trailer names the /Info reference
+// the document was opened with. It is false for a trailer that had no /Info,
+// one whose /Info was not a reference, and once an edit removed or replaced
+// it, such as a PDF/A-4 repair dropping /Info or a caller setting the
+// metadata.
+func (d *Document) TrailerInfoAsOpened() bool {
+	now, ok := d.Index.Trailer["Info"].(ast.PdfIndirectRef)
+	if !ok {
+		return false
+	}
+	opened, ok := d.openedInfo.(ast.PdfIndirectRef)
+	return ok && opened == now
 }

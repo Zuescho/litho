@@ -242,8 +242,8 @@ func TestFullRewrite_CarriesADirectInfo(t *testing.T) {
 }
 
 // TestFullRewrite_CarriesRecoveredInfo pins that a full rewrite keeps the
-// Info values the reader recovers from the source's bytes when the trailer
-// names no /Info: the reader shows them as the document's, and the rewrite,
+// Info values the reader recovers from the source's bytes when the trailer's
+// /Info names a missing object: the reader shows them as the document's, and the rewrite,
 // whose bytes no longer hold the dictionary they came from, writes them in a
 // new one.
 //
@@ -264,6 +264,7 @@ func TestFullRewrite_CarriesRecoveredInfo(t *testing.T) {
 		fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(content), content),
 		"<< /Author (Recovered author) /Producer (Recovered producer) >>",
 	})
+	data = bytes.Replace(data, []byte("/Root 1 0 R >>"), []byte("/Root 1 0 R /Info 9 0 R >>"), 1)
 	for _, edit := range fullRewriteEdits() {
 		t.Run(edit.name, func(t *testing.T) {
 			t.Parallel()
