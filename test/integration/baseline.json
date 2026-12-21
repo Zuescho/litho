@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-20T14:38:06Z",
+  "captured_at": "2026-12-21T08:12:50Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -10074,12 +10074,12 @@
               "text_f1": 1
             },
             "ooxmlexport/Unsupportedtextfields.docx": {
-              "layout": 0.9395,
+              "layout": 0.9495,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.9729
+              "text_f1": 0.9878
             },
             "ooxmlexport/WPGbodyPr.docx": {
               "layout": 0.9761,
@@ -102464,15 +102464,15 @@
     "poi/docx": {
       "features": {
         "diff": {
-          "matched": 106,
+          "matched": 107,
           "mismatched": 0,
-          "skipped": 12,
+          "skipped": 11,
           "metrics": {
             "convert_error": 0,
-            "dead_end": 1,
+            "dead_end": 0,
             "dead_end_passes": 0,
             "missing_fonts_incompatible": 12,
-            "pages_equal": 106,
+            "pages_equal": 107,
             "reference_fonts_missing": 11,
             "reference_undrawn": 0
           },
@@ -102775,6 +102775,14 @@
             },
             "document/Headers.docx": {
               "layout": 0.96,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 1
+            },
+            "document/MultipleBodyBug.docx": {
+              "layout": 0.9506,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -103330,7 +103338,6 @@
           "unscored": {
             "document/60316b.dotx": "unscored: the reference draws LucidaCalligraphy-Italic, which no fixture font draws as it does; pages 1 against 1, text F1 1.000, link recall 0.000, layout 0.870, strict 1.000, outline recall 1.000",
             "document/IllustrativeCases.docx": "unscored: the reference draws ErasITC-Medium, Perpetua, which no fixture font draws as it does",
-            "document/MultipleBodyBug.docx": "unscored (dead end, malformed): The document part holds three w:body elements, where it holds one; Word prints all three",
             "document/bug57031.docx": "unscored: the reference draws CambriaMath, which no fixture font draws as it does",
             "document/emptyPPr.docx": "unscored: the reference draws Aptos, Aptos-Bold, which no fixture font draws as it does",
             "document/rtl.docx": "unscored: the reference draws TimesNewRomanPS-BoldMT, TimesNewRomanPSMT, which no fixture font draws as it does; pages 1 against 1, text F1 0.015, link recall 1.000, layout 0.416, strict 0.000, outline recall 1.000",
