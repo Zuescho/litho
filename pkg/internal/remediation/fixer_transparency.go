@@ -96,6 +96,7 @@ func opaqueEntries(ctx context.Context, alloc *writer.ObjAllocator, doc *documen
 	// discard the first repair. Appearance streams are shared between
 	// annotations, and one form can be declared by several pages.
 	walk.seen = make(map[int]bool)
+	walk.dicts = make(map[resourceKey]int)
 
 	for _, entry := range entries {
 		if err := ctx.Err(); err != nil {
@@ -118,8 +119,8 @@ func opaqueEntries(ctx context.Context, alloc *writer.ObjAllocator, doc *documen
 		// names, recursively. An inline repair of inherited /Resources is
 		// written into the ancestor holding them, which every page
 		// inheriting them draws with.
-		if holder, ok := resourcesHolder(ctx, alloc, doc, pe); ok {
-			ownResources := statesResources(pageDict)
+		ownResources := statesResources(pageDict)
+		if holder, ok := resourcesHolder(ctx, alloc, doc, pe); ok && (ownResources || !walk.done(pageNode, holder.ref, 0)) {
 			owner := workPage
 			if !ownResources {
 				owner = maps.Clone(holder.dict)
@@ -169,6 +170,44 @@ type opaqueWalk struct {
 	// states, when not nil, sets opaque only the graphics states no content
 	// applies, and leaves images as they are.
 	states *appliedStates
+	// only, when not nil, holds the objects the walk need reach: the rest
+	// hold nothing to change.
+	only map[int]bool
+	// dicts holds the least depth the walk reached each resource dictionary
+	// at: pages share one that names every form of a file.
+	dicts map[resourceKey]int
+}
+
+// skip reports whether the walk has nothing to do at the object num, which it
+// reached before or need not reach, and marks it as reached.
+func (w *opaqueWalk) skip(num int) bool {
+	if w.seen[num] || w.only != nil && !w.only[num] {
+		return true
+	}
+	w.seen[num] = true
+	return false
+}
+
+// done reports whether the walk has nothing to do in the resource dictionary
+// obj, of the given kind, at depth, and marks it as walked there. A dictionary
+// written directly is walked with the object that holds it.
+func (w *opaqueWalk) done(kind resourceKind, obj ast.PdfObject, depth int) bool {
+	ref, ok := obj.(ast.PdfIndirectRef)
+	if !ok || ref.ObjectNum <= 0 {
+		return false
+	}
+	if w.only != nil && !w.only[ref.ObjectNum] {
+		return true
+	}
+	key := resourceKey{kind: kind, num: ref.ObjectNum}
+	if least, ok := w.dicts[key]; ok && least <= depth {
+		return true
+	}
+	if w.dicts == nil {
+		w.dicts = make(map[resourceKey]int)
+	}
+	w.dicts[key] = depth
+	return false
 }
 
 // fixPatternTransparency fixes transparency in the resources of every pattern a
@@ -192,7 +231,7 @@ func fixPatternTransparency(ctx context.Context, doc *document.Document, alloc *
 	}
 
 	patObj, ok := resources["Pattern"]
-	if !ok {
+	if !ok || walk.done(patternsNode, patObj, depth) {
 		return 0
 	}
 	patDict, err := document.ResolveDict(ctx, doc, patObj)
@@ -205,10 +244,9 @@ func fixPatternTransparency(ctx context.Context, doc *document.Document, alloc *
 	for _, name := range slices.Sorted(maps.Keys(patDict)) {
 		entry := patDict[name]
 		if ref, isRef := entry.(ast.PdfIndirectRef); isRef && ref.ObjectNum > 0 {
-			if walk.seen[ref.ObjectNum] {
+			if walk.skip(ref.ObjectNum) {
 				continue
 			}
-			walk.seen[ref.ObjectNum] = true
 		}
 
 		// Read alloc-first, the shape walkIndirectObjects uses for an object
@@ -309,7 +347,7 @@ func fixPatternTransparency(ctx context.Context, doc *document.Document, alloc *
 //     three /CharProcs streams hold one each, so repairing only the font leaves
 //     three behind, which veraPDF reports and litho does not.
 func fixType3FontTransparency(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, resources ast.PdfDict, walk *opaqueWalk, depth int) int {
-	if resources == nil || depth > maxTransparencyResourceDepth {
+	if resources == nil || depth > maxTransparencyResourceDepth || walk.done(fontsNode, resources["Font"], depth) {
 		return 0
 	}
 
@@ -324,10 +362,9 @@ func fixType3FontTransparency(ctx context.Context, doc *document.Document, alloc
 		entry := fontDict[name]
 		var fontRef ast.PdfIndirectRef
 		if ref, isRef := entry.(ast.PdfIndirectRef); isRef && ref.ObjectNum > 0 {
-			if walk.seen[ref.ObjectNum] {
+			if walk.skip(ref.ObjectNum) {
 				continue
 			}
-			walk.seen[ref.ObjectNum] = true
 			fontRef = ref
 		}
 
@@ -411,7 +448,7 @@ const maxTransparencyResourceDepth = 10
 //     form, in a form nested inside a form, and in a form a Type 3 font
 //     declares.
 func fixResourceTransparency(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, res ast.PdfDict, owner ast.PdfDict, walk *opaqueWalk, depth int) (int, int, bool) {
-	if res == nil || depth > maxTransparencyResourceDepth {
+	if res == nil || depth > maxTransparencyResourceDepth || walk.done(resourcesNodeKind, owner["Resources"], depth) {
 		return 0, 0, false
 	}
 
@@ -457,10 +494,9 @@ func fixType3CharProcTransparency(ctx context.Context, doc *document.Document, a
 		entry := charProcs[name]
 		ref, isRef := entry.(ast.PdfIndirectRef)
 		if isRef && ref.ObjectNum > 0 {
-			if walk.seen[ref.ObjectNum] {
+			if walk.skip(ref.ObjectNum) {
 				continue
 			}
-			walk.seen[ref.ObjectNum] = true
 		}
 
 		obj, err := document.ResolveObject(ctx, doc, entry)
@@ -717,7 +753,7 @@ func fixXObjectTransparency(ctx context.Context, doc *document.Document, alloc *
 	}
 
 	xoObj, ok := resources["XObject"]
-	if !ok {
+	if !ok || walk.done(xobjectsNode, xoObj, depth) {
 		return 0
 	}
 
@@ -733,10 +769,9 @@ func fixXObjectTransparency(ctx context.Context, doc *document.Document, alloc *
 		if ref, ok := xoEntry.(ast.PdfIndirectRef); ok {
 			xoRef = ref
 			if ref.ObjectNum > 0 {
-				if walk.seen[ref.ObjectNum] {
+				if walk.skip(ref.ObjectNum) {
 					continue
 				}
-				walk.seen[ref.ObjectNum] = true
 			}
 		}
 
@@ -865,10 +900,9 @@ func fixAnnotationTransparency(ctx context.Context, doc *document.Document, allo
 func fixAppearanceStream(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, entry ast.PdfObject, stream ast.PdfStream, walk *opaqueWalk) int {
 	ref, isRef := entry.(ast.PdfIndirectRef)
 	if isRef && ref.ObjectNum > 0 {
-		if walk.seen[ref.ObjectNum] {
+		if walk.skip(ref.ObjectNum) {
 			return 0
 		}
-		walk.seen[ref.ObjectNum] = true
 	}
 
 	// Re-read through the allocator and ignore the stream the caller passed in.
