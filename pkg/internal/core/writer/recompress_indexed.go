@@ -393,9 +393,9 @@ func (p *indexedPalette) indicesWith(index map[rgbColor]byte, decoded []byte) ([
 	if p.width < 1 || len(decoded)%rowSamples != 0 {
 		return nil, false
 	}
-	rowBytes := (p.width*p.bits + 7) / 8
+	rowBytes := packedRowBytes(p.width, p.bits)
 	rows := len(decoded) / rowSamples
-	out := make([]byte, rows*rowBytes)
+	out := make([]byte, rows*rowBytes) // fits int: rowBytes <= width, so at most len(decoded)/3
 	for y := range rows {
 		row := out[y*rowBytes : (y+1)*rowBytes]
 		for x := range p.width {
@@ -404,8 +404,8 @@ func (p *indexedPalette) indicesWith(index map[rgbColor]byte, decoded []byte) ([
 			if !ok {
 				return nil, false
 			}
-			bit := x * p.bits
-			row[bit/8] |= idx << (8 - p.bits - bit%8)
+			bit := x % 8 * p.bits
+			row[x/8*p.bits+bit/8] |= idx << (8 - p.bits - bit%8)
 		}
 	}
 	return out, true
@@ -416,17 +416,17 @@ func (p *indexedPalette) indicesWith(index map[rgbColor]byte, decoded []byte) ([
 // index past the table maps to nothing, which makes the result differ from
 // any samples it is compared with.
 func (p *indexedPalette) expand(samples []byte, rows int) []byte {
-	rowBytes := (p.width*p.bits + 7) / 8
-	if len(samples) != rows*rowBytes {
+	rowBytes := packedRowBytes(p.width, p.bits)
+	if len(samples) != rows*rowBytes { // fits int: rows*rowBytes <= height*width <= the sample count/3, checked in int64 (rowBytes <= width).
 		return nil
 	}
 	mask := byte(1<<p.bits - 1)
-	out := make([]byte, 0, rows*p.width*rgbComponents)
+	out := make([]byte, 0, rows*p.width*rgbComponents) // fits int: rows*width*3 <= width*height*3 == sample count, checked in int64 by indexedForm
 	for y := range rows {
 		row := samples[y*rowBytes : (y+1)*rowBytes]
 		for x := range p.width {
-			bit := x * p.bits
-			at := int(row[bit/8]>>(8-p.bits-bit%8)&mask) * rgbComponents
+			bit := x % 8 * p.bits
+			at := int(row[x/8*p.bits+bit/8]>>(8-p.bits-bit%8)&mask) * rgbComponents
 			if at+rgbComponents > len(p.lookup) {
 				return nil
 			}
@@ -434,4 +434,12 @@ func (p *indexedPalette) expand(samples []byte, rows int) []byte {
 		}
 	}
 	return out
+}
+
+// packedRowBytes returns the bytes a row of width indices packs into at
+// the given depth, counted by whole bytes of eight indices: width*bits
+// passes a 32-bit int for a row of 2^28 indices of 8 bits, whose bytes do
+// not.
+func packedRowBytes(width, bits int) int {
+	return width/8*bits + (width%8*bits+7)/8
 }

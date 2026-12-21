@@ -10,6 +10,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/filter"
+	"github.com/gotenberg/litho/pkg/internal/intconv"
 )
 
 // XRefRecord tracks where a written object lives.
@@ -174,7 +175,11 @@ func WriteXRefStream(ctx context.Context, w io.Writer, records []XRefRecord, tra
 
 	// Encode entries.
 	entrySize := 1 + w1 + w2
-	data := make([]byte, 0, len(records)*entrySize)
+	size, ok := intconv.Mul(len(records), entrySize)
+	if !ok {
+		return 0, fmt.Errorf("%d xref entries of %d bytes past the platform's int", len(records), entrySize)
+	}
+	data := make([]byte, 0, size)
 	for _, rec := range records {
 		if err := ctx.Err(); err != nil {
 			return 0, fmt.Errorf("encoding xref entry for object %d: %w", rec.ObjNum, err)
