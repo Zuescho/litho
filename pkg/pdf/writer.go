@@ -2788,14 +2788,14 @@ func (w *Writer) remediateConfig(opts []RemediateOption) (remediateOpts, remedia
 //
 // What flattening leaves (annotation appearances, Type 3 glyphs that paint
 // with transparency, a page it refuses) is set opaque only where litho's
-// renderer draws every page it reaches, at 72 dpi, within 8 levels of the
-// page left as it is, and otherwise keeps its /CA or /ca under 1, blend mode
-// and soft masks, the violations of ISO 19005-1, 6.4 then in
+// renderer draws every page it reaches, at 72 dpi, within 8 levels of the page
+// left as it is, and otherwise keeps its /CA or /ca under 1, blend mode and
+// soft masks, the violations of ISO 19005-1, 6.4 then in
 // [models.RemediationReport.Residual]; given [WithAggressiveFixes] it is
 // always set opaque. [models.RemediationReport.Fixed] says what was set
-// opaque. A composite of images and shadings
-// only is encoded as JPEG at quality 90 when that is smaller (see
-// [WithFlattenJPEGQuality]). Every other composite is encoded losslessly.
+// opaque. A composite of images and shadings only is encoded as JPEG at
+// quality 90 when that is smaller (see [WithFlattenJPEGQuality]). Every other
+// composite is encoded losslessly.
 //
 // The integrity probe takes text flattening draws invisible, the text a
 // constant alpha of 0 hid, as kept, and counts each composite as the images it
@@ -2837,9 +2837,10 @@ func (w *Writer) RemediatePDFA(ctx context.Context, profile models.PDFAProfile, 
 // again with the flattening disabled when the output it flattened regresses.
 // The flattening runs before every other fixer, outside the content tier a
 // rollback discards, so no rollback reaches it, and the transparency is then
-// set opaque as [Writer.RemediatePDFA] says. The probe accounts for
-// what flattening changes by design (see [Writer.remediate]), so a regression
-// here is a loss it does not account for. [models.RemediationReport.RolledBack] lists the abandoned flattening.
+// set opaque as [Writer.RemediatePDFA] says. The probe accounts for what
+// flattening changes by design (see [Writer.remediate]), so a regression here
+// is a loss it does not account for. [models.RemediationReport.RolledBack]
+// lists the abandoned flattening.
 //
 // With bakes, the paint under a constant alpha of 0 is left out first
 // ([Writer.dropInvisiblePaint]), then the annotations painting with
@@ -4486,9 +4487,8 @@ func (w *Writer) remediationRound(
 	// regressed ends a round whose output regressed for reason. One that
 	// flattened transparency runs again with the flattening disabled, the
 	// transparency set opaque as [Writer.RemediatePDFA] says, as
-	// [Writer.remediateFlattening]
-	// remediates a first round again, and lists the flattening as rolled
-	// back.
+	// [Writer.remediateFlattening] remediates a first round again, and lists
+	// the flattening as rolled back.
 	regressed := func(reason string) (roundResult, bool, error) {
 		if len(rep.Flattened) == 0 || slices.Contains(disabled, remediation.FlattenFixer) {
 			logger.Debug("remediate: round regressed, keeping previous output", slog.String("reason", reason))

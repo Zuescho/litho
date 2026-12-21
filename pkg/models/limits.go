@@ -182,9 +182,9 @@ type Limits struct {
 	//
 	// It bounds flattening transparency the same way
 	// ([github.com/gotenberg/litho/pkg/pdf.Writer.FlattenTransparency], and
-	// PDF/A-1 remediation). Flattening draws a page of more than a few
-	// million pixels in bands of rows, at the same resolution, so what it
-	// holds of the page does not grow with the bound. A page that alone passes the bound is
+	// PDF/A-1 remediation). Flattening draws a page of more than a few million
+	// pixels in bands of rows, at the same resolution, so what it holds of the
+	// page does not grow with the bound. A page that alone passes the bound is
 	// drawn at the highest resolution that fits, down to 72 dpi, and the
 	// report says so. A page whose transparency does not fit at 72 dpi is not
 	// flattened.

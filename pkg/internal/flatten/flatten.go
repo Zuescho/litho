@@ -112,7 +112,8 @@ type PageReport struct {
 	// transparency, now drawn opaque.
 	TransparentText int
 	// Bands counts the bands of rows the page was composited in, its
-	// renderings past what a band holds ([flattener.composite]), 0 when it was composited whole.
+	// renderings past what a band holds ([flattener.composite]), 0 when it was
+	// composited whole.
 	Bands int
 	// GroupRemoved reports that the page's transparency group was removed.
 	GroupRemoved bool
