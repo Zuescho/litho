@@ -189,10 +189,10 @@ type docWriter struct {
 
 	// reserved holds the objects at placeholder numbers.
 	reserved map[int]ast.PdfObject
-	// numbered holds the objects written with their numbers in the file
-	// ([docWriter.finalNumber]), which [docWriter.final] keeps as they
-	// are: the structure elements, too many to copy.
-	numbered map[int]ast.PdfObject
+	// made lists the objects made as the file is written, with their
+	// numbers in the file ([docWriter.finalNumber]): the structure
+	// elements and the parent tree, too many to hold at once.
+	made []writer.MadeRange
 	// heights holds the height of every page written, in order: its
 	// length is the page count, and a destination reads its page's height.
 	heights []float64
@@ -304,7 +304,6 @@ func newDocWriter(ctx context.Context, opts Options, version Version, tagged boo
 		logger:   logger,
 		mem:      limits.BudgetFrom(ctx),
 		reserved: make(map[int]ast.PdfObject),
-		numbered: make(map[int]ast.PdfObject),
 		fonts:    make(map[string]*fontEntry),
 		images:   make(map[*ImageSource]ast.PdfIndirectRef),
 		shadings: make(map[string]shadingRefs),
@@ -438,9 +437,11 @@ func (w *docWriter) finish(ctx context.Context, tail *Document, producer string,
 		catalog["Lang"] = textString(tail.Metadata.Lang)
 	}
 	if w.st != nil {
-		if err := w.st.write(ctx, w, w.version); err != nil {
+		made, err := w.st.write(ctx, w, w.version)
+		if err != nil {
 			return nil, err
 		}
+		w.made = made
 		catalog["StructTreeRoot"] = structRootRef
 		// ISO 32000-1, 14.7.1, Table 321: /Marked true declares a tagged
 		// PDF.
@@ -504,16 +505,6 @@ func (w *docWriter) final(ctx context.Context, trailer ast.PdfDict) (*writer.Obj
 			out.AllocAt(number(num), relink(obj, number))
 			delete(objs, num)
 		}
-	}
-	// The objects of numbered hold their numbers in the file already.
-	for num, obj := range w.numbered {
-		if done++; done%finalCheck == 0 {
-			if err := ctx.Err(); err != nil {
-				return nil, nil, err
-			}
-		}
-		out.AllocAt(num, obj)
-		delete(w.numbered, num)
 	}
 	t, _ := relink(trailer, number).(ast.PdfDict) // relink returns a dictionary for a dictionary
 	return out, t, nil

@@ -524,8 +524,13 @@ func (s *Stream) writeFile(ctx context.Context, tail *Document, dst io.Writer, d
 		Version:   string(w.version),
 		Allocator: alloc,
 		Trailer:   trailer,
+		Made:      w.made,
 	}); err != nil {
 		return err
+	}
+	w.made = nil
+	if w.st != nil {
+		w.st.release()
 	}
 	return nil
 }

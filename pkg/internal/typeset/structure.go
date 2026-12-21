@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
+	"github.com/gotenberg/litho/pkg/internal/core/writer"
 )
 
 // structItem is one piece of content an element owns: a marked-content
@@ -298,8 +299,13 @@ func (st *structState) items(e *StructElem, marks []structItem) []structItem {
 // (ISO 32000-2, 14.8.6.1).
 const pdf2Namespace = "http://iso.org/pdf2/ssn"
 
-// write writes every element, the parent tree and the StructTreeRoot (ISO
-// 32000-1, 14.7.2, Tables 322 and 323) for a file of version v.
+// write writes the StructTreeRoot (ISO 32000-1, 14.7.2, Table 322) for a
+// file of version v and returns the ranges of objects made as the file is
+// written: every element (Table 323), in preorder, and the parent tree.
+// An element's dictionary is made when the file reaches its number and let
+// go once written, so the elements' dictionaries are never held together:
+// what write keeps is what the root names and what the dictionaries are
+// made from.
 //
 // An element's /K lists its own content first, page by page and on each
 // page in logical order (see [structState.marked]), then its child elements: the model orders the kids but does not say where
@@ -314,7 +320,7 @@ const pdf2Namespace = "http://iso.org/pdf2/ssn"
 // ([structState.tocKept]) and a role neither namespace holds stay in the
 // default namespace, the second mapped by /RoleMap. Every other version maps by
 // /RoleMap each role it does not define.
-func (st *structState) write(ctx context.Context, w *docWriter, v Version) error {
+func (st *structState) write(ctx context.Context, w *docWriter, v Version) ([]writer.MadeRange, error) {
 	var nsRef ast.PdfIndirectRef
 	if v == Version20 {
 		nsRef = w.alloc.Alloc(ast.PdfDict{
@@ -326,184 +332,51 @@ func (st *structState) write(ctx context.Context, w *docWriter, v Version) error
 	if v == Version20 {
 		kept = st.tocKept()
 	}
-	written := map[string]bool{}
-	at, marks := st.marked()
-	boxes := st.bboxes()
-	st.boxes = nil
 	// The elements and the parent tree are written with their numbers in
 	// the file, each reference made once: a tree of a cell a page element
 	// is too large to copy as [docWriter.final] renumbers the rest.
 	refs := newFinalRefs(w, st.size)
-	elem := func(e *StructElem) ast.PdfObject {
-		i, ok := st.index(e)
-		if !ok {
-			// No element outside the tree reaches the file; the reference
-			// a placeholder of zero would get stands for it all the same.
-			return refs.of(0)
-		}
-		return refs.elem(i)
-	}
-	// ids are the identifiers given the notes, each with its element, for
-	// the IDTree.
+	// written holds the roles the elements are written as, which /RoleMap
+	// maps; ids are the identifiers given the notes, each with its
+	// element, for the IDTree.
+	written := map[string]bool{}
 	var ids ast.PdfArray
 	for i, e := range st.order {
 		if i%ctxCheckInterval == 0 {
 			if err := ctx.Err(); err != nil {
-				return fmt.Errorf("writing structure tree: %w", err)
+				return nil, fmt.Errorf("writing structure tree: %w", err)
 			}
 		}
-		dict := ast.PdfDict{
-			"Type": ast.PdfName("StructElem"),
-			"S":    refs.name(e.Role),
-		}
-		if e.Role == "Note" {
-			// ISO 14289-1, 7.9: a Note carries an ID, unique in the
-			// structure hierarchy (ISO 32000-1, 14.7.2, Table 323), which
-			// the element's place in the tree's order makes it.
-			id := ast.PdfString("note-" + strconv.Itoa(i))
-			dict["ID"] = id
-			ids = append(ids, id, refs.elem(i))
-		}
-		var p *StructElem
-		hasParent := st.parents[i] >= 0
-		if hasParent {
-			p = st.order[st.parents[i]]
-			dict["P"] = refs.elem(st.parents[i])
-		} else {
-			dict["P"] = refs.of(structRootRef.ObjectNum)
-		}
-		role := e.Role
-		if v == Version20 {
-			parentRole := ""
-			if hasParent {
-				parentRole = p.Role
-			}
-			if kept[e] {
-				// The PDF 1.7 namespace, the default one: no /NS.
-				written[e.Role] = true
-			} else if r := replaced20(e.Role, parentRole); r != "" {
-				role = r
-				dict["S"] = refs.name(r)
-				dict["NS"] = refs.of(nsRef.ObjectNum)
-			} else {
-				written[e.Role] = true
-			}
-		} else {
+		if _, ns := st.role(i, v, kept); !ns {
 			written[e.Role] = true
 		}
-		items := st.items(e, marks[at[i]:at[i+1]])
-		widget := slices.ContainsFunc(items, func(it structItem) bool { return it.annot.ObjectNum != 0 })
-		if a := attributes(e, role, v, widget); a != nil {
-			dict["A"] = a
-		} else if bboxRoles[e.Role] && boxes != nil {
-			if a := layoutBBox(boxes[i]); a != nil {
-				dict["A"] = a
-			}
+		if e.Role == "Note" {
+			ids = append(ids, noteID(i), refs.elem(i))
 		}
-		kids := make(ast.PdfArray, 0, len(items)+len(e.Kids))
-		if len(items) > 0 {
-			pg := items[0].page
-			dict["Pg"] = refs.page(pg)
-			for _, it := range items {
-				switch {
-				case it.annot.ObjectNum != 0:
-					kids = append(kids, ast.PdfDict{
-						"Type": ast.PdfName("OBJR"),
-						"Obj":  refs.of(it.annot.ObjectNum),
-						"Pg":   refs.page(it.page),
-					})
-				case it.form != 0:
-					// A sequence in a form's stream names the stream
-					// (14.7.4.3, Table 324, Stm).
-					kids = append(kids, ast.PdfDict{
-						"Type": ast.PdfName("MCR"),
-						"Pg":   refs.page(it.page),
-						"Stm":  refs.of(st.forms[it.form-1].ref.ObjectNum),
-						"MCID": ast.PdfInt(it.mcid),
-					})
-				case it.page == pg:
-					kids = append(kids, ast.PdfInt(it.mcid))
-				default:
-					kids = append(kids, ast.PdfDict{
-						"Type": ast.PdfName("MCR"),
-						"Pg":   refs.page(it.page),
-						"MCID": ast.PdfInt(it.mcid),
-					})
-				}
-			}
-		}
-		for _, k := range e.Kids {
-			kids = append(kids, elem(k))
-		}
-		if len(kids) > 0 {
-			dict["K"] = kids
-		}
-		if e.Lang != "" {
-			dict["Lang"] = textString(e.Lang)
-		}
-		if e.Title != "" {
-			dict["T"] = textString(e.Title)
-		}
-		if e.Alt != "" {
-			dict["Alt"] = textString(e.Alt)
-		}
-		if e.ActualText != "" {
-			dict["ActualText"] = textString(e.ActualText)
-		}
-		if v == Version20 {
-			// ISO 32000-2, 14.7.2, Table 355: /Ref names the elements the
-			// content of an element refers to, a PDF 2.0 entry. A link
-			// refers to the element it leads to, which is how an entry of a
-			// table of contents identifies its heading (ISO 14289-2,
-			// 8.2.5.8).
-			var to ast.PdfArray
-			for _, t := range st.refers[e] {
-				if i, ok := st.index(t); ok {
-					to = append(to, refs.elem(i))
-				}
-			}
-			if len(to) > 0 {
-				dict["Ref"] = to
-			}
-		}
-		w.numbered[w.finalNumber(elemRef(i).ObjectNum)] = dict
 	}
+	elems := &elemWriter{st: st, v: v, kept: kept, refs: refs, nsRef: nsRef, dict: ast.PdfDict{}}
+	elems.at, elems.marks = st.marked()
+	elems.boxes = st.bboxes()
+	st.boxes = nil
 
 	// The parent tree is a number tree (7.9.7) keyed by /StructParents and
 	// /StructParent: a page's value is the array of the elements of its
-	// MCIDs, an annotation's its element (14.7.4.4).
-	nums := make(ast.PdfArray, 0, 2*(len(st.pageParents)+len(st.annotParents)))
-	for i, parents := range st.pageParents {
-		page := make(ast.PdfArray, len(parents))
-		for k, e := range parents {
-			page[k] = elem(e)
-		}
-		nums = append(nums, ast.PdfInt(i), page)
-	}
-	for i, e := range st.annotParents {
-		nums = append(nums, ast.PdfInt(len(st.pageParents)+i), elem(e))
-	}
-	// A form with marked content takes the next key as its /StructParents
-	// (14.7.4.4, ISO 32000-1, 8.10.2, Table 95), its value the array of
-	// the elements of its MCIDs, as a page's.
+	// MCIDs, an annotation's its element (14.7.4.4). A form with marked
+	// content takes the next key as its /StructParents (14.7.4.4, ISO
+	// 32000-1, 8.10.2, Table 95), its value the array of the elements of
+	// its MCIDs, as a page's.
 	next := len(st.pageParents) + len(st.annotParents)
 	for _, f := range st.forms {
 		if len(f.parents) == 0 {
 			continue
 		}
-		arr := make(ast.PdfArray, len(f.parents))
-		for k, e := range f.parents {
-			arr[k] = elem(e)
-		}
 		f.dict["StructParents"] = ast.PdfInt(next)
-		nums = append(nums, ast.PdfInt(next), arr)
 		next++
 	}
 	// The parent tree takes the next object number, as the object it is
 	// queued as would.
 	parentTree := ast.PdfIndirectRef{ObjectNum: w.alloc.NextObjNum()}
 	w.alloc.Reserve(parentTree.ObjectNum)
-	w.numbered[w.finalNumber(parentTree.ObjectNum)] = ast.PdfDict{"Nums": nums}
 	root := ast.PdfDict{
 		"Type":              ast.PdfName("StructTreeRoot"),
 		"K":                 st.refs[st.order[0]],
@@ -524,8 +397,200 @@ func (st *structState) write(ctx context.Context, w *docWriter, v Version) error
 		root["Namespaces"] = ast.PdfArray{nsRef}
 	}
 	w.reserved[structRootRef.ObjectNum] = root
-	st.release()
-	return nil
+	return []writer.MadeRange{
+		{First: w.finalNumber(elemRef(0).ObjectNum), Count: st.size, Object: elems.object},
+		{First: w.finalNumber(parentTree.ObjectNum), Count: 1, Object: func(context.Context, int) (ast.PdfObject, error) {
+			return elems.parentTree(), nil
+		}},
+	}, nil
+}
+
+// noteID returns the ID of the Note element at index i in preorder. ISO
+// 14289-1, 7.9: a Note carries an ID, unique in the structure hierarchy
+// (ISO 32000-1, 14.7.2, Table 323), which the element's place in the
+// tree's order makes it.
+func noteID(i int) ast.PdfString {
+	return ast.PdfString("note-" + strconv.Itoa(i))
+}
+
+// role returns the role the element at index i is written as in a file of
+// version v, and whether it names the PDF 2.0 namespace, kept being the
+// elements of a table of contents a PDF 2.0 file keeps
+// ([structState.tocKept]).
+func (st *structState) role(i int, v Version, kept map[*StructElem]bool) (string, bool) {
+	e := st.order[i]
+	if v != Version20 || kept[e] {
+		// The PDF 1.7 namespace, the default one: no /NS.
+		return e.Role, false
+	}
+	parentRole := ""
+	if p := st.parents[i]; p >= 0 {
+		parentRole = st.order[p].Role
+	}
+	if r := replaced20(e.Role, parentRole); r != "" {
+		return r, true
+	}
+	return e.Role, false
+}
+
+// elemWriter makes the dictionaries of the elements of a structure tree
+// and its parent tree as the file is written (see [structState.write]).
+type elemWriter struct {
+	st    *structState
+	v     Version
+	kept  map[*StructElem]bool
+	refs  *finalRefs
+	nsRef ast.PdfIndirectRef
+	// at and marks are the marked-content sequences of every element
+	// ([structState.marked]); boxes the box each paints, nil for none.
+	at    []int
+	marks []structItem
+	boxes []elemBox
+	// dict and kids are the last element's dictionary and /K, written and
+	// let go before the next is made, whose storage the next reuses.
+	dict ast.PdfDict
+	kids ast.PdfArray
+}
+
+// elem returns the reference of the element e, the reference a
+// placeholder of zero gets for an element the tree does not hold: no
+// element outside the tree reaches the file.
+func (ew *elemWriter) elem(e *StructElem) ast.PdfObject {
+	i, ok := ew.st.index(e)
+	if !ok {
+		return ew.refs.of(0)
+	}
+	return ew.refs.elem(i)
+}
+
+// object returns the dictionary of the element at index i in preorder. It
+// is valid until the next call.
+func (ew *elemWriter) object(_ context.Context, i int) (ast.PdfObject, error) {
+	st, refs, v := ew.st, ew.refs, ew.v
+	e := st.order[i]
+	clear(ew.dict)
+	dict := ew.dict
+	dict["Type"] = ast.PdfName("StructElem")
+	role, ns := st.role(i, v, ew.kept)
+	dict["S"] = refs.name(role)
+	if ns {
+		dict["NS"] = refs.of(ew.nsRef.ObjectNum)
+	}
+	if e.Role == "Note" {
+		dict["ID"] = noteID(i)
+	}
+	if st.parents[i] >= 0 {
+		dict["P"] = refs.elem(st.parents[i])
+	} else {
+		dict["P"] = refs.of(structRootRef.ObjectNum)
+	}
+	items := st.items(e, ew.marks[ew.at[i]:ew.at[i+1]])
+	widget := slices.ContainsFunc(items, func(it structItem) bool { return it.annot.ObjectNum != 0 })
+	if a := attributes(e, role, v, widget); a != nil {
+		dict["A"] = a
+	} else if bboxRoles[e.Role] && ew.boxes != nil {
+		if a := layoutBBox(ew.boxes[i]); a != nil {
+			dict["A"] = a
+		}
+	}
+	kids := ew.kids[:0]
+	if len(items) > 0 {
+		pg := items[0].page
+		dict["Pg"] = refs.page(pg)
+		for _, it := range items {
+			switch {
+			case it.annot.ObjectNum != 0:
+				kids = append(kids, ast.PdfDict{
+					"Type": ast.PdfName("OBJR"),
+					"Obj":  refs.of(it.annot.ObjectNum),
+					"Pg":   refs.page(it.page),
+				})
+			case it.form != 0:
+				// A sequence in a form's stream names the stream
+				// (14.7.4.3, Table 324, Stm).
+				kids = append(kids, ast.PdfDict{
+					"Type": ast.PdfName("MCR"),
+					"Pg":   refs.page(it.page),
+					"Stm":  refs.of(st.forms[it.form-1].ref.ObjectNum),
+					"MCID": ast.PdfInt(it.mcid),
+				})
+			case it.page == pg:
+				kids = append(kids, ast.PdfInt(it.mcid))
+			default:
+				kids = append(kids, ast.PdfDict{
+					"Type": ast.PdfName("MCR"),
+					"Pg":   refs.page(it.page),
+					"MCID": ast.PdfInt(it.mcid),
+				})
+			}
+		}
+	}
+	for _, k := range e.Kids {
+		kids = append(kids, ew.elem(k))
+	}
+	ew.kids = kids
+	if len(kids) > 0 {
+		dict["K"] = kids
+	}
+	if e.Lang != "" {
+		dict["Lang"] = textString(e.Lang)
+	}
+	if e.Title != "" {
+		dict["T"] = textString(e.Title)
+	}
+	if e.Alt != "" {
+		dict["Alt"] = textString(e.Alt)
+	}
+	if e.ActualText != "" {
+		dict["ActualText"] = textString(e.ActualText)
+	}
+	if v == Version20 {
+		// ISO 32000-2, 14.7.2, Table 355: /Ref names the elements the
+		// content of an element refers to, a PDF 2.0 entry. A link
+		// refers to the element it leads to, which is how an entry of a
+		// table of contents identifies its heading (ISO 14289-2,
+		// 8.2.5.8).
+		var to ast.PdfArray
+		for _, t := range st.refers[e] {
+			if i, ok := st.index(t); ok {
+				to = append(to, refs.elem(i))
+			}
+		}
+		if len(to) > 0 {
+			dict["Ref"] = to
+		}
+	}
+	return dict, nil
+}
+
+// parentTree returns the parent tree's dictionary (see
+// [structState.write]).
+func (ew *elemWriter) parentTree() ast.PdfObject {
+	st := ew.st
+	nums := make(ast.PdfArray, 0, 2*(len(st.pageParents)+len(st.annotParents)))
+	for i, parents := range st.pageParents {
+		page := make(ast.PdfArray, len(parents))
+		for k, e := range parents {
+			page[k] = ew.elem(e)
+		}
+		nums = append(nums, ast.PdfInt(i), page)
+	}
+	for i, e := range st.annotParents {
+		nums = append(nums, ast.PdfInt(len(st.pageParents)+i), ew.elem(e))
+	}
+	next := len(st.pageParents) + len(st.annotParents)
+	for _, f := range st.forms {
+		if len(f.parents) == 0 {
+			continue
+		}
+		arr := make(ast.PdfArray, len(f.parents))
+		for k, e := range f.parents {
+			arr[k] = ew.elem(e)
+		}
+		nums = append(nums, ast.PdfInt(next), arr)
+		next++
+	}
+	return ast.PdfDict{"Nums": nums}
 }
 
 // finalRefs makes the references of a tree written with the numbers of
@@ -579,8 +644,7 @@ func (r *finalRefs) name(n string) ast.PdfObject {
 }
 
 // release lets go of what the pages recorded and of the numbering once
-// the tree is written: the dictionaries written hold all of it, and only
-// the count of elements, size, is read after.
+// the file is written: only the count of elements, size, is read after.
 func (st *structState) release() {
 	st.order, st.refs, st.parents, st.annots, st.refers = nil, nil, nil, nil, nil
 	st.pageParents, st.pageOrders, st.annotParents, st.forms = nil, nil, nil, nil

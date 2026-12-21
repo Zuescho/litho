@@ -35,6 +35,21 @@ type RewriteConfig struct {
 	// streams are both PDF 1.5 constructs, so a packed file declares at least
 	// that version.
 	Packed []PackedObject
+	// Made names objects made as the file is written: each is asked for
+	// when its number comes, serialized and let go, so a caller that can
+	// make many objects on demand never holds them all. Their numbers are
+	// not pending in Allocator, and they hold no stream, which
+	// [HoistDirectStreams] does not see.
+	Made []MadeRange
+}
+
+// MadeRange is a run of consecutive object numbers whose objects
+// [WriteRewrite] asks for one at a time (see [RewriteConfig.Made]).
+type MadeRange struct {
+	// First is the number of the first object, Count how many there are.
+	First, Count int
+	// Object returns the object numbered First+i.
+	Object func(ctx context.Context, i int) (ast.PdfObject, error)
 }
 
 // CompactConfig selects the passes [Compact] runs.
@@ -248,9 +263,21 @@ func WriteRewrite(ctx context.Context, dst io.Writer, cfg RewriteConfig) error {
 
 	// Serialize all pending objects in order.
 	pending := cfg.Allocator.Pending()
-	objNums := make([]int, 0, len(pending))
+	made := 0
+	for _, r := range cfg.Made {
+		made += r.Count
+	}
+	objNums := make([]int, 0, len(pending)+made)
 	for num := range pending {
 		objNums = append(objNums, num)
+	}
+	for _, r := range cfg.Made {
+		for i := range r.Count {
+			if _, ok := pending[r.First+i]; ok {
+				return fmt.Errorf("object %d is both pending and made", r.First+i)
+			}
+			objNums = append(objNums, r.First+i)
+		}
 	}
 	sort.Ints(objNums)
 
@@ -268,7 +295,14 @@ func WriteRewrite(ctx context.Context, dst io.Writer, cfg RewriteConfig) error {
 			Offset: offset,
 		})
 
-		written, err := SerializeIndirect(ctx, out, objNum, 0, pending[objNum])
+		obj, ok := pending[objNum]
+		if !ok {
+			var err error
+			if obj, err = madeObject(ctx, cfg.Made, objNum); err != nil {
+				return fmt.Errorf("making object %d: %w", objNum, err)
+			}
+		}
+		written, err := SerializeIndirect(ctx, out, objNum, 0, obj)
 		if err != nil {
 			return fmt.Errorf("serializing object %d: %w", objNum, err)
 		}
@@ -325,4 +359,15 @@ func WriteRewrite(ctx context.Context, dst io.Writer, cfg RewriteConfig) error {
 	}
 
 	return nil
+}
+
+// madeObject returns the object numbered num of the range of made that
+// holds it.
+func madeObject(ctx context.Context, made []MadeRange, num int) (ast.PdfObject, error) {
+	for _, r := range made {
+		if num >= r.First && num-r.First < r.Count {
+			return r.Object(ctx, num-r.First)
+		}
+	}
+	return nil, fmt.Errorf("object %d is in no range", num)
 }
