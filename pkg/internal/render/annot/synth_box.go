@@ -253,9 +253,9 @@ func roundWidgetBox(d drawing, b border, background []float64, rect geom.Rect) (
 		return d, 0
 	}
 	w := d.width
-	if r-w/2 > 0 {
+	if stroke := r - float64(w/2); stroke > 0 {
 		var p geom.Path
-		ellipse(&p, c, r-w/2, r-w/2)
+		ellipse(&p, c, stroke, stroke)
 		d.add(p, paintStroke)
 	}
 	if b.shade == "" {
@@ -268,7 +268,7 @@ func roundWidgetBox(d drawing, b border, background []float64, rect geom.Rect) (
 			dark = darker(background)
 		}
 	}
-	if inner := float64(r - 2*w); inner > 0 {
+	if inner := r - float64(2*w); inner > 0 {
 		d.addInk(halfRing(c, r-w, inner, 45), light)
 		d.addInk(halfRing(c, r-w, inner, 225), dark)
 	}
@@ -301,7 +301,7 @@ func CircleMarkPath(ctx context.Context, doc *document.Document, dict ast.PdfDic
 	if b.shade != "" {
 		reach *= 2
 	}
-	r := float64(min(width, height)/2-reach) / 2
+	r := (float64(min(width, height)/2) - reach) / 2
 	if r <= 0 {
 		return nil, false
 	}
