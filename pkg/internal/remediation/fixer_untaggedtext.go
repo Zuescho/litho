@@ -66,25 +66,33 @@ type pageRun struct {
 	joins      bool
 	segment    int
 	anchor     int
+	next       int
 	mark       runMark
 	mcid       int
 	// text holds the run's characters, whitespace dropped, up to
 	// maxFurnitureRunes; long reports that more followed.
 	text string
 	long bool
-	// minY and maxY bound its baselines, x is its leftmost origin, firstY
+	// drawn counts the glyphs the page draws before its first.
+	drawn int
+	// minY and maxY bound its baselines, x and maxX its glyphs across, firstY
 	// and lastY the baselines of its first and last glyphs, size its largest
 	// font size, all in default user space.
-	minY, maxY, x, firstY, lastY, size float64
-	upright                            bool
-	edge                               heuristics.Edge
-	offset                             float64
+	minY, maxY, x, maxX, firstY, lastY, size float64
+	upright                                  bool
+	edge                                     heuristics.Edge
+	offset                                   float64
 }
 
-// mcidPlace is where the tagged text of one /MCID starts on its page.
+// mcidPlace is where the tagged text of one /MCID sits on its page: y is its
+// highest baseline and x its leftmost origin, where it starts in reading order,
+// minY its lowest baseline and maxX the right end of its glyphs. drawn counts
+// the glyphs the page draws before its first.
 type mcidPlace struct {
-	mcid int
-	y, x float64
+	mcid       int
+	y, x       float64
+	minY, maxX float64
+	drawn      int
 }
 
 // untaggedPage is a tagged page [fixContentArtifact] repairs.
@@ -98,8 +106,10 @@ type untaggedPage struct {
 	maxMCID     int
 	firstMCID   int
 	showsText   bool
-	// places lists the page's tagged text in reading order.
-	places []mcidPlace
+	// places lists the page's tagged text in reading order, and placeOf
+	// indexes it by /MCID.
+	places  []mcidPlace
+	placeOf map[int]int
 	// key is the page's /StructParents, slots its /ParentTree array, nil
 	// when the page has none.
 	key   int
@@ -120,7 +130,7 @@ func readUntaggedPage(ctx context.Context, alloc *writer.ObjAllocator, doc *docu
 	runOf := func(r unmarkedRun, first, last int) pageRun {
 		return pageRun{
 			start: scan.ranges[first].Start, end: scan.ranges[last].End,
-			kind: r.kind, joins: r.joins, segment: r.segment, anchor: r.anchor, mcid: -1,
+			kind: r.kind, joins: r.joins, segment: r.segment, anchor: r.anchor, next: r.next, mcid: -1,
 		}
 	}
 
@@ -206,7 +216,9 @@ func readUntaggedPage(ctx context.Context, alloc *writer.ObjAllocator, doc *docu
 		seen              bool
 		upright           bool
 		minY, maxY, minX  float64
+		maxX              float64
 		firstY, lastY, sz float64
+		drawn             int
 	}
 	acc := make([]runText, len(up.runs))
 	places := make(map[int]*mcidPlace)
@@ -227,10 +239,11 @@ func readUntaggedPage(ctx context.Context, alloc *writer.ObjAllocator, doc *docu
 			}
 			pl, ok := places[el.MCID]
 			if !ok {
-				pl = &mcidPlace{mcid: el.MCID, y: el.Y, x: el.X}
+				pl = &mcidPlace{mcid: el.MCID, y: el.Y, x: el.X, minY: el.Y, maxX: el.X, drawn: k}
 				places[el.MCID] = pl
 			}
 			pl.y, pl.x = math.Max(pl.y, el.Y), math.Min(pl.x, el.X)
+			pl.minY, pl.maxX = math.Min(pl.minY, el.Y), math.Max(pl.maxX, math.Max(el.X, el.X+el.Width))
 			continue
 		}
 		ri := opRun[op]
@@ -241,7 +254,9 @@ func readUntaggedPage(ctx context.Context, alloc *writer.ObjAllocator, doc *docu
 		if !a.seen {
 			a.seen, a.upright = true, true
 			a.minY, a.maxY, a.minX, a.firstY = el.Y, el.Y, el.X, el.Y
+			a.maxX, a.drawn = el.X, k
 		}
+		a.maxX = math.Max(a.maxX, math.Max(el.X, el.X+el.Width))
 		a.minY, a.maxY, a.minX = math.Min(a.minY, el.Y), math.Max(a.maxY, el.Y), math.Min(a.minX, el.X)
 		a.lastY, a.sz = el.Y, math.Max(a.sz, el.FontSize)
 		if el.Vertical || math.Abs(el.Angle) > uprightAngle {
@@ -271,6 +286,10 @@ func readUntaggedPage(ctx context.Context, alloc *writer.ObjAllocator, doc *docu
 		}
 		return cmp.Compare(a.mcid, b.mcid)
 	})
+	up.placeOf = make(map[int]int, len(up.places))
+	for i, pl := range up.places {
+		up.placeOf[pl.mcid] = i
+	}
 
 	bottom, top, boxOK := cropYRange(page)
 	for ri := range up.runs {
@@ -288,8 +307,8 @@ func readUntaggedPage(ctx context.Context, alloc *writer.ObjAllocator, doc *docu
 		}
 		r.mark = markTag
 		r.text, r.long = a.b.String(), a.runes > maxFurnitureRunes
-		r.minY, r.maxY, r.x, r.firstY, r.lastY, r.size = a.minY, a.maxY, a.minX, a.firstY, a.lastY, a.sz
-		r.upright = a.upright
+		r.minY, r.maxY, r.x, r.maxX, r.firstY, r.lastY, r.size = a.minY, a.maxY, a.minX, a.maxX, a.firstY, a.lastY, a.sz
+		r.upright, r.drawn = a.upright, a.drawn
 		if boxOK && page.Rotate == 0 && r.upright {
 			r.edge, r.offset = heuristics.MarginEdge(r.minY, r.maxY, bottom, top)
 		}
@@ -402,12 +421,22 @@ func untaggedFurniture(pages []*untaggedPage) {
 type untaggedBlock struct {
 	page *untaggedPage
 	runs []int
-	y, x float64
+	// y and x are where the block starts in reading order, its highest
+	// baseline and its leftmost origin, minY its lowest baseline and maxX the
+	// right end of its glyphs.
+	y, x, minY, maxX float64
+	// drawn counts the glyphs the page draws before the block's first.
+	drawn int
+	// after and next are the /MCID of the tagged sequences drawn last before
+	// the block and first after it, -1 when none is.
+	after, next int
 	// anchor is the container's kid the block goes next to, before it when
 	// before is set, and its object number 0 when the block goes at the end.
 	anchor ast.PdfIndirectRef
 	before bool
-	seq    int
+	// inContent reports a block placed in content order, as it is drawn.
+	inContent bool
+	seq       int
 }
 
 // untaggedBlocks gives each run of real text an /MCID past those its page
@@ -417,12 +446,18 @@ type untaggedBlock struct {
 // a new /MCID, its content stream shared by other pages or no /ParentTree
 // array of its own to extend, stays as it is.
 //
-// Each block is anchored by its position on the page: after the kid of the
-// container that holds the tagged text it follows in reading order (top to
-// bottom, then left to right, in default user space), or before the kid that
-// holds the page's first tagged text when it comes ahead of all of it. A page
-// whose tagged content shows no text is read in content order instead: the
-// block follows the tagged sequence painted last before it.
+// Each block is anchored as it is drawn when the page draws it in the flow of
+// its tagged text ([untaggedBlock.fitsDrawingOrder]), each block of its pass,
+// the blocks drawn between the same two tagged sequences, included: after the
+// kid of the container holding the tagged sequence drawn last before it, or
+// before the kid holding the one drawn first after it. A producer draws a
+// page in reading order, column by column, so this keeps the text that ends
+// one column ahead of the text that starts the next. A page whose tagged
+// content shows no text is read so too. Any other block is anchored by its
+// position on the page: after the kid holding the tagged text it follows in
+// reading order (top to bottom, then left to right, in default user space),
+// or before the kid that holds the page's first tagged text when it comes
+// ahead of all of it.
 func untaggedBlocks(ctx context.Context, pages []*untaggedPage, tree *untaggedTree) []*untaggedBlock {
 	var blocks []*untaggedBlock
 	for _, up := range pages {
@@ -465,63 +500,133 @@ func untaggedBlocks(ctx context.Context, pages []*untaggedPage, tree *untaggedTr
 				}
 			}
 			if cur == nil {
-				cur = &untaggedBlock{page: up, y: r.maxY, x: r.x, seq: len(blocks)}
+				cur = &untaggedBlock{page: up, y: r.maxY, x: r.x, minY: r.minY, maxX: r.maxX, drawn: r.drawn, after: r.anchor, seq: len(blocks)}
 				blocks = append(blocks, cur)
 			}
 			cur.runs = append(cur.runs, ri)
-			cur.y = math.Max(cur.y, r.maxY)
+			cur.y, cur.minY, cur.maxX = math.Max(cur.y, r.maxY), math.Min(cur.minY, r.minY), math.Max(cur.maxX, r.maxX)
+			cur.next = r.next
 			prev = ri
 		}
 	}
+	// The blocks a page draws between the same two tagged sequences make one
+	// pass, which is in the flow of the tagged text when each of its blocks
+	// is.
+	type pass struct {
+		page        *untaggedPage
+		after, next int
+	}
+	inFlow := make(map[pass]bool)
 	for _, b := range blocks {
-		b.anchor, b.before = tree.anchorOf(ctx, b)
+		k := pass{b.page, b.after, b.next}
+		fits, seen := inFlow[k]
+		inFlow[k] = (!seen || fits) && b.fitsDrawingOrder()
+	}
+	for _, b := range blocks {
+		b.anchor, b.before, b.inContent = tree.anchorOf(ctx, b, inFlow[pass{b.page, b.after, b.next}])
 	}
 	return blocks
 }
 
-// anchorOf returns the kid of the container block goes next to, and whether
-// it goes before it ([untaggedBlocks]).
-func (t *untaggedTree) anchorOf(ctx context.Context, b *untaggedBlock) (ast.PdfIndirectRef, bool) {
+// anchorOf returns the kid of the container block goes next to, whether it
+// goes before it, and whether it is placed as it is drawn ([untaggedBlocks]).
+func (t *untaggedTree) anchorOf(ctx context.Context, b *untaggedBlock, inFlow bool) (ast.PdfIndirectRef, bool, bool) {
 	up := b.page
-	kidOfMCID := func(mcid int) ast.PdfIndirectRef {
-		if up.unregistered {
-			return t.ownerOf(ctx, up.page.Ref.ObjectNum, mcid).kid
+	if len(up.places) == 0 || inFlow {
+		if kid := t.kidOfMCID(ctx, up, b.after); kid.ObjectNum != 0 {
+			return kid, false, true
 		}
-		if mcid < 0 || mcid >= len(up.slots) {
-			return ast.PdfIndirectRef{}
+		if kid := t.kidOfMCID(ctx, up, b.next); kid.ObjectNum != 0 {
+			return kid, true, true
 		}
-		ref, ok := up.slots[mcid].(ast.PdfIndirectRef)
-		if !ok {
-			return ast.PdfIndirectRef{}
+		if kid := t.kidOfMCID(ctx, up, up.firstMCID); kid.ObjectNum != 0 {
+			return kid, true, true
 		}
-		return t.kidOf(ctx, ref)
+		if len(up.places) == 0 {
+			return ast.PdfIndirectRef{}, false, true
+		}
 	}
-	if len(up.places) > 0 {
-		for i := len(up.places) - 1; i >= 0; i-- {
-			pl := up.places[i]
-			if readingCompare(pl.y, pl.x, b.y, b.x) >= 0 {
-				continue
-			}
-			if kid := kidOfMCID(pl.mcid); kid.ObjectNum != 0 {
-				return kid, false
-			}
+	kid, before := t.positionAnchor(ctx, b)
+	return kid, before, false
+}
+
+// positionAnchor returns the kid of the container block goes next to by its
+// position on the page, and whether it goes before it: after the kid holding
+// the tagged text it follows in reading order, or before the kid holding the
+// page's first tagged text when it comes ahead of all of it.
+func (t *untaggedTree) positionAnchor(ctx context.Context, b *untaggedBlock) (ast.PdfIndirectRef, bool) {
+	up := b.page
+	for i := len(up.places) - 1; i >= 0; i-- {
+		pl := up.places[i]
+		if readingCompare(pl.y, pl.x, b.y, b.x) >= 0 {
+			continue
 		}
-		for _, pl := range up.places {
-			if kid := kidOfMCID(pl.mcid); kid.ObjectNum != 0 {
-				return kid, true
-			}
-		}
-		return ast.PdfIndirectRef{}, false
-	}
-	if anchor := up.runs[b.runs[0]].anchor; anchor >= 0 {
-		if kid := kidOfMCID(anchor); kid.ObjectNum != 0 {
+		if kid := t.kidOfMCID(ctx, up, pl.mcid); kid.ObjectNum != 0 {
 			return kid, false
 		}
 	}
-	if kid := kidOfMCID(up.firstMCID); kid.ObjectNum != 0 {
-		return kid, true
+	for _, pl := range up.places {
+		if kid := t.kidOfMCID(ctx, up, pl.mcid); kid.ObjectNum != 0 {
+			return kid, true
+		}
 	}
 	return ast.PdfIndirectRef{}, false
+}
+
+// kidOfMCID returns the kid of the container that holds the tagged content
+// /MCID mcid of page up, or the zero reference.
+func (t *untaggedTree) kidOfMCID(ctx context.Context, up *untaggedPage, mcid int) ast.PdfIndirectRef {
+	if mcid < 0 {
+		return ast.PdfIndirectRef{}
+	}
+	if up.unregistered {
+		return t.ownerOf(ctx, up.page.Ref.ObjectNum, mcid).kid
+	}
+	if mcid >= len(up.slots) {
+		return ast.PdfIndirectRef{}
+	}
+	ref, ok := up.slots[mcid].(ast.PdfIndirectRef)
+	if !ok {
+		return ast.PdfIndirectRef{}
+	}
+	return t.kidOf(ctx, ref)
+}
+
+// fitsDrawingOrder reports whether the page draws the block in the flow of
+// its tagged text, so that its place in the content is its place in reading
+// order. The text drawn next to it must say so: the tagged text drawn last
+// before it lies above it, or the tagged text drawn first after it lies below
+// it, in the block's column, the two overlapping across. And nothing may say
+// otherwise: no tagged text of its column lies wholly above it and is drawn
+// after it, or wholly below it and is drawn before it, as with a running head
+// drawn after the body, a footer drawn before it, or untagged text drawn in a
+// pass of its own. Tagged text of another column does not count, so the text
+// that ends one column of a two-column page and the text that starts the next
+// follow each other as they are drawn.
+func (b *untaggedBlock) fitsDrawingOrder() bool {
+	up := b.page
+	across := func(pl mcidPlace) bool { return b.x < pl.maxX && pl.x < b.maxX }
+	above := func(pl mcidPlace) bool { return pl.minY > b.y+readingLineTol }
+	below := func(pl mcidPlace) bool { return pl.y < b.minY-readingLineTol }
+	witnessed := false
+	if i, ok := up.placeOf[b.after]; ok && across(up.places[i]) && !below(up.places[i]) {
+		witnessed = true
+	}
+	if i, ok := up.placeOf[b.next]; ok && across(up.places[i]) && !above(up.places[i]) {
+		witnessed = true
+	}
+	if !witnessed {
+		return false
+	}
+	for _, pl := range up.places {
+		if !across(pl) {
+			continue
+		}
+		if (above(pl) && pl.drawn > b.drawn) || (below(pl) && pl.drawn < b.drawn) {
+			return false
+		}
+	}
+	return true
 }
 
 // readingCompare orders two positions on a page in reading order: the higher
@@ -534,8 +639,9 @@ func readingCompare(ay, ax, by, bx float64) int {
 }
 
 // placeUntaggedBlocks writes a /P structure element for each block, in the
-// container's /K at its anchor, blocks that share one in reading order, page
-// by page, and registers its /MCID values in the page's /ParentTree array (ISO
+// container's /K at its anchor, blocks that share one page by page, as they
+// are drawn when each was anchored so and in reading order otherwise, and
+// registers its /MCID values in the page's /ParentTree array (ISO
 // 32000-1, 14.7.4.4). It returns how many it wrote. When the tree cannot be
 // written, it writes none and leaves their runs as they are.
 func placeUntaggedBlocks(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, tree *untaggedTree, blocks []*untaggedBlock) int {
@@ -589,10 +695,35 @@ func placeUntaggedBlocks(ctx context.Context, alloc *writer.ObjAllocator, doc *d
 	for i := range order {
 		order[i] = i
 	}
+	type spot struct {
+		page, kid int
+		before    bool
+	}
+	spotOf := func(b *untaggedBlock) spot { return spot{b.page.index, b.anchor.ObjectNum, b.before} }
+	asDrawn := make(map[spot]bool)
+	for _, b := range blocks {
+		k := spotOf(b)
+		if d, seen := asDrawn[k]; !seen || d {
+			asDrawn[k] = b.inContent
+		}
+	}
 	slices.SortStableFunc(order, func(i, j int) int {
 		a, b := blocks[i], blocks[j]
-		if c := cmp.Compare(a.page.index, b.page.index); c != 0 {
+		ka, kb := spotOf(a), spotOf(b)
+		if c := cmp.Compare(ka.page, kb.page); c != 0 {
 			return c
+		}
+		if c := cmp.Compare(ka.kid, kb.kid); c != 0 {
+			return c
+		}
+		if ka.before != kb.before {
+			if ka.before {
+				return -1
+			}
+			return 1
+		}
+		if asDrawn[ka] {
+			return cmp.Compare(a.seq, b.seq)
 		}
 		return readingCompare(a.y, a.x, b.y, b.x)
 	})

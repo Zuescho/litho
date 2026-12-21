@@ -240,3 +240,101 @@ func TestFixContentArtifact_TagsUnregisteredPage(t *testing.T) {
 		t.Errorf("page slots = %v, want MCID 1 on the new paragraph", nums[1])
 	}
 }
+
+// paragraphsTaggedPDF builds a one-page document whose content, body, tags n
+// paragraphs, MCIDs 0 to n-1, each its own /P element of the Document:
+// catalog 1, pages 2, structure tree root 3, Document 4, the paragraphs from
+// 5, then the page, its contents and the font.
+func paragraphsTaggedPDF(body string, n int) []byte {
+	pageNum := 5 + n
+	var paras, slots []string
+	for i := range n {
+		paras = append(paras, fmt.Sprintf("%d 0 R", 5+i))
+		slots = append(slots, fmt.Sprintf("%d 0 R", 5+i))
+	}
+	objs := []string{
+		"<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 3 0 R /MarkInfo << /Marked true >> >>",
+		fmt.Sprintf("<< /Type /Pages /Kids [%d 0 R] /Count 1 >>", pageNum),
+		fmt.Sprintf("<< /Type /StructTreeRoot /K 4 0 R /ParentTree << /Nums [0 [%s]] >> /ParentTreeNextKey 1 >>", strings.Join(slots, " ")),
+		fmt.Sprintf("<< /Type /StructElem /S /Document /P 3 0 R /K [%s] >>", strings.Join(paras, " ")),
+	}
+	for i := range n {
+		objs = append(objs, fmt.Sprintf("<< /Type /StructElem /S /P /P 4 0 R /Pg %d 0 R /K %d >>", pageNum, i))
+	}
+	objs = append(objs,
+		fmt.Sprintf("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents %d 0 R"+
+			" /Resources << /Font << /F1 %d 0 R >> >> /StructParents 0 >>", pageNum+1, pageNum+2),
+		"<< /Length "+strconv.Itoa(len(body))+" >>\nstream\n"+body+"\nendstream",
+		"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
+	return buildStructPDF(objs...)
+}
+
+// documentKidMCIDs returns, for each kid of the Document element 4, the
+// MCIDs it holds, joined, so a test reads the order a reader hears.
+func documentKidMCIDs(ctx context.Context, t *testing.T, doc *document.Document, alloc *writer.ObjAllocator) string {
+	t.Helper()
+	docElem := resolveFromAllocOrDoc(ctx, alloc, doc, ast.PdfIndirectRef{ObjectNum: 4})
+	kids, _ := docElem["K"].(ast.PdfArray)
+	var got []string
+	for _, kid := range kids {
+		ref, _ := kid.(ast.PdfIndirectRef)
+		elem := resolveFromAllocOrDoc(ctx, alloc, doc, ref)
+		var ids []string
+		for _, m := range structElemMCIDs(ctx, doc, elem["K"]) {
+			ids = append(ids, strconv.Itoa(m))
+		}
+		got = append(got, strings.Join(ids, "+"))
+	}
+	return strings.Join(got, " ")
+}
+
+// TestFixContentArtifact_ColumnsReadAsDrawn pins that the untagged text of a
+// two-column page is read as the producer draws it, which the tagged text of
+// each column follows: the end of the left column comes before the start of
+// the right one, though the right one starts higher on the page.
+func TestFixContentArtifact_ColumnsReadAsDrawn(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	body := "/P <</MCID 0>> BDC BT /F1 12 Tf 72 700 Td (Left column opens) Tj ET EMC" +
+		" /P <</MCID 1>> BDC BT /F1 12 Tf 72 600 Td (Left column goes on) Tj ET EMC" +
+		" BT /F1 12 Tf 72 500 Td (Left column ends) Tj ET" +
+		" BT /F1 12 Tf 330 700 Td (Right column opens) Tj ET" +
+		" /P <</MCID 2>> BDC BT /F1 12 Tf 330 600 Td (Right column goes on) Tj ET EMC"
+	doc, alloc := newTestDoc(t, paragraphsTaggedPDF(body, 3))
+	if _, err := fixContentArtifact(ctx, alloc, doc, Options{}, nil, "PDF/UA-1"); err != nil {
+		t.Fatalf("fixContentArtifact: %v", err)
+	}
+	if got, want := documentKidMCIDs(ctx, t, doc, alloc), "0 1 3 4 2"; got != want {
+		t.Errorf("Document reads MCIDs %q, want %q", got, want)
+	}
+}
+
+// TestFixContentArtifact_OutOfFlowReadByPosition pins that untagged text the
+// page draws out of the flow of its tagged text is read by its position: a
+// title drawn after the body it sits above comes first, as does the text of a
+// pass drawn before all the tagged text, each block by where it sits.
+func TestFixContentArtifact_OutOfFlowReadByPosition(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	titleLast := "/P <</MCID 0>> BDC BT /F1 12 Tf 72 600 Td (Body of the page) Tj ET EMC" +
+		" BT /F1 16 Tf 72 740 Td (Title drawn last) Tj ET"
+	doc, alloc := newTestDoc(t, paragraphsTaggedPDF(titleLast, 1))
+	if _, err := fixContentArtifact(ctx, alloc, doc, Options{}, nil, "PDF/UA-1"); err != nil {
+		t.Fatalf("fixContentArtifact: %v", err)
+	}
+	if got, want := documentKidMCIDs(ctx, t, doc, alloc), "1 0"; got != want {
+		t.Errorf("title drawn last: Document reads MCIDs %q, want %q", got, want)
+	}
+
+	passFirst := "BT /F1 12 Tf 72 700 Td (Address) Tj ET" +
+		" BT /F1 12 Tf 72 400 Td (Totals) Tj ET" +
+		" /P <</MCID 0>> BDC BT /F1 12 Tf 72 600 Td (Item one) Tj ET EMC" +
+		" /P <</MCID 1>> BDC BT /F1 12 Tf 72 300 Td (Payment terms) Tj ET EMC"
+	doc, alloc = newTestDoc(t, paragraphsTaggedPDF(passFirst, 2))
+	if _, err := fixContentArtifact(ctx, alloc, doc, Options{}, nil, "PDF/UA-1"); err != nil {
+		t.Fatalf("fixContentArtifact: %v", err)
+	}
+	if got, want := documentKidMCIDs(ctx, t, doc, alloc), "2 0 3 1"; got != want {
+		t.Errorf("pass drawn first: Document reads MCIDs %q, want %q", got, want)
+	}
+}

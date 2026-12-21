@@ -47,8 +47,9 @@ import (
 //     auto-tagging marks furniture (ISO 32000-1, 14.8.2.2.2).
 //   - Any other text run is real content and is tagged: it goes in a /P
 //     sequence with an /MCID of its own, and the runs of one block share one /P
-//     structure element placed in the tree by its position on the page
-//     ([untaggedBlocks], [placeUntaggedBlocks]).
+//     structure element placed in the tree as the page draws it, or by its
+//     position on the page when it is drawn out of the flow of the tagged
+//     text ([untaggedBlocks], [placeUntaggedBlocks]).
 //   - A text run that cannot be tagged faithfully stays as it is, and its
 //     finding stays a residual: on a page whose content stream other pages
 //     share, which one set of /MCID values cannot serve; on a page whose
@@ -235,8 +236,9 @@ type unmarkedRun struct {
 	// runs of one segment have no tagged content between them.
 	segment int
 	// anchor is the /MCID of the last tagged sequence opened before the run,
-	// -1 when none was.
-	anchor int
+	// -1 when none was, and next the /MCID of the first one opened after it,
+	// -1 when none is.
+	anchor, next int
 }
 
 // unmarkedScan is what [scanUnmarkedContent] reads of a tagged page's content.
@@ -273,6 +275,8 @@ func scanUnmarkedContent(ctx context.Context, doc *document.Document, data []byt
 	var levels []level
 	tagged := false
 	segment, anchor := 0, -1
+	// named counts the runs whose next tagged sequence is read.
+	named := 0
 	pathStart := -1
 	runOpen := false
 	extend := func(start, end int, kind runKind) {
@@ -280,7 +284,7 @@ func scanUnmarkedContent(ctx context.Context, doc *document.Document, data []byt
 			scan.runs[n-1].last = end
 			return
 		}
-		scan.runs = append(scan.runs, unmarkedRun{first: start, last: end, kind: kind, joins: runOpen, segment: segment, anchor: anchor})
+		scan.runs = append(scan.runs, unmarkedRun{first: start, last: end, kind: kind, joins: runOpen, segment: segment, anchor: anchor, next: -1})
 		runOpen = true
 	}
 	for i, op := range ops {
@@ -297,6 +301,10 @@ func scanUnmarkedContent(ctx context.Context, doc *document.Document, data []byt
 				tagged = true
 				segment++
 				anchor = mcid
+				for k := named; k < len(scan.runs); k++ {
+					scan.runs[k].next = mcid
+				}
+				named = len(scan.runs)
 				scan.maxMCID = max(scan.maxMCID, mcid)
 				if scan.firstMCID < 0 {
 					scan.firstMCID = mcid
