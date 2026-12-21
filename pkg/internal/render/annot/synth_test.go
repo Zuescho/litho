@@ -420,3 +420,26 @@ func TestSynthesizeKeepsFlags(t *testing.T) {
 		t.Errorf("appearance %+v lost the annotation's flags, /OC or reference", a)
 	}
 }
+
+// TestSynthesizeReadsABoxlessAppearanceAsAbsent pins that an appearance
+// stream with no usable /BBox is not drawn, and that a widget holding one is
+// drawn as one with no appearance: its /MK box. Without synthesis it is
+// skipped as a bad form.
+func TestSynthesizeReadsABoxlessAppearanceAsAbsent(t *testing.T) {
+	t.Parallel()
+
+	widget := annot("Widget", 4, "<< /N << /Off 6 0 R >> >>", "/FT /Btn /AS /Off /MK << /BC [0] /BG [0.9] >>")
+	apps, skips := collect(t, onePage("", "[5 0 R]", widget, streamObj("", redForm)), Options{Synthesize: true})
+	if len(apps) != 1 || !apps[0].Synthesized {
+		t.Fatalf("apps %+v skips %v, want the /MK box synthesised", apps, skips)
+	}
+	data, err := apps[0].Stream.Bytes(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantIn(t, string(data), "0.9 g", "0 G 1 w")
+	_, skips = collect(t, onePage("", "[5 0 R]", widget, streamObj("", redForm)), Options{})
+	if len(skips) != 1 || skips[0].Reason != ReasonBadForm {
+		t.Errorf("skips %v without synthesis, want one bad form", skips)
+	}
+}

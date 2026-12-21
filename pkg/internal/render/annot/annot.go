@@ -278,6 +278,16 @@ func collectOne(ctx context.Context, doc *document.Document, elem ast.PdfObject,
 	}
 
 	stream, streamRef, state, ok := normalAppearance(ctx, doc, dict)
+	if ok && !PlacesAppearance(ctx, doc, stream) {
+		// A stream that cannot be placed is not drawn, and not repaired
+		// with a box of its own making: under [Options.Synthesize] the
+		// annotation is drawn as one with no appearance (see
+		// [PlacesAppearance]).
+		if !opts.Synthesize {
+			return Appearance{}, subtype, ReasonBadForm
+		}
+		ok = false
+	}
 	if !ok {
 		if !opts.Synthesize {
 			return Appearance{}, subtype, ReasonNoAppearance
@@ -300,12 +310,8 @@ func collectOne(ctx context.Context, doc *document.Document, elem ast.PdfObject,
 
 	// An appearance stream is run as a form XObject (12.5.5) whatever its
 	// /Subtype says: producers omit it, and poppler 26.09.0 draws an
-	// appearance even under /Subtype /Image. /BBox is required in a form
-	// (8.10.2, Table 95), and poppler draws nothing without one.
-	bbox, ok := readRect(ctx, doc, stream.Dict["BBox"])
-	if !ok {
-		return Appearance{}, subtype, ReasonBadForm
-	}
+	// appearance even under /Subtype /Image.
+	bbox, _ := readRect(ctx, doc, stream.Dict["BBox"])
 	formMatrix := readMatrix(ctx, doc, stream.Dict["Matrix"])
 
 	app := Appearance{
@@ -417,6 +423,28 @@ func normalAppearance(ctx context.Context, doc *document.Document, dict ast.PdfD
 		return s, refOf(entry), state, true
 	}
 	return ast.PdfStream{}, ast.PdfIndirectRef{}, "", false
+}
+
+// PlacesAppearance reports whether the appearance stream can be placed on
+// its annotation: whether its /BBox, which a form XObject requires (ISO
+// 32000-1, 8.10.2, Table 95) and Algorithm 8.1 maps onto /Rect (12.5.5),
+// reads as a rectangle. One that does not is drawn by no reader alike:
+// poppler 26.09.0 draws nothing for it, and PDF.js maps a unit square onto
+// /Rect, which scales the stream's content up by the size of /Rect. It is
+// neither drawn nor given a box: the annotation is read as one with no
+// appearance, which a viewer that builds field appearances builds afresh.
+//
+// # Corpus evidence
+//
+//   - pdfjs bug1847733.pdf: sixteen rating radio buttons whose off
+//     appearances state no /BBox; given one from /Rect, each showed the
+//     cross its stream draws at 15 points, and poppler, which builds them
+//     under the form's /NeedAppearances, shows empty buttons.
+//   - pdfjs checkbox-bad-appearance.pdf: the checked box's appearance states
+//     no /BBox.
+func PlacesAppearance(ctx context.Context, doc *document.Document, stream ast.PdfStream) bool {
+	_, ok := readRect(ctx, doc, stream.Dict["BBox"])
+	return ok
 }
 
 // appearanceState returns the state that selects from the /N subdictionary

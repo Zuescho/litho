@@ -176,7 +176,7 @@ func bakedForm(alloc *writer.ObjAllocator, stream ast.PdfStream, ref ast.PdfIndi
 	if ref.ObjectNum != 0 && hasSubtype && hasBBox {
 		return ref
 	}
-	form := asFormXObject(stream, 0, 0)
+	form := asFormXObject(stream)
 	if ref.ObjectNum == 0 {
 		// An appearance built in memory, which can hold a stream directly
 		// where the file format needs a reference (ISO 32000-1, 7.3.8.1).

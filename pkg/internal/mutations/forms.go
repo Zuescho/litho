@@ -952,12 +952,11 @@ func flattenPageWidgets(
 			// Drawn below.
 		}
 
-		rect, ok := widgetRect(ctx, doc, annotDict)
-		if !ok {
+		if _, ok := widgetRect(ctx, doc, annotDict); !ok {
 			remainingAnnots = append(remainingAnnots, annotObj)
 			continue
 		}
-		form := asFormXObject(apStream, rect[2]-rect[0], rect[3]-rect[1])
+		form := asFormXObject(apStream)
 		placement, ok := annot.Placement(ctx, doc, annotDict["Rect"], form.Dict)
 		if !ok {
 			remainingAnnots = append(remainingAnnots, annotObj)
@@ -1169,50 +1168,35 @@ func resolveWidgetAppearance(ctx context.Context, doc *document.Document, alloc 
 		doc.Logger.Debug("widget appearance stream unresolved, skipping")
 		return ast.PdfStream{}, false
 	}
+	if !annot.PlacesAppearance(ctx, doc, apStream) {
+		// Read as no appearance, as the renderer reads it: the stream is
+		// neither drawn nor given a box from /Rect.
+		doc.Logger.Debug("widget appearance stream has no usable /BBox, read as absent")
+		return ast.PdfStream{}, false
+	}
 	return apStream, true
 }
 
 // asFormXObject returns the appearance stream with the entries a form XObject
-// needs once it is invoked from page content, sized to the widget's rectangle
-// when it declares no box of its own.
+// needs once it is invoked from page content.
 //
 // An appearance stream is a form XObject by virtue of where it sits (ISO
 // 32000-1, 12.5.5), so a producer can omit /Subtype and readers still draw it
 // through the annotation. Flattening moves it into the page's /XObject
 // resources, where Do resolves it by dictionary instead, and Table 95 makes
-// /Subtype /Form and /BBox required there. Copying the stream unchanged left a
-// Do that every reader skipped, so the tick of a checked box vanished from a
-// flattened page that still reported success.
-//
-// The box is only synthesised when absent: a stream that declares one is placed
-// by it, and overriding that would move the appearance. Width and height come
-// from /Rect, so Algorithm 8.1 maps the box onto /Rect unscaled, and negative
-// extents are normalised because a rectangle's corners may be given in either
-// order (7.9.5).
-//
-// # Corpus evidence
-//
-//   - pdfjs checkbox-bad-appearance.pdf: the unchanged copy left a
-//     "/FlatAP20 Do" that every reader skipped.
-func asFormXObject(stream ast.PdfStream, width, height float64) ast.PdfStream {
-	_, hasSubtype := stream.Dict["Subtype"]
-	_, hasBBox := stream.Dict["BBox"]
-	if hasSubtype && hasBBox {
+// /Subtype /Form required there. Copying the stream unchanged left a Do that
+// every reader skipped, so the tick of a checked box vanished from a
+// flattened page that still reported success. A stream with no usable /BBox
+// never reaches here: it is read as no appearance
+// ([annot.PlacesAppearance]).
+func asFormXObject(stream ast.PdfStream) ast.PdfStream {
+	if _, hasSubtype := stream.Dict["Subtype"]; hasSubtype {
 		return stream
 	}
-
-	dict := make(ast.PdfDict, len(stream.Dict)+3)
+	dict := make(ast.PdfDict, len(stream.Dict)+2)
 	maps.Copy(dict, stream.Dict)
 	dict["Type"] = ast.PdfName("XObject")
-	if !hasSubtype {
-		dict["Subtype"] = ast.PdfName("Form")
-	}
-	if !hasBBox {
-		dict["BBox"] = ast.PdfArray{
-			ast.PdfInt(0), ast.PdfInt(0),
-			ast.PdfReal(math.Abs(width)), ast.PdfReal(math.Abs(height)),
-		}
-	}
+	dict["Subtype"] = ast.PdfName("Form")
 	// Through the original loader, so the bytes stay raw and lazy: the copied
 	// dictionary still names the /Filter they are encoded with.
 	return ast.NewLazyStream(dict, stream.Bytes)

@@ -102,8 +102,9 @@ type border struct {
 // [Options.Synthesize] when the file holds no appearance stream for it: ink,
 // a box the ink of its strokes and fills cannot pass, and path, the box of
 // the points its paths pass through. It reads the annotation whatever its
-// flags. It returns false when dict has an appearance stream, when its /Rect
-// does not read, or when no appearance is synthesised for it.
+// flags. It returns false when dict has an appearance stream that can be
+// placed ([PlacesAppearance]), when its /Rect does not read, or when no
+// appearance is synthesised for it.
 //
 // A line, a polygon, ink or a quadrilateral is drawn from /L, /Vertices,
 // /InkList or /QuadPoints (ISO 32000-1, 12.5.6.7, 12.5.6.9, 12.5.6.10,
@@ -118,7 +119,7 @@ type border struct {
 // stays upright on the turned page, turned about the upper-left corner of
 // /Rect as the renderer draws it, and its boxes turn with it.
 func SynthesizedBox(ctx context.Context, doc *document.Document, dict ast.PdfDict, rotate int) (ink, path geom.Rect, ok bool) {
-	if _, _, _, has := normalAppearance(ctx, doc, dict); has {
+	if stream, _, _, has := normalAppearance(ctx, doc, dict); has && PlacesAppearance(ctx, doc, stream) {
 		return geom.Rect{}, geom.Rect{}, false
 	}
 	rect, ok := readRect(ctx, doc, dict["Rect"])

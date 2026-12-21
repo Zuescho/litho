@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
@@ -17,21 +18,17 @@ import (
 // An appearance stream is a form XObject by position (ISO 32000-1, 12.5.5), so a
 // producer may omit /Subtype and readers still draw it through the annotation.
 // Flattening moves it into the page's /XObject resources, where Do resolves it
-// by dictionary and Table 95 makes /Subtype /Form and /BBox required. Copying it
+// by dictionary and Table 95 makes /Subtype /Form required. Copying it
 // unchanged left a Do every reader skipped, so a checked box lost its tick on a
 // page that still reported a successful flatten.
-//
-// # Corpus evidence
-//
-//   - pdfjs checkbox-bad-appearance.pdf: the unchanged copy left a
-//     "/FlatAP20 Do" every reader skipped.
 func TestAsFormXObjectSuppliesMissingEntries(t *testing.T) {
 	t.Parallel()
 
 	body := []byte("q 0 0 0.4 rg BT /F3 12 Tf 0 0 Td (4) Tj ET Q")
-	stream := ast.NewStream(ast.PdfDict{"Length": ast.PdfInt(len(body))}, body)
+	declared := ast.PdfArray{ast.PdfInt(1), ast.PdfInt(2), ast.PdfInt(3), ast.PdfInt(4)}
+	stream := ast.NewStream(ast.PdfDict{"Length": ast.PdfInt(len(body)), "BBox": declared}, body)
 
-	got := asFormXObject(stream, 20, -12)
+	got := asFormXObject(stream)
 
 	if got.Dict["Subtype"] != ast.PdfName("Form") {
 		t.Errorf("/Subtype = %v, want /Form", got.Dict["Subtype"])
@@ -39,46 +36,15 @@ func TestAsFormXObjectSuppliesMissingEntries(t *testing.T) {
 	if got.Dict["Type"] != ast.PdfName("XObject") {
 		t.Errorf("/Type = %v, want /XObject", got.Dict["Type"])
 	}
-	box, ok := got.Dict["BBox"].(ast.PdfArray)
-	if !ok || len(box) != 4 {
-		t.Fatalf("/BBox = %v, want a four-element array", got.Dict["BBox"])
+	if box, ok := got.Dict["BBox"].(ast.PdfArray); !ok || len(box) != 4 || box[2] != declared[2] {
+		t.Errorf("/BBox = %v, want the declared %v", got.Dict["BBox"], declared)
 	}
-	// The rectangle's corners may arrive in either order (7.9.5), so the box is
-	// the absolute extent.
-	if box[2] != ast.PdfReal(20) || box[3] != ast.PdfReal(12) {
-		t.Errorf("/BBox = %v, want [0 0 20 12]", box)
-	}
-
 	data, err := got.Bytes(context.Background())
 	if err != nil {
 		t.Fatalf("Bytes: %v", err)
 	}
 	if string(data) != string(body) {
 		t.Errorf("stream bytes changed: %q", data)
-	}
-}
-
-// TestAsFormXObjectLeavesADeclaredBoxAlone pins that a stream carrying its own
-// /BBox keeps it. ISO 32000-1, 12.5.5 maps that box onto the annotation's /Rect,
-// so replacing it would move or rescale the appearance.
-func TestAsFormXObjectLeavesADeclaredBoxAlone(t *testing.T) {
-	t.Parallel()
-
-	declared := ast.PdfArray{ast.PdfInt(1), ast.PdfInt(2), ast.PdfInt(3), ast.PdfInt(4)}
-	stream := ast.NewStream(ast.PdfDict{
-		"Subtype": ast.PdfName("Form"),
-		"BBox":    declared,
-	}, []byte("x"))
-
-	got := asFormXObject(stream, 99, 99)
-	box, ok := got.Dict["BBox"].(ast.PdfArray)
-	if !ok || len(box) != 4 {
-		t.Fatalf("/BBox = %v", got.Dict["BBox"])
-	}
-	for i := range declared {
-		if box[i] != declared[i] {
-			t.Fatalf("/BBox = %v, want the declared %v", box, declared)
-		}
 	}
 }
 
@@ -117,9 +83,11 @@ func badAppearanceFormPDF() []byte {
 	return b.Bytes()
 }
 
-// TestFlattenFormEmitsADrawableXObject pins the wiring: the appearance the
-// flatten path promotes into page resources must be one a reader will draw.
-func TestFlattenFormEmitsADrawableXObject(t *testing.T) {
+// TestFlattenReadsABoxlessAppearanceAsAbsent pins that a stored appearance
+// with no /BBox is neither baked nor given a box from /Rect (see
+// [annot.PlacesAppearance]): the widget is drawn from its field as one with
+// no appearance, the check mark of a checked box.
+func TestFlattenReadsABoxlessAppearanceAsAbsent(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
@@ -133,18 +101,20 @@ func TestFlattenFormEmitsADrawableXObject(t *testing.T) {
 		t.Fatalf("FlattenForm: %v", err)
 	}
 
-	var promoted []ast.PdfStream
+	var promoted []string
 	for _, obj := range alloc.Pending() {
-		if s, ok := obj.(ast.PdfStream); ok {
-			if _, isForm := s.Dict["BBox"]; isForm {
-				promoted = append(promoted, s)
+		if s, ok := obj.(ast.PdfStream); ok && s.Dict["Subtype"] == ast.PdfName("Form") {
+			body, err := s.Bytes(ctx)
+			if err != nil {
+				t.Fatalf("Bytes: %v", err)
 			}
+			promoted = append(promoted, string(body))
 		}
 	}
 	if len(promoted) != 1 {
 		t.Fatalf("got %d promoted appearance streams, want 1", len(promoted))
 	}
-	if promoted[0].Dict["Subtype"] != ast.PdfName("Form") {
-		t.Errorf("/Subtype = %v, want /Form so \"Do\" draws it", promoted[0].Dict["Subtype"])
+	if strings.Contains(promoted[0], "/F3 12 Tf") || !strings.Contains(promoted[0], "(4) Tj") {
+		t.Errorf("the flatten baked %q, want the check mark drawn from the field", promoted[0])
 	}
 }
