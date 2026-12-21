@@ -2865,6 +2865,14 @@ func (w *Writer) remediateFlattening(ctx context.Context, target remediationTarg
 // 7.1 and 7.2 (ISO 14289-2, 8.11.1 and 8.4.4) in Residual, and the output
 // does not conform. Its first heading and its outline name no document.
 //
+// On a page whose author tagged part of the content, the text left out of the
+// structure is tagged as paragraphs, placed by their position on the page,
+// and only running headers, footers and page numbers that repeat across the
+// pages, decoration and untagged images are marked as artifacts (ISO 14289-1,
+// 7.1). Text it cannot tag faithfully, on pages that share one content stream
+// or have no /ParentTree entry, or in glyphs that map to no character, stays
+// untagged and its finding stays in Residual.
+//
 // Its output is a full rewrite or an incremental update as
 // [Writer.RemediatePDFA] describes.
 //

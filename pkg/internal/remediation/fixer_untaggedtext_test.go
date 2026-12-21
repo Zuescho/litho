@@ -1,0 +1,202 @@
+package remediation
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/gotenberg/litho/pkg/internal/core/ast"
+	"github.com/gotenberg/litho/pkg/internal/core/document"
+	"github.com/gotenberg/litho/pkg/internal/core/writer"
+	"github.com/gotenberg/litho/pkg/internal/graphics/content"
+)
+
+// partlyTaggedPDF builds a document whose page i draws bodies[i] and tags one
+// paragraph, MCID 0, through a /ParentTree: catalog 1, pages 2, structure
+// tree root 3, Document 4, the paragraphs from 5, then the pages, their
+// contents and the font. When shared is set, every page draws the first
+// content stream.
+func partlyTaggedPDF(shared bool, bodies ...string) []byte {
+	n := len(bodies)
+	pageNum := func(i int) int { return 5 + n + i }
+	contentNum := func(i int) int { return 5 + 2*n + i }
+	fontNum := 5 + 3*n
+	var kids, paras, nums []string
+	for i := range n {
+		kids = append(kids, fmt.Sprintf("%d 0 R", pageNum(i)))
+		paras = append(paras, fmt.Sprintf("%d 0 R", 5+i))
+		nums = append(nums, fmt.Sprintf("%d [%d 0 R]", i, 5+i))
+	}
+	objs := []string{
+		"<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 3 0 R /MarkInfo << /Marked true >> >>",
+		fmt.Sprintf("<< /Type /Pages /Kids [%s] /Count %d >>", strings.Join(kids, " "), n),
+		fmt.Sprintf("<< /Type /StructTreeRoot /K 4 0 R /ParentTree << /Nums [%s] >> /ParentTreeNextKey %d >>", strings.Join(nums, " "), n),
+		fmt.Sprintf("<< /Type /StructElem /S /Document /P 3 0 R /K [%s] >>", strings.Join(paras, " ")),
+	}
+	for i := range n {
+		objs = append(objs, fmt.Sprintf("<< /Type /StructElem /S /P /P 4 0 R /Pg %d 0 R /K 0 >>", pageNum(i)))
+	}
+	for i := range n {
+		c := contentNum(i)
+		if shared {
+			c = contentNum(0)
+		}
+		objs = append(objs, fmt.Sprintf("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents %d 0 R"+
+			" /Resources << /Font << /F1 %d 0 R >> >> /StructParents %d >>", c, fontNum, i))
+	}
+	for _, body := range bodies {
+		objs = append(objs, "<< /Length "+strconv.Itoa(len(body))+" >>\nstream\n"+body+"\nendstream")
+	}
+	objs = append(objs, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
+	return buildStructPDF(objs...)
+}
+
+// pageMarks returns the operators of page objNum's content as the fixer left
+// it, each marked-content operator followed by its tag and its MCID, if any.
+func pageMarks(ctx context.Context, t *testing.T, doc *document.Document, alloc *writer.ObjAllocator, objNum int) string {
+	t.Helper()
+	page := resolveFromAllocOrDoc(ctx, alloc, doc, ast.PdfIndirectRef{ObjectNum: objNum})
+	data, err := liveContentBytes(ctx, alloc, doc, page["Contents"])
+	if err != nil {
+		t.Fatalf("page content: %v", err)
+	}
+	ops, err := content.ParseStreamData(ctx, data)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	var got []string
+	for _, op := range ops {
+		switch op.Operator {
+		case "BDC", "BMC":
+			tag, _ := op.Operands[0].(ast.PdfName)
+			s := op.Operator + ":" + string(tag)
+			if len(op.Operands) > 1 {
+				if d, ok := op.Operands[1].(ast.PdfDict); ok {
+					if m, ok := d["MCID"].(ast.PdfInt); ok {
+						s += strconv.Itoa(int(m))
+					}
+					if st, ok := d["Subtype"].(ast.PdfName); ok {
+						s += "/" + string(st)
+					}
+				}
+			}
+			got = append(got, s)
+		case "BT", "ET", "Tf", "Td":
+		default:
+			got = append(got, op.Operator)
+		}
+	}
+	return strings.Join(got, " ")
+}
+
+// TestFixContentArtifact_TagsUntaggedText pins that the untagged text of a
+// tagged page is tagged as paragraphs, not hidden as artifacts (ISO 14289-1,
+// 7.1): each paragraph a /P element of its own, placed in the Document by its
+// position against the page's tagged text, its MCIDs past the page's and
+// registered in its /ParentTree array, while a path stays an artifact.
+func TestFixContentArtifact_TagsUntaggedText(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	body := "BT /F1 12 Tf 72 600 Td (Untagged above) Tj ET" +
+		" /P <</MCID 0>> BDC BT /F1 12 Tf 72 500 Td (Tagged body) Tj ET EMC" +
+		" BT /F1 12 Tf 72 400 Td (First line below) Tj 0 -14 Td (second line) Tj 0 -60 Td (Another paragraph) Tj ET" +
+		" 0 0 5 5 re f"
+	doc, alloc := newTestDoc(t, partlyTaggedPDF(false, body))
+	descs, err := fixContentArtifact(ctx, alloc, doc, Options{}, nil, "PDF/UA-1")
+	if err != nil {
+		t.Fatalf("fixContentArtifact: %v", err)
+	}
+	const want = "BDC:P1 Tj EMC BDC:P0 Tj EMC BDC:P2 Tj Tj EMC BDC:P3 Tj EMC BMC:Artifact re f EMC"
+	if got := pageMarks(ctx, t, doc, alloc, 6); got != want {
+		t.Errorf("page reads %q, want %q", got, want)
+	}
+	if !slices.ContainsFunc(descs, func(d string) bool { return strings.HasPrefix(d, "tagged 3 untagged text block(s) of 1") }) {
+		t.Errorf("descriptions = %v, want three blocks tagged", descs)
+	}
+
+	docElem := resolveFromAllocOrDoc(ctx, alloc, doc, ast.PdfIndirectRef{ObjectNum: 4})
+	kids, _ := docElem["K"].(ast.PdfArray)
+	if len(kids) != 4 {
+		t.Fatalf("Document /K = %v, want four kids", docElem["K"])
+	}
+	if kids[1] != (ast.PdfIndirectRef{ObjectNum: 5}) {
+		t.Errorf("Document /K = %v, want the tagged paragraph second", kids)
+	}
+	wantK := []ast.PdfObject{ast.PdfInt(1), nil, ast.PdfArray{ast.PdfInt(2)}, ast.PdfInt(3)}
+	root := resolveFromAllocOrDoc(ctx, alloc, doc, ast.PdfIndirectRef{ObjectNum: 3})
+	nums, _ := root["ParentTree"].(ast.PdfDict)["Nums"].(ast.PdfArray)
+	slots, _ := nums[1].(ast.PdfArray)
+	if len(slots) != 4 {
+		t.Fatalf("ParentTree slots = %v, want four", slots)
+	}
+	for i, kid := range kids {
+		if i == 1 {
+			continue
+		}
+		ref := kid.(ast.PdfIndirectRef)
+		elem := resolveFromAllocOrDoc(ctx, alloc, doc, ref)
+		if elem["S"] != ast.PdfName("P") || elem["P"] != (ast.PdfIndirectRef{ObjectNum: 4}) || elem["Pg"] != (ast.PdfIndirectRef{ObjectNum: 6}) {
+			t.Errorf("kid %d = %v, want a /P of the Document on page 6", i, elem)
+		}
+		mcids := structElemMCIDs(ctx, doc, elem["K"])
+		if want := structElemMCIDs(ctx, doc, wantK[i]); !slices.Equal(mcids, want) {
+			t.Errorf("kid %d /K = %v, want MCIDs %v", i, elem["K"], want)
+		}
+		for _, m := range mcids {
+			if slots[m] != ref {
+				t.Errorf("ParentTree slot %d = %v, want %v", m, slots[m], ref)
+			}
+		}
+	}
+}
+
+// TestFixContentArtifact_PageFurniture pins that untagged text repeated at one
+// place in the margin of every page, and a page number, are pagination
+// artifacts, while a margin line on one page only and the untagged body are
+// tagged.
+func TestFixContentArtifact_PageFurniture(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	page := func(n int, extra string) string {
+		return "/P <</MCID 0>> BDC BT /F1 12 Tf 72 500 Td (Body of the page) Tj ET EMC" +
+			" BT /F1 9 Tf 72 760 Td (Annual Report) Tj ET" +
+			fmt.Sprintf(" BT /F1 9 Tf 300 30 Td (Page %d) Tj ET", n) +
+			fmt.Sprintf(" BT /F1 12 Tf 72 450 Td (Loose body text %d) Tj ET", n) + extra
+	}
+	doc, alloc := newTestDoc(t, partlyTaggedPDF(false,
+		page(1, " BT /F1 9 Tf 72 730 Td (Draft) Tj ET"), page(2, ""), page(3, "")))
+	if _, err := fixContentArtifact(ctx, alloc, doc, Options{}, nil, "PDF/UA-1"); err != nil {
+		t.Fatalf("fixContentArtifact: %v", err)
+	}
+	for i, want := range []string{
+		"BDC:P0 Tj EMC BDC:Artifact/Header Tj EMC BDC:Artifact/Footer Tj EMC BDC:P1 Tj EMC BDC:P2 Tj EMC",
+		"BDC:P0 Tj EMC BDC:Artifact/Header Tj EMC BDC:Artifact/Footer Tj EMC BDC:P1 Tj EMC",
+		"BDC:P0 Tj EMC BDC:Artifact/Header Tj EMC BDC:Artifact/Footer Tj EMC BDC:P1 Tj EMC",
+	} {
+		if got := pageMarks(ctx, t, doc, alloc, 8+i); got != want {
+			t.Errorf("page %d reads %q, want %q", i+1, got, want)
+		}
+	}
+}
+
+// TestFixContentArtifact_SharedContentsKeepText pins that untagged text on
+// pages sharing one content stream, which one set of MCIDs cannot serve, is
+// left as it is for the residual, while the path beside it is an artifact.
+func TestFixContentArtifact_SharedContentsKeepText(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	body := "/P <</MCID 0>> BDC BT /F1 12 Tf 72 500 Td (Tagged) Tj ET EMC BT /F1 12 Tf 72 400 Td (Untagged) Tj ET 0 0 5 5 re f"
+	doc, alloc := newTestDoc(t, partlyTaggedPDF(true, body, body))
+	if _, err := fixContentArtifact(ctx, alloc, doc, Options{}, nil, "PDF/UA-1"); err != nil {
+		t.Fatalf("fixContentArtifact: %v", err)
+	}
+	const want = "BDC:P0 Tj EMC Tj BMC:Artifact re f EMC"
+	for _, objNum := range []int{7, 8} {
+		if got := pageMarks(ctx, t, doc, alloc, objNum); got != want {
+			t.Errorf("page %d reads %q, want %q", objNum, got, want)
+		}
+	}
+}

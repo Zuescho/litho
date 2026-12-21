@@ -1,0 +1,814 @@
+package remediation
+
+import (
+	"cmp"
+	"context"
+	"maps"
+	"math"
+	"slices"
+	"strings"
+	"unicode"
+
+	"github.com/gotenberg/litho/pkg/internal/core/ast"
+	"github.com/gotenberg/litho/pkg/internal/core/document"
+	"github.com/gotenberg/litho/pkg/internal/core/writer"
+	"github.com/gotenberg/litho/pkg/internal/graphics"
+	"github.com/gotenberg/litho/pkg/internal/heuristics"
+	"github.com/gotenberg/litho/pkg/internal/intconv"
+	"github.com/gotenberg/litho/pkg/internal/typography"
+)
+
+// untaggedFurnitureTol is how far, in points, the repeats of a running header
+// or footer may sit from one distance to the page edge. It is auto-tagging's
+// tolerance, a tuning constant, not spec-mandated: a producer sets a running
+// head at one position on every page.
+const untaggedFurnitureTol = 4.0
+
+// maxFurnitureRunes caps the text of a run weighed as furniture. A tuning
+// constant, not spec-mandated: a running head or a page number is a line, and
+// a run longer than this is body text however often it repeats.
+const maxFurnitureRunes = 256
+
+// readingLineTol is how far apart, in points, two baselines may sit and still
+// read as one line when a block is placed by its position on the page. A
+// tuning constant, not spec-mandated: it absorbs a superscript or a rounding,
+// never a line feed.
+const readingLineTol = 2.0
+
+// blockLineGap is how many font sizes a run's baseline may sit from the one
+// before it and still continue its block. A tuning constant, not
+// spec-mandated: 1.5 holds a paragraph's line spacing and breaks at a blank
+// line between paragraphs.
+const blockLineGap = 1.5
+
+// uprightAngle is the largest angle, in radians, of a glyph read as set
+// upright for the margin bands.
+const uprightAngle = 0.05
+
+// maxAnchorClimb bounds how many /P links [untaggedTree.kidOf] follows from an
+// element to the container. Anti-DoS guard, not spec-mandated: a structure
+// tree is a tree (ISO 32000-1, 14.7.2), and a chain past it reads as no
+// anchor, so the block goes at the end of the container.
+const maxAnchorClimb = 64
+
+// pageRun is one unmarked run of a tagged page, with what its text reads.
+type pageRun struct {
+	// start and end are the bytes of the run's operations.
+	start, end int
+	kind       runKind
+	joins      bool
+	segment    int
+	anchor     int
+	mark       runMark
+	mcid       int
+	// text holds the run's characters, whitespace dropped, up to
+	// maxFurnitureRunes; long reports that more followed.
+	text string
+	long bool
+	// minY and maxY bound its baselines, x is its leftmost origin, firstY
+	// and lastY the baselines of its first and last glyphs, size its largest
+	// font size, all in default user space.
+	minY, maxY, x, firstY, lastY, size float64
+	upright                            bool
+	edge                               heuristics.Edge
+	offset                             float64
+}
+
+// mcidPlace is where the tagged text of one /MCID starts on its page.
+type mcidPlace struct {
+	mcid int
+	y, x float64
+}
+
+// untaggedPage is a tagged page [fixContentArtifact] repairs.
+type untaggedPage struct {
+	index       int
+	page        *document.Page
+	dict        ast.PdfDict
+	shared      bool
+	contentsNum int
+	runs        []pageRun
+	maxMCID     int
+	firstMCID   int
+	showsText   bool
+	// places lists the page's tagged text in reading order.
+	places []mcidPlace
+	// key is the page's /StructParents, slots its /ParentTree array, nil
+	// when the page has none.
+	key   int
+	slots ast.PdfArray
+}
+
+// readUntaggedPage reads the text of the runs scan found on page, and where
+// the page's tagged text sits, through the extraction a reader uses, and
+// marks each run with what it paints: a graphics run, or a text run that shows
+// no character, is an artifact; a text run whose glyphs all map to no
+// character stays as it is; any other text run is tagged, until the furniture
+// and block passes read it.
+func readUntaggedPage(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, page *document.Page, pi int, scan *unmarkedScan) *untaggedPage {
+	up := &untaggedPage{index: pi, page: page, maxMCID: scan.maxMCID, firstMCID: scan.firstMCID, key: -1}
+	runOf := func(r unmarkedRun, first, last int) pageRun {
+		return pageRun{
+			start: scan.ranges[first].Start, end: scan.ranges[last].End,
+			kind: r.kind, joins: r.joins, segment: r.segment, anchor: r.anchor, mcid: -1,
+		}
+	}
+
+	x0, y0, x1, y1 := pageBoxCorners(page.ViewedBox())
+	machine := graphics.NewMachine([4]float64{x0, y0, x1, y1})
+	machine.IgnoreOCVisibility = true
+	machine.Staged = alloc.Pending()
+	elements, attr, err := typography.ExtractElementsAttributed(ctx, doc, machine, page, scan.ops)
+	if err != nil || len(attr.PageOps) != len(elements) {
+		// What the runs show cannot be read, so none of them can be told
+		// from decoration: the text runs stay as they are.
+		for _, r := range scan.runs {
+			pr := runOf(r, r.first, r.last)
+			if r.kind != runGraphics {
+				pr.mark = markNone
+			}
+			up.runs = append(up.runs, pr)
+		}
+		return up
+	}
+
+	// A text run is cut where its lines break into paragraphs, at a show
+	// operator set more than blockLineGap font sizes from the one before, so
+	// each piece is one paragraph, or one column's part of it. The operators
+	// between two pieces, a text positioning one among them, paint nothing
+	// and stay outside both.
+	type opLine struct{ firstY, lastY, size float64 }
+	lines := make(map[int]*opLine)
+	for k, el := range elements {
+		op := attr.PageOps[k]
+		if el.MCID >= 0 || op < 0 || op >= len(scan.ops) {
+			continue
+		}
+		l, ok := lines[op]
+		if !ok {
+			l = &opLine{firstY: el.Y}
+			lines[op] = l
+		}
+		l.lastY, l.size = el.Y, math.Max(l.size, el.FontSize)
+	}
+	opRun := make([]int, len(scan.ops))
+	for i := range opRun {
+		opRun[i] = -1
+	}
+	for _, r := range scan.runs {
+		if r.kind != runText {
+			if r.kind == runForm {
+				opRun[r.first] = len(up.runs)
+			}
+			up.runs = append(up.runs, runOf(r, r.first, r.last))
+			continue
+		}
+		start, prevOp := r.first, -1
+		for k := r.first; k <= r.last; k++ {
+			l, ok := lines[k]
+			if !ok {
+				continue
+			}
+			if prevOp >= 0 {
+				p := lines[prevOp]
+				if math.Abs(l.firstY-p.lastY) > blockLineGap*math.Max(p.size, l.size) {
+					piece := runOf(r, start, prevOp)
+					for j := start; j <= prevOp; j++ {
+						opRun[j] = len(up.runs)
+					}
+					up.runs = append(up.runs, piece)
+					start = k
+					r.joins = false
+				}
+			}
+			prevOp = k
+		}
+		for j := start; j <= r.last; j++ {
+			opRun[j] = len(up.runs)
+		}
+		up.runs = append(up.runs, runOf(r, start, r.last))
+	}
+
+	type runText struct {
+		b                 strings.Builder
+		runes             int
+		valued, unvalued  bool
+		seen              bool
+		upright           bool
+		minY, maxY, minX  float64
+		firstY, lastY, sz float64
+	}
+	acc := make([]runText, len(up.runs))
+	places := make(map[int]*mcidPlace)
+	for k, el := range elements {
+		if k%spliceCheckInterval == 0 && ctx.Err() != nil {
+			return up
+		}
+		up.showsText = true
+		op := attr.PageOps[k]
+		if op < 0 || op >= len(opRun) {
+			continue
+		}
+		if el.MCID >= 0 {
+			// Only the page's own sequences: a form numbers its marked
+			// content under a /StructParents of its own.
+			if scan.ops[op].Operator == "Do" {
+				continue
+			}
+			pl, ok := places[el.MCID]
+			if !ok {
+				pl = &mcidPlace{mcid: el.MCID, y: el.Y, x: el.X}
+				places[el.MCID] = pl
+			}
+			pl.y, pl.x = math.Max(pl.y, el.Y), math.Min(pl.x, el.X)
+			continue
+		}
+		ri := opRun[op]
+		if ri < 0 {
+			continue
+		}
+		a := &acc[ri]
+		if !a.seen {
+			a.seen, a.upright = true, true
+			a.minY, a.maxY, a.minX, a.firstY = el.Y, el.Y, el.X, el.Y
+		}
+		a.minY, a.maxY, a.minX = math.Min(a.minY, el.Y), math.Max(a.maxY, el.Y), math.Min(a.minX, el.X)
+		a.lastY, a.sz = el.Y, math.Max(a.sz, el.FontSize)
+		if el.Vertical || math.Abs(el.Angle) > uprightAngle {
+			a.upright = false
+		}
+		for _, r := range el.Text {
+			switch {
+			case unicode.IsSpace(r):
+				continue
+			case r == unicode.ReplacementChar:
+				a.unvalued = true
+			default:
+				a.valued = true
+			}
+			if a.runes < maxFurnitureRunes {
+				a.b.WriteRune(r)
+			}
+			a.runes++
+		}
+	}
+	for _, pl := range places {
+		up.places = append(up.places, *pl)
+	}
+	slices.SortFunc(up.places, func(a, b mcidPlace) int {
+		if c := readingCompare(a.y, a.x, b.y, b.x); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.mcid, b.mcid)
+	})
+
+	bottom, top, boxOK := cropYRange(page)
+	for ri := range up.runs {
+		r := &up.runs[ri]
+		a := &acc[ri]
+		switch {
+		case r.kind == runGraphics, !a.seen, !a.valued && !a.unvalued:
+			// Decoration, a form that paints no text, or text that shows
+			// no character: nothing a reader is given.
+			r.mark = markArtifact
+			continue
+		case !a.valued:
+			r.mark = markNone
+			continue
+		}
+		r.mark = markTag
+		r.text, r.long = a.b.String(), a.runes > maxFurnitureRunes
+		r.minY, r.maxY, r.x, r.firstY, r.lastY, r.size = a.minY, a.maxY, a.minX, a.firstY, a.lastY, a.sz
+		r.upright = a.upright
+		if boxOK && page.Rotate == 0 && r.upright {
+			r.edge, r.offset = heuristics.MarginEdge(r.minY, r.maxY, bottom, top)
+		}
+	}
+	return up
+}
+
+// untaggedFurniture marks as running headers and footers the text runs that
+// are page furniture, by auto-tagging's rule (see [tagging.AutoTag]): a run
+// set wholly in the top or bottom margin band of an upright page
+// ([heuristics.MarginEdge]) whose text, digits compared as equal, repeats
+// within untaggedFurnitureTol points of one distance from that edge on a
+// strict majority of the pages read that show text, or of those of its hand,
+// the left-hand or the right-hand pages, or that reads as its page's own
+// number ([heuristics.IsPageNumber]). Taking content for furniture hides it
+// from assistive technology, so a line that repeats elsewhere on the page, or
+// only on some pages, stays content.
+//
+// Repetition and position decide, not the producer: Chromium's header and
+// footer templates repeat at one place on every page and its page number
+// reads as one, while the untagged body of a page does neither.
+func untaggedFurniture(pages []*untaggedPage) {
+	var lines []heuristics.Line
+	type at struct{ page, run int }
+	// members holds, per line, the runs it gathers: a template sets a line
+	// in several runs, the page number apart from the words around it.
+	var members [][]at
+	textPages := 0
+	var textPagesOf [2]int
+	for pi, up := range pages {
+		if up.showsText {
+			textPages++
+			textPagesOf[up.index%2]++
+		}
+		first := len(lines)
+		for ri, r := range up.runs {
+			if r.mark != markTag || r.edge == heuristics.EdgeNone || r.long {
+				continue
+			}
+			li := -1
+			for k := first; k < len(lines); k++ {
+				m := pages[members[k][0].page].runs[members[k][0].run]
+				if lines[k].Edge == r.edge && math.Abs(m.maxY-r.maxY) <= readingLineTol {
+					li = k
+					break
+				}
+			}
+			if li < 0 {
+				lines = append(lines, heuristics.Line{Page: up.index, Edge: r.edge, Offset: r.offset})
+				members = append(members, nil)
+				li = len(lines) - 1
+			}
+			members[li] = append(members[li], at{pi, ri})
+		}
+		for k := first; k < len(lines); k++ {
+			slices.SortStableFunc(members[k], func(a, b at) int {
+				return cmp.Compare(up.runs[a.run].x, up.runs[b.run].x)
+			})
+			var b strings.Builder
+			for _, m := range members[k] {
+				b.WriteString(up.runs[m.run].text)
+			}
+			lines[k].Text = b.String()
+		}
+	}
+	if len(lines) == 0 {
+		return
+	}
+	running := make([]bool, len(lines))
+	if textPages >= 2 {
+		running = heuristics.RunningLines(lines, heuristics.RunningOptions{
+			MinPages: textPages/2 + 1, PositionTolerance: untaggedFurnitureTol, FoldDigits: true,
+		})
+		for hand := range 2 {
+			if textPagesOf[hand] < 2 {
+				continue
+			}
+			var idx []int
+			var sub []heuristics.Line
+			for i, l := range lines {
+				if l.Page%2 == hand {
+					idx = append(idx, i)
+					sub = append(sub, l)
+				}
+			}
+			handRunning := heuristics.RunningLines(sub, heuristics.RunningOptions{
+				MinPages: textPagesOf[hand]/2 + 1, PositionTolerance: untaggedFurnitureTol, FoldDigits: true,
+			})
+			for k, i := range idx {
+				running[i] = running[i] || handRunning[k]
+			}
+		}
+	}
+	for i, l := range lines {
+		if !running[i] && !heuristics.IsPageNumber(l.Text, l.Page+1) {
+			continue
+		}
+		mark := markFooter
+		if l.Edge == heuristics.EdgeTop {
+			mark = markHeader
+		}
+		for _, m := range members[i] {
+			pages[m.page].runs[m.run].mark = mark
+		}
+	}
+}
+
+// untaggedBlock is the runs of one block of untagged text, which one /P
+// element takes, and where it goes in the tree.
+type untaggedBlock struct {
+	page *untaggedPage
+	runs []int
+	y, x float64
+	// anchor is the container's kid the block goes next to, before it when
+	// before is set, and its object number 0 when the block goes at the end.
+	anchor ast.PdfIndirectRef
+	before bool
+	seq    int
+}
+
+// untaggedBlocks gives each run of real text an /MCID past those its page
+// uses, and gathers the runs into blocks: consecutive runs, in content order,
+// with no tagged content and no other text between them, each set within
+// blockLineGap font sizes of the line before. A run on a page that cannot take
+// a new /MCID, its content stream shared by other pages or no /ParentTree
+// array of its own to extend, stays as it is.
+//
+// Each block is anchored by its position on the page: after the kid of the
+// container that holds the tagged text it follows in reading order (top to
+// bottom, then left to right, in default user space), or before the kid that
+// holds the page's first tagged text when it comes ahead of all of it. A page
+// whose tagged content shows no text is read in content order instead: the
+// block follows the tagged sequence painted last before it.
+func untaggedBlocks(ctx context.Context, pages []*untaggedPage, tree *untaggedTree) []*untaggedBlock {
+	var blocks []*untaggedBlock
+	for _, up := range pages {
+		if ctx.Err() != nil {
+			return nil
+		}
+		if up.shared || up.slots == nil || !tree.ok {
+			for i := range up.runs {
+				if up.runs[i].mark == markTag {
+					up.runs[i].mark = markNone
+				}
+			}
+			continue
+		}
+		next := max(up.maxMCID, len(up.slots)-1) + 1
+		var cur *untaggedBlock
+		prev := -1
+		for ri := range up.runs {
+			r := &up.runs[ri]
+			switch {
+			case r.mark == markTag:
+			case r.kind != runGraphics && r.mark != markArtifact:
+				// Furniture or text left as it is ends the block.
+				cur = nil
+				continue
+			default:
+				continue
+			}
+			if next > maxParentTreeMCID {
+				r.mark = markNone
+				continue
+			}
+			r.mcid = next
+			next++
+			if cur != nil && prev >= 0 {
+				p := up.runs[prev]
+				gap := blockLineGap * math.Max(p.size, r.size)
+				if p.segment != r.segment || math.Abs(r.firstY-p.lastY) > gap {
+					cur = nil
+				}
+			}
+			if cur == nil {
+				cur = &untaggedBlock{page: up, y: r.maxY, x: r.x, seq: len(blocks)}
+				blocks = append(blocks, cur)
+			}
+			cur.runs = append(cur.runs, ri)
+			cur.y = math.Max(cur.y, r.maxY)
+			prev = ri
+		}
+	}
+	for _, b := range blocks {
+		b.anchor, b.before = tree.anchorOf(ctx, b)
+	}
+	return blocks
+}
+
+// anchorOf returns the kid of the container block goes next to, and whether
+// it goes before it ([untaggedBlocks]).
+func (t *untaggedTree) anchorOf(ctx context.Context, b *untaggedBlock) (ast.PdfIndirectRef, bool) {
+	up := b.page
+	kidOfMCID := func(mcid int) ast.PdfIndirectRef {
+		if mcid < 0 || mcid >= len(up.slots) {
+			return ast.PdfIndirectRef{}
+		}
+		ref, ok := up.slots[mcid].(ast.PdfIndirectRef)
+		if !ok {
+			return ast.PdfIndirectRef{}
+		}
+		return t.kidOf(ctx, ref)
+	}
+	if len(up.places) > 0 {
+		for i := len(up.places) - 1; i >= 0; i-- {
+			pl := up.places[i]
+			if readingCompare(pl.y, pl.x, b.y, b.x) >= 0 {
+				continue
+			}
+			if kid := kidOfMCID(pl.mcid); kid.ObjectNum != 0 {
+				return kid, false
+			}
+		}
+		for _, pl := range up.places {
+			if kid := kidOfMCID(pl.mcid); kid.ObjectNum != 0 {
+				return kid, true
+			}
+		}
+		return ast.PdfIndirectRef{}, false
+	}
+	if anchor := up.runs[b.runs[0]].anchor; anchor >= 0 {
+		if kid := kidOfMCID(anchor); kid.ObjectNum != 0 {
+			return kid, false
+		}
+	}
+	if kid := kidOfMCID(up.firstMCID); kid.ObjectNum != 0 {
+		return kid, true
+	}
+	return ast.PdfIndirectRef{}, false
+}
+
+// readingCompare orders two positions on a page in reading order: the higher
+// baseline first, and on one line, within readingLineTol, the one further left.
+func readingCompare(ay, ax, by, bx float64) int {
+	if math.Abs(ay-by) > readingLineTol {
+		return cmp.Compare(by, ay)
+	}
+	return cmp.Compare(ax, bx)
+}
+
+// placeUntaggedBlocks writes a /P structure element for each block, in the
+// container's /K at its anchor, blocks that share one in reading order, page
+// by page, and registers its /MCID values in the page's /ParentTree array (ISO
+// 32000-1, 14.7.4.4). It returns how many it wrote. When the tree cannot be
+// written, it writes none and leaves their runs as they are.
+func placeUntaggedBlocks(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, tree *untaggedTree, blocks []*untaggedBlock) int {
+	if len(blocks) == 0 {
+		return 0
+	}
+	snap := alloc.Snapshot()
+	abandon := func() int {
+		alloc.Restore(snap)
+		for _, b := range blocks {
+			for _, ri := range b.runs {
+				b.page.runs[ri].mark = markNone
+			}
+		}
+		return 0
+	}
+	container := resolveFromAllocOrDoc(ctx, alloc, doc, tree.container)
+	if container == nil {
+		return abandon()
+	}
+	slots := make(map[int]map[int]ast.PdfIndirectRef)
+	refs := make([]ast.PdfIndirectRef, len(blocks))
+	for i, b := range blocks {
+		kids := make(ast.PdfArray, 0, len(b.runs))
+		for _, ri := range b.runs {
+			kids = append(kids, ast.PdfInt(b.page.runs[ri].mcid))
+		}
+		var k ast.PdfObject = kids
+		if len(kids) == 1 {
+			k = kids[0]
+		}
+		refs[i] = alloc.Alloc(ast.PdfDict{
+			"Type": ast.PdfName("StructElem"),
+			"S":    ast.PdfName("P"),
+			"P":    tree.container,
+			"Pg":   b.page.page.Ref,
+			"K":    k,
+		})
+		if slots[b.page.key] == nil {
+			slots[b.page.key] = make(map[int]ast.PdfIndirectRef)
+		}
+		for _, ri := range b.runs {
+			slots[b.page.key][b.page.runs[ri].mcid] = refs[i]
+		}
+	}
+
+	order := make([]int, len(blocks))
+	for i := range order {
+		order[i] = i
+	}
+	slices.SortStableFunc(order, func(i, j int) int {
+		a, b := blocks[i], blocks[j]
+		if c := cmp.Compare(a.page.index, b.page.index); c != 0 {
+			return c
+		}
+		return readingCompare(a.y, a.x, b.y, b.x)
+	})
+	before := make(map[int][]ast.PdfObject)
+	after := make(map[int][]ast.PdfObject)
+	var tail []ast.PdfObject
+	for _, i := range order {
+		b := blocks[i]
+		switch {
+		case b.anchor.ObjectNum == 0:
+			tail = append(tail, refs[i])
+		case b.before:
+			before[b.anchor.ObjectNum] = append(before[b.anchor.ObjectNum], refs[i])
+		default:
+			after[b.anchor.ObjectNum] = append(after[b.anchor.ObjectNum], refs[i])
+		}
+	}
+	kObj := container["K"]
+	var kids ast.PdfArray
+	switch v := kObj.(type) {
+	case nil:
+	case ast.PdfArray:
+		kids = v
+	case ast.PdfIndirectRef:
+		if arr := liveArray(ctx, alloc, doc, v); arr != nil {
+			kids = arr
+		} else {
+			kids = ast.PdfArray{v}
+		}
+	default:
+		kids = ast.PdfArray{v}
+	}
+	newKids := make(ast.PdfArray, 0, len(kids)+len(blocks))
+	for _, kid := range kids {
+		ref, isRef := kid.(ast.PdfIndirectRef)
+		if isRef {
+			newKids = append(newKids, before[ref.ObjectNum]...)
+		}
+		newKids = append(newKids, kid)
+		if isRef {
+			newKids = append(newKids, after[ref.ObjectNum]...)
+			delete(before, ref.ObjectNum)
+			delete(after, ref.ObjectNum)
+		}
+	}
+	// An anchor the container no longer lists goes with the end.
+	for _, i := range order {
+		b := blocks[i]
+		if b.anchor.ObjectNum == 0 {
+			continue
+		}
+		_, leftBefore := before[b.anchor.ObjectNum]
+		_, leftAfter := after[b.anchor.ObjectNum]
+		if leftBefore || leftAfter {
+			tail = append(tail, refs[i])
+		}
+	}
+	newKids = append(newKids, tail...)
+	if ref, isRef := kObj.(ast.PdfIndirectRef); isRef && liveArray(ctx, alloc, doc, ref) != nil {
+		alloc.AllocAt(ref.ObjectNum, newKids)
+	} else {
+		updated := maps.Clone(container)
+		updated["K"] = newKids
+		alloc.AllocAt(tree.container.ObjectNum, updated)
+	}
+
+	ed := &emptyFigures{alloc: alloc, doc: doc}
+	written := 0
+	edit := func(ctx context.Context, key int, value ast.PdfObject) (ast.PdfObject, bool) {
+		add, has := slots[key]
+		if !has {
+			return value, false
+		}
+		obj, _ := ed.lookup(ctx, value)
+		arr, isArr := obj.(ast.PdfArray)
+		if !isArr {
+			return value, false
+		}
+		delete(slots, key)
+		written++
+		patched := patchParentTreeSlots(arr, add)
+		if ref, isRef := value.(ast.PdfIndirectRef); isRef {
+			alloc.AllocAt(ref.ObjectNum, patched)
+			return value, false
+		}
+		return patched, true
+	}
+	root := resolveFromAllocOrDoc(ctx, alloc, doc, tree.stRef)
+	if root == nil {
+		return abandon()
+	}
+	ptree, replace, ok := ed.editParentTree(ctx, root["ParentTree"], edit, make(map[int]bool), 0)
+	if !ok || len(slots) > 0 {
+		return abandon()
+	}
+	if replace {
+		root = resolveFromAllocOrDoc(ctx, alloc, doc, tree.stRef)
+		updated := maps.Clone(root)
+		updated["ParentTree"] = ptree
+		alloc.AllocAt(tree.stRef.ObjectNum, updated)
+	}
+	return len(blocks)
+}
+
+// untaggedTree is the structure tree [fixContentArtifact] adds to: the
+// container whose /K takes the new elements, the root's single element when
+// it has one and the root otherwise, and the /ParentTree values by key.
+type untaggedTree struct {
+	alloc     *writer.ObjAllocator
+	doc       *document.Document
+	stRef     ast.PdfIndirectRef
+	container ast.PdfIndirectRef
+	values    map[int]ast.PdfObject
+	kids      map[int]ast.PdfIndirectRef
+	ok        bool
+}
+
+// readUntaggedTree reads the structure tree as alloc stages it. ok is false
+// when the root or its /ParentTree cannot be read or written in place: no
+// text is tagged then.
+func readUntaggedTree(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document) *untaggedTree {
+	t := &untaggedTree{alloc: alloc, doc: doc, values: make(map[int]ast.PdfObject), kids: make(map[int]ast.PdfIndirectRef)}
+	catalogRef, ok := catalogRefForFixer(ctx, doc)
+	if !ok {
+		return t
+	}
+	catalog := resolveFromAllocOrDoc(ctx, alloc, doc, catalogRef)
+	stRef, isRef := catalog["StructTreeRoot"].(ast.PdfIndirectRef)
+	if !isRef {
+		return t
+	}
+	root := resolveFromAllocOrDoc(ctx, alloc, doc, stRef)
+	if root == nil {
+		return t
+	}
+	t.stRef, t.container = stRef, stRef
+	kids := liveArray(ctx, alloc, doc, root["K"])
+	if kids == nil {
+		if ref, isKidRef := root["K"].(ast.PdfIndirectRef); isKidRef {
+			kids = ast.PdfArray{ref}
+		}
+	}
+	if len(kids) == 1 {
+		if ref, isKidRef := kids[0].(ast.PdfIndirectRef); isKidRef {
+			if elem := resolveFromAllocOrDoc(ctx, alloc, doc, ref); elem != nil {
+				if _, isElem := elem["S"]; isElem {
+					t.container = ref
+				}
+			}
+		}
+	}
+	ed := &emptyFigures{alloc: alloc, doc: doc}
+	record := func(_ context.Context, key int, value ast.PdfObject) (ast.PdfObject, bool) {
+		if _, seen := t.values[key]; !seen {
+			t.values[key] = value
+		}
+		return value, false
+	}
+	if _, _, ok := ed.editParentTree(ctx, root["ParentTree"], record, make(map[int]bool), 0); !ok {
+		return t
+	}
+	t.ok = true
+	return t
+}
+
+// pageSlots returns the /StructParents key of the page dictionary and the
+// /ParentTree array it names, nil when it names none.
+func (t *untaggedTree) pageSlots(ctx context.Context, doc *document.Document, pageDict ast.PdfDict) (int, ast.PdfArray) {
+	key, err := document.ResolveInt(ctx, doc, pageDict["StructParents"])
+	if err != nil || key < 0 {
+		return -1, nil
+	}
+	value, ok := t.values[intconv.Clamp(key)]
+	if !ok {
+		return -1, nil
+	}
+	ed := &emptyFigures{alloc: t.alloc, doc: t.doc}
+	obj, _ := ed.lookup(ctx, value)
+	arr, _ := obj.(ast.PdfArray)
+	return intconv.Clamp(key), arr
+}
+
+// kidOf returns the kid of the container that holds the element ref names,
+// following its /P links, or the zero reference when they do not reach the
+// container.
+func (t *untaggedTree) kidOf(ctx context.Context, ref ast.PdfIndirectRef) ast.PdfIndirectRef {
+	if kid, done := t.kids[ref.ObjectNum]; done {
+		return kid
+	}
+	cur := ref
+	var kid ast.PdfIndirectRef
+	for range maxAnchorClimb {
+		if cur.ObjectNum == t.container.ObjectNum {
+			break
+		}
+		elem := resolveFromAllocOrDoc(ctx, t.alloc, t.doc, cur)
+		parent, isRef := elem["P"].(ast.PdfIndirectRef)
+		if !isRef {
+			break
+		}
+		if parent.ObjectNum == t.container.ObjectNum {
+			kid = cur
+			break
+		}
+		cur = parent
+	}
+	t.kids[ref.ObjectNum] = kid
+	return kid
+}
+
+// pageBoxCorners returns the corners of a page box, lower left first, or zeros
+// when it is not a usable rectangle, which [graphics.NewMachine] reads as no
+// clip.
+func pageBoxCorners(box ast.PdfArray) (x0, y0, x1, y1 float64) {
+	if !document.UsableBox(box) {
+		return 0, 0, 0, 0
+	}
+	a, _ := document.Number(box[0])
+	b, _ := document.Number(box[1])
+	c, _ := document.Number(box[2])
+	d, _ := document.Number(box[3])
+	return math.Min(a, c), math.Min(b, d), math.Max(a, c), math.Max(b, d)
+}
+
+// cropYRange returns the bottom and top of the page's crop box, the margin
+// bands' frame, as auto-tagging reads them.
+func cropYRange(page *document.Page) (bottom, top float64, ok bool) {
+	box := page.CropBox
+	if !document.UsableBox(box) {
+		return 0, 0, false
+	}
+	y0, _ := document.Number(box[1])
+	y1, _ := document.Number(box[3])
+	return math.Min(y0, y1), math.Max(y0, y1), true
+}
