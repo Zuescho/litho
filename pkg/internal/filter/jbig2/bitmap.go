@@ -77,8 +77,8 @@ func newBitmap(width, height int) (*Bitmap, error) {
 	if bitmapExceeds(int64(width), int64(height), maxAllocBytes) {
 		return nil, fmt.Errorf("%w: bitmap of %dx%d pixels exceeds %d bytes", ErrLimit, width, height, maxAllocBytes)
 	}
-	stride := (width + 7) / 8
-	return &Bitmap{Width: width, Height: height, Stride: stride, Data: make([]byte, stride*height)}, nil
+	stride := width/8 + min(width%8, 1)
+	return &Bitmap{Width: width, Height: height, Stride: stride, Data: make([]byte, stride*height)}, nil // fits int: stride*height <= maxAllocBytes, checked by bitmapExceeds
 }
 
 // areaExceeds reports whether width x height is above limit, without forming
@@ -211,8 +211,8 @@ func rowBits(row []byte, bit int64) byte {
 // area returns a copy of the width x height part of b whose top left corner
 // is (x, y). Pixels of that area outside b are 0.
 func (b *Bitmap) area(x, y int64, width, height int) *Bitmap {
-	out := &Bitmap{Width: width, Height: height, Stride: (width + 7) / 8}
-	out.Data = make([]byte, out.Stride*height)
+	out := &Bitmap{Width: width, Height: height, Stride: width/8 + min(width%8, 1)}
+	out.Data = make([]byte, out.Stride*height) // fits int: Stride*height <= the byte cap refinement checks before area
 	for ay := range height {
 		for ax := range width {
 			if refPixel(b, x+int64(ax), y+int64(ay)) != 0 {
