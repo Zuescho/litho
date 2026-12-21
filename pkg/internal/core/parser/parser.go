@@ -48,6 +48,9 @@ type Parser struct {
 
 	err       error
 	decryptFn DecryptFunc
+	// streamDecrypt, when set, picks the decryption of each stream from its
+	// dictionary in place of decryptFn (see [Parser.WithStreamDecryption]).
+	streamDecrypt func(ast.PdfDict) DecryptFunc
 
 	// FormatViolations collects PDF format compliance issues (ISO 32000)
 	// detected during parsing. These violations apply to both PDF/A and
@@ -197,6 +200,28 @@ func (p *Parser) tooLarge() error {
 func (p *Parser) WithDecryption(fn DecryptFunc) *Parser {
 	p.decryptFn = fn
 	return p
+}
+
+// WithStreamDecryption configures the parser to decrypt each stream with what
+// pick returns for its dictionary, nothing when it returns nil: a security
+// handler deciphers streams by class and by crypt filter (ISO 32000-1,
+// 7.6.5), where strings take one method. Strings keep the function
+// [Parser.WithDecryption] gave.
+func (p *Parser) WithStreamDecryption(pick func(ast.PdfDict) DecryptFunc) *Parser {
+	p.streamDecrypt = pick
+	return p
+}
+
+// streamDecryptor returns the decryption of a stream whose dictionary is
+// dict, nil when its data is stored in the clear.
+func (p *Parser) streamDecryptor(dict ast.PdfDict) DecryptFunc {
+	if p.streamDecrypt != nil {
+		return p.streamDecrypt(dict)
+	}
+	if p.decryptFn == nil || streamUsesIdentityCryptFilter(dict) {
+		return nil
+	}
+	return p.decryptFn
 }
 
 // WithFormatChecking enables PDF format violation collection during
@@ -1329,7 +1354,7 @@ func (p *Parser) parseStreamAfterDict(ctx context.Context, dict ast.PdfDict) (as
 	//     [zlibDataFirst]).
 	trimLen := dataLen
 	exactLength := usedLength && separatorPrecedesEndstream(reader.ReaderAt(), streamStart+dataLen)
-	if (p.decryptFn == nil || streamUsesIdentityCryptFilter(dict)) && !isXRefStream(dict) && !exactLength && !zlibDataFirst(dict) {
+	if p.streamDecryptor(dict) == nil && !isXRefStream(dict) && !exactLength && !zlibDataFirst(dict) {
 		trimLen = trimStreamTail(reader.ReaderAt(), streamStart, dataLen)
 	}
 	return p.newLazyStream(dict, reader.ReaderAt(), streamStart, trimLen), nil
@@ -1656,16 +1681,13 @@ func trimStreamTail(src io.ReaderAt, streamStart, dataLen int64) int64 {
 // path cheap: large image and font streams are not materialized until
 // the caller explicitly asks for them.
 func (p *Parser) newLazyStream(dict ast.PdfDict, src io.ReaderAt, offset, length int64) ast.PdfStream {
-	decryptFn := p.decryptFn
 	// A stream whose /Filter names the Crypt filter with an Identity crypt-filter
 	// name is not encrypted (ISO 32000-1 §7.6.5): the Identity crypt filter
 	// overrides the document's default stream crypt filter and passes the data
 	// through unchanged. Applying the document decryption to it would corrupt
 	// already-plaintext bytes, the pattern used to keep /Metadata readable in an
-	// encrypted file (/EncryptMetadata false).
-	if streamUsesIdentityCryptFilter(dict) {
-		decryptFn = nil
-	}
+	// encrypted file (/EncryptMetadata false). streamDecryptor knows it.
+	decryptFn := p.streamDecryptor(dict)
 	read := func(ctx context.Context) ([]byte, error) {
 		if err := ctx.Err(); err != nil {
 			return nil, err

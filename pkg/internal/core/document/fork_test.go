@@ -47,7 +47,6 @@ var forkFields = map[string]string{
 	"maxCacheSize":            "copied",
 	"limits":                  "copied",
 	"Crypto":                  "shared",
-	"streamCrypt":             "copied",
 	"OCConfig":                "shared",
 	"IsEncrypted":             "copied",
 	"Authenticated":           "copied",

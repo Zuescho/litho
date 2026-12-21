@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
+	"github.com/gotenberg/litho/pkg/internal/crypto"
 	"github.com/gotenberg/litho/pkg/internal/filter"
 )
 
@@ -149,10 +150,10 @@ func TestUndecodableFilters_CryptFilterAlreadyApplied(t *testing.T) {
 		}, []byte("616263>"))
 	}
 	for _, tc := range []struct {
-		name        string
-		streamCrypt ast.PdfName
-		stream      ast.PdfStream
-		refused     bool
+		name     string
+		declared ast.PdfName // the crypt filter the document's /CF declares, "" for an unencrypted document
+		stream   ast.PdfStream
+		refused  bool
 	}{
 		{"the default stream crypt filter", "StdCF", crypt("StdCF"), false},
 		{"another crypt filter", "StdCF", crypt("OtherCF"), true},
@@ -164,7 +165,18 @@ func TestUndecodableFilters_CryptFilterAlreadyApplied(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			d := &Document{streamCrypt: tc.streamCrypt, Logger: slog.New(slog.DiscardHandler)}
+			d := &Document{Logger: slog.New(slog.DiscardHandler)}
+			if tc.declared != "" {
+				h, err := crypto.NewHandler(ast.PdfDict{
+					"Filter": ast.PdfName("Standard"), "V": ast.PdfInt(4), "R": ast.PdfInt(4),
+					"CF":   ast.PdfDict{tc.declared: ast.PdfDict{"CFM": ast.PdfName("AESV2")}},
+					"StmF": tc.declared, "StrF": tc.declared,
+				}, ast.PdfDict{})
+				if err != nil {
+					t.Fatal(err)
+				}
+				d.Crypto = h
+			}
 
 			listed := d.UndecodableFilters(ctx, tc.stream)
 			data, err := d.DecodeStream(ctx, tc.stream)

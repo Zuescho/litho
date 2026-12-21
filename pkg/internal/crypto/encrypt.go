@@ -8,6 +8,8 @@ import (
 	"crypto/rc4"  //nolint:gosec // Required for PDF standard encryption
 	"encoding/binary"
 	"fmt"
+	"maps"
+	"slices"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/crypto/saslprep"
@@ -61,6 +63,15 @@ func permissionsEntry(p int32) int32 {
 // Encryptor creates per-object encryption functions for writing encrypted PDFs.
 type Encryptor struct {
 	handler *Handler
+	// kept is set on an Encryptor bound to a source's own handler (see
+	// [KeepEncryptor]).
+	kept bool
+}
+
+// Kept reports whether e writes under a source's own handler, whose crypt
+// filters a stream may name, rather than a new one.
+func (e *Encryptor) Kept() bool {
+	return e.kept
 }
 
 // NewEncryptor builds the /Encrypt dictionary, computes O/U/OE/UE values,
@@ -72,13 +83,13 @@ func NewEncryptor(cfg models.EncryptConfig, documentID []byte) (*Encryptor, ast.
 
 	switch cfg.Algorithm {
 	case models.EncryptRC4_40:
-		v, r, keyLen, cfm = 1, 2, 5, "V2"
+		v, r, keyLen, cfm = 1, 2, 5, methodRC4
 	case models.EncryptRC4_128:
-		v, r, keyLen, cfm = 2, 3, 16, "V2"
+		v, r, keyLen, cfm = 2, 3, 16, methodRC4
 	case models.EncryptAES128:
-		v, r, keyLen, cfm = 4, 4, 16, "AESV2"
+		v, r, keyLen, cfm = 4, 4, 16, methodAESV2
 	case models.EncryptAES256:
-		v, r, keyLen, cfm = 5, 6, 32, "AESV3"
+		v, r, keyLen, cfm = 5, 6, 32, methodAESV3
 	default:
 		return nil, nil, fmt.Errorf("unsupported encryption algorithm: %d", cfg.Algorithm)
 	}
@@ -107,25 +118,126 @@ func NewEncryptor(cfg models.EncryptConfig, documentID []byte) (*Encryptor, ast.
 	return newEncryptorLegacy(cfg.UserPassword, ownerPw, v, r, keyLen, cfm, pVal, documentID)
 }
 
-// EncryptFunc returns a closure that encrypts data for a specific object.
+// KeepEncryptor returns an Encryptor bound to h, the handler a source was
+// read with, and the encryption dictionary to write back: the source's, as
+// read, so the output takes the same passwords, permissions, methods and file
+// key. The output must carry the source's first /ID string, which the RC4 and
+// AES-128 key derivation reads (ISO 32000-1, 7.6.3.3, Algorithm 2).
+//
+// It returns an error wrapping [ErrUnsupportedEncryption] when the output
+// cannot be enciphered exactly as the source is: a handler other than the
+// standard one, a crypt filter method other than Identity, RC4 or AES (/None
+// hands the data to a handler litho does not have, Table 25), an entry that
+// did not resolve to a value, or no file key (h not authenticated).
+func KeepEncryptor(h *Handler) (*Encryptor, ast.PdfDict, error) {
+	if h == nil || !h.Authenticated || len(h.EncryptionKey) == 0 {
+		return nil, nil, fmt.Errorf("%w: the source's file key is not known", ErrUnsupportedEncryption)
+	}
+	if f, _ := h.dict["Filter"].(ast.PdfName); f != "Standard" {
+		return nil, nil, fmt.Errorf("%w: security handler /%s is not the standard one", ErrUnsupportedEncryption, f)
+	}
+	switch h.V {
+	case 1, 2, 4, 5:
+	default:
+		return nil, nil, fmt.Errorf("%w: /V %d", ErrUnsupportedEncryption, h.V)
+	}
+	methods := []string{h.stmMethod, h.strMethod, h.effMethod}
+	for _, name := range slices.Sorted(maps.Keys(h.filters)) {
+		methods = append(methods, h.filters[name])
+	}
+	for _, m := range methods {
+		if m != methodIdentity && !enciphers(m) {
+			return nil, nil, fmt.Errorf("%w: crypt filter method /%s", ErrUnsupportedEncryption, m)
+		}
+	}
+	if !direct(h.dict) {
+		return nil, nil, fmt.Errorf("%w: the encryption dictionary holds an entry that does not resolve", ErrUnsupportedEncryption)
+	}
+	return &Encryptor{handler: h, kept: true}, cloneDirect(h.dict).(ast.PdfDict), nil
+}
+
+// StringsInTheClear reports whether the strings e writes stay as they are
+// while its streams are enciphered: /StrF Identity under another /StmF, or
+// the reverse.
+func (e *Encryptor) StringsInTheClear() bool {
+	return enciphers(e.handler.stmMethod) != enciphers(e.handler.strMethod)
+}
+
+// direct reports whether obj holds no indirect reference and no stream.
+func direct(obj ast.PdfObject) bool {
+	switch v := obj.(type) {
+	case ast.PdfIndirectRef, ast.PdfStream:
+		return false
+	case ast.PdfDict:
+		for _, e := range v {
+			if !direct(e) {
+				return false
+			}
+		}
+	case ast.PdfArray:
+		for _, e := range v {
+			if !direct(e) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// cloneDirect returns a copy of a direct object that shares no dictionary or
+// array with it.
+func cloneDirect(obj ast.PdfObject) ast.PdfObject {
+	switch v := obj.(type) {
+	case ast.PdfDict:
+		out := make(ast.PdfDict, len(v))
+		for k, e := range v {
+			out[k] = cloneDirect(e)
+		}
+		return out
+	case ast.PdfArray:
+		out := make(ast.PdfArray, len(v))
+		for i, e := range v {
+			out[i] = cloneDirect(e)
+		}
+		return out
+	}
+	return obj
+}
+
+// EncryptFunc returns a closure that encrypts the strings of a specific
+// object, under the method of /StrF. Under Identity the closure returns its
+// argument.
 func (e *Encryptor) EncryptFunc(objNum, genNum int) func([]byte) ([]byte, error) {
+	if fn := e.encryptFunc(e.handler.strMethod, objNum, genNum); fn != nil {
+		return fn
+	}
+	return func(data []byte) ([]byte, error) { return data, nil }
+}
+
+// StreamEncryptFunc returns a closure that encrypts the data of a stream of a
+// specific object whose dictionary is dict, under the method a reader
+// decrypts it with ([Handler.StreamMethod]), or nil when the stream is
+// written in the clear.
+func (e *Encryptor) StreamEncryptFunc(objNum, genNum int, dict ast.PdfDict) func([]byte) ([]byte, error) {
+	return e.encryptFunc(e.handler.StreamMethod(dict), objNum, genNum)
+}
+
+// encryptFunc returns the closure that encrypts data of object objNum under
+// method, nil when method leaves data as it is. The key and cipher are those
+// [Handler.decryptFunc] decrypts with.
+func (e *Encryptor) encryptFunc(method string, objNum, genNum int) func([]byte) ([]byte, error) {
+	method = e.handler.orDefault(method)
+	if !enciphers(method) {
+		return nil
+	}
 	return func(data []byte) ([]byte, error) {
 		if len(data) == 0 {
 			return data, nil
 		}
-
-		if e.handler.V == 5 {
-			// AES-256: use the file encryption key directly.
-			return aesEncrypt(e.handler.EncryptionKey, data)
-		}
-
-		key := e.handler.ObjKey(objNum, genNum)
-
-		if e.handler.V >= 4 && e.handler.CFM == "AESV2" {
+		key, aes := e.handler.cipherKey(method, objNum, genNum)
+		if aes {
 			return aesEncrypt(key, data)
 		}
-
-		// RC4
 		c, err := rc4.NewCipher(key) //nolint:gosec // Key length validated during construction
 		if err != nil {
 			return nil, fmt.Errorf("creating RC4 cipher: %w", err)
@@ -278,7 +390,10 @@ func newEncryptorV5(userBytes, ownerBytes []byte, pVal, keyLen int, docID []byte
 		EncryptionKey: fileKey,
 		V:             5,
 		Length:        256,
-		CFM:           "AESV3",
+		CFM:           methodAESV3,
+		stmMethod:     methodAESV3,
+		strMethod:     methodAESV3,
+		effMethod:     methodAESV3,
 		Authenticated: true,
 		oVal:          oVal,
 		uVal:          uVal,
@@ -339,6 +454,9 @@ func newEncryptorLegacy(userPw, ownerPw string, v, r, keyLen int, cfm string, pV
 		R:             r,
 		Length:        keyLen * 8,
 		CFM:           cfm,
+		stmMethod:     cfm,
+		strMethod:     cfm,
+		effMethod:     cfm,
 		Authenticated: true,
 		oVal:          oVal,
 		uVal:          uVal,

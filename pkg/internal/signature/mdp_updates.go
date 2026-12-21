@@ -296,7 +296,7 @@ func appendedObjectStream(ctx context.Context, doc *document.Document, stream as
 		// strings inside it are not encrypted again. Only the stream bytes
 		// need the key, so the object is parsed again with it.
 		lex := lexer.NewLexer(ioat.NewReader(doc.RawReader(), fileEnd, offset))
-		p := parser.NewParser(lex).WithObjectLimit(objectLimit).WithDecryption(doc.Crypto.DecryptFunc(objNum, genNum))
+		p := doc.Decrypting(parser.NewParser(lex).WithObjectLimit(objectLimit), objNum, genNum)
 		obj, err := p.ParseObject(ctx)
 		if s, ok := obj.(ast.PdfStream); err == nil && ok {
 			stream = s

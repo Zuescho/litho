@@ -1911,7 +1911,7 @@ func (d *Document) parseNormalObject(ctx context.Context, ref ast.PdfIndirectRef
 		// result is cached for everyone after it. entry is an in-use normal
 		// entry, so its generation is the object's own, not an object-stream
 		// index.
-		p.WithDecryption(d.Crypto.DecryptFunc(ref.ObjectNum, entry.Generation))
+		d.Decrypting(p, ref.ObjectNum, entry.Generation)
 	}
 	if checkFormat {
 		p.WithFormatChecking().WithViolationCap(limits.MaxViolationsPerRule)
@@ -1998,7 +1998,7 @@ func (d *Document) VisitObjectFormatViolations(ctx context.Context, objNum int, 
 		lex := lexer.NewLexer(ioat.NewReader(d.r, d.size, entry.Offset))
 		p = parser.NewParser(lex).WithObjectLimit(d.objectLimit()).WithObjectEnd(d.objectEnd(entry.Offset))
 		if d.Crypto != nil {
-			p.WithDecryption(d.Crypto.DecryptFunc(objNum, entry.Generation))
+			d.Decrypting(p, objNum, entry.Generation)
 		}
 	case xref.XRefTypeCompressed:
 		d.mu.RLock()

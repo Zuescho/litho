@@ -77,7 +77,6 @@ type Document struct {
 	maxCacheSize     int                 // objects objectCache holds at most
 	limits           models.Limits       // resource budgets, set by NewDocument, read-only after
 	Crypto           *crypto.Handler
-	streamCrypt      ast.PdfName // the /StmF crypt filter Crypto decrypts streams with, set by NewDocument, read-only after
 	OCConfig         *OCConfig
 	IsEncrypted      bool
 	Authenticated    bool
@@ -668,33 +667,32 @@ func (d *Document) resolveStreamFilterKeys(ctx context.Context, stream ast.PdfSt
 }
 
 // appliedCryptParms returns /DecodeParms with the parameters of a Crypt filter
-// that names the document's default stream crypt filter rewritten to name
-// Identity, and reports whether it rewrote any. filterObj and parms are the
-// stream's resolved /Filter and /DecodeParms.
+// that names a crypt filter of the document's /CF rewritten to name Identity,
+// and reports whether it rewrote any. filterObj and parms are the stream's
+// resolved /Filter and /DecodeParms.
 //
 // ISO 32000-1, 7.4.10 has the Crypt filter decrypt with the crypt filter its
-// /Name gives, and 7.6.5 makes /StmF the one every other stream is decrypted
-// with. litho's security handler decrypts every stream whose Crypt filter is
-// not Identity with /StmF as it reads the stream, so for one naming /StmF the
-// decryption is done and what remains for the filter is Identity's work. The
-// filter pipeline, which sees only the dictionary, would otherwise refuse the
-// name as a crypt filter it cannot apply. A Crypt filter naming any other crypt
-// filter was decrypted with the wrong one, and is left for the pipeline to
-// refuse.
+// /Name gives. litho's security handler decrypts such a stream with that
+// filter's method as it reads the stream (see
+// [crypto.Handler.StreamMethod]), so the decryption is done and what remains
+// for the filter is Identity's work. The filter pipeline, which sees only the
+// dictionary, would otherwise refuse the name as a crypt filter it cannot
+// apply. A Crypt filter naming a filter /CF does not declare is left for the
+// pipeline to refuse.
 //
 // # Corpus evidence
 //
 //   - All corpora: the 6 streams behind a Crypt filter all take Identity,
 //     named or by default, so the rewrite applies to none.
 func (d *Document) appliedCryptParms(filterObj, parms ast.PdfObject) (ast.PdfObject, bool) {
-	if d.streamCrypt == "" || d.streamCrypt == "Identity" {
+	if d.Crypto == nil {
 		return parms, false
 	}
 	// applied returns the parameters p rewritten to Identity when they name
-	// the default stream crypt filter.
+	// a crypt filter the security handler applied.
 	applied := func(p ast.PdfObject) (ast.PdfDict, bool) {
 		dict, isDict := p.(ast.PdfDict)
-		if name, _ := dict["Name"].(ast.PdfName); !isDict || name != d.streamCrypt {
+		if name, _ := dict["Name"].(ast.PdfName); !isDict || name == "Identity" || !d.Crypto.AppliesCryptFilter(name) {
 			return nil, false
 		}
 		out := maps.Clone(dict)
@@ -1234,10 +1232,6 @@ func newDocument(ctx context.Context, r io.ReaderAt, size int64, logger *slog.Lo
 			return nil, fmt.Errorf("failed to initialize crypto handler: %w", err)
 		}
 		doc.Crypto = handler
-		// ISO 32000-1, Table 20: crypt filters, and so /StmF, exist from V 4.
-		if stmF, isName := encEntries["StmF"].(ast.PdfName); isName && handler.V >= 4 {
-			doc.streamCrypt = stmF
-		}
 		doc.Authenticated = handler.Authenticated
 
 		// Anything parsed before this point was parsed without the decryption
@@ -1719,6 +1713,21 @@ func (d *Document) ReadFileBytes(ctx context.Context, offset int64, length int64
 		return nil, err
 	}
 	return buf, nil
+}
+
+// Decrypting configures p to decrypt the strings and streams of object
+// objNum, generation genNum, under the document's security handler: strings
+// with /StrF, each stream as its class or own crypt filter asks (see
+// [crypto.Handler.StreamMethod]). A document that is not encrypted leaves p as
+// it is. It returns p.
+func (d *Document) Decrypting(p *parser.Parser, objNum, genNum int) *parser.Parser {
+	h := d.Crypto
+	if h == nil {
+		return p
+	}
+	return p.WithDecryption(h.DecryptFunc(objNum, genNum)).WithStreamDecryption(func(dict ast.PdfDict) parser.DecryptFunc {
+		return h.StreamDecryptFunc(objNum, genNum, dict)
+	})
 }
 
 // resolveEncryptEntries returns the encryption dictionary with its indirect

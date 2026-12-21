@@ -9,6 +9,8 @@ import (
 	"crypto/sha256"
 	"crypto/sha512"
 	"fmt"
+	"maps"
+	"slices"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/crypto/saslprep"
@@ -38,6 +40,79 @@ type Handler struct {
 	pVal    int
 	id      []byte
 	encMeta bool
+	// stmMethod, strMethod and effMethod are the crypt filter methods of the
+	// three classes ISO 32000-1, 7.6.5 names: streams (/StmF), strings
+	// (/StrF) and embedded file streams (/EFF). filters maps each /CF entry
+	// to its method, for a stream whose own Crypt filter names one.
+	stmMethod string
+	strMethod string
+	effMethod string
+	filters   map[ast.PdfName]string
+	// dict is the encryption dictionary as read, its entries resolved, kept
+	// to be written back by [KeepEncryptor].
+	dict ast.PdfDict
+}
+
+// Crypt filter methods (ISO 32000-1, 7.6.5, Table 25; ISO 32000-2, Table 25).
+const (
+	methodIdentity = "Identity"
+	methodNone     = "None"
+	methodRC4      = "V2"
+	methodAESV2    = "AESV2"
+	methodAESV3    = "AESV3"
+)
+
+// enciphers reports whether method changes the bytes it applies to: RC4,
+// AES-128 or AES-256. Identity passes data unchanged (7.4.10), and so does
+// litho for /None, which hands the data to a security handler of its own
+// (Table 25), and for a method it does not know: pdf.js (NullCipher) reads
+// both that way.
+func enciphers(method string) bool {
+	return method == methodRC4 || method == methodAESV2 || method == methodAESV3
+}
+
+// cryptMethods returns the methods of /StmF, /StrF and /EFF and of every
+// /CF entry an encryption dictionary of version v declares.
+//
+// Before V 4 there are no crypt filters: RC4 applies to every string and
+// stream (ISO 32000-1, 7.6.2). From V 4 each class names a crypt filter, and
+// one it leaves out is Identity (Table 20: "Default value: Identity" for
+// /StmF and /StrF), while /EFF defaults to /StmF. A filter name is Identity,
+// or a /CF entry whose /CFM gives the method, /None when it gives none (Table
+// 25). A name /CF does not hold reads as /None. pdf.js
+// (CipherTransformFactory) and qpdf read the defaults the same way.
+func cryptMethods(encryptDict ast.PdfDict, v int) (stm, str, eff string, filters map[ast.PdfName]string) {
+	if v < 4 {
+		return methodRC4, methodRC4, methodRC4, nil
+	}
+	cf, _ := encryptDict["CF"].(ast.PdfDict)
+	filters = make(map[ast.PdfName]string, len(cf))
+	for name, entry := range cf {
+		method := methodNone
+		if d, ok := entry.(ast.PdfDict); ok {
+			if cfm, ok := d["CFM"].(ast.PdfName); ok {
+				method = string(cfm)
+			}
+		}
+		filters[name] = method
+	}
+	methodOf := func(key ast.PdfName, fallback string) string {
+		name, ok := encryptDict[key].(ast.PdfName)
+		switch {
+		case !ok:
+			return fallback
+		case name == methodIdentity:
+			return methodIdentity
+		}
+		if method, ok := filters[name]; ok {
+			return method
+		}
+		return methodNone
+	}
+	stm = methodOf("StmF", methodIdentity)
+	str = methodOf("StrF", methodIdentity)
+	eff = methodOf("EFF", stm)
+	return stm, str, eff, filters
 }
 
 func dictInt(dict ast.PdfDict, key ast.PdfName, defaultVal int) int {
@@ -76,11 +151,17 @@ func keyLengthBits(encryptDict ast.PdfDict, v int) int {
 	}
 	n := 128
 	if cf, ok := encryptDict["CF"].(ast.PdfDict); ok {
-		if stmf, ok := encryptDict["StmF"].(ast.PdfName); ok {
-			if filter, ok := cf[stmf].(ast.PdfDict); ok {
-				if _, declared := filter["Length"]; declared {
-					n = dictInt(filter, "Length", 0)
-				}
+		// The first class whose crypt filter declares a length gives it: a
+		// file whose streams are Identity keys its strings all the same.
+		for _, class := range []ast.PdfName{"StmF", "StrF", "EFF"} {
+			name, _ := encryptDict[class].(ast.PdfName)
+			filter, ok := cf[name].(ast.PdfDict)
+			if !ok {
+				continue
+			}
+			if _, declared := filter["Length"]; declared {
+				n = dictInt(filter, "Length", 0)
+				break
 			}
 		}
 	}
@@ -144,31 +225,25 @@ func NewHandler(encryptDict ast.PdfDict, trailer ast.PdfDict) (*Handler, error) 
 		}
 	}
 
-	cfm := "V2"
-	if v >= 4 {
-		if cf, ok := encryptDict["CF"].(ast.PdfDict); ok {
-			if stmf, ok := encryptDict["StmF"].(ast.PdfName); ok {
-				if methodDict, ok := cf[stmf].(ast.PdfDict); ok {
-					if method, ok := methodDict["CFM"].(ast.PdfName); ok {
-						cfm = string(method)
-					}
-				}
-			}
-		}
-	}
+	stm, str, eff, filters := cryptMethods(encryptDict, v)
 
 	h := &Handler{
-		V:       v,
-		R:       r,
-		Length:  length,
-		CFM:     cfm,
-		oVal:    o,
-		uVal:    u,
-		oeVal:   oe,
-		ueVal:   ue,
-		pVal:    p,
-		id:      id,
-		encMeta: encryptMeta,
+		V:         v,
+		R:         r,
+		Length:    length,
+		CFM:       stm,
+		oVal:      o,
+		uVal:      u,
+		oeVal:     oe,
+		ueVal:     ue,
+		pVal:      p,
+		id:        id,
+		encMeta:   encryptMeta,
+		stmMethod: stm,
+		strMethod: str,
+		effMethod: eff,
+		filters:   filters,
+		dict:      encryptDict,
 	}
 
 	// Attempt to authenticate with a blank password. Error is intentionally
@@ -485,6 +560,12 @@ func (h *Handler) authenticateV5(password string) error {
 	return ErrInvalidPassword
 }
 
+// DocumentID returns the first /ID string the handler derives its key from,
+// nil when the trailer had none.
+func (h *Handler) DocumentID() []byte {
+	return h.id
+}
+
 // PermissionFlags returns the raw /P value from the encrypt dictionary.
 // The returned integer encodes permission bits as defined by ISO 32000-2,
 // Table 22.
@@ -502,29 +583,37 @@ func (h *Handler) PermissionFlags() int {
 // an update rewrote the encryption dictionary or the /ID.
 func (h *Handler) SameParameters(other *Handler) bool {
 	return h.V == other.V && h.R == other.R && h.Length == other.Length &&
-		h.CFM == other.CFM && h.pVal == other.pVal && h.encMeta == other.encMeta &&
+		h.CFM == other.CFM && h.strMethod == other.strMethod && h.effMethod == other.effMethod &&
+		maps.Equal(h.filters, other.filters) && h.pVal == other.pVal && h.encMeta == other.encMeta &&
 		bytes.Equal(h.oVal, other.oVal) && bytes.Equal(h.uVal, other.uVal) &&
 		bytes.Equal(h.oeVal, other.oeVal) && bytes.Equal(h.ueVal, other.ueVal) &&
 		bytes.Equal(h.id, other.id)
 }
 
-// ObjKey generates the specific encryption key for an object.
-// Per ISO 32000-1 §7.6.3.1 (Algorithm 1) the four-byte 'sAlT' suffix
-// is only appended when the chosen cipher is AES (V=4 with /CFM AESV2,
-// or V=5/AESV3); RC4 cipher methods (V<4, V=4 with /CFM V2) MUST NOT
-// salt the per-object key, otherwise the resulting RC4 stream
-// decrypts content streams to garbage.
+// ObjKey generates the specific encryption key for an object, for the
+// method of /StmF (see [Handler.objKey]).
+func (h *Handler) ObjKey(objNum, genNum int) []byte {
+	return h.objKey(h.orDefault(h.stmMethod), objNum, genNum)
+}
+
+// objKey generates the key of object objNum, generation genNum, for method.
+// Per ISO 32000-1 §7.6.3.1 (Algorithm 1) the four-byte 'sAlT' suffix is only
+// appended when the method is AES (/CFM AESV2 or AESV3 under V 4); RC4 (V<4,
+// or /CFM V2) MUST NOT salt the per-object key, otherwise the resulting RC4
+// stream decrypts content streams to garbage. The method is the one of the
+// class or crypt filter the data is enciphered under, so a V 4 file whose
+// strings and streams use different methods keys each its own way.
 //
 // A /V 4 file key shorter than [minV4ObjKeyBase] bytes is zero-extended to
 // that length before it enters Algorithm 1 (see [Handler.objKeyBase]).
-func (h *Handler) ObjKey(objNum, genNum int) []byte {
+func (h *Handler) objKey(method string, objNum, genNum int) []byte {
 	base := h.objKeyBase()
 	md := md5.New() //nolint:gosec,errcheck // Key length is always >0 per PDF spec
 	md.Write(base)
 	md.Write([]byte{byte(objNum), byte(objNum >> 8), byte(objNum >> 16)}) //nolint:gosec // Expected truncation
 	md.Write([]byte{byte(genNum), byte(genNum >> 8)})                     //nolint:gosec // Expected truncation
 
-	if h.V == 4 && (h.CFM == "AESV2" || h.CFM == "AESV3") {
+	if h.V == 4 && (method == methodAESV2 || method == methodAESV3) {
 		md.Write([]byte{0x73, 0x41, 0x6C, 0x54}) // 'sAlT'
 	}
 
@@ -563,24 +652,134 @@ func (h *Handler) objKeyBase() []byte {
 	return base
 }
 
-// DecryptFunc returns a closure that decrypts data for a specific object.
+// DecryptFunc returns a closure that decrypts the strings of a specific
+// object, under the method of /StrF. Under Identity the closure returns its
+// argument.
 func (h *Handler) DecryptFunc(objNum, genNum int) func([]byte) ([]byte, error) {
+	if fn := h.decryptFunc(h.strMethod, objNum, genNum); fn != nil {
+		return fn
+	}
+	return func(data []byte) ([]byte, error) { return data, nil }
+}
+
+// StreamDecryptFunc returns a closure that decrypts the data of a stream of
+// a specific object whose dictionary is dict, or nil when that stream is
+// stored in the clear (see [Handler.StreamMethod]).
+func (h *Handler) StreamDecryptFunc(objNum, genNum int, dict ast.PdfDict) func([]byte) ([]byte, error) {
+	return h.decryptFunc(h.StreamMethod(dict), objNum, genNum)
+}
+
+// AppliesCryptFilter reports whether the handler deciphers a stream whose
+// own Crypt filter names name, so that what is left for the filter pipeline
+// is Identity's work: a name the encryption dictionary's /CF declares.
+func (h *Handler) AppliesCryptFilter(name ast.PdfName) bool {
+	_, ok := h.filters[name]
+	return ok
+}
+
+// StreamMethod returns the crypt filter method a stream with dictionary dict
+// is enciphered under, read in the order ISO 32000-1, 7.6.5 sets:
+//
+//   - its own Crypt filter, the first of its /Filter (7.4.10), whose /Name
+//     defaults to Identity (Table 14) and otherwise names a /CF entry;
+//   - for a /Type /Metadata stream when /EncryptMetadata is false, none:
+//     Table 20 leaves the metadata stream unencrypted. qpdf reads and writes
+//     every /Type /Metadata stream so, the catalog's and the others alike;
+//   - for a /Type /EmbeddedFile stream, /EFF ("embedded file streams that do
+//     not have their own crypt filter specifier");
+//   - otherwise /StmF.
+//
+// A Crypt filter naming no /CF entry falls back to /StmF, as litho read
+// every stream before, and the filter pipeline then refuses the name (see
+// [Handler.AppliesCryptFilter]).
+func (h *Handler) StreamMethod(dict ast.PdfDict) string {
+	if name, ok := cryptFilterName(dict); ok {
+		if name == methodIdentity {
+			return methodIdentity
+		}
+		if method, ok := h.filters[name]; ok {
+			return method
+		}
+		return h.orDefault(h.stmMethod)
+	}
+	switch t, _ := dict["Type"].(ast.PdfName); {
+	case t == "Metadata" && h.V >= 4 && !h.encMeta:
+		return methodIdentity
+	case t == "EmbeddedFile":
+		return h.orDefault(h.effMethod)
+	}
+	return h.orDefault(h.stmMethod)
+}
+
+// cryptFilterName returns the /Name of the first Crypt filter of a stream
+// dictionary's /Filter, Identity when its parameters give none (ISO 32000-1,
+// 7.4.10, Table 14), and false when the stream has no Crypt filter. /Filter
+// and /DecodeParms are read as direct objects, as producers write them.
+func cryptFilterName(dict ast.PdfDict) (ast.PdfName, bool) {
+	parms := dict["DecodeParms"]
+	if parms == nil {
+		parms = dict["DP"]
+	}
+	var p ast.PdfObject
+	switch f := dict["Filter"].(type) {
+	case ast.PdfName:
+		if f != "Crypt" {
+			return "", false
+		}
+		p = parms
+	case ast.PdfArray:
+		i := slices.Index(f, ast.PdfObject(ast.PdfName("Crypt")))
+		if i < 0 {
+			return "", false
+		}
+		if arr, ok := parms.(ast.PdfArray); ok {
+			if i < len(arr) {
+				p = arr[i]
+			}
+		} else if i == 0 {
+			// A single dictionary under a filter array is the first
+			// filter's.
+			p = parms
+		}
+	default:
+		return "", false
+	}
+	if d, ok := p.(ast.PdfDict); ok {
+		if name, ok := d["Name"].(ast.PdfName); ok {
+			return name, true
+		}
+	}
+	return methodIdentity, true
+}
+
+// orDefault returns method, or for a handler built without one (in code, not
+// from a dictionary) the method its version and [Handler.CFM] imply: RC4
+// below V 4, CFM from it.
+func (h *Handler) orDefault(method string) string {
+	switch {
+	case method != "":
+		return method
+	case h.V < 4 || h.CFM == "":
+		return methodRC4
+	}
+	return h.CFM
+}
+
+// decryptFunc returns the closure that decrypts data of object objNum under
+// method, nil when method leaves data as it is.
+func (h *Handler) decryptFunc(method string, objNum, genNum int) func([]byte) ([]byte, error) {
+	method = h.orDefault(method)
+	if !enciphers(method) {
+		return nil
+	}
 	return func(data []byte) ([]byte, error) {
 		if len(data) == 0 {
 			return data, nil
 		}
-
-		// V=5 (AES-256): use the file encryption key directly.
-		if h.V == 5 {
-			return aesDecrypt(h.EncryptionKey, data)
-		}
-
-		key := h.ObjKey(objNum, genNum)
-
-		if h.V >= 4 && (h.CFM == "AESV2" || h.CFM == "AESV3") {
+		key, aes := h.cipherKey(method, objNum, genNum)
+		if aes {
 			return aesDecrypt(key, data)
 		}
-
 		c, err := rc4.NewCipher(key) //nolint:gosec // RC4 required by PDF spec
 		if err != nil {
 			return nil, fmt.Errorf("creating RC4 cipher for decryption: %w", err)
@@ -589,6 +788,19 @@ func (h *Handler) DecryptFunc(objNum, genNum int) func([]byte) ([]byte, error) {
 		c.XORKeyStream(out, data)
 		return out, nil
 	}
+}
+
+// cipherKey returns the key data of object objNum is enciphered with under
+// method, an enciphering one, and whether the cipher is AES rather than RC4.
+// The AES-256 handler (V 5) uses the file key itself (ISO 32000-2, 7.6.3.3);
+// the others derive an object key (ISO 32000-1, 7.6.2, Algorithm 1).
+// Encryption and decryption both choose here, so what one writes the other
+// reads.
+func (h *Handler) cipherKey(method string, objNum, genNum int) ([]byte, bool) {
+	if h.V == 5 {
+		return h.EncryptionKey, true
+	}
+	return h.objKey(method, objNum, genNum), method == methodAESV2 || method == methodAESV3
 }
 
 // aesDecrypt performs AES-CBC decryption with PKCS7 unpadding.

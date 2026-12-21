@@ -40,7 +40,6 @@ func (d *Document) Fork() *Document {
 		maxCacheSize:            d.maxCacheSize,
 		limits:                  d.limits,
 		Crypto:                  d.Crypto,
-		streamCrypt:             d.streamCrypt,
 		OCConfig:                d.OCConfig,
 		IsEncrypted:             d.IsEncrypted,
 		Authenticated:           d.Authenticated,
