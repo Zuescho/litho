@@ -1863,6 +1863,18 @@ func checkMarkAppearance(boxOps string, width, height float64) ast.PdfStream {
 // requires of a standard font ([typography.WriteStandard14Font]). That leaves
 // the output short of a PDF/A font-embedding requirement, which remediation
 // fixes separately.
+//
+// The value is shown as WinAnsiEncoding bytes, one a character, which a
+// composite /DR font reads through its CMap as codes of its own (ISO 32000-1,
+// 9.7.6): under UniJIS-UTF16-H two bytes make one code, and the widget showed
+// glyphs that have nothing to do with the value. Such a font is passed over
+// as if /DR held none.
+//
+// # Corpus evidence
+//
+//   - pdfjs issue12294.pdf: its text fields name MSGothic, a Type0 font under
+//     UniJIS-UTF16-H, and a value set on any of them drew an appearance from
+//     which litho's text extraction read none of the value back.
 func appearanceFont(
 	ctx context.Context,
 	doc *document.Document,
@@ -1871,7 +1883,7 @@ func appearanceFont(
 	fontName string,
 	fonts *textFonts,
 ) (ast.PdfObject, string, error) {
-	if fontObj, ok := formFont(ctx, doc, alloc, catalogDict, fontName); ok {
+	if fontObj, ok := formFont(ctx, doc, alloc, catalogDict, fontName); ok && !compositeFont(ctx, doc, alloc, fontObj) {
 		return fontObj, fontName, nil
 	}
 	ref, err := fonts.standardFont(alloc)
@@ -1879,6 +1891,17 @@ func appearanceFont(
 		return nil, "", err
 	}
 	return ref, fallbackFontName, nil
+}
+
+// compositeFont reports whether fontObj is a Type0 font (ISO 32000-1, 9.7),
+// whose codes its CMap reads.
+func compositeFont(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, fontObj ast.PdfObject) bool {
+	dict, err := resolveDictAllocFirst(ctx, alloc, doc, fontObj)
+	if err != nil || dict == nil {
+		return false
+	}
+	subtype, err := document.ResolveName(ctx, doc, dict["Subtype"])
+	return err == nil && subtype == "Type0"
 }
 
 // formFont returns the font the form's /DR names fontName (ISO 32000-1,
