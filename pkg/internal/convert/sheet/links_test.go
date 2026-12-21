@@ -121,7 +121,8 @@ func TestSheetLinker_ManyLinks(t *testing.T) {
 	pg := &typeset.Page{}
 	want := make([]int, links)
 	for i := range links {
-		r, c := (i*7919)%(bands*size), (i*104729)%(bands*size)
+		// In 64 bits: i*104729 passes a 32-bit int from i = 20,506.
+		r, c := int(int64(i)*7919%(bands*size)), int(int64(i)*104729%(bands*size))
 		pg.Links = append(pg.Links, typeset.Link{URI: sheetLink + "S4!" + cellName(r, c)})
 		want[i] = (sheets-1)*bands*bands + (c/size)*bands + r/size + 1
 	}
