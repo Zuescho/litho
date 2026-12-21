@@ -312,11 +312,10 @@ func (c *coverage) read(px image.Rectangle) readArea {
 
 // The classes of a page pixel [classify] tells apart.
 const (
-	// pixelNoGlyph holds no glyph pixel of the text drawn alone that the
-	// regions read.
-	pixelNoGlyph uint8 = iota
-	// pixelHidden is a glyph pixel the source page does not show.
-	pixelHidden
+	// pixelHidden is a glyph pixel the source page does not show. The class
+	// 0 is a pixel holding no glyph of the text drawn alone that the regions
+	// read.
+	pixelHidden uint8 = iota + 1
 	// pixelVisible is a glyph pixel the source shows, which the text drawn
 	// over the composite draws within approxLevel, and pixelApproximated
 	// one it draws further off.
