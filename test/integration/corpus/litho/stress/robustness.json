@@ -25,10 +25,10 @@
     "why": "4 MiB of paragraphs, about 1,025 pages: the account holds about 540 MiB at its peak, the process about 1.2 GiB."
   },
   "html-16mib": {
-    "result": "ErrConvertInputTooLarge",
+    "result": "pdf",
     "max_rss_mib": 2048,
-    "max_seconds": 20,
-    "why": "16 MiB of paragraphs: the glyph runs of the laid-out lines alone would hold over 1 GiB, and the budget refuses them during the layout. The shaped paragraphs are given back to the account as the flow settles, so the refusal comes once the lines themselves pass the budget, and the process peaks near 1.4 GiB, under twice the budget."
+    "max_seconds": 60,
+    "why": "16 MiB of paragraphs, the default input cap: the account peaks near 955 MiB, under the default budget, of which the glyph runs of the laid-out lines hold about 570 MiB and the boxes 180 MiB, and the process peaks near 1.6 GiB."
   },
   "html-picture-decoders": {
     "result": "pdf",
