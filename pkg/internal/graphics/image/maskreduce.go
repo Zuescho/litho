@@ -79,8 +79,14 @@ func maskGrid(width, height, cols, rows int, maxPixels int64) (kx, ky int) {
 	return ceilDiv(width, cols), ceilDiv(height, rows)
 }
 
+// ceilDiv returns a/b rounded up, for a >= 0 and b > 0. It forms no a+b,
+// which passes int for a width near 2^31 where int is 32 bits.
 func ceilDiv(a, b int) int {
-	return (a + b - 1) / b
+	q := a / b
+	if a%b != 0 {
+		q++
+	}
+	return q
 }
 
 // reduceMask is the reduced reading of [DecodeMaskAt].
@@ -142,7 +148,7 @@ func reduceMask(ctx context.Context, doc *document.Document, name ast.PdfName, s
 	}
 	// flush writes the band of reduced row ry from sums.
 	flush := func(ry int) {
-		n := uint64(min(ky, height-ry*ky)) //nolint:gosec // ry < ceil(height/ky), so the rows left are 1 to ky
+		n := uint64(min(ky, height-ry*ky)) //nolint:gosec // ry < ceil(height/ky), so the rows left are 1 to ky (fits int: ry = (read-1)/ky or y/ky, so ry*ky < height)
 		for rx := range rw {
 			cn := uint64(min(kx, width-rx*kx)) * n                    //nolint:gosec // rx < ceil(width/kx), so the columns left are 1 to kx
 			out.Pix[ry*out.Stride+rx] = uint8((sums[rx] + cn/2) / cn) //nolint:gosec // sums holds at most 255 per sample of the cn the box covers

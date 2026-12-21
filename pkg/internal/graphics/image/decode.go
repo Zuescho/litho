@@ -14,6 +14,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/filter"
 	"github.com/gotenberg/litho/pkg/internal/graphics/function"
 	"github.com/gotenberg/litho/pkg/internal/graphics/icc"
+	"github.com/gotenberg/litho/pkg/internal/intconv"
 )
 
 // Anti-DoS bounds on what an image dictionary may make the decoder allocate
@@ -109,26 +110,27 @@ func unpackSamples(data []byte, width, height, samplesPerPixel, bpc int, scale b
 		return data, nil
 	}
 
-	perRow := width * samplesPerPixel
-	var rowBytes int
 	switch bpc {
-	case 1, 2, 4:
-		rowBytes = (perRow*bpc + 7) / 8
-	case 16:
-		rowBytes = perRow * 2
+	case 1, 2, 4, 16:
 	default:
 		// ISO 32000-1, 8.9.5.1 Table 89 permits 1, 2, 4, 8 and 16 only. A
 		// depth such as 3 has no defined packing at all, so it is refused
 		// rather than strided as though it had one.
 		return nil, fmt.Errorf("unsupported BitsPerComponent %d for image decode", bpc)
 	}
-
-	if len(data) < rowBytes*height {
-		return nil, fmt.Errorf("decoded data too short for %d-bit image: got %d, want %d",
-			bpc, len(data), rowBytes*height)
+	perRow, rowBytes, ok := packedRow(width, samplesPerPixel, bpc)
+	size, okSize := intconv.Mul(perRow, height)
+	need, okNeed := intconv.Mul(rowBytes, height)
+	if !ok || !okSize || !okNeed {
+		return nil, fmt.Errorf("%w: %d x %d samples of %d components", ErrImageTooLarge, width, height, samplesPerPixel)
 	}
 
-	out := make([]byte, 0, perRow*height)
+	if len(data) < need {
+		return nil, fmt.Errorf("decoded data too short for %d-bit image: got %d, want %d",
+			bpc, len(data), need)
+	}
+
+	out := make([]byte, 0, size)
 
 	if bpc == 16 {
 		// The high byte alone: this decoder and its /Decode tables are 8-bit,
@@ -190,19 +192,14 @@ func unpackSamples(data []byte, width, height, samplesPerPixel, bpc int, scale b
 //     PDF.js does, changed 9,720 pixels at 72 dpi; PDFium and MuPDF draw all
 //     of them as the zero samples read now, poppler 9,481 of them as before.
 func padShortSamples(data []byte, width, height, samplesPerPixel, bpc int) ([]byte, int) {
-	var rowBytes int
 	switch bpc {
-	case 1, 2, 4:
-		rowBytes = (width*samplesPerPixel*bpc + 7) / 8
-	case 8:
-		rowBytes = width * samplesPerPixel
-	case 16:
-		rowBytes = width * samplesPerPixel * 2
+	case 1, 2, 4, 8, 16:
 	default:
 		return data, height
 	}
-	need := rowBytes * height
-	if rowBytes == 0 || len(data) == 0 || len(data) >= need {
+	_, rowBytes, ok := packedRow(width, samplesPerPixel, bpc)
+	need, okNeed := intconv.Mul(rowBytes, height)
+	if !ok || !okNeed || rowBytes == 0 || len(data) == 0 || len(data) >= need {
 		return data, height
 	}
 	padded := make([]byte, need)
@@ -210,12 +207,34 @@ func padShortSamples(data []byte, width, height, samplesPerPixel, bpc int) ([]by
 	return padded, len(data) / rowBytes
 }
 
+// packedRow returns the samples of one row of a width-pixel image of
+// samplesPerPixel components and the bytes they pack into at bpc bits,
+// rows starting on a byte (ISO 32000-1, 8.9.3). ok is false when either
+// passes int, which a 32-bit int does before a 64-bit one: a caller
+// refuses the image, or leaves its data as it is for a caller that does.
+func packedRow(width, samplesPerPixel, bpc int) (perRow, rowBytes int, ok bool) {
+	perRow, ok = intconv.Mul(width, samplesPerPixel)
+	if !ok {
+		return 0, 0, false
+	}
+	switch bpc {
+	case 8:
+		return perRow, perRow, true
+	case 16:
+		rowBytes, ok = intconv.Mul(perRow, 2)
+		return perRow, rowBytes, ok
+	}
+	// By whole bytes of eight samples: perRow x bpc would pass int for a
+	// row whose bytes do not.
+	return perRow, perRow/8*bpc + (perRow%8*bpc+7)/8, true
+}
+
 // unpaintRows sets the rows of a stencil mask's decoded image from row on to
 // the value that paints nothing, 255 once /Decode is applied, whatever the
 // mask's /Decode: the reading of whole rows the data lacks that PDFium and
 // poppler share (see [padShortSamples]).
 func unpaintRows(img *image.Gray, row int) {
-	for i := row * img.Stride; i < len(img.Pix); i++ {
+	for i := row * img.Stride; i < len(img.Pix); i++ { // fits int: row <= height, Stride = width: <= w*h <= MaxImagePixels
 		img.Pix[i] = 255
 	}
 }
@@ -320,7 +339,7 @@ func imageFilterName(ctx context.Context, doc *document.Document, dict ast.PdfDi
 // ok is false when the length is not a whole number of 1, 3 or 4 byte pixels,
 // which means the samples are not shaped like anything this decoder builds.
 func jpegSampleSpace(decodedLen, width, height int) (string, bool) {
-	pixels := width * height
+	pixels := width * height // fits int: w*h <= MaxImagePixels (<= MaxInt/4), validateImageDimensions
 	if pixels <= 0 || decodedLen%pixels != 0 {
 		return "", false
 	}
@@ -601,7 +620,7 @@ func decodeNoneColorant(
 	}
 	// A JPEG's shape is its codestream's (see jpegSampleSpace): one that does
 	// not hold one component per colorant has no tints to return.
-	if jpeg && len(data) != width*height*colorants {
+	if samples, ok := intconv.Mul(width, height, colorants); jpeg && (!ok || len(data) != samples) {
 		return nil, errNotNative
 	}
 	if len(data) == 0 {
@@ -674,7 +693,7 @@ func decodeSeparation(
 	if err != nil {
 		return nil, err
 	}
-	if len(unpacked) < width*height {
+	if len(unpacked) < width*height { // fits int: w*h <= MaxImagePixels (<= MaxInt/4), validateImageDimensions
 		return nil, fmt.Errorf("decoded data too short for separation image: got %d, want %d", len(unpacked), width*height)
 	}
 
@@ -776,7 +795,7 @@ func decodeDeviceN(
 	if err != nil {
 		return nil, err
 	}
-	if len(unpacked) < width*height*colorants {
+	if len(unpacked) < width*height*colorants { // fits int: w*h*colorants <= w*h*2^colorants <= maxDeviceNWork (2^28), int64 check
 		return nil, fmt.Errorf("decoded data too short for devicen image: got %d, want %d",
 			len(unpacked), width*height*colorants)
 	}
@@ -1132,8 +1151,10 @@ func resolveIndexedPalette(ctx context.Context, doc *document.Document, dict ast
 
 	// A short table is not fatal: an index past its end reads as black, which
 	// is what a viewer shows for an out-of-range index.
-	want := (int(hival) + 1) * comps
-	if len(lookup) > want {
+	// A tinted base's comps counts its colorants, past any int product of
+	// a DeviceN array that long; tintTable refuses such a space.
+	want, wantOK := intconv.Mul(int(hival)+1, comps)
+	if wantOK && len(lookup) > want {
 		lookup = lookup[:want]
 	}
 	intent := cc.renderingIntent(ctx, doc, dict)
@@ -1180,7 +1201,7 @@ func mustResolve(ctx context.Context, doc *document.Document, obj ast.PdfObject)
 // (black) when the table is shorter than the index demands.
 func (p palette) entry(i byte) [4]byte {
 	var out [4]byte
-	off := int(i) * p.comps
+	off := int(i) * p.comps // fits int: i <= 255, p.comps <= 4 (base comps; tinted/Lab/ICC palettes use 3)
 	for c := range p.comps {
 		if off+c < len(p.lookup) {
 			out[c] = p.lookup[off+c]
@@ -1299,7 +1320,7 @@ func labValuesToRGB(lStar, aStar, bStar float64, p labParams) (uint8, uint8, uin
 // decodeIndexed builds the image of an indexed colour space, mapping each
 // one-byte sample through the palette into the base space.
 func decodeIndexed(data []byte, width, height int, pal palette) (image.Image, error) {
-	if len(data) < width*height {
+	if len(data) < width*height { // fits int: w*h <= MaxImagePixels (<= MaxInt/4), validateImageDimensions
 		return nil, fmt.Errorf("decoded data too short for indexed image: got %d, want %d", len(data), width*height)
 	}
 	img := image.NewRGBA(image.Rect(0, 0, width, height))
@@ -1478,10 +1499,11 @@ func nativeComponents(ctx context.Context, doc *document.Document, dict ast.PdfD
 // captureNative fills native with the samples of a device reading, /Decode
 // applied.
 func captureNative(native *NativeSamples, data []byte, dec [][256]byte, components, width, height int) error {
-	if components == 0 || len(data) < width*height*components {
+	size, ok := intconv.Mul(width, height, components)
+	if !ok || components == 0 || len(data) < size {
 		return errNotNative
 	}
-	out := make([]byte, width*height*components)
+	out := make([]byte, size)
 	for i := range out {
 		out[i] = dec[i%components][data[i]]
 	}
@@ -1714,7 +1736,7 @@ func decodeImageInto(ctx context.Context, doc *document.Document, name ast.PdfNa
 			// indices: its own length check passes, so the picture would come
 			// out wrong with no error at all. Only a one-byte-per-pixel
 			// codestream can be carrying indices.
-			if len(decodedData) != width*height {
+			if len(decodedData) != width*height { // fits int: w*h <= MaxImagePixels (<= MaxInt/4), validateImageDimensions
 				return nil, fmt.Errorf("indexed JPEG decoded to %d bytes, which is not one index per pixel of %dx%d",
 					len(decodedData), width, height)
 			}
@@ -1864,7 +1886,7 @@ func decodeImageInto(ctx context.Context, doc *document.Document, name ast.PdfNa
 	switch colorSpace {
 	case "DeviceRGB":
 		img := image.NewRGBA(image.Rect(0, 0, width, height))
-		expectedLen := width * height * 3
+		expectedLen := width * height * 3 // fits int: 3*w*h <= 3*MaxImagePixels <= MaxInt, validateImageDimensions
 		if len(decodedData) < expectedLen {
 			return nil, fmt.Errorf("decoded data too short for RGB image: got %d, want %d", len(decodedData), expectedLen)
 		}
@@ -1888,7 +1910,7 @@ func decodeImageInto(ctx context.Context, doc *document.Document, name ast.PdfNa
 		return img, nil
 
 	case "DeviceGray":
-		expectedLen := width * height
+		expectedLen := width * height // fits int: w*h <= MaxImagePixels (<= MaxInt/4), validateImageDimensions
 		if len(decodedData) < expectedLen {
 			return nil, fmt.Errorf("decoded data too short for grayscale image: got %d, want %d", len(decodedData), expectedLen)
 		}
@@ -1930,7 +1952,7 @@ func decodeImageInto(ctx context.Context, doc *document.Document, name ast.PdfNa
 
 	case "DeviceCMYK":
 		img := image.NewRGBA(image.Rect(0, 0, width, height))
-		expectedLen := width * height * 4
+		expectedLen := width * height * 4 // fits int: 4*w*h <= 4*MaxImagePixels <= MaxInt, validateImageDimensions
 		if len(decodedData) < expectedLen {
 			return nil, fmt.Errorf("decoded data too short for CMYK image: got %d, want %d", len(decodedData), expectedLen)
 		}
