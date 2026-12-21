@@ -13,13 +13,14 @@ const (
 	// one hundredth of the page's width and height, and stands for one ten
 	// thousandth of its area.
 	ocrGrid = 100
-	// ocrScanCells is the number of cells that make a page a scan, half the
-	// grid. A producer often trims a scan's margins and sets what is left on
-	// the full sheet, so a page that is all scan can be covered at 50 to 80 %.
+	// ocrScanCells is the number of cells that make a page a scan, 40 % of
+	// the grid. A producer often trims a scan's margins and sets what is left
+	// on the full sheet, so a page that is all scan can be covered at 40 to
+	// 80 %, the short last page of a chapter least of all.
 	// The two errors do not cost the same: a scan missed loses its text, while
 	// a picture without text sent to the engine costs time alone, and only
 	// where the caller set an engine.
-	ocrScanCells = ocrGrid * ocrGrid / 2
+	ocrScanCells = ocrGrid * ocrGrid * 40 / 100
 	// ocrSeam widens a picture on every side, in cells, so the seam between
 	// two strips that a producer's rounding leaves a hair apart does not lose
 	// the cells whose centres lie on it.
@@ -30,7 +31,7 @@ const (
 )
 
 // RequiresOCR reports whether a page whose own content shows no text is a
-// scan: the pictures it draws cover at least half of crop, the crop box
+// scan: the pictures it draws cover at least 40 % of crop, the crop box
 // [x0 y0 x1 y1] a viewer shows. pictures are where the page's content places
 // its images, as [graphics.Machine.ImageBoxes] records them.
 //
@@ -52,7 +53,7 @@ const (
 // # Corpus evidence
 //
 //   - pdfjs, pdfcpu, govdocs/pdf, litho/pdf: 2977 pages show no text of their
-//     own, and the pictures of 1985 cover half of them or more.
+//     own, and the pictures of 2024 cover 40 % of them or more.
 //   - pdfjs issue11230.pdf: a scanned book with its margins trimmed, 119 of
 //     whose pages are covered at 56 to 79 %.
 //   - govdocs/pdf thread_200_200185.pdf, thread_000_000157.pdf: scans stored as

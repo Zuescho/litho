@@ -70,7 +70,7 @@ var (
 
 	// ErrRequiresOCR is returned when a page contains no digital text
 	// and requires optical character recognition: the images it draws cover
-	// at least 50 % of its CropBox (see [WithOCREngine]).
+	// at least 40 % of its CropBox (see [WithOCREngine]).
 	ErrRequiresOCR = errors.New("page contains no digital text and requires optical character recognition")
 
 	// ErrOCRFailed is returned when the OCR engine returns an error

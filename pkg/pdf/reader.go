@@ -105,7 +105,7 @@ func WithPassword(password string) OpenOption {
 // OCR engine instead of returning [ErrRequiresOCR].
 //
 // A page is a scan when its own content shows no text and the images it draws
-// cover at least 50 % of its CropBox together: one image, the strips or tiles
+// cover at least 40 % of its CropBox together: one image, the strips or tiles
 // of one, stencil masks and inline images alike. An image counts for the area
 // it paints on the page, whatever its size in pixels, so a logo on an empty
 // page is no scan, and neither is a page whose images are listed in its

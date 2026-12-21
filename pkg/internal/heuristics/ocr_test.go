@@ -61,13 +61,13 @@ func TestRequiresOCR(t *testing.T) {
 		{"strips", tiled(612, 792, 1, 33, 0), letter, true},
 		{"one row of samples a strip", tiled(612, 792, 1, 3300, 0), letter, true},
 		{"tiles a rounding apart", tiled(612, 792, 8, 100, 0.005), letter, true},
-		{"strips over just half of the page", tiled(612, 0.51*792, 1, 20, 0), letter, true},
-		{"strips over just less than half", tiled(612, 0.49*792, 1, 20, 0), letter, false},
-		{"tiles set apart", tiled(612, 792, 10, 10, 25), letter, false},
+		{"strips over just 40 % of the page", tiled(612, 0.41*792, 1, 20, 0), letter, true},
+		{"strips over just less than 40 %", tiled(612, 0.39*792, 1, 20, 0), letter, false},
+		{"tiles set apart", tiled(612, 792, 10, 10, 28), letter, false},
 		{"a scan with its margins trimmed, 60 %", []graphics.ImageBox{placed(474, 0, 0, 613.5, 69, 89)}, letter, true},
 		{"a logo of the page's proportions", []graphics.ImageBox{placed(61.2, 0, 0, 79.2, 270, 350)}, letter, false},
 		{"a third drawn many times", []graphics.ImageBox{placed(204, 0, 0, 792, 0, 0), placed(204, 0, 0, 792, 0, 0), placed(204, 0, 0, 792, 0, 0)}, letter, false},
-		{"a lozenge whose bounds are most of the page", []graphics.ImageBox{placed(270, 350, -270, 350, 306, 46)}, letter, false},
+		{"a lozenge whose bounds are most of the page", []graphics.ImageBox{placed(230, 300, -230, 300, 306, 96)}, letter, false},
 		{"a scan set a degree askew", []graphics.ImageBox{placed(611.9, 10.7, -13.8, 791.9, 7, -5)}, letter, true},
 		{"beside the crop box", []graphics.ImageBox{placed(612, 0, 0, 792, 700, 0)}, letter, false},
 		{"over a crop box inside it", []graphics.ImageBox{placed(306, 0, 0, 396, 100, 100)}, [4]float64{400, 480, 110, 110}, true},
@@ -101,16 +101,16 @@ func TestRequiresOCR_StopsWithItsContext(t *testing.T) {
 }
 
 // BenchmarkRequiresOCR measures the page that costs the most a picture: a
-// hundred thousand pictures over the same 49 % of the page, none of which
+// hundred thousand pictures over the same 39 % of the page, none of which
 // ends the count.
 func BenchmarkRequiresOCR(b *testing.B) {
 	pictures := make([]graphics.ImageBox, 100_000)
 	for i := range pictures {
-		pictures[i] = placed(612, 0, 0, 0.49*792, 0, 0)
+		pictures[i] = placed(612, 0, 0, 0.39*792, 0, 0)
 	}
 	for b.Loop() {
 		if scan, err := RequiresOCR(context.Background(), pictures, letter); scan || err != nil {
-			b.Fatalf("a page covered at 49 %% is a scan: %v, %v", scan, err)
+			b.Fatalf("a page covered at 39 %% is a scan: %v, %v", scan, err)
 		}
 	}
 }
