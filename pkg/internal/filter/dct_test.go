@@ -166,6 +166,10 @@ func TestDecodeDCT_Lenient(t *testing.T) {
 	if got, err := decodeDCT(context.Background(), tall, nil, dict, dct.DefaultMaxSamples); err != nil || len(got) != 64*16*3 {
 		t.Errorf("placeholder height: %d bytes, %v; want %d", len(got), err, 64*16*3)
 	}
+	// A cap the frame passes as declared and not at the stated height.
+	if got, err := decodeDCT(context.Background(), tall, nil, dict, 64*16*3); err != nil || len(got) != 64*16*3 {
+		t.Errorf("placeholder height past the sample cap: %d bytes, %v; want %d", len(got), err, 64*16*3)
+	}
 }
 
 // TestDecodeDCT_BothDecodersFail reports both refusals when neither decoder

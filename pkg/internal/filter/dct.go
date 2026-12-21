@@ -54,8 +54,8 @@ func dctStatedHeight(dict ast.PdfDict) int {
 //   - CMYK:        4 bytes per pixel
 //
 // dict is the image dictionary, whose /Height bounds a frame that declares
-// more lines than the image has. maxSamples caps the frame the lenient decoder
-// reads, scaled from the image budget.
+// more lines than the image has. maxSamples caps the frame, scaled from the
+// image budget: one past it is refused.
 //
 // A coding the decoders lack, lossless, arithmetic or hierarchical coding
 // (ITU-T T.81, Table B.1), samples other than 8 bits (B.2.2), or a count of
@@ -79,9 +79,10 @@ func decodeDCT(ctx context.Context, data []byte, parms, dict ast.PdfDict, maxSam
 	}
 
 	// image/jpeg allocates the frame its header states before it reads a
-	// scan: a frame past maxSamples is refused first, as the lenient
-	// decoder refuses it.
-	if cfg, cerr := jpeg.DecodeConfig(bytes.NewReader(data)); cerr == nil {
+	// scan, so a frame past maxSamples goes to the lenient decoder alone: it
+	// reads no more lines than the image states and refuses a frame still
+	// past the cap before it allocates one.
+	if cfg, err := jpeg.DecodeConfig(bytes.NewReader(data)); err == nil {
 		n := int64(3)
 		switch cfg.ColorModel {
 		case color.GrayModel:
@@ -90,7 +91,7 @@ func decodeDCT(ctx context.Context, data []byte, parms, dict ast.PdfDict, maxSam
 			n = 4
 		}
 		if int64(cfg.Width)*int64(cfg.Height) > maxSamples/n {
-			return nil, fmt.Errorf("dct decode: %w: %dx%d image of %d components", dct.ErrLimit, cfg.Width, cfg.Height, n)
+			return decodeDCTLenient(ctx, data, parms, dict, maxSamples, nil)
 		}
 	}
 
@@ -101,30 +102,7 @@ func decodeDCT(ctx context.Context, data []byte, parms, dict ast.PdfDict, maxSam
 		// frame repeats, a height given by a DNL marker. The lenient decoder
 		// renders it instead, and only here, so every image image/jpeg reads
 		// keeps its reading.
-		colorTransform := -1
-		if v, ok := parms["ColorTransform"].(ast.PdfInt); ok {
-			colorTransform = intconv.Clamp(v)
-		}
-		out, _, _, _, lerr := dct.Decode(ctx, data, colorTransform, dctStatedHeight(dict), maxSamples)
-		if lerr == nil {
-			return out, nil
-		}
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			return nil, ctxErr
-		}
-		// image/jpeg refuses every coding the lenient decoder lacks as well,
-		// so the lenient decoder's refusal is the stream's.
-		if errors.Is(lerr, dct.ErrUnsupported) {
-			return nil, fmt.Errorf("%w: DCTDecode: %w", ErrUnsupportedFilter, lerr)
-		}
-		// Both decoders failed, and each names a different fault: a stream
-		// image/jpeg refuses over damage the lenient decoder reads through
-		// fails there for a reason of its own, and that reason is the one
-		// that says why litho rendered nothing.
-		return nil, fmt.Errorf("dct decode: %w", errors.Join(
-			fmt.Errorf("image/jpeg: %w", err),
-			fmt.Errorf("lenient decoder: %w", lerr),
-		))
+		return decodeDCTLenient(ctx, data, parms, dict, maxSamples, err)
 	}
 
 	bounds := img.Bounds()
@@ -185,4 +163,38 @@ func decodeDCT(ctx context.Context, data []byte, parms, dict ast.PdfDict, maxSam
 		}
 		return out, nil
 	}
+}
+
+// decodeDCTLenient decodes data as decodeDCT does, with the lenient decoder
+// alone. jpegErr is why image/jpeg refused the data, nil when it was not
+// asked. A frame past maxSamples once cut to the height dict states is
+// refused.
+func decodeDCTLenient(ctx context.Context, data []byte, parms, dict ast.PdfDict, maxSamples int64, jpegErr error) ([]byte, error) {
+	colorTransform := -1
+	if v, ok := parms["ColorTransform"].(ast.PdfInt); ok {
+		colorTransform = intconv.Clamp(v)
+	}
+	out, _, _, _, err := dct.Decode(ctx, data, colorTransform, dctStatedHeight(dict), maxSamples)
+	if err == nil {
+		return out, nil
+	}
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return nil, ctxErr
+	}
+	switch {
+	case errors.Is(err, dct.ErrUnsupported):
+		// image/jpeg refuses every coding the lenient decoder lacks as well,
+		// so the lenient decoder's refusal is the stream's.
+		return nil, fmt.Errorf("%w: DCTDecode: %w", ErrUnsupportedFilter, err)
+	case jpegErr == nil:
+		return nil, fmt.Errorf("dct decode: %w", err)
+	}
+	// Both decoders failed, and each names a different fault: a stream
+	// image/jpeg refuses over damage the lenient decoder reads through
+	// fails there for a reason of its own, and that reason is the one
+	// that says why litho rendered nothing.
+	return nil, fmt.Errorf("dct decode: %w", errors.Join(
+		fmt.Errorf("image/jpeg: %w", jpegErr),
+		fmt.Errorf("lenient decoder: %w", err),
+	))
 }
