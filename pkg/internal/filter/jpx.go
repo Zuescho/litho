@@ -17,6 +17,7 @@ import (
 // grid (ITU-T T.800, I.5.3.1.1). dict is the image dictionary: its /ColorSpace
 // entry, if present, names the space the samples are read in and ISO 32000-1,
 // 7.4.9 says the colour specification in the JPEG 2000 data is then ignored.
+// The samples are handed on at the size dict states ([codecFrame.fit]).
 //
 // Opacity channels are left out: ISO 32000-1, 7.4.9 matches the colour
 // channels, not the channels, to the components of the colour space, and a
@@ -36,7 +37,8 @@ func decodeJPX(ctx context.Context, data []byte, dict ast.PdfDict, maxSamples in
 	if err != nil {
 		return nil, jpxError(err)
 	}
-	return out, nil
+	width, height := img.DefaultSize()
+	return codecFrame{out, width, height, len(channels)}.fit(dict, maxSamples), nil
 }
 
 // describeJPX reads the headers of the JPEG 2000 data of a JPXDecode stream

@@ -298,9 +298,7 @@ func tintedGrey(samples []byte, grey [256]byte, conv *converter, width, height i
 // # Corpus evidence
 //
 //   - pdfjs, govdocs/pdf: of the images on pages PDF.js paints, only
-//     xobject-image.pdf wraps its JPEG this way, and no decoded pixel changes.
-//     Its 1x1 JPEG under a 200x100 dictionary is refused either way; the
-//     refusal now names the JPEG rather than a short sample row.
+//     xobject-image.pdf wraps its JPEG this way.
 func imageFilterName(ctx context.Context, doc *document.Document, dict ast.PdfDict) string {
 	filterObj, ok := dict["Filter"]
 	if !ok {

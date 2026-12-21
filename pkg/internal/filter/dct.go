@@ -41,10 +41,7 @@ func probeDCT(ctx context.Context, data []byte, _, dict ast.PdfDict, lim models.
 // bounds a frame that declares more lines than the image has, or 0 when it
 // states none.
 func dctStatedHeight(dict ast.PdfDict) int {
-	if v, ok := dict["Height"].(ast.PdfInt); ok {
-		return intconv.Clamp(v)
-	}
-	return 0
+	return pdfIntOr(dict["Height"], 0)
 }
 
 // decodeDCT implements the DCTDecode filter (ISO 32000-1, 7.4.8).
@@ -54,7 +51,8 @@ func dctStatedHeight(dict ast.PdfDict) int {
 //   - CMYK:        4 bytes per pixel
 //
 // dict is the image dictionary, whose /Height bounds a frame that declares
-// more lines than the image has. maxSamples caps the frame, scaled from the
+// more lines than the image has, and whose size the samples are handed on at
+// ([codecFrame.fit]). maxSamples caps the frame, scaled from the
 // image budget: one past it fails with [ErrImageTooLarge].
 //
 // A coding the decoders lack, lossless, arithmetic or hierarchical coding
@@ -77,7 +75,15 @@ func decodeDCT(ctx context.Context, data []byte, parms, dict ast.PdfDict, maxSam
 	if len(data) == 0 {
 		return nil, fmt.Errorf("dct decode: empty input")
 	}
+	frame, err := decodeDCTFrame(ctx, data, parms, dict, maxSamples)
+	if err != nil {
+		return nil, err
+	}
+	return frame.fit(dict, maxSamples), nil
+}
 
+// decodeDCTFrame decodes data for decodeDCT, at the size of its frame.
+func decodeDCTFrame(ctx context.Context, data []byte, parms, dict ast.PdfDict, maxSamples int64) (codecFrame, error) {
 	// image/jpeg allocates the frame its header states before it reads a
 	// scan, so a frame past maxSamples goes to the lenient decoder alone: it
 	// reads no more lines than the image states and refuses a frame still
@@ -116,7 +122,7 @@ func decodeDCT(ctx context.Context, data []byte, parms, dict ast.PdfDict, maxSam
 			off := m.PixOffset(bounds.Min.X, y)
 			out = append(out, m.Pix[off:off+w]...)
 		}
-		return out, nil
+		return codecFrame{out, w, h, 1}, nil
 
 	case *image.CMYK:
 		// image/jpeg follows the convention of a stand-alone Photoshop JPEG
@@ -134,14 +140,14 @@ func decodeDCT(ctx context.Context, data []byte, parms, dict ast.PdfDict, maxSam
 				out = append(out, 255-v)
 			}
 		}
-		return out, nil
+		return codecFrame{out, w, h, 4}, nil
 
 	case *image.YCbCr:
 		// Subsampled chroma keeps the frame's own buffer under 3 bytes a
 		// pixel, so the RGB samples may pass an int its pixels do not.
 		size, ok := intconv.Mul(w, h, 3)
 		if !ok {
-			return nil, fmt.Errorf("%w: DCTDecode: %dx%d RGB samples", ErrDecompressionBomb, w, h)
+			return codecFrame{}, fmt.Errorf("%w: DCTDecode: %dx%d RGB samples", ErrDecompressionBomb, w, h)
 		}
 		out := make([]byte, 0, size)
 		for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
@@ -150,7 +156,7 @@ func decodeDCT(ctx context.Context, data []byte, parms, dict ast.PdfDict, maxSam
 				out = append(out, uint8(r>>8), uint8(g>>8), uint8(b>>8)) //nolint:gosec // RGBA() returns [0,0xFFFF]; >>8 fits uint8
 			}
 		}
-		return out, nil
+		return codecFrame{out, w, h, 3}, nil
 
 	default:
 		// Generic fallback: convert pixel-by-pixel to RGB.
@@ -161,7 +167,7 @@ func decodeDCT(ctx context.Context, data []byte, parms, dict ast.PdfDict, maxSam
 				out = append(out, uint8(r>>8), uint8(g>>8), uint8(b>>8)) //nolint:gosec // RGBA() returns [0,0xFFFF]; >>8 fits uint8
 			}
 		}
-		return out, nil
+		return codecFrame{out, w, h, 3}, nil
 	}
 }
 
@@ -169,33 +175,33 @@ func decodeDCT(ctx context.Context, data []byte, parms, dict ast.PdfDict, maxSam
 // alone. jpegErr is why image/jpeg refused the data, nil when it was not
 // asked. A frame past maxSamples once cut to the height dict states fails
 // with [ErrImageTooLarge].
-func decodeDCTLenient(ctx context.Context, data []byte, parms, dict ast.PdfDict, maxSamples int64, jpegErr error) ([]byte, error) {
+func decodeDCTLenient(ctx context.Context, data []byte, parms, dict ast.PdfDict, maxSamples int64, jpegErr error) (codecFrame, error) {
 	colorTransform := -1
 	if v, ok := parms["ColorTransform"].(ast.PdfInt); ok {
 		colorTransform = intconv.Clamp(v)
 	}
-	out, _, _, _, err := dct.Decode(ctx, data, colorTransform, dctStatedHeight(dict), maxSamples)
+	out, comps, width, height, err := dct.Decode(ctx, data, colorTransform, dctStatedHeight(dict), maxSamples)
 	if err == nil {
-		return out, nil
+		return codecFrame{out, width, height, comps}, nil
 	}
 	if ctxErr := ctx.Err(); ctxErr != nil {
-		return nil, ctxErr
+		return codecFrame{}, ctxErr
 	}
 	switch {
 	case errors.Is(err, dct.ErrUnsupported):
 		// image/jpeg refuses every coding the lenient decoder lacks as well,
 		// so the lenient decoder's refusal is the stream's.
-		return nil, fmt.Errorf("%w: DCTDecode: %w", ErrUnsupportedFilter, err)
+		return codecFrame{}, fmt.Errorf("%w: DCTDecode: %w", ErrUnsupportedFilter, err)
 	case errors.Is(err, dct.ErrLimit):
-		return nil, fmt.Errorf("%w: dct decode: %w", ErrImageTooLarge, err)
+		return codecFrame{}, fmt.Errorf("%w: dct decode: %w", ErrImageTooLarge, err)
 	case jpegErr == nil:
-		return nil, fmt.Errorf("dct decode: %w", err)
+		return codecFrame{}, fmt.Errorf("dct decode: %w", err)
 	}
 	// Both decoders failed, and each names a different fault: a stream
 	// image/jpeg refuses over damage the lenient decoder reads through
 	// fails there for a reason of its own, and that reason is the one
 	// that says why litho rendered nothing.
-	return nil, fmt.Errorf("dct decode: %w", errors.Join(
+	return codecFrame{}, fmt.Errorf("dct decode: %w", errors.Join(
 		fmt.Errorf("image/jpeg: %w", jpegErr),
 		fmt.Errorf("lenient decoder: %w", err),
 	))
