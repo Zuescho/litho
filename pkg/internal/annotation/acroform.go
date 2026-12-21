@@ -369,6 +369,20 @@ func extractForm(ctx context.Context, doc *document.Document, includeEmpty bool)
 			return nil, fmt.Errorf("traversing form fields: %w", err)
 		}
 	}
+	// A page's widget whose own /Parent chain ends at itself, though the
+	// /Kids of a listed field hold it, is a node of that field: the walk from
+	// /Fields has read it under the field's name. Read again as a field of its
+	// own, it listed the field a second time under its partial name alone.
+	//
+	// # Corpus evidence
+	//
+	//   - pdfjs issue15096.pdf: the radio group Group1 lists two kids, each
+	//     /T (Group1) with no /Parent, and the group was listed as
+	//     "Group1.Group1" and as "Group1".
+	pageFields = slices.DeleteFunc(pageFields, func(obj ast.PdfObject) bool {
+		ref, ok := obj.(ast.PdfIndirectRef)
+		return ok && col.reached[ref.ObjectNum]
+	})
 	if len(pageFields) > 0 {
 		if err := traverseFields(ctx, doc, pageFields, col); err != nil {
 			return nil, fmt.Errorf("traversing page form fields: %w", err)
@@ -394,10 +408,13 @@ func extractForm(ctx context.Context, doc *document.Document, includeEmpty bool)
 	}
 
 	// XFA supplies names the AcroForm tree never lists; they follow the tree's
-	// fields, sorted so the result stays stable.
+	// fields, sorted so the result stays stable. A value the tree gives a node
+	// with child fields is no field of its own (ISO 32000-1, 12.7.3.1): it is
+	// not listed as one.
 	var extra []string
 	for name := range col.formData {
-		if _, recorded := col.index[name]; !recorded {
+		_, recorded := col.index[name]
+		if _, fromXFA := xfaData[name]; !recorded && fromXFA {
 			extra = append(extra, name)
 		}
 	}
