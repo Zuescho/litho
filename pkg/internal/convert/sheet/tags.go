@@ -136,6 +136,9 @@ func (b *pageBuilder) tagTable(table *layout.Node, root *typeset.StructElem, fra
 				colHead = true
 			case typeset.ScopeRow:
 				rowHead = true
+			case typeset.ScopeBoth:
+				colHead, rowHead = true, true
+			case typeset.ScopeNone:
 			}
 			cs := 1
 			if g.single(k, r, c) && !filled[k] && !colHead && !rowHead {
