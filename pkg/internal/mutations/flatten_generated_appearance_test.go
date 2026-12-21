@@ -33,6 +33,13 @@ func flattenDoc(t *testing.T, widget string, extra ...string) (context.Context, 
 		widget,
 		"<< /Length 0 >>\nstream\n\nendstream",
 	}, extra...)
+	return openObjects(t, objs)
+}
+
+// openObjects opens the document whose objects, numbered from 1, are objs,
+// with an allocator to write it with.
+func openObjects(t *testing.T, objs []string) (context.Context, *document.Document, *writer.ObjAllocator) {
+	t.Helper()
 
 	var buf bytes.Buffer
 	buf.WriteString("%PDF-1.7\n")
@@ -842,25 +849,7 @@ func TestFlattenKeepsAPrecedingAnnotationBeneathTheField(t *testing.T) {
 		"<< /Type /Annot /Subtype /Square /Rect [150 150 190 190] /AP << /N 6 0 R >> >>",
 		"<< /Length 0 >>\nstream\n\nendstream",
 	}
-	var buf bytes.Buffer
-	buf.WriteString("%PDF-1.7\n")
-	offs := make([]int, len(objs)+1)
-	for i, o := range objs {
-		offs[i+1] = buf.Len()
-		fmt.Fprintf(&buf, "%d 0 obj\n%s\nendobj\n", i+1, o)
-	}
-	xref := buf.Len()
-	fmt.Fprintf(&buf, "xref\n0 %d\n0000000000 65535 f\r\n", len(objs)+1)
-	for i := 1; i <= len(objs); i++ {
-		fmt.Fprintf(&buf, "%010d 00000 n\r\n", offs[i])
-	}
-	fmt.Fprintf(&buf, "trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n", len(objs)+1, xref)
-	ctx := context.Background()
-	doc, err := document.NewDocument(ctx, bytes.NewReader(buf.Bytes()), int64(buf.Len()), nil)
-	if err != nil {
-		t.Fatalf("NewDocument: %v", err)
-	}
-	alloc := writer.NewObjAllocator(doc.HighestObjectNumber(ctx))
+	ctx, doc, alloc := openObjects(t, objs)
 	if err := FlattenForm(ctx, alloc, doc); err != nil {
 		t.Fatalf("FlattenForm: %v", err)
 	}
@@ -894,5 +883,33 @@ func TestFlattenKeepsAPrecedingAnnotationBeneathTheField(t *testing.T) {
 	under, over := strings.Index(content, "/FlatAnnot"), strings.Index(content, "/FlatAP")
 	if under < 0 || over < 0 || under > over {
 		t.Errorf("the page draws %q, want the square drawn before the field", content)
+	}
+}
+
+// TestFlattenRegeneratesAStaleAppearance pins that, in a form that asks
+// viewers to build appearances, a text field's stored appearance that does
+// not show the field's value is drawn anew from the value: an empty field's
+// leaves nothing, and a stale value's is replaced by the value. A button's
+// stored state appearance stays.
+func TestFlattenRegeneratesAStaleAppearance(t *testing.T) {
+	t.Parallel()
+
+	ctx, doc, alloc := openObjects(t, []string{
+		"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R 5 0 R 7 0 R] /NeedAppearances true /DA (/Helv 9 Tf 0 g) >> >>",
+		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Annots [4 0 R 5 0 R 7 0 R] >>",
+		"<< /Type /Annot /Subtype /Widget /FT /Tx /T (empty) /Rect [10 10 90 30] /AP << /N 6 0 R >> >>",
+		"<< /Type /Annot /Subtype /Widget /FT /Tx /T (stale) /V (new) /Rect [10 40 90 60] /AP << /N 8 0 R >> >>",
+		"<< /Type /XObject /Subtype /Form /BBox [0 0 80 20] /Length 20 >>\nstream\n0 g 0 0 80 20 re f\nendstream",
+		"<< /Type /Annot /Subtype /Widget /FT /Btn /T (box) /V /Yes /AS /Yes /Rect [10 70 30 90] /AP << /N << /Yes 6 0 R /Off 6 0 R >> >> >>",
+		"<< /Type /XObject /Subtype /Form /BBox [0 0 80 20] /Resources << /Font << /Helv << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> /Length 33 >>\nstream\nBT /Helv 9 Tf 2 6 Td (old) Tj ET\nendstream",
+	})
+	if err := FlattenForm(ctx, alloc, doc); err != nil {
+		t.Fatalf("FlattenForm: %v", err)
+	}
+	_, drawn := flattenedPage(t, alloc)
+	all := strings.Join(drawn, "\n")
+	if len(drawn) != 2 || !strings.Contains(all, "(new) Tj") || strings.Contains(all, "(old) Tj") || !strings.Contains(all, "0 0 80 20 re f") {
+		t.Errorf("the flatten drew %q, want the box's state and the value new in place of old", drawn)
 	}
 }

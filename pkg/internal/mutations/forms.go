@@ -823,20 +823,23 @@ func flattenPageAnnotations(ctx context.Context, doc *document.Document, alloc *
 			return widgetDropped, ast.PdfStream{}
 		}
 
-		// A stored appearance is drawn as the viewer shows it. One that does
-		// not show the value, in a form that asks the viewer to build its
-		// appearances, is a placeholder: baking it in loses the value it
-		// stands for, so the value is drawn instead. A widget with no
-		// appearance at all is drawn from its value too, the way a viewer
-		// would (ISO 32000-1, 12.7.3.3); `set-form` produces exactly that
-		// shape, writing /V and asking for regeneration without an /AP.
+		// A stored appearance is drawn as the viewer shows it. In a form
+		// that asks the viewer to build its appearances, a text or choice
+		// field's stored appearance that does not show the field's value is
+		// stale: the viewer draws the value anew (ISO 32000-1, 12.7.3.3, as
+		// poppler 26.09.0 does), so the value is drawn instead. A widget
+		// with no appearance at all is drawn from its value too; `set-form`
+		// produces exactly that shape, writing /V and asking for
+		// regeneration without an /AP. A button's stored appearances are
+		// its states, which /AS selects, and stay.
 		apStream, ok := resolveWidgetAppearance(ctx, doc, alloc, annotDict)
-		if !ok || (regenerated && valueOutlivesAppearance(ctx, doc, alloc, annotDict, apStream)) {
+		if !ok || (regenerated && appearanceIsStale(ctx, doc, alloc, annotDict, apStream)) {
 			generated, built, err := generatedWidgetAppearance(ctx, doc, alloc, catalogDict, annotDict, inheritedDA, fonts)
 			if err != nil {
 				// The value cannot be drawn anew, a character no font
-				// covers for one; the stored appearance may already draw it.
-				if ok && appearanceShowsValue(ctx, doc, alloc, annotDict, apStream) {
+				// covers for one; the stored appearance may already draw
+				// it, or draw text the viewer shows in its place.
+				if ok && (appearanceShowsValue(ctx, doc, alloc, annotDict, apStream) || !valueOutlivesAppearance(ctx, doc, alloc, annotDict, apStream)) {
 					return widgetBaked, apStream
 				}
 				failedWidget, failed = annotObj, err
@@ -1399,6 +1402,24 @@ func formNeedsAppearances(ctx context.Context, doc *document.Document, alloc *wr
 	}
 	flag, ok := resolved.(ast.PdfBool)
 	return ok && bool(flag)
+}
+
+// appearanceIsStale reports whether apStream, the stored appearance of the
+// widget annotDict in a form that asks viewers to build appearances, is one a
+// viewer replaces: the widget is a text or choice field's, whose appearance
+// the field's value makes (ISO 32000-1, 12.7.3.3), and apStream does not show
+// that value ([appearanceShowsValue]), an empty value included.
+//
+// # Corpus evidence
+//
+//   - litho/pdf filestruct_1b.pdf: the empty field hasap stores a black box,
+//     which poppler 26.09.0 replaces with nothing and the flatten baked.
+func appearanceIsStale(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, annotDict ast.PdfDict, apStream ast.PdfStream) bool {
+	switch fieldChain(ctx, doc, alloc, nil, annotDict).Type {
+	case "Tx", "Ch":
+		return !appearanceShowsValue(ctx, doc, alloc, annotDict, apStream)
+	}
+	return false
 }
 
 // valueOutlivesAppearance reports whether baking this widget's stored appearance
