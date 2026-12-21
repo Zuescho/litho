@@ -56,6 +56,9 @@ type textFonts struct {
 	// standard is the standard Helvetica the edit's appearances fall back
 	// on ([appearanceFont]), written at its first use; zero before.
 	standard ast.PdfIndirectRef
+	// zapf is the standard ZapfDingbats a check mark falls back on
+	// ([checkMarkAppearance]), written at its first use; zero before.
+	zapf ast.PdfIndirectRef
 	// fontMetrics caches the /DR fonts read for their widths, by object
 	// number ([textFonts.metrics]).
 	fontMetrics map[int]*typography.Font
@@ -83,6 +86,19 @@ func (f *textFonts) metrics(ctx context.Context, doc *document.Document, obj ast
 		f.fontMetrics[ref.ObjectNum] = font
 	}
 	return font
+}
+
+// zapfDingbats returns the standard ZapfDingbats of the edit, writing it at
+// the first call ([typography.WriteStandard14Font]).
+func (f *textFonts) zapfDingbats(alloc *writer.ObjAllocator) (ast.PdfIndirectRef, error) {
+	if f.zapf.ObjectNum == 0 {
+		ref, err := typography.WriteStandard14Font(alloc, "ZapfDingbats")
+		if err != nil {
+			return ast.PdfIndirectRef{}, fmt.Errorf("writing the check mark font: %w", err)
+		}
+		f.zapf = ref
+	}
+	return f.zapf, nil
 }
 
 // standardFont returns the standard Helvetica of the edit, writing it at the

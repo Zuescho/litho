@@ -164,10 +164,9 @@ func TestFlattenDrawsACheckedButton(t *testing.T) {
 	if len(drawn) != 1 {
 		t.Fatalf("the flatten drew %d appearances, want 1", len(drawn))
 	}
-	// The tick is stroked rather than drawn from a font, so it needs no
-	// resources of its own.
-	if !strings.Contains(drawn[0], " l\n") || !strings.Contains(drawn[0], "S\n") {
-		t.Errorf("the button appearance strokes nothing: %q", drawn[0])
+	// The mark is the ZapfDingbats check a check box with no /MK /CA shows.
+	if !strings.Contains(drawn[0], "(4) Tj") {
+		t.Errorf("the button appearance draws no check: %q", drawn[0])
 	}
 }
 

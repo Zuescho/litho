@@ -1312,13 +1312,11 @@ func fieldHoldsText(ctx context.Context, doc *document.Document, alloc *writer.O
 	return ok && len(document.DecodePdfString(text)) > 0
 }
 
-// Sizing for a generated check mark. None of these are spec values: ISO
-// 32000-1, 12.7.3.3 leaves the appearance to the viewer, so these are the
-// proportions that keep the tick legible inside a widget's box.
+// fallbackFontName and fallbackZapfName are the resource names of the
+// standard Helvetica and ZapfDingbats a generated appearance falls back on.
 const (
-	checkMarkInset   = 0.25
-	checkMarkStroke  = 0.12
 	fallbackFontName = "LithoHelv"
+	fallbackZapfName = "LithoZaDb"
 )
 
 // maxFieldAncestorDepth bounds the walk up a field's /Parent chain. This is an
@@ -1569,7 +1567,11 @@ func generatedAppearance(
 			}
 			return formXObject(boxOps, nil, width, height), true, nil
 		}
-		return checkMarkAppearance(boxOps, width, height), true, nil
+		ap, err := checkMarkAppearance(ctx, doc, alloc, catalogDict, annotDict, inheritedDA, fonts, widgetBox{ops: boxOps, border: borderWidth}, width, height)
+		if err != nil {
+			return ast.PdfStream{}, false, err
+		}
+		return ap, true, nil
 	}
 	if boxOps != "" {
 		return formXObject(boxOps, nil, width, height), true, nil
@@ -1833,26 +1835,87 @@ func standardFontOf(ctx context.Context, doc *document.Document, alloc *writer.O
 	return string(base)
 }
 
-// checkMarkAppearance draws the tick a checked button shows, in strokes rather
-// than glyphs so it needs no font.
-func checkMarkAppearance(boxOps string, width, height float64) ast.PdfStream {
-	inset := float64(math.Min(width, height) * checkMarkInset)
-	body := boxOps + fmt.Sprintf("q\n0 g\n%s w\n1 J\n1 j\n%s %s m\n%s %s l\n%s %s l\nS\nQ\n",
-		formatFloat(math.Max(math.Min(width, height)*checkMarkStroke, 0.5)),
-		formatFloat(inset), formatFloat(height/2),
-		formatFloat(float64(width/2)-float64(inset/2)), formatFloat(inset),
-		formatFloat(width-inset), formatFloat(height-inset),
-	)
-	dict := ast.PdfDict{
-		"Type":     ast.PdfName("XObject"),
-		"Subtype":  ast.PdfName("Form"),
-		"FormType": ast.PdfInt(1),
-		"BBox": ast.PdfArray{
-			ast.PdfInt(0), ast.PdfInt(0),
-			ast.PdfReal(width), ast.PdfReal(height),
-		},
+// checkMarkSizeFactor scales the side of a check box inside its padding
+// into the size of an auto-sized mark. Not a spec value: ISO 32000-1,
+// 12.7.4.2.3 leaves the mark's look to the /MK caption and the viewer, so it
+// is Acrobat's (see [checkMarkAppearance]).
+const checkMarkSizeFactor = 1.036
+
+// checkMarkAppearance draws the mark of a check box or radio button that is
+// on, as Acrobat draws it: the character /MK /CA names (ISO 32000-1, Table
+// 189) in ZapfDingbats, a check (4) when it names none and a bullet (l) for
+// a radio button, in the colour and at the size /DA sets (12.7.3.3), over the
+// box /MK paints. An auto size (0 Tf) is checkMarkSizeFactor times the
+// shorter side less 1 point and the border's width on each edge. The mark is
+// centred across the box by its advance width and set on the line of the
+// font's bounding box as a text value is ([layoutFieldText]).
+//
+// # Corpus evidence
+//
+//   - pdfjs resetform.pdf, evaljs.pdf, bug1724918.pdf, issue14705.pdf,
+//     issue14023.pdf: 18 × 18 check boxes with a 1-point border draw "4" at
+//     14.532 points from 2.853 4.081.
+//   - pdfjs issue13003.pdf: a 22.757 × 21.567 box with a border draws it at
+//     18.225 points; js-colors.pdf: an 18 × 21.964 box with none at 16.515.
+func checkMarkAppearance(
+	ctx context.Context,
+	doc *document.Document,
+	alloc *writer.ObjAllocator,
+	catalogDict ast.PdfDict,
+	annotDict ast.PdfDict,
+	inheritedDA ast.PdfObject,
+	fonts *textFonts,
+	box widgetBox,
+	width, height float64,
+) (ast.PdfStream, error) {
+	fontName, size, colourOps := parseDefaultAppearance(widgetDefaultAppearance(ctx, doc, alloc, annotDict, inheritedDA))
+	if colourOps == "" {
+		colourOps = "0 g"
 	}
-	return ast.NewStream(dict, []byte(body))
+	mark := byte('4')
+	if inheritedFieldFlags(ctx, doc, alloc, annotDict)&buttonFlagRadio != 0 {
+		mark = 'l'
+	}
+	if mk, err := document.ResolveDict(ctx, doc, annotDict["MK"]); err == nil && mk != nil {
+		if ca, err := document.ResolveString(ctx, doc, mk["CA"]); err == nil && len(ca) > 0 {
+			mark = ca[0]
+		}
+	}
+
+	var (
+		fontObj  ast.PdfObject
+		resource = fallbackZapfName
+	)
+	if obj, ok := formFont(ctx, doc, alloc, catalogDict, fontName); ok && standardFontOf(ctx, doc, alloc, catalogDict, fontName) == "ZapfDingbats" {
+		fontObj, resource = obj, fontName
+	} else {
+		ref, err := fonts.zapfDingbats(alloc)
+		if err != nil {
+			return ast.PdfStream{}, err
+		}
+		fontObj = ref
+	}
+	var operand bytes.Buffer
+	if _, err := writer.SerializeName(&operand, ast.PdfName(resource)); err != nil {
+		return ast.PdfStream{}, fmt.Errorf("the /DA names a font with no PDF spelling: %w", err)
+	}
+
+	if size <= 0 {
+		size = max(checkMarkSizeFactor*(min(width, height)-2*(1+box.border)), 1)
+	}
+	advance, ok := typography.Standard14Width("ZapfDingbats", typography.Standard14CodeGlyph("ZapfDingbats", mark))
+	if !ok {
+		advance = 0
+	}
+	lineHeight, descent, _ := typography.Standard14LineMetrics("ZapfDingbats")
+	x := (width - float64(advance*size)/1000) / 2
+	y := float64((height-float64(lineHeight*size)/1000)/2) + float64(descent*size)/1000
+	inset := max(box.border, 1)
+	body := fmt.Sprintf("%sq\n%s %s %s %s re\nW\nn\nBT\n%s\n%s %s Tf\n%s %s Td\n%s Tj\nET\nQ\n",
+		box.ops,
+		formatFloat(inset), formatFloat(inset), formatFloat(max(width-2*inset, 0)), formatFloat(max(height-2*inset, 0)),
+		colourOps, operand.String(), formatFloat(size), formatFloat(x), formatFloat(y), escapePdfString([]byte{mark}))
+	return formXObject(body, ast.PdfDict{ast.PdfName(resource): fontObj}, width, height), nil
 }
 
 // appearanceFont returns the font the generated appearance draws with and the

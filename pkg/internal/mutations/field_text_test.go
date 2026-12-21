@@ -197,3 +197,47 @@ func TestGeneratedTextTakesTheDAColour(t *testing.T) {
 		t.Errorf("the value is not drawn in the /DA colour: %q", drawn)
 	}
 }
+
+// TestGeneratedCheckMarkIsTheCaptionGlyph pins a checked box drawn as Acrobat
+// draws it: the /MK /CA character, a check when it states none, in
+// ZapfDingbats at the /DA colour, sized to the box inside its border and
+// centred in it.
+//
+// # Corpus evidence
+//
+//   - pdfjs resetform.pdf, evaljs.pdf, bug1724918.pdf, issue14705.pdf: an
+//     18-point check box with a black border draws "4" in ZapfDingbats at
+//     14.532 points from 2.853 4.081.
+//   - pdfjs issue13003.pdf: a 22.757 × 21.567 box draws it at 18.225 from
+//     3.669 4.615.
+func TestGeneratedCheckMarkIsTheCaptionGlyph(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name, widget, colour string
+		want                 drawnRun
+	}{
+		{"check", "<< /Type /Annot /Subtype /Widget /FT /Btn /T (c) /V /Yes /AS /Yes /DA (/ZaDb 0 Tf 0 g) /MK << /BC [0] /BG [1] >> /Rect [0 0 18 18] >>",
+			"0 g", drawnRun{14.532, 2.853, 4.081, "4"}},
+		{"larger", "<< /Type /Annot /Subtype /Widget /FT /Btn /T (c) /V /Yes /AS /Yes /DA (/ZaDb 0 Tf 0 g) /MK << /BC [0] >> /Rect [0 0 22.7565 21.5674] >>",
+			"0 g", drawnRun{18.2251, 3.6691, 4.6146, "4"}},
+		{"caption and colour", "<< /Type /Annot /Subtype /Widget /FT /Btn /T (c) /V /Yes /AS /Yes /DA (/ZaDb 0 Tf 1 0 0 rg) /MK << /BC [0] /CA (8) >> /Rect [0 0 18 18] >>",
+			"1 0 0 rg", drawnRun{14.532, (18 - 0.677*14.532) / 2, 4.081, "8"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			drawn := generatedFor(t, tc.widget)
+			runs := drawnRuns(t, drawn)
+			if len(runs) != 1 {
+				t.Fatalf("drew %+v, want one character", runs)
+			}
+			g := runs[0]
+			if g.text != tc.want.text || !near(g.size, tc.want.size, 0.1) || !near(g.x, tc.want.x, 0.1) || !near(g.y, tc.want.y, 0.1) {
+				t.Errorf("drew %+v, want %+v", g, tc.want)
+			}
+			if i, j := strings.Index(drawn, tc.colour), strings.Index(drawn, "Tj"); i < 0 || j < i {
+				t.Errorf("the mark is not drawn in %q: %q", tc.colour, drawn)
+			}
+		})
+	}
+}
