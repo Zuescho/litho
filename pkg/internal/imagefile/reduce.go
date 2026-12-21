@@ -69,8 +69,14 @@ func reducedFactor(w, h int, target int64) int {
 	return k
 }
 
+// ceilDiv returns a/b rounded up, for a >= 0 and b > 0. It forms no a+b,
+// which passes int for a width near 2^31 where int is 32 bits.
 func ceilDiv(a, b int) int {
-	return (a + b - 1) / b
+	q := a / b
+	if a%b != 0 {
+		q++
+	}
+	return q
 }
 
 // DecodeFits reports whether ctx's memory budget lets the picture data, of
@@ -265,7 +271,7 @@ func reducePNG(ctx context.Context, data []byte) (image.Image, Reduction, int64,
 	if err != nil {
 		return nil, Reduction{}, 0, err
 	}
-	bitsPerPixel := int64(f.channels * f.depth)
+	bitsPerPixel := int64(f.channels * f.depth) // fits int: channels <= 4, depth <= 16
 	stride := (int64(f.width)*bitsPerPixel + 7) / 8
 	// Each row is a filter byte and stride bytes of the inflated stream,
 	// which holds at most maxDeflateRatio bytes for each compressed one.
@@ -301,7 +307,7 @@ func reducePNG(ctx context.Context, data []byte) (image.Image, Reduction, int64,
 		g := image.NewGray(image.Rect(0, 0, rw, rh))
 		out = g
 		put = func(ry int) {
-			n := uint64(min(k, f.height-ry*k)) //nolint:gosec // ry < ceil(height / k): 1 to k rows
+			n := uint64(min(k, f.height-ry*k)) //nolint:gosec // ry < ceil(height / k): 1 to k rows (fits int: ry = y/k, so ry*k <= y < f.height)
 			for rx := range rw {
 				cn := uint64(min(k, f.width-rx*k)) * n                //nolint:gosec // rx < ceil(width / k): 1 to k columns
 				g.Pix[ry*g.Stride+rx] = uint8((sums[rx] + cn/2) / cn) //nolint:gosec // a mean of 8-bit samples
@@ -312,10 +318,10 @@ func reducePNG(ctx context.Context, data []byte) (image.Image, Reduction, int64,
 		c := image.NewNRGBA(image.Rect(0, 0, rw, rh))
 		out = c
 		put = func(ry int) {
-			n := uint64(min(k, f.height-ry*k)) //nolint:gosec // as above
+			n := uint64(min(k, f.height-ry*k)) //nolint:gosec // as above (fits int: ry = y/k, so ry*k <= y < f.height)
 			for rx := range rw {
-				cn := uint64(min(k, f.width-rx*k)) * n //nolint:gosec // as above
-				putNRGBA(c.Pix[ry*c.Stride+4*rx:], sums[4*rx:4*rx+4], cn)
+				cn := uint64(min(k, f.width-rx*k)) * n                    //nolint:gosec // as above
+				putNRGBA(c.Pix[ry*c.Stride+4*rx:], sums[4*rx:4*rx+4], cn) // fits int: ry < rh, inside c.Pix
 				clear(sums[4*rx : 4*rx+4])
 			}
 		}
@@ -402,15 +408,17 @@ func newPNGPixels(f pngLayout) *pngPixels {
 // sample returns the raw sample c of pixel x of row, at the picture's
 // depth.
 func (p *pngPixels) sample(row []byte, x, c int) int {
-	i := x*p.f.channels + c
+	i := x*p.f.channels + c // fits int: x*channels < stride <= MaxInt/4 (channels > 1 only at 8/16 bits)
 	switch p.f.depth {
 	case 8:
 		return int(row[i])
 	case 16:
 		return int(binary.BigEndian.Uint16(row[2*i:]))
 	}
-	bit := i * p.f.depth
-	return int(row[bit/8]>>(8-p.f.depth-bit%8)) & p.maxValue
+	// By whole bytes of eight samples: i*depth passes a 32-bit int on a
+	// row of more than 2^29 samples of 4 bits.
+	bit := i % 8 * p.f.depth
+	return int(row[i/8*p.f.depth+bit/8]>>(8-p.f.depth-bit%8)) & p.maxValue
 }
 
 // to8 returns a raw sample at 8 bits.
@@ -554,10 +562,10 @@ func boxReduce(samples []byte, n, w, h, k int) []byte {
 		return samples
 	}
 	rw, rh := ceilDiv(w, k), ceilDiv(h, k)
-	out := make([]byte, rw*rh*n)
-	sums := make([]uint64, rw*n)
+	out := make([]byte, rw*rh*n) // fits int: <= 8192*8192*4: DC plane of a JPEG of <= 65535 px a side
+	sums := make([]uint64, rw*n) // fits int: <= 8192*4: DC plane of a JPEG of <= 65535 px a side
 	for y := range h {
-		row := samples[y*w*n : (y+1)*w*n]
+		row := samples[y*w*n : (y+1)*w*n] // fits int: y < h: <= 8192*8192*4, DC plane of a JPEG of <= 65535 px a side
 		for x := range w {
 			for c := range n {
 				sums[(x/k)*n+c] += uint64(row[x*n+c])
@@ -567,7 +575,7 @@ func boxReduce(samples []byte, n, w, h, k int) []byte {
 			continue
 		}
 		ry := y / k
-		bh := uint64(min(k, h-ry*k)) //nolint:gosec // 1 to k rows
+		bh := uint64(min(k, h-ry*k)) //nolint:gosec // 1 to k rows (fits int: ry = y/k, so ry*k <= y < h)
 		for rx := range rw {
 			cn := uint64(min(k, w-rx*k)) * bh //nolint:gosec // 1 to k columns
 			for c := range n {
