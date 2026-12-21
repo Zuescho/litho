@@ -190,6 +190,18 @@ func (f *Format) Excel() *Format {
 				c = *ns
 			}
 		}
+		if !c.empty && len(c.toks) == 0 {
+			// A section of a colour or a condition alone shows the number
+			// as General. One the code left blank shows nothing.
+			//
+			// # Corpus evidence
+			//
+			//   - litho/xlsx numfmt_custom: Excel prints 1234.5, -1234.5
+			//     and 0 in [Red][<=100];[Blue][>100] as 1234.5, -1234.5
+			//     and 0, and nothing for 0 in 0;-0;;@.
+			c.kind = secGeneral
+			c.toks = []token{{kind: tGeneral}}
+		}
 		c.excel = true
 		g.sections[i] = &c
 	}

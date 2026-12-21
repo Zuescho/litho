@@ -1118,3 +1118,27 @@ func TestApply_ExcelSignBeforeLiterals(t *testing.T) {
 		{`"pos";"neg";"zero";"txt"`, -1234.5, "neg"},
 	})
 }
+
+// TestApply_ExcelColourAloneIsGeneral checks that Excel shows a number in a
+// section of a colour and a condition alone as General, and nothing in a
+// section the code left blank.
+//
+// # Corpus evidence
+//
+//   - litho/xlsx numfmt_custom: Excel prints 1234.5, -1234.5 and 0 in
+//     [Red][<=100];[Blue][>100] as 1234.5, -1234.5 and 0, and nothing for 0
+//     in 0;-0;;@.
+func TestApply_ExcelColourAloneIsGeneral(t *testing.T) {
+	t.Parallel()
+	applyExcel(t, []struct {
+		code string
+		v    float64
+		want string
+	}{
+		{"[Red][<=100];[Blue][>100]", 1234.5, "1234.5"},
+		{"[Red][<=100];[Blue][>100]", -1234.5, "-1234.5"},
+		{"[Red][<=100];[Blue][>100]", 0, "0"},
+		{"0;-0;;@", 0, ""},
+		{";;;", 1234.5, ""},
+	})
+}
