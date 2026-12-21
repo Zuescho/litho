@@ -22,7 +22,9 @@ type Pool struct {
 }
 
 // get returns a zeroed buffer of n values, reused when the pool holds one of
-// that length.
+// that length. When it holds none, it lets go of the buffers it holds: the
+// caller has moved on to rasters of another size, which they do not fit, and
+// kept they would double what the caller holds.
 func (p *Pool) get(n int) []float32 {
 	if p != nil {
 		p.mu.Lock()
@@ -34,6 +36,8 @@ func (p *Pool) get(n int) []float32 {
 				return b
 			}
 		}
+		clear(p.free)
+		p.free = p.free[:0]
 		p.mu.Unlock()
 	}
 	return make([]float32, n)
