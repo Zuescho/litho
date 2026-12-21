@@ -1097,3 +1097,24 @@ func TestApply_ExcelZeroInEngineering(t *testing.T) {
 		{"0.00E+00", 0, "0.00E+00"},
 	})
 }
+
+// TestApply_ExcelSignBeforeLiterals checks that Excel writes the sign of a
+// negative number the first section shows in literals alone.
+//
+// # Corpus evidence
+//
+//   - litho/xlsx numfmt_custom: Excel prints -1234.5 in
+//     [<0.5]"low";[>100]"high";0.00 as -low.
+func TestApply_ExcelSignBeforeLiterals(t *testing.T) {
+	t.Parallel()
+	applyExcel(t, []struct {
+		code string
+		v    float64
+		want string
+	}{
+		{`[<0.5]"low";[>100]"high";0.00`, -1234.5, "-low"},
+		{`[<0.5]"low";[>100]"high";0.00`, 0, "low"},
+		{`[<0.5]"low";[>100]"high";0.00`, 1234.5, "high"},
+		{`"pos";"neg";"zero";"txt"`, -1234.5, "neg"},
+	})
+}

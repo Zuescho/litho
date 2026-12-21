@@ -553,6 +553,17 @@ func (s *section) number(x float64, first bool) Result {
 	case secLiteral:
 	}
 	r := s.text("")
+	if s.excel && first && x < 0 {
+		// Excel writes the sign of a negative number the first section
+		// shows before its literals.
+		//
+		// # Corpus evidence
+		//
+		//   - litho/xlsx numfmt_custom: Excel prints -1234.5 in
+		//     [<0.5]"low";[>100]"high";0.00 as -low.
+		r.Text = "-" + r.Text
+		r.FillAt += len("-")
+	}
 	r.Numeric = true
 	return r
 }
