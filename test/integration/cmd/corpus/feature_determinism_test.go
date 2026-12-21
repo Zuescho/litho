@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gotenberg/litho/pkg/models"
 	"github.com/gotenberg/litho/pkg/pdf"
 )
 
@@ -95,6 +96,87 @@ func TestDeterminismFeature_RealOperationsAgree(t *testing.T) {
 		if !v.Match || v.Skipped {
 			t.Errorf("%s: %+v, want a match", f.ops[i].name, v)
 		}
+	}
+}
+
+// TestDeterminismFeature_EncryptedSourcesAgree runs every operation of the
+// cell on the two encrypted litho fixtures, trailer_2b under AES-128 and
+// encperm_ua1 under RC4, and expects each to agree with itself: the AES one
+// through the decrypted document, the RC4 one byte for byte.
+func TestDeterminismFeature_EncryptedSourcesAgree(t *testing.T) {
+	t.Parallel()
+
+	for _, name := range []string{"trailer_2b.pdf", "encperm_ua1.pdf"} {
+		path := filepath.Join(lithoCorpusPDFs, name)
+		f := newDeterminismFeature()
+		var fixtures []Fixture
+		for i := range f.ops {
+			fixtures = append(fixtures, Fixture{ID: "P" + string(rune('a'+i)) + "/" + strings.TrimSuffix(name, ".pdf"), PDFPath: path})
+		}
+		if err := f.Prepare(context.Background(), fixtures); err != nil {
+			t.Fatal(err)
+		}
+		for i, fx := range fixtures {
+			if f.ops[i].render {
+				continue
+			}
+			if v := runDeterminism(t, f, path, fx.ID); !v.Match || v.Skipped {
+				t.Errorf("%s %s: %+v, want a match", name, f.ops[i].name, v)
+			}
+		}
+	}
+}
+
+// TestComparableOutput_LooksThroughTheVectorsOnly pins what the cell compares
+// of an AES-encrypted output: two writes of the same edit, whose bytes differ
+// by their initialization vectors alone, compare equal, and two writes of
+// different edits do not. An RC4 output is compared as it is.
+func TestComparableOutput_LooksThroughTheVectorsOnly(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	retitle := func(t *testing.T, name, title string) []byte {
+		t.Helper()
+		data, err := os.ReadFile(filepath.Join(lithoCorpusPDFs, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := pdf.Open(ctx, bytes.NewReader(data), int64(len(data)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Close()
+		w := pdf.NewWriter(r)
+		defer w.Close()
+		w.SetMetadata(models.Metadata{Title: title})
+		var out bytes.Buffer
+		if err := w.WriteTo(ctx, &out); err != nil {
+			t.Fatal(err)
+		}
+		return out.Bytes()
+	}
+	comparable := func(t *testing.T, out []byte) []byte {
+		t.Helper()
+		c, err := comparableOutput(ctx)(out, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+
+	first, second := retitle(t, "trailer_2b.pdf", "Same"), retitle(t, "trailer_2b.pdf", "Same")
+	if bytes.Equal(first, second) {
+		t.Fatal("two AES writes wrote the same bytes; the test needs their vectors to differ")
+	}
+	if !bytes.Equal(comparable(t, first), comparable(t, second)) {
+		t.Error("two AES writes of the same edit compare different")
+	}
+	if bytes.Equal(comparable(t, first), comparable(t, retitle(t, "trailer_2b.pdf", "Other"))) {
+		t.Error("two AES writes of different edits compare equal")
+	}
+	rc4 := retitle(t, "encperm_ua1.pdf", "Same")
+	if !bytes.Equal(comparable(t, rc4), rc4) {
+		t.Error("an RC4 output is not compared byte for byte")
 	}
 }
 

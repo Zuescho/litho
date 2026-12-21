@@ -11,6 +11,7 @@ import (
 	"image"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 
@@ -89,6 +90,10 @@ type determinismOp struct {
 // keys, salts and IVs their cryptography requires. The bookmark generations come last, so they take
 // fixture slots that skipped before them and move no other assignment.
 //
+// An edit of an encrypted source keeps its encryption, and an output under
+// AES differs run to run by its initialization vectors alone: of it the cell
+// compares the length and the decrypted document (see [comparableOutput]).
+//
 // A PDF has one fixture per profile of the manifest, and the operations are
 // dealt out over them in fixture order (see [determinismFeature.Prepare]), so
 // each fixture runs one operation, twice, well inside the per-fixture
@@ -166,19 +171,19 @@ func newDeterminismFeature() *determinismFeature {
 		}
 		mf := newMutationFeature(spec)
 		ops = append(ops, determinismOp{name: "mutate-" + spec.name, runs: determinismRuns, run: func(ctx context.Context, data []byte, _ string) ([]byte, error) {
-			return mutateForDeterminism(ctx, mf, data)
+			return comparableOutput(ctx)(mutateForDeterminism(ctx, mf, data))
 		}})
 	}
 	f := &determinismFeature{render: lithoRenderPage, assigned: make(map[string]int)}
 	ops = append(ops,
 		determinismOp{name: "generate-bookmarks", runs: determinismBookmarkRuns, run: func(ctx context.Context, data []byte, _ string) ([]byte, error) {
-			return generateBookmarksForDeterminism(ctx, data)
+			return comparableOutput(ctx)(generateBookmarksForDeterminism(ctx, data))
 		}},
 		determinismOp{name: "split-reconstruct", runs: determinismBookmarkRuns, run: func(ctx context.Context, data []byte, _ string) ([]byte, error) {
-			return splitReconstructForDeterminism(ctx, data)
+			return comparableOutput(ctx)(splitReconstructForDeterminism(ctx, data))
 		}},
 		determinismOp{name: "flatten-transparency", runs: determinismRuns, run: func(ctx context.Context, data []byte, _ string) ([]byte, error) {
-			return flattenForDeterminism(ctx, data)
+			return comparableOutput(ctx)(flattenForDeterminism(ctx, data))
 		}},
 		f.renderOp(),
 	)
@@ -412,10 +417,15 @@ func remediateForDeterminism(ctx context.Context, data []byte, home string, aggr
 	if err != nil {
 		return nil, fmt.Errorf("remediating at %s: %w", home, err)
 	}
-	var out bytes.Buffer
-	if err := w.WriteTo(ctx, &out, pdf.WithSignatureRemoval()); err != nil {
+	var written bytes.Buffer
+	if err := w.WriteTo(ctx, &written, pdf.WithSignatureRemoval()); err != nil {
 		return nil, fmt.Errorf("writing: %w", err)
 	}
+	comparable, err := comparableOutput(ctx)(written.Bytes(), nil)
+	if err != nil {
+		return nil, err
+	}
+	out := bytes.NewBuffer(comparable)
 	for _, e := range report.Residual {
 		out.WriteString("\nresidual: " + e.Error())
 	}
@@ -451,6 +461,43 @@ func mutateForDeterminism(ctx context.Context, mf *mutationFeature, data []byte)
 		return []byte(skip), nil
 	}
 	return output, nil
+}
+
+// aesCryptFilter finds an AES crypt filter in an /Encrypt dictionary, which a
+// writer leaves in the clear (ISO 32000-1, 7.6.1).
+var aesCryptFilter = regexp.MustCompile(`/CFM\s*/AESV[23]\b`)
+
+// comparableOutput returns what the cell compares of an operation's output:
+// the bytes themselves, or, for an output encrypted with AES, a digest of
+// what does not depend on the initialization vectors. AES-CBC starts every
+// string and stream with a random 16-byte vector (ISO 32000-1, 7.6.2), so two
+// runs that write the same document under the same key write different
+// ciphertext of the same length. What the cell compares then is that length
+// and the decrypted document: the output reopened with the empty password it
+// was read with and written again in the clear, a full rewrite of its object
+// graph. An RC4 output has no vector and is compared byte for byte. An error
+// comes back as it is, as does a write the Writer refused.
+func comparableOutput(ctx context.Context) func([]byte, error) ([]byte, error) {
+	return func(out []byte, err error) ([]byte, error) {
+		if err != nil || !bytes.HasPrefix(out, []byte("%PDF-")) || !aesCryptFilter.Match(out) {
+			return out, err
+		}
+		r, err := pdf.Open(ctx, bytes.NewReader(out), int64(len(out)))
+		if err != nil {
+			return nil, fmt.Errorf("reopening the AES-encrypted output: %w", err)
+		}
+		defer r.Close()
+		if !r.IsEncrypted() {
+			return out, nil
+		}
+		w := pdf.NewWriter(r)
+		defer w.Close()
+		var clear bytes.Buffer
+		if err := w.WriteTo(ctx, &clear, pdf.WithFullRewrite(), pdf.WithEncryptionRemoval(), pdf.WithSignatureRemoval()); err != nil {
+			return nil, fmt.Errorf("decrypting the AES-encrypted output: %w", err)
+		}
+		return fmt.Appendf(nil, "AES-encrypted output of %d bytes, decrypted:\n%s", len(out), clear.Bytes()), nil
+	}
 }
 
 // determinismBookmarkOptions are the options the cell generates an outline
