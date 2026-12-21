@@ -798,3 +798,29 @@ func TestFlattenTurnsTheValueOfATurnedWidget(t *testing.T) {
 		}
 	}
 }
+
+// TestFlattenDrawsEachButtonInTheStateItShows pins that a button widget is
+// drawn in the state its /AS selects (ISO 32000-1, 12.7.4.2.3): a check box
+// whose field's /V names the state of another widget of the field, Off itself
+// and with no Off appearance, draws nothing and goes with the form, rather
+// than drawing a tick.
+func TestFlattenDrawsEachButtonInTheStateItShows(t *testing.T) {
+	t.Parallel()
+
+	ctx, doc, alloc := flattenDoc(t,
+		"<< /Type /Annot /Subtype /Widget /Parent 6 0 R /AS /Off /AP << /N << /A 7 0 R >> >> /Rect [10 10 30 30] >>",
+		"<< /FT /Btn /T (pick) /V /B /Kids [4 0 R] >>",
+		"<< /Type /XObject /Subtype /Form /BBox [0 0 20 20] /Length 18 >>\nstream\n0 g 5 5 10 10 re f\nendstream",
+	)
+	if err := FlattenForm(ctx, alloc, doc); err != nil {
+		t.Fatalf("FlattenForm: %v", err)
+	}
+
+	page, drawn := flattenedPage(t, alloc)
+	if len(drawn) != 0 {
+		t.Errorf("the flatten drew a box that is off: %q", drawn)
+	}
+	if annots, _ := page["Annots"].(ast.PdfArray); len(annots) != 0 {
+		t.Errorf("the widget survived the flatten: %v", annots)
+	}
+}

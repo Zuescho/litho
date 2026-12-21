@@ -1364,6 +1364,9 @@ const maxFieldAncestorDepth = 32
 //     kept a form field keep none.
 func widgetDrawsNothing(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, annotDict ast.PdfDict) bool {
 	fieldType, value := inheritedFieldTypeAndValue(ctx, doc, alloc, annotDict)
+	if fieldType == "Btn" {
+		value = buttonShownState(ctx, doc, alloc, annotDict, value)
+	}
 	if fieldType == "Btn" && buttonOff(value) && inheritedFieldFlags(ctx, doc, alloc, annotDict)&buttonFlagPushbutton == 0 {
 		return !toggleOffPaints(ctx, doc, annotDict)
 	}
@@ -1388,6 +1391,30 @@ func widgetDrawsNothing(ctx context.Context, doc *document.Document, alloc *writ
 		return true
 	}
 	return false
+}
+
+// buttonShownState returns the state the button widget annotDict shows: the
+// /AS it states, which selects its appearance (ISO 32000-1, 12.5.5 and
+// 12.7.4.2.3), or else value, its field's /V. A check box group or a radio
+// button group holds one /V for every widget, and each widget whose own state
+// it does not name shows Off: read from /V alone, every widget of the group
+// was drawn on. A push button shows no state, and value is returned for it.
+//
+// # Corpus evidence
+//
+//   - pdfjs issue12716.pdf: its seven insurance_type check boxes share the
+//     /V /Other, which one of them shows; the other six state /AS /Off and
+//     have no Off appearance, and flattened, all six were drawn ticked where
+//     litho and poppler drew them empty.
+func buttonShownState(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, annotDict ast.PdfDict, value ast.PdfObject) ast.PdfObject {
+	if inheritedFieldFlags(ctx, doc, alloc, annotDict)&buttonFlagPushbutton != 0 {
+		// A push button holds no state to show (12.7.4.2.2).
+		return value
+	}
+	if state, err := document.ResolveName(ctx, doc, annotDict["AS"]); err == nil && state != "" {
+		return state
+	}
+	return value
 }
 
 // buttonOff reports whether a button field's value v leaves it off: no
@@ -1538,7 +1565,7 @@ func generatedAppearance(
 		return textFieldAppearance(ctx, doc, alloc, catalogDict, annotDict, inheritedDA, fonts, boxOps, text, width, height)
 	case "Btn":
 		state := ""
-		if n, ok := value.(ast.PdfName); ok {
+		if n, ok := buttonShownState(ctx, doc, alloc, annotDict, value).(ast.PdfName); ok {
 			state = string(n)
 		}
 		if state == "" || state == "Off" {
