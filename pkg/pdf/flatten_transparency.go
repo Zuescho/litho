@@ -409,7 +409,7 @@ func (w *Writer) bakeAnnotations(ctx context.Context, o flattenOpts) (bakedAnnot
 
 // dropInvisiblePaint leaves out of the document what paints nothing and what
 // PDF/A-1 would show: the paint under a constant alpha of 0
-// ([remediation.DropInvisiblePaint]), which ISO 19005-1, 6.4 has set opaque,
+// ([remediation.DropInvisiblePaint]), which ISO 19005-1, 6.4 forbids,
 // and the content optional content hides by default
 // ([remediation.StripHiddenOptionalContent]), which 6.1.13 has turned on. It
 // writes the edits queued on the Writer first, and writes the document out
@@ -481,8 +481,9 @@ func (w *Writer) dropInvisiblePaint(ctx context.Context, method string) (undo fu
 // otherwise, as [Writer.FlattenTransparency] does before it flattens: it
 // writes the edits queued on the Writer first, then the drawing
 // ([Writer.bakeAnnotations]). ISO 19005-1, 6.4 forbids the transparency, and
-// what flattening leaves is set opaque: a constant alpha of 0 then paints
-// solid and a Multiply highlight hides the text it marks. Drawn into the page,
+// what flattening leaves stays a violation, or is set opaque in aggressive
+// mode: a constant alpha of 0 then paints solid and a Multiply highlight
+// hides the text it marks. Drawn into the page,
 // the annotation is composited with what lies under it, and keeps its
 // dictionary with an appearance that paints nothing. An annotation a viewer
 // does not display loses its appearance with nothing drawn. lines says what

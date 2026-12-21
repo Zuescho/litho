@@ -882,7 +882,9 @@ func WithLanguage(lang string) RemediateOption {
 // WithAggressiveFixes enables fixers that may alter visible page content in
 // exchange for better compliance. This includes stripping unknown content
 // stream operators, clamping out-of-range integers, generating empty
-// annotation appearances, and re-encoding LZW streams as FlateDecode.
+// annotation appearances, re-encoding LZW streams as FlateDecode, and, at
+// PDF/A-1, setting opaque the transparency flattening leaves (see
+// [Writer.RemediatePDFA]).
 func WithAggressiveFixes() RemediateOption {
 	return func(o *remediateOpts) {
 		o.preserveContent = false
@@ -2783,18 +2785,21 @@ func (w *Writer) remediateConfig(opts []RemediateOption) (remediateOpts, remedia
 // resolution, as [models.Limits.MaxRenderPixels] says.
 // [models.RemediationReport.Fixed] names a resolution below 300 dpi.
 //
-// What flattening leaves is set opaque, which changes how it draws. That
-// covers annotation appearances, Type 3 glyphs that paint with transparency
-// and a page it refuses. [models.RemediationReport.Fixed] says which. A
-// composite of images and shadings only is encoded as JPEG at quality 90 when
-// that is smaller (see [WithFlattenJPEGQuality]). Every other composite is
-// encoded losslessly.
+// What flattening leaves stays as it is: annotation appearances, Type 3 glyphs
+// that paint with transparency, and a page it refuses keep their /CA or /ca
+// under 1, their blend mode and their soft masks, and the violations of ISO
+// 19005-1, 6.4 stay in [models.RemediationReport.Residual]. Given
+// [WithAggressiveFixes], they are set opaque, which changes how they draw, and
+// [models.RemediationReport.Fixed] says so. A composite of images and shadings
+// only is encoded as JPEG at quality 90 when that is smaller (see
+// [WithFlattenJPEGQuality]). Every other composite is encoded losslessly.
 //
 // The integrity probe takes text flattening draws invisible, the text a
 // constant alpha of 0 hid, as kept, and counts each composite as the images it
 // replaced. An output it still refuses with its pages flattened is remediated
-// again with every page's transparency set opaque.
-// [models.RemediationReport.RolledBack] lists the flattening.
+// again without flattening, its transparency left as it is, or set opaque
+// given [WithAggressiveFixes]. [models.RemediationReport.RolledBack] lists the
+// flattening.
 //
 // Given [WithPDFUA], it remediates to that PDF/UA profile too, and the output
 // conforms to both profiles. A PDF/UA profile the PDF/A one does not pair
@@ -2830,9 +2835,9 @@ func (w *Writer) RemediatePDFA(ctx context.Context, profile models.PDFAProfile, 
 // again with the flattening disabled when the output it flattened regresses.
 // The flattening runs before every other fixer, outside the content tier a
 // rollback discards, so no rollback reaches it, and the transparency is then
-// set opaque instead. The probe accounts for what flattening changes by design
-// (see [Writer.remediate]), so a regression here is a loss it does not account
-// for. [models.RemediationReport.RolledBack] lists the abandoned flattening.
+// left as it is, or set opaque in aggressive mode. The probe accounts for
+// what flattening changes by design (see [Writer.remediate]), so a regression
+// here is a loss it does not account for. [models.RemediationReport.RolledBack] lists the abandoned flattening.
 //
 // With bakes, the paint under a constant alpha of 0 is left out first
 // ([Writer.dropInvisiblePaint]), then the annotations painting with
@@ -4477,8 +4482,9 @@ func (w *Writer) remediationRound(
 		}
 	}
 	// regressed ends a round whose output regressed for reason. One that
-	// flattened transparency runs again with the flattening disabled, so the
-	// transparency is set opaque instead, as [Writer.remediateFlattening]
+	// flattened transparency runs again with the flattening disabled, the
+	// transparency left or, in aggressive mode, set opaque, as
+	// [Writer.remediateFlattening]
 	// remediates a first round again, and lists the flattening as rolled
 	// back.
 	regressed := func(reason string) (roundResult, bool, error) {

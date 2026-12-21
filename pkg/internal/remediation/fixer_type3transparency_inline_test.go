@@ -52,7 +52,7 @@ func TestFixType3FontTransparency_ReachesAFontDictStoredInline(t *testing.T) {
 		},
 	}}}
 
-	if n := fixType3FontTransparency(ctx, doc, alloc, pageRes, make(map[int]bool), 0); n == 0 {
+	if n := fixType3FontTransparency(ctx, doc, alloc, pageRes, &opaqueWalk{seen: make(map[int]bool)}, 0); n == 0 {
 		t.Fatal("a Type 3 font dictionary stored inline must still be walked, repaired 0: " +
 			"the direct arm resolved nothing")
 	}

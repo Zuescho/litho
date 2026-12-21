@@ -24,7 +24,7 @@ func TestFixAnnotation_AppearanceStreamsOwnGroupIsRemoved(t *testing.T) {
 	doc, alloc := newTestDoc(t, annotGroupPDF(`/AP << /N 20 0 R >>`))
 
 	annots := ast.PdfArray{ast.PdfIndirectRef{ObjectNum: 15}}
-	n := fixAnnotationTransparency(context.Background(), doc, alloc, annots, make(map[int]bool))
+	n := fixAnnotationTransparency(context.Background(), doc, alloc, annots, &opaqueWalk{seen: make(map[int]bool)})
 	if n == 0 {
 		t.Fatal("a transparency group on an appearance stream must be removed")
 	}
@@ -51,7 +51,7 @@ func TestFixAnnotation_StateSubdictionaryIsWalked(t *testing.T) {
 	doc, alloc := newTestDoc(t, annotGroupPDF(`/AP << /N << /Off 20 0 R /On 21 0 R >> >>`))
 
 	annots := ast.PdfArray{ast.PdfIndirectRef{ObjectNum: 15}}
-	if n := fixAnnotationTransparency(context.Background(), doc, alloc, annots, make(map[int]bool)); n < 2 {
+	if n := fixAnnotationTransparency(context.Background(), doc, alloc, annots, &opaqueWalk{seen: make(map[int]bool)}); n < 2 {
 		t.Fatalf("both appearance states must be repaired, counted %d", n)
 	}
 	for _, objNum := range []int{20, 21} {
@@ -79,7 +79,7 @@ func TestFixAnnotation_DownAndRolloverAreWalked(t *testing.T) {
 			doc, alloc := newTestDoc(t, annotGroupPDF(`/AP << /`+which+` 20 0 R >>`))
 
 			annots := ast.PdfArray{ast.PdfIndirectRef{ObjectNum: 15}}
-			if n := fixAnnotationTransparency(context.Background(), doc, alloc, annots, make(map[int]bool)); n == 0 {
+			if n := fixAnnotationTransparency(context.Background(), doc, alloc, annots, &opaqueWalk{seen: make(map[int]bool)}); n == 0 {
 				t.Fatalf("/%s appearance must be repaired", which)
 			}
 			ap, ok := pendingStream(t, alloc, 20)
@@ -115,7 +115,7 @@ func TestFixAnnotation_SharedAppearanceIsWrittenOnce(t *testing.T) {
 	}
 	// One /Group removed plus one inline /ca normalised, counted once: 2.
 	// Without the guard the second annotation repeats both and reports 4.
-	if n := fixAnnotationTransparency(context.Background(), doc, alloc, annots, make(map[int]bool)); n != 2 {
+	if n := fixAnnotationTransparency(context.Background(), doc, alloc, annots, &opaqueWalk{seen: make(map[int]bool)}); n != 2 {
 		t.Errorf("shared appearance counted %d repairs, want 2: it was walked twice", n)
 	}
 
@@ -147,7 +147,7 @@ func TestFixXObject_NestedFormGroupIsRemoved(t *testing.T) {
 	doc, alloc := newTestDoc(t, nestedFormGroupPDF())
 	pageRes := ast.PdfDict{"XObject": ast.PdfDict{"Fm0": ast.PdfIndirectRef{ObjectNum: 20}}}
 
-	if n := fixXObjectTransparency(context.Background(), doc, alloc, pageRes, make(map[int]bool), 0); n == 0 {
+	if n := fixXObjectTransparency(context.Background(), doc, alloc, pageRes, &opaqueWalk{seen: make(map[int]bool)}, 0); n == 0 {
 		t.Fatal("a group on a nested form must be removed")
 	}
 

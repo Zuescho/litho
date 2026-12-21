@@ -83,7 +83,7 @@ func TestFixType3FontTransparency_KeepsAPeerFixersPendingFontWrite(t *testing.T)
 	}
 
 	pageRes := ast.PdfDict{"Font": ast.PdfDict{"F1": ast.PdfIndirectRef{ObjectNum: fontObj}}}
-	fixType3FontTransparency(ctx, doc, alloc, pageRes, make(map[int]bool), 0)
+	fixType3FontTransparency(ctx, doc, alloc, pageRes, &opaqueWalk{seen: make(map[int]bool)}, 0)
 
 	got := pendingDict(t, alloc, fontObj)
 

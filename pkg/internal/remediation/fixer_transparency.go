@@ -29,6 +29,14 @@ func matchTransparency(v compliance.Violation) bool {
 // appearances, Type 3 glyph descriptions, resources no content draws, and the
 // pages flattening refuses.
 //
+// Setting a /CA or /ca under 1, a blend mode other than Normal or Compatible,
+// or a soft mask opaque changes what a page shows, so it does so in
+// aggressive mode only. A run that keeps what a page shows
+// ([Options.PreserveContent]) leaves those keys, and an image's /SMask, as
+// they are, and their violations of ISO 19005-1, 6.4 stay in the residual;
+// it removes a transparency /Group in both modes. A key that already holds
+// the opaque value is left as it is in either mode.
+//
 // # Corpus evidence
 //
 //   - litho/pdf kidsrepair_1b.pdf: three graphics states written directly in the
@@ -37,10 +45,7 @@ func matchTransparency(v compliance.Violation) bool {
 //     their /CA 0.5 (6.4 t5) after a PDF/A-1b remediation, in both modes, on
 //     litho and veraPDF. Written into the node holding them, every output
 //     passes both tools.
-func fixTransparency(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, _ Options, _ []compliance.Violation, _ string) ([]string, error) {
-	// PDF/A-1 (ISO 19005-1 §6.4) forbids transparency outright, so
-	// whatever flattening left must be set opaque for a flagged file to
-	// conform, and this fix runs regardless of PreserveContent.
+func fixTransparency(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, opts Options, _ []compliance.Violation, _ string) ([]string, error) {
 	catalog, err := document.ResolveCatalog(ctx, doc)
 	if err != nil {
 		return nil, fmt.Errorf("getting catalog: %w", err)
@@ -56,7 +61,7 @@ func fixTransparency(ctx context.Context, alloc *writer.ObjAllocator, doc *docum
 	// rebuilt from the stale original and written again: the second write would
 	// discard the first repair. Appearance streams are shared between
 	// annotations, and one form can be declared by several pages.
-	visited := make(map[int]bool)
+	walk := &opaqueWalk{seen: make(map[int]bool), keep: opts.PreserveContent}
 
 	for _, entry := range pageTreeEntries(ctx, alloc, doc, pages) {
 		if err := ctx.Err(); err != nil {
@@ -86,7 +91,7 @@ func fixTransparency(ctx context.Context, alloc *writer.ObjAllocator, doc *docum
 				owner = maps.Clone(holder.dict)
 			}
 			res := liveDictValue(ctx, alloc, doc, owner["Resources"])
-			n, pending, dirty := fixResourceTransparency(ctx, doc, alloc, res, owner, visited, 0)
+			n, pending, dirty := fixResourceTransparency(ctx, doc, alloc, res, owner, walk, 0)
 			totalFixed += n
 			if dirty && ownResources {
 				pageDirty, pagePending = true, pagePending+pending
@@ -113,7 +118,7 @@ func fixTransparency(ctx context.Context, alloc *writer.ObjAllocator, doc *docum
 
 		// Fix annotation appearance streams.
 		if annotsObj, ok := pageDict["Annots"]; ok {
-			totalFixed += fixAnnotationTransparency(ctx, doc, alloc, annotsObj, visited)
+			totalFixed += fixAnnotationTransparency(ctx, doc, alloc, annotsObj, walk)
 		}
 	}
 
@@ -121,7 +126,20 @@ func fixTransparency(ctx context.Context, alloc *writer.ObjAllocator, doc *docum
 		return nil, nil
 	}
 
+	if walk.keep {
+		// Only transparency groups were removed: the keys that would draw
+		// otherwise set opaque stay.
+		return []string{fmt.Sprintf("removed %d transparency group(s)", totalFixed)}, nil
+	}
 	return []string{fmt.Sprintf("normalized %d transparency properties to opaque (CA/ca=1.0, BM=Normal, SMask=None)", totalFixed)}, nil
+}
+
+// opaqueWalk is what one walk of [fixTransparency] shares: seen, the objects
+// it reached, and keep, set when the run may not change what a page shows
+// ([Options.PreserveContent]).
+type opaqueWalk struct {
+	seen map[int]bool
+	keep bool
 }
 
 // fixPatternTransparency fixes transparency in the resources of every pattern a
@@ -137,9 +155,9 @@ func fixTransparency(ctx context.Context, alloc *writer.ObjAllocator, doc *docum
 // none. Both are resolved and branched on by type, for the same reason
 // [recurseColorSpacePatch] does it.
 //
-// visited breaks reference cycles: a pattern's resources may name the pattern
+// walk.seen breaks reference cycles: a pattern's resources may name the pattern
 // itself, and an unguarded walk would revisit it without bound.
-func fixPatternTransparency(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, resources ast.PdfDict, visited map[int]bool, depth int) int {
+func fixPatternTransparency(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, resources ast.PdfDict, walk *opaqueWalk, depth int) int {
 	if resources == nil || depth > maxTransparencyResourceDepth {
 		return 0
 	}
@@ -154,14 +172,14 @@ func fixPatternTransparency(ctx context.Context, doc *document.Document, alloc *
 	}
 
 	fixed := 0
-	// Sorted, as every walk sharing visited is: see [fixXObjectTransparency].
+	// Sorted, as every walk sharing walk.seen is: see [fixXObjectTransparency].
 	for _, name := range slices.Sorted(maps.Keys(patDict)) {
 		entry := patDict[name]
 		if ref, isRef := entry.(ast.PdfIndirectRef); isRef && ref.ObjectNum > 0 {
-			if visited[ref.ObjectNum] {
+			if walk.seen[ref.ObjectNum] {
 				continue
 			}
-			visited[ref.ObjectNum] = true
+			walk.seen[ref.ObjectNum] = true
 		}
 
 		// Read alloc-first, the shape walkIndirectObjects uses for an object
@@ -207,7 +225,7 @@ func fixPatternTransparency(ctx context.Context, doc *document.Document, alloc *
 			maps.Copy(work, v)
 		}
 
-		n, pending, dirty := fixResourceTransparency(ctx, doc, alloc, res, work, visited, depth+1)
+		n, pending, dirty := fixResourceTransparency(ctx, doc, alloc, res, work, walk, depth+1)
 		fixed += n
 		if !dirty {
 			continue
@@ -249,7 +267,7 @@ func fixPatternTransparency(ctx context.Context, doc *document.Document, alloc *
 // One walk repairs four rules, because [fixExtGStateDict] normalises /SMask,
 // /BM, /CA and /ca together: ISO 19005-1 §6.4 t1, t4, t5 and t6 respectively.
 //
-// visited breaks reference cycles: two font names may share one font object.
+// walk.seen breaks reference cycles: two font names may share one font object.
 //
 // # Corpus evidence
 //
@@ -261,7 +279,7 @@ func fixPatternTransparency(ctx context.Context, doc *document.Document, alloc *
 //   - verapdf 6-2-10-t04-fail-b: the font holds one non-conforming /CA and its
 //     three /CharProcs streams hold one each, so repairing only the font leaves
 //     three behind, which veraPDF reports and litho does not.
-func fixType3FontTransparency(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, resources ast.PdfDict, visited map[int]bool, depth int) int {
+func fixType3FontTransparency(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, resources ast.PdfDict, walk *opaqueWalk, depth int) int {
 	if resources == nil || depth > maxTransparencyResourceDepth {
 		return 0
 	}
@@ -272,15 +290,15 @@ func fixType3FontTransparency(ctx context.Context, doc *document.Document, alloc
 	}
 
 	fixed := 0
-	// Sorted, as every walk sharing visited is: see [fixXObjectTransparency].
+	// Sorted, as every walk sharing walk.seen is: see [fixXObjectTransparency].
 	for _, name := range slices.Sorted(maps.Keys(fontDict)) {
 		entry := fontDict[name]
 		var fontRef ast.PdfIndirectRef
 		if ref, isRef := entry.(ast.PdfIndirectRef); isRef && ref.ObjectNum > 0 {
-			if visited[ref.ObjectNum] {
+			if walk.seen[ref.ObjectNum] {
 				continue
 			}
-			visited[ref.ObjectNum] = true
+			walk.seen[ref.ObjectNum] = true
 			fontRef = ref
 		}
 
@@ -312,7 +330,7 @@ func fixType3FontTransparency(ctx context.Context, doc *document.Document, alloc
 			work := make(ast.PdfDict, len(fd))
 			maps.Copy(work, fd)
 
-			n, pending, dirty := fixResourceTransparency(ctx, doc, alloc, own, work, visited, depth+1)
+			n, pending, dirty := fixResourceTransparency(ctx, doc, alloc, own, work, walk, depth+1)
 			fixed += n
 			if dirty {
 				if ref, isRef := entry.(ast.PdfIndirectRef); isRef && ref.ObjectNum > 0 &&
@@ -325,7 +343,7 @@ func fixType3FontTransparency(ctx context.Context, doc *document.Document, alloc
 		// A glyph procedure may carry /Resources of its own, and the font's
 		// own /Resources does not cover it, so repairing only the font leaves
 		// the glyph procedures' graphics states behind.
-		fixed += fixType3CharProcTransparency(ctx, doc, alloc, fd, visited, depth)
+		fixed += fixType3CharProcTransparency(ctx, doc, alloc, fd, walk, depth)
 	}
 
 	return fixed
@@ -335,7 +353,7 @@ func fixType3FontTransparency(ctx context.Context, doc *document.Document, alloc
 // dictionaries. Anti-DoS guard, not spec-mandated: a crafted file can nest Form
 // XObjects arbitrarily and each level costs a resolve plus a dictionary copy.
 // Ten is far beyond any real document while keeping the work bounded. It does
-// not replace the visited set: a depth bound survives a cycle without ever
+// not replace the walk.seen set: a depth bound survives a cycle without ever
 // detecting it.
 //
 // # Corpus evidence
@@ -355,7 +373,7 @@ const maxTransparencyResourceDepth = 10
 //
 // owner is the caller's working copy of the dictionary that holds res under
 // /Resources; see [fixExtGStateDict] for how a fully inline chain is written.
-// visited is shared across the whole document so an object repaired once is
+// walk.seen is shared across the whole document so an object repaired once is
 // never rebuilt from the stale original and written again.
 //
 // # Corpus evidence
@@ -363,15 +381,15 @@ const maxTransparencyResourceDepth = 10
 //   - verapdf: on the §6.4 test 3 carriers, a group survived in an appearance
 //     form, in a form nested inside a form, and in a form a Type 3 font
 //     declares.
-func fixResourceTransparency(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, res ast.PdfDict, owner ast.PdfDict, visited map[int]bool, depth int) (int, int, bool) {
+func fixResourceTransparency(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, res ast.PdfDict, owner ast.PdfDict, walk *opaqueWalk, depth int) (int, int, bool) {
 	if res == nil || depth > maxTransparencyResourceDepth {
 		return 0, 0, false
 	}
 
-	fixed, pending, dirty := fixExtGStateDict(ctx, doc, alloc, res, owner)
-	fixed += fixXObjectTransparency(ctx, doc, alloc, res, visited, depth)
-	fixed += fixPatternTransparency(ctx, doc, alloc, res, visited, depth)
-	fixed += fixType3FontTransparency(ctx, doc, alloc, res, visited, depth)
+	fixed, pending, dirty := fixExtGStateDict(ctx, doc, alloc, res, owner, walk.keep)
+	fixed += fixXObjectTransparency(ctx, doc, alloc, res, walk, depth)
+	fixed += fixPatternTransparency(ctx, doc, alloc, res, walk, depth)
+	fixed += fixType3FontTransparency(ctx, doc, alloc, res, walk, depth)
 
 	return fixed, pending, dirty
 }
@@ -385,7 +403,7 @@ func fixResourceTransparency(ctx context.Context, doc *document.Document, alloc 
 // Those are separate indirect objects, so each is written directly: the
 // ancestor to rewrite is the glyph stream itself.
 //
-// visited breaks reference cycles and shared glyph procedures: two names in
+// walk.seen breaks reference cycles and shared glyph procedures: two names in
 // /CharProcs may address one stream.
 //
 // # Corpus evidence
@@ -394,7 +412,7 @@ func fixResourceTransparency(ctx context.Context, doc *document.Document, alloc 
 //     full resource dictionary.
 //   - All corpora: no carrier exercises a transparency group on a glyph
 //     procedure, so the unit tests are its only evidence.
-func fixType3CharProcTransparency(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, fontDict ast.PdfDict, visited map[int]bool, depth int) int {
+func fixType3CharProcTransparency(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, fontDict ast.PdfDict, walk *opaqueWalk, depth int) int {
 	if depth > maxTransparencyResourceDepth {
 		return 0
 	}
@@ -405,15 +423,15 @@ func fixType3CharProcTransparency(ctx context.Context, doc *document.Document, a
 	}
 
 	fixed := 0
-	// Sorted, as every walk sharing visited is: see [fixXObjectTransparency].
+	// Sorted, as every walk sharing walk.seen is: see [fixXObjectTransparency].
 	for _, name := range slices.Sorted(maps.Keys(charProcs)) {
 		entry := charProcs[name]
 		ref, isRef := entry.(ast.PdfIndirectRef)
 		if isRef && ref.ObjectNum > 0 {
-			if visited[ref.ObjectNum] {
+			if walk.seen[ref.ObjectNum] {
 				continue
 			}
-			visited[ref.ObjectNum] = true
+			walk.seen[ref.ObjectNum] = true
 		}
 
 		obj, err := document.ResolveObject(ctx, doc, entry)
@@ -438,7 +456,7 @@ func fixType3CharProcTransparency(ctx context.Context, doc *document.Document, a
 
 		pending := 0
 		if res, err := document.ResolveDict(ctx, doc, stream.Dict["Resources"]); err == nil && res != nil {
-			n, p, dirty := fixResourceTransparency(ctx, doc, alloc, res, work, visited, depth+1)
+			n, p, dirty := fixResourceTransparency(ctx, doc, alloc, res, work, walk, depth+1)
 			fixed += n
 			if dirty {
 				changed = true
@@ -495,7 +513,10 @@ func fixType3CharProcTransparency(ctx context.Context, doc *document.Document, a
 //     this rebuilt their indirect /Resources from the parsed copy.
 //   - pdfjs bug1019475_1, issue14864, issue14982, issue18894: the same at
 //     PDF/A-1b, 8 pages of issue14864 among them.
-func fixExtGStateDict(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, resources ast.PdfDict, owner ast.PdfDict) (int, int, bool) {
+func fixExtGStateDict(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, resources ast.PdfDict, owner ast.PdfDict, keep bool) (int, int, bool) {
+	if keep {
+		return 0, 0, false
+	}
 	// Start from the owner's /Resources as queued, not the walk's parsed copy:
 	// an inline chain rebuilds this dictionary and writes it back below, and
 	// output-intent (registry 68) injects a default colour space into the same
@@ -652,13 +673,13 @@ func fixExtGStateDict(ctx context.Context, doc *document.Document, alloc *writer
 
 // fixXObjectTransparency removes SMask from images and Group/Transparency from forms.
 //
-// The XObjects are walked in sorted name order, as every walk sharing visited
-// is. visited marks what the walk reaches, so an object reached by two paths
+// The XObjects are walked in sorted name order, as every walk sharing walk.seen
+// is. walk.seen marks what the walk reaches, so an object reached by two paths
 // is repaired from the first, and [maxTransparencyResourceDepth] can stop
 // that path where the other would not have stopped. Walked in Go's map order,
 // which path came first changed from run to run (CONTRIBUTING "Deterministic
 // output").
-func fixXObjectTransparency(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, resources ast.PdfDict, visited map[int]bool, depth int) int {
+func fixXObjectTransparency(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, resources ast.PdfDict, walk *opaqueWalk, depth int) int {
 	if resources == nil || depth > maxTransparencyResourceDepth {
 		return 0
 	}
@@ -680,10 +701,10 @@ func fixXObjectTransparency(ctx context.Context, doc *document.Document, alloc *
 		if ref, ok := xoEntry.(ast.PdfIndirectRef); ok {
 			xoRef = ref
 			if ref.ObjectNum > 0 {
-				if visited[ref.ObjectNum] {
+				if walk.seen[ref.ObjectNum] {
 					continue
 				}
-				visited[ref.ObjectNum] = true
+				walk.seen[ref.ObjectNum] = true
 			}
 		}
 
@@ -706,7 +727,7 @@ func fixXObjectTransparency(ctx context.Context, doc *document.Document, alloc *
 
 		switch string(subtype) {
 		case "Image":
-			if _, ok := stream.Dict["SMask"]; ok {
+			if _, ok := stream.Dict["SMask"]; ok && !walk.keep {
 				delete(newDict, "SMask")
 				modified = true
 				fixed++
@@ -726,7 +747,7 @@ func fixXObjectTransparency(ctx context.Context, doc *document.Document, alloc *
 			// repair rides the same write that drops /Group instead of being
 			// overwritten by it.
 			if formRes, err := document.ResolveDict(ctx, doc, stream.Dict["Resources"]); err == nil && formRes != nil {
-				n, pending, dirty := fixResourceTransparency(ctx, doc, alloc, formRes, newDict, visited, depth+1)
+				n, pending, dirty := fixResourceTransparency(ctx, doc, alloc, formRes, newDict, walk, depth+1)
 				fixed += n
 				if dirty {
 					modified = true
@@ -749,7 +770,7 @@ func fixXObjectTransparency(ctx context.Context, doc *document.Document, alloc *
 // their appearance stream resources. The array and each annotation are read
 // through the allocator, so an annotation an earlier fixer removed is not
 // repaired.
-func fixAnnotationTransparency(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, annotsObj ast.PdfObject, visited map[int]bool) int {
+func fixAnnotationTransparency(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, annotsObj ast.PdfObject, walk *opaqueWalk) int {
 	fixed := 0
 	for _, annotObj := range liveArray(ctx, alloc, doc, annotsObj) {
 		annotDict := liveAnnotation(ctx, alloc, doc, annotObj)
@@ -779,7 +800,7 @@ func fixAnnotationTransparency(ctx context.Context, doc *document.Document, allo
 
 			switch v := resolved.(type) {
 			case ast.PdfStream:
-				fixed += fixAppearanceStream(ctx, doc, alloc, entry, v, visited)
+				fixed += fixAppearanceStream(ctx, doc, alloc, entry, v, walk)
 			case ast.PdfDict:
 				for _, state := range sortedDictKeys(v) {
 					stateEntry := v[state]
@@ -788,7 +809,7 @@ func fixAnnotationTransparency(ctx context.Context, doc *document.Document, allo
 						continue
 					}
 					if stream, ok := stateObj.(ast.PdfStream); ok {
-						fixed += fixAppearanceStream(ctx, doc, alloc, stateEntry, stream, visited)
+						fixed += fixAppearanceStream(ctx, doc, alloc, stateEntry, stream, walk)
 					}
 				}
 			}
@@ -809,13 +830,13 @@ func fixAnnotationTransparency(ctx context.Context, doc *document.Document, allo
 //
 // entry is the appearance value as stored, so an indirect reference can be
 // written back; a direct stream has no object number and cannot be rewritten.
-func fixAppearanceStream(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, entry ast.PdfObject, stream ast.PdfStream, visited map[int]bool) int {
+func fixAppearanceStream(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, entry ast.PdfObject, stream ast.PdfStream, walk *opaqueWalk) int {
 	ref, isRef := entry.(ast.PdfIndirectRef)
 	if isRef && ref.ObjectNum > 0 {
-		if visited[ref.ObjectNum] {
+		if walk.seen[ref.ObjectNum] {
 			return 0
 		}
-		visited[ref.ObjectNum] = true
+		walk.seen[ref.ObjectNum] = true
 	}
 
 	// Re-read through the allocator and ignore the stream the caller passed in.
@@ -845,7 +866,7 @@ func fixAppearanceStream(ctx context.Context, doc *document.Document, alloc *wri
 
 	pending := 0
 	if res, err := document.ResolveDict(ctx, doc, stream.Dict["Resources"]); err == nil && res != nil {
-		n, p, dirty := fixResourceTransparency(ctx, doc, alloc, res, work, visited, 1)
+		n, p, dirty := fixResourceTransparency(ctx, doc, alloc, res, work, walk, 1)
 		fixed += n
 		if dirty {
 			changed = true

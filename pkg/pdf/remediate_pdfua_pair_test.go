@@ -618,7 +618,9 @@ func TestRemediatePDFA1WithPDFUAKeepsFlattening(t *testing.T) {
 // flattening disabled, as a first round does ([Writer.remediateFlattening]),
 // and lists the flattening as rolled back. The PDF/A engine here drops page
 // 1's content after a run that flattened it, in the second round of a pair
-// whose PDF/UA profile the document already meets.
+// whose PDF/UA profile the document already meets. The run keeps what a page
+// shows, so the transparency the flattening no longer removes stays, its
+// violations of ISO 19005-1, 6.4 in the residual.
 func TestRemediatePDFA1WithPDFUAFlatteningFallsBackOnALoss(t *testing.T) {
 	t.Parallel()
 	takeHeavySlot(t)
@@ -664,10 +666,11 @@ func TestRemediatePDFA1WithPDFUAFlatteningFallsBackOnALoss(t *testing.T) {
 	if !slicesContainPrefix(report.RolledBack, "flattened transparency on 1 page(s)") || slicesContainPrefix(report.Fixed, "flattened transparency") {
 		t.Errorf("flattening not abandoned: Fixed = %q, RolledBack = %q", report.Fixed, report.RolledBack)
 	}
-	for _, v := range report.ResidualViolations() {
-		if v.Clause == "6.4" {
-			t.Errorf("transparency left: %v", v)
-		}
+	if !slices.ContainsFunc(report.ResidualViolations(), func(v models.Violation) bool { return v.Clause == "6.4" }) {
+		t.Errorf("no transparency left in the residual: %v", report.ResidualViolations())
+	}
+	if slicesContainPrefix(report.Fixed, "normalized") {
+		t.Errorf("transparency set opaque: %q", report.Fixed)
 	}
 	var buf bytes.Buffer
 	if err := w.WriteTo(ctx, &buf); err != nil {

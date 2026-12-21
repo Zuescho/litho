@@ -4,20 +4,21 @@ import (
 	"bytes"
 	"context"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/models"
 )
 
-// remediateA1bUnder remediates data to PDF/A-1b under lim and returns the
-// output and its report.
-func remediateA1bUnder(t *testing.T, data []byte, lim models.Limits) ([]byte, *models.RemediationReport) {
+// remediateA1bUnder remediates data to PDF/A-1b under lim, with opts, and
+// returns the output and its report.
+func remediateA1bUnder(t *testing.T, data []byte, lim models.Limits, opts ...RemediateOption) ([]byte, *models.RemediationReport) {
 	t.Helper()
 	ctx := context.Background()
 	w := NewWriter(openColorPDF(t, data, WithLimits(lim)))
 	defer func() { _ = w.Close() }()
-	report, err := w.RemediatePDFA(ctx, models.PDFA1b)
+	report, err := w.RemediatePDFA(ctx, models.PDFA1b, opts...)
 	if err != nil {
 		t.Fatalf("RemediatePDFA: %v", err)
 	}
@@ -81,10 +82,57 @@ func TestRemediatePDFA1FlattensWithinTheRenderBudget(t *testing.T) {
 	if d := pixelsApart(renderRGBA(t, openColorPDF(t, whole), 72), renderRGBA(t, openColorPDF(t, low), 72), 16); d > 0.01 {
 		t.Errorf("at the lower resolution %.2f%% of the pixels differ from the page flattened at 300 dpi", 100*d)
 	}
+}
 
-	_, refused := remediateA1bUnder(t, transparentPDF(), models.Limits{MaxRenderPixels: 400_000})
-	if slicesContainPrefix(refused.Fixed, "flattened transparency") || !slicesContainPrefix(refused.Fixed, "normalized 5 transparency properties to opaque") {
-		t.Errorf("a page past the budget at every resolution: report %q, want its transparency set opaque", refused.Fixed)
+// type3AlphaPDF draws a blue page and a Type 3 glyph whose description fills
+// a red square at a constant alpha of 0.5 over it: flattening keeps the glyph
+// as text, so its transparency is what it leaves.
+func type3AlphaPDF() []byte {
+	return colorFixturePDF([]string{
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 4 0 R /Resources << /Font << /T3 5 0 R >> >> >>",
+		colorStream("", "0 0 1 rg 0 0 200 200 re f BT /T3 100 Tf 20 20 Td (a) Tj ET"),
+		"<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1000 1000] /FontMatrix [0.001 0 0 0.001 0 0] " +
+			"/CharProcs << /a 6 0 R >> /Encoding << /Type /Encoding /Differences [97 /a] >> /FirstChar 97 /LastChar 97 /Widths [1000] " +
+			"/Resources << /ExtGState << /H << /ca 0.5 >> >> >> >>",
+		colorStream("", "1000 0 d0 /H gs 1 0 0 rg 0 0 800 800 re f"),
+	})
+}
+
+// TestRemediatePDFA1KeepsTransparencyFlatteningLeaves pins what a PDF/A-1
+// remediation does with the transparency flattening leaves, here a Type 3
+// glyph's. By default it stays, as setting it opaque would change how the
+// glyph draws, and its violation of ISO 19005-1, 6.4 stays in the residual
+// in veraPDF's words. Given [WithAggressiveFixes], it is set opaque, as the
+// report says, and none is left.
+func TestRemediatePDFA1KeepsTransparencyFlatteningLeaves(t *testing.T) {
+	t.Parallel()
+	takeHeavySlot(t)
+	in := type3AlphaPDF()
+	has64 := func(r *models.RemediationReport) bool {
+		return slices.ContainsFunc(r.ResidualViolations(), func(v models.Violation) bool { return v.Clause == "6.4" })
+	}
+
+	out, kept := remediateA1bUnder(t, in, models.Limits{})
+	if slicesContainPrefix(kept.Fixed, "normalized") {
+		t.Errorf("default mode: report %q, want the transparency kept", kept.Fixed)
+	}
+	if !slices.ContainsFunc(kept.Residual, func(err error) bool {
+		return err.Error() == "clause 6.4 test 6: An ExtGState dictionary contains the ca key (fill alpha) with value 0.5 other than 1.0 [page 1, ExtGState H]"
+	}) || !has64(kept) {
+		t.Errorf("default mode: residual %q, want the fill alpha of 0.5", kept.Residual)
+	}
+	if d := pixelsApart(renderRGBA(t, openColorPDF(t, in), 72), renderRGBA(t, openColorPDF(t, out), 72), 2); d > 0 {
+		t.Errorf("default mode: %.2f%% of the pixels differ from the source", 100*d)
+	}
+
+	_, opaque := remediateA1bUnder(t, in, models.Limits{}, WithAggressiveFixes())
+	if !slicesContainPrefix(opaque.Fixed, "normalized 1 transparency properties to opaque") {
+		t.Errorf("aggressive mode: report %q, want the transparency set opaque", opaque.Fixed)
+	}
+	if has64(opaque) {
+		t.Errorf("aggressive mode: transparency left: %v", opaque.ResidualViolations())
 	}
 }
 

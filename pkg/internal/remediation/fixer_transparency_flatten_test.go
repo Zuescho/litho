@@ -28,9 +28,10 @@ func directKidPDF() []byte {
 }
 
 // TestFixTransparencyFlattenLeavesARefusedPageToTheFallback pins that a page
-// flattening refuses leaves the other pages flattened, and itself as it was
-// for the opaque normalization: [flatten.Document] fails the whole run on the
-// first page it refuses, with the pages before it already queued.
+// flattening refuses leaves the other pages flattened, and itself as it was:
+// [flatten.Document] fails the whole run on the first page it refuses, with
+// the pages before it already queued. The run keeps what a page shows, so the
+// refused page keeps its transparency.
 func TestFixTransparencyFlattenLeavesARefusedPageToTheFallback(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -41,7 +42,7 @@ func TestFixTransparencyFlattenLeavesARefusedPageToTheFallback(t *testing.T) {
 		t.Fatalf("fixTransparencyFlatten: %v", err)
 	}
 	want := []string{
-		"flattened transparency on 1 page(s): 1 region(s) composited into images at 300 dpi, 0 text object(s) kept as text; 1 page(s) refused, their transparency set opaque",
+		"flattened transparency on 1 page(s): 1 region(s) composited into images at 300 dpi, 0 text object(s) kept as text; 1 page(s) refused, their transparency kept",
 	}
 	if !slices.Equal(fixes, want) {
 		t.Fatalf("fixes = %q, want %q", fixes, want)

@@ -40,7 +40,7 @@ func TestFixExtGState_FullyInlineChainIsWritten(t *testing.T) {
 			doc, alloc := newTestDoc(t, inlineType3PDF(tc.gs))
 			pageRes := ast.PdfDict{"Font": ast.PdfDict{"F1": ast.PdfIndirectRef{ObjectNum: 10}}}
 
-			if n := fixType3FontTransparency(context.Background(), doc, alloc, pageRes, make(map[int]bool), 0); n == 0 {
+			if n := fixType3FontTransparency(context.Background(), doc, alloc, pageRes, &opaqueWalk{seen: make(map[int]bool)}, 0); n == 0 {
 				t.Fatal("a fully inline ExtGState chain must still be repaired")
 			}
 
@@ -82,7 +82,7 @@ func TestFixExtGState_InlineChainWithoutOwnerIsNotCounted(t *testing.T) {
 		"ExtGState": ast.PdfDict{"GS0": ast.PdfDict{"ca": ast.PdfReal(0.5)}},
 	}
 
-	n, pending, dirty := fixExtGStateDict(context.Background(), doc, alloc, resources, nil)
+	n, pending, dirty := fixExtGStateDict(context.Background(), doc, alloc, resources, nil, false)
 	if n != 0 {
 		t.Errorf("an unwritable repair must count 0, got %d", n)
 	}
@@ -105,7 +105,7 @@ func TestFixExtGState_EveryInlineEntryIsKept(t *testing.T) {
 	doc, alloc := newTestDoc(t, inlineType3PDFMulti())
 	pageRes := ast.PdfDict{"Font": ast.PdfDict{"F1": ast.PdfIndirectRef{ObjectNum: 10}}}
 
-	if n := fixType3FontTransparency(context.Background(), doc, alloc, pageRes, make(map[int]bool), 0); n < 2 {
+	if n := fixType3FontTransparency(context.Background(), doc, alloc, pageRes, &opaqueWalk{seen: make(map[int]bool)}, 0); n < 2 {
 		t.Fatalf("both inline entries must be repaired, counted %d", n)
 	}
 
@@ -151,7 +151,7 @@ func TestFixType3CharProcs_GlyphStreamResourcesAreRepaired(t *testing.T) {
 	doc, alloc := newTestDoc(t, type3CharProcPDF())
 	pageRes := ast.PdfDict{"Font": ast.PdfDict{"F1": ast.PdfIndirectRef{ObjectNum: 10}}}
 
-	if n := fixType3FontTransparency(context.Background(), doc, alloc, pageRes, make(map[int]bool), 0); n < 2 {
+	if n := fixType3FontTransparency(context.Background(), doc, alloc, pageRes, &opaqueWalk{seen: make(map[int]bool)}, 0); n < 2 {
 		t.Fatalf("font and glyph resources must both be repaired, counted %d", n)
 	}
 

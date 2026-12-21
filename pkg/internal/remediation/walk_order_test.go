@@ -242,7 +242,7 @@ func TestFixResourceTransparency_DepthBoundIndependentOfOrder(t *testing.T) {
 				if !ok {
 					t.Fatal("page has no inline /Resources")
 				}
-				fixResourceTransparency(ctx, doc, alloc, res, maps.Clone(page), make(map[int]bool), 0)
+				fixResourceTransparency(ctx, doc, alloc, res, maps.Clone(page), &opaqueWalk{seen: make(map[int]bool)}, 0)
 				repaired := false
 				if obj, ok := alloc.Pending()[5]; ok {
 					repaired = !strings.Contains(obj.String(), "/CA 0.5")

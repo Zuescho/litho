@@ -70,7 +70,7 @@ func TestFixXObjectTransparency_KeepsAPeerFixersPendingStreamWrite(t *testing.T)
 	}
 
 	pageRes := ast.PdfDict{"XObject": ast.PdfDict{"Fm0": ast.PdfIndirectRef{ObjectNum: outerObj}}}
-	fixXObjectTransparency(ctx, doc, alloc, pageRes, make(map[int]bool), 0)
+	fixXObjectTransparency(ctx, doc, alloc, pageRes, &opaqueWalk{seen: make(map[int]bool)}, 0)
 
 	got, ok := pendingStream(t, alloc, innerObj)
 	if !ok {

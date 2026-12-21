@@ -96,7 +96,7 @@ func TestFixPatternTransparency_KeepsAPeerFixersPendingPatternWrite(t *testing.T
 	}
 
 	pageRes := ast.PdfDict{"Pattern": ast.PdfDict{"P0": patRef}}
-	fixPatternTransparency(ctx, doc, alloc, pageRes, make(map[int]bool), 0)
+	fixPatternTransparency(ctx, doc, alloc, pageRes, &opaqueWalk{seen: make(map[int]bool)}, 0)
 
 	got, ok := pendingStream(t, alloc, patObj)
 	if !ok {

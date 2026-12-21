@@ -69,7 +69,7 @@ func TestFixAppearanceStream_KeepsAPeerFixersPendingStreamWrite(t *testing.T) {
 		ast.PdfIndirectRef{ObjectNum: 15},
 		ast.PdfIndirectRef{ObjectNum: 16},
 	}
-	fixAnnotationTransparency(ctx, doc, alloc, annots, make(map[int]bool))
+	fixAnnotationTransparency(ctx, doc, alloc, annots, &opaqueWalk{seen: make(map[int]bool)})
 
 	got, ok := pendingStream(t, alloc, apObj)
 	if !ok {
