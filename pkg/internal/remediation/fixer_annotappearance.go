@@ -216,14 +216,23 @@ func fixAnnotAppearance(ctx context.Context, alloc *writer.ObjAllocator, doc *do
 // Highlight's Multiply blend are painted through a transparency group, which
 // ISO 19005-2, 6.2.10 permits.
 //
+// It does the same for a Text or FileAttachment annotation, writing litho's
+// drawing of the icon its /Name names (12.5.6.4, Table 172; 12.5.6.15, Table
+// 187), for an empty FreeText's frame (12.5.6.6), and for the /MK box of a
+// widget whose field shows nothing else (12.5.6.19): a viewer drew each, and
+// leaving them without an appearance cost the file its conformance. The
+// annotation stays an annotation, so a viewer that prefers its own icon for
+// /Name may still draw it.
+//
 // It returns keep true, leaving the annotation without an appearance and its
 // violation a residual, where a viewer draws what no written appearance can
 // match:
 //
-//   - A Text, FreeText, Stamp or FileAttachment annotation shows an icon, a
-//     stamp or a text frame each viewer draws its own way (12.5.6.4, 12.5.6.6,
-//     12.5.6.12, 12.5.6.15), and litho's own Text icon written into the file
-//     would replace every viewer's.
+//   - A Stamp shows the stamp its /Name names, which the synthesiser does not
+//     draw (12.5.6.12).
+//   - A Text annotation whose /Name is none of Table 172's: poppler 26.11.0
+//     draws an icon of its own for names Acrobat adds (Check, Circle, Cross,
+//     Star, RightArrow and others), where the synthesiser draws the Note.
 //   - A Line, Polygon, PolyLine or Ink for which the synthesiser draws
 //     nothing: a border of width 0 or an empty /C, which 12.5.4, Table 166
 //     and 12.5.2, Table 164 read as no stroke. PDF.js draws it one unit wide
@@ -234,7 +243,8 @@ func fixAnnotAppearance(ctx context.Context, alloc *writer.ObjAllocator, doc *do
 //
 // When the synthesiser draws nothing for a text markup annotation, its
 // /QuadPoints do not read and no viewer draws it either: it keeps the blank
-// form.
+// form, as do an empty FreeText with neither border nor /C and a widget
+// whose /MK paints nothing.
 //
 // Every other subtype, Caret and Sound among them, keeps the blank form.
 //
@@ -242,16 +252,25 @@ func fixAnnotAppearance(ctx context.Context, alloc *writer.ObjAllocator, doc *do
 //
 //   - litho/pdf annotdrawn_2b.pdf: a PolyLine whose /Vertices lie outside its
 //     /Rect lost its 643 pixels at 72 dpi under poppler to the blank form.
+//   - pdfjs issue14203.pdf, page 6: Text annotations named Check, Circle,
+//     Cross, Star, RightArrow, RightPointer, UpArrow, UpLeftArrow and
+//     CrossHairs, each of which poppler 26.11.0 draws as its own icon.
 //   - verapdf PDF_A-2b__veraPDF_test_suite_6-3-3-t01-fail-d, -h, -o and their
 //     PDF/A-4 copies: a Line, a PolyLine and an Ink with /Border [0 0 0], which
 //     poppler draws one unit wide, lost 111, 216 and 268 pixels at 72 dpi to
 //     the blank form.
 func drawnAppearance(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, annotDict ast.PdfDict, subtype ast.PdfName) (ast.PdfDict, bool) {
+	if subtype == "Text" {
+		if name, err := document.ResolveName(ctx, doc, annotDict["Name"]); err == nil && name != "" && !textIconNames[name] {
+			return nil, true
+		}
+	}
 	switch subtype {
-	case "Text", "FreeText", "Stamp", "FileAttachment":
+	case "Stamp":
 		return nil, true
 	case "Square", "Circle", "Line", "Polygon", "PolyLine", "Ink",
-		"Highlight", "Underline", "StrikeOut", "Squiggly":
+		"Highlight", "Underline", "StrikeOut", "Squiggly",
+		"Text", "FileAttachment", "FreeText", "Widget":
 	default:
 		return nil, false
 	}
@@ -301,7 +320,30 @@ func drawnAppearance(ctx context.Context, alloc *writer.ObjAllocator, doc *docum
 	maps.Copy(out, annotDict)
 	out["Rect"] = slices.Clone(boxArray)
 	out["AP"] = ast.PdfDict{"N": formRef}
+	// A Text annotation's icon is drawn as if NoZoom and NoRotate were set
+	// (12.5.6.4); once it is an appearance stream they apply only when set.
+	if subtype == "Text" {
+		flags, err := document.ResolveInt(ctx, doc, annotDict["F"])
+		if err != nil {
+			flags = 0
+		}
+		out["F"] = ast.PdfInt(int64(flags) | annot.FlagNoZoom | annot.FlagNoRotate)
+	}
+	// A button's /N is a state subdictionary (ISO 19005-2, 6.3.3 t3): the
+	// drawing is the off state's, the only one the synthesiser draws.
+	if subtype == "Widget" && inheritedFieldType(ctx, doc, annotDict) == "Btn" {
+		state := appearanceState(ctx, doc, annotDict)
+		out["AP"] = ast.PdfDict{"N": ast.PdfDict{state: formRef}}
+		out["AS"] = state
+	}
 	return out, false
+}
+
+// textIconNames are the icon names ISO 32000-1, 12.5.6.4, Table 172 lists for
+// a Text annotation, those the synthesiser draws.
+var textIconNames = map[ast.PdfName]bool{
+	"Comment": true, "Key": true, "Note": true, "Help": true,
+	"NewParagraph": true, "Paragraph": true, "Insert": true,
 }
 
 // zeroWidthBorder reports whether an annotation's border has width 0: /BS /W

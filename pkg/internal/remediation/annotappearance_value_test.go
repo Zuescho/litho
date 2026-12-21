@@ -183,12 +183,11 @@ func TestAnnotAppearanceLeavesAFreeTextAlone(t *testing.T) {
 	}
 }
 
-// TestAnnotAppearanceLeavesAnEmptyFreeTextAlone pins that a free text
-// annotation with no text keeps no appearance either: a viewer still draws its
-// frame from /BS or /Border and its background from /C (ISO 32000-1,
-// 12.5.6.6), which a blank form would erase, and litho builds no free text
-// appearance. The 6.3.3 violation stays a residual.
-func TestAnnotAppearanceLeavesAnEmptyFreeTextAlone(t *testing.T) {
+// TestAnnotAppearanceDrawsAnEmptyFreeTextFrame pins that a free text
+// annotation with no text is given the frame a viewer draws from its border
+// and the colour its /DA sets (ISO 32000-1, 12.5.6.6), not a blank form that
+// would erase it.
+func TestAnnotAppearanceDrawsAnEmptyFreeTextFrame(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
@@ -202,10 +201,22 @@ func TestAnnotAppearanceLeavesAnEmptyFreeTextAlone(t *testing.T) {
 	if _, err := fixAnnotAppearance(ctx, alloc, doc, Options{}, nil, ""); err != nil {
 		t.Fatalf("fixAnnotAppearance: %v", err)
 	}
-	if queued, ok := alloc.Pending()[4].(ast.PdfDict); ok {
-		if _, gained := queued["AP"]; gained {
-			t.Error("an empty free text annotation was given a blank appearance, erasing the frame a viewer draws")
-		}
+	queued, ok := alloc.Pending()[4].(ast.PdfDict)
+	if !ok {
+		t.Fatal("the empty free text annotation was left without an appearance")
+	}
+	ap, _ := queued["AP"].(ast.PdfDict)
+	ref, _ := ap["N"].(ast.PdfIndirectRef)
+	form, ok := alloc.Pending()[ref.ObjectNum].(ast.PdfStream)
+	if !ok {
+		t.Fatalf("/AP /N %v is no queued form", ap["N"])
+	}
+	content, err := form.Bytes(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(content, []byte(" re")) && !bytes.Contains(content, []byte(" h")) {
+		t.Errorf("form content %q draws no frame", content)
 	}
 }
 
