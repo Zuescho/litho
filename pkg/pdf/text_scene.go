@@ -13,6 +13,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/detmath"
 	"github.com/gotenberg/litho/pkg/internal/graphics"
 	"github.com/gotenberg/litho/pkg/internal/graphics/content"
+	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/render/annot"
 	"github.com/gotenberg/litho/pkg/internal/render/geom"
 	"github.com/gotenberg/litho/pkg/internal/render/page"
@@ -220,7 +221,13 @@ func (s *textScene) countCover(ctx context.Context, counted func(i int) bool) er
 	w, h := s.geo.Width, s.geo.Height
 	budget := int64(w) * int64(h) * maxSceneCoverWork
 	s.rects = make([]image.Rectangle, len(s.elements))
-	s.cover = make([]uint16, w*h)
+	cells, ok := intconv.Mul(w, h)
+	if !ok {
+		// Past int the page cannot be drawn either, which is what a
+		// 64-bit int learns from the raster drawn after.
+		return fmt.Errorf("%w: a %dx%d page", ErrRenderTooLarge, w, h)
+	}
+	s.cover = make([]uint16, cells)
 	for i := range s.elements {
 		if i%100 == 0 {
 			if err := ctx.Err(); err != nil {
