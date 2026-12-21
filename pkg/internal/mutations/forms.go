@@ -1588,68 +1588,13 @@ func generatedAppearance(
 
 // appearanceCharacteristicsOps draws the background and the border the
 // widget's /MK states, as a viewer does when it builds the appearance (ISO
-// 32000-1, 12.5.6.19, Table 189): the /BG colour fills the box, and the /BC
-// colour strokes its edge at the /BS /W width (12.5.4, Table 166), 1 by
-// default. An empty array is transparent. It returns "" when /MK paints
-// neither, and the width of the border it strokes, 0 for none.
+// 32000-1, 12.5.6.19, Table 189), by the one rule the renderer draws a
+// field with no appearance by ([annot.WidgetBoxContent]). It returns "" when
+// /MK paints neither, and how far the border reaches inside the box, 0 for
+// none.
 func appearanceCharacteristicsOps(ctx context.Context, doc *document.Document, annotDict ast.PdfDict, width, height float64) (string, float64) {
-	mk, err := document.ResolveDict(ctx, doc, annotDict["MK"])
-	if err != nil || mk == nil {
-		return "", 0
-	}
-	stroked := 0.0
-	var ops strings.Builder
-	if fill, ok := colourOperator(ctx, doc, mk["BG"], false); ok {
-		fmt.Fprintf(&ops, "q\n%s\n0 0 %s %s re\nf\nQ\n", fill, formatFloat(width), formatFloat(height))
-	}
-	if stroke, ok := colourOperator(ctx, doc, mk["BC"], true); ok {
-		lineWidth := 1.0
-		if bs, err := document.ResolveDict(ctx, doc, annotDict["BS"]); err == nil && bs != nil {
-			if w, ok := bs["W"]; ok {
-				if v := document.Float(w); v >= 0 {
-					lineWidth = v
-				}
-			}
-		}
-		if lineWidth > 0 {
-			stroked = lineWidth
-			inset := lineWidth / 2
-			fmt.Fprintf(&ops, "q\n%s\n%s w\n%s %s %s %s re\nS\nQ\n", stroke, formatFloat(lineWidth),
-				formatFloat(inset), formatFloat(inset), formatFloat(width-lineWidth), formatFloat(height-lineWidth))
-		}
-	}
-	return ops.String(), stroked
-}
-
-// colourOperator returns the operator that sets a colour an /MK array
-// states, for a fill or a stroke: g or G for one component, rg or RG for
-// three, k or K for four (ISO 32000-1, Table 189). It reports false for a
-// missing or empty array, which paints nothing.
-func colourOperator(ctx context.Context, doc *document.Document, obj ast.PdfObject, stroke bool) (string, bool) {
-	arr, err := document.ResolveArray(ctx, doc, obj)
-	if err != nil || len(arr) == 0 {
-		return "", false
-	}
-	var op string
-	switch len(arr) {
-	case 1:
-		op = "g"
-	case 3:
-		op = "rg"
-	case 4:
-		op = "k"
-	default:
-		return "", false
-	}
-	if stroke {
-		op = strings.ToUpper(op)
-	}
-	parts := make([]string, 0, len(arr)+1)
-	for _, c := range arr {
-		parts = append(parts, formatFloat(math.Max(0, math.Min(1, document.Float(c)))))
-	}
-	parts = append(parts, op)
-	return strings.Join(parts, " "), true
+	content, inset := annot.WidgetBoxContent(ctx, doc, annotDict, width, height)
+	return string(content), inset
 }
 
 // formXObject wraps body, drawn under the fonts resources, as a form XObject

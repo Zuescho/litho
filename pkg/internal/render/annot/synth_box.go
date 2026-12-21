@@ -96,14 +96,9 @@ func daColour(ctx context.Context, doc *document.Document, obj ast.PdfObject) []
 
 // synthWidget draws the box a widget shows from its appearance
 // characteristics when its field shows nothing else (ISO 32000-1, 12.5.6.19,
-// Table 189), as poppler 26.11.0 draws it: /MK /BG fills /Rect, and /MK /BC
-// draws the border /BS or /Border states inside it (12.5.4), none when
-// neither is present. A beveled border is lighter along the top and left
-// edges and darker along the bottom and right, an inset one the other way
-// round; the underline style draws the bottom edge. A text or choice field
-// with a value, a check box or radio button that is on, and a push button
-// with a caption or an icon draw glyphs or a mark a font gives: they are not
-// synthesised.
+// Table 189), as [widgetBox] draws it. A text or choice field with a value, a
+// check box or radio button that is on, and a push button with a caption or
+// an icon draw glyphs or a mark a font gives: they are not synthesised.
 func synthWidget(ctx context.Context, doc *document.Document, dict ast.PdfDict, rect geom.Rect) (drawing, bool) {
 	mk, err := document.ResolveDict(ctx, doc, dict["MK"])
 	if err != nil || mk == nil {
@@ -112,42 +107,99 @@ func synthWidget(ctx context.Context, doc *document.Document, dict ast.PdfDict, 
 	if rect.Max.X <= rect.Min.X || rect.Max.Y <= rect.Min.Y || !widgetShowsBoxAlone(ctx, doc, dict, mk) {
 		return drawing{}, false
 	}
-	var b border
-	if dict["BS"] != nil || dict["Border"] != nil {
-		b = readBorder(ctx, doc, dict)
-	}
-	d := drawing{stroke: readColour(ctx, doc, mk["BC"], nil), width: b.width, dash: b.dash, clip: rect}
-	if fill := readColour(ctx, doc, mk["BG"], nil); fill != nil {
-		d.addInk(rectPath(rect), fill)
-	}
-	if d.strokes() {
-		switch {
-		case b.underline:
-			var p geom.Path
-			p.MoveTo(rect.Min)
-			p.LineTo(geom.Point{X: rect.Max.X, Y: rect.Min.Y})
-			d.add(p, paintStroke)
-		case b.shade != "":
-			bevel(&d, rect, b.shade == "I")
-		default:
-			frame(&d, rect)
-		}
-	}
+	d, _ := widgetBox(ctx, doc, dict, mk, rect)
 	return d, len(d.shapes) > 0
 }
 
+// WidgetBoxContent returns the content operators that paint, in a form whose
+// box is width by height from the origin, the box the widget dict's /MK
+// states ([widgetBox]), and inset, how far its border reaches inside the box,
+// 0 for none. The content is nil when /MK paints nothing. A generated field
+// appearance paints it under the value, as the renderer paints it for a field
+// with no appearance, so both draw one box.
+func WidgetBoxContent(ctx context.Context, doc *document.Document, dict ast.PdfDict, width, height float64) (content []byte, inset float64) {
+	mk, err := document.ResolveDict(ctx, doc, dict["MK"])
+	if err != nil || mk == nil || width <= 0 || height <= 0 {
+		return nil, 0
+	}
+	d, inset := widgetBox(ctx, doc, dict, mk, geom.Rect{Max: geom.Point{X: width, Y: height}})
+	if len(d.shapes) == 0 {
+		return nil, 0
+	}
+	return append(d.content(), '\n'), inset
+}
+
+// Inset and beveled border bands (ISO 32000-1, Table 166): the greys
+// Acrobat paints an inset border's inner band with, its top and left half and
+// its bottom and right half.
+//
+// # Corpus evidence
+//
+//   - pdfjs bug1724918.pdf, bug1675139.pdf, evaljs.pdf, issue13003.pdf,
+//     issue14023.pdf, bug1922766.pdf: Acrobat-written widgets with /BS /S /I
+//     stroke /BC at /W, then the band inside it in 0.501953 G above and
+//     0.75293 G below.
+var (
+	insetLight = []float64{0.501953}
+	insetDark  = []float64{0.75293}
+)
+
+// widgetBox draws, over rect, the box a widget's appearance characteristics
+// mk state (ISO 32000-1, 12.5.6.19, Table 189), as Acrobat builds a field's
+// appearance: /BG fills rect; /BC strokes the border the widget's /BS or
+// /Border states (12.5.4, Tables 164 and 166), a solid one 1 wide when it
+// states neither, inside rect. A dashed border dashes that stroke, an
+// underline strokes the bottom edge alone. A beveled or inset border strokes
+// the frame and paints a band as wide inside it: inset, [insetLight] on the
+// top and left and [insetDark] on the bottom and right; beveled, white on the
+// top and left and /BG at half its intensity (grey 0.5 with no /BG) on the
+// bottom and right. inset is how far the border reaches inside rect: its
+// width, twice it for a beveled or inset one, 0 when /BC strokes nothing.
+func widgetBox(ctx context.Context, doc *document.Document, dict, mk ast.PdfDict, rect geom.Rect) (d drawing, inset float64) {
+	b := readBorder(ctx, doc, dict)
+	d = drawing{stroke: readColour(ctx, doc, mk["BC"], nil), width: b.width, dash: b.dash, clip: rect}
+	background := readColour(ctx, doc, mk["BG"], nil)
+	if background != nil {
+		d.addInk(rectPath(rect), background)
+	}
+	if !d.strokes() {
+		return d, 0
+	}
+	w := d.width
+	switch {
+	case b.underline:
+		var p geom.Path
+		p.MoveTo(geom.Point{X: rect.Min.X, Y: rect.Min.Y + float64(w/2)})
+		p.LineTo(geom.Point{X: rect.Max.X, Y: rect.Min.Y + float64(w/2)})
+		d.add(p, paintStroke)
+		return d, w
+	case b.shade != "":
+		frame(&d, rect)
+		light, dark := insetLight, insetDark
+		if b.shade == "B" {
+			light, dark = white, []float64{0.5}
+			if background != nil {
+				dark = darker(background)
+			}
+		}
+		inner := geom.Rect{
+			Min: geom.Point{X: rect.Min.X + w, Y: rect.Min.Y + w},
+			Max: geom.Point{X: rect.Max.X - w, Y: rect.Max.Y - w},
+		}
+		bevel(&d, inner, light, dark)
+		return d, 2 * w
+	}
+	frame(&d, rect)
+	return d, w
+}
+
 // bevel adds the two bands of a beveled border d.width wide inside rect: the
-// top and left band in d.stroke lightened halfway to white, the bottom and
-// right one darkened halfway to black, swapped when inset.
-func bevel(d *drawing, rect geom.Rect, inset bool) {
+// top and left one filled with light, the bottom and right one with dark. A
+// rect too small for both bands gets none.
+func bevel(d *drawing, rect geom.Rect, light, dark []float64) {
 	w := d.width
 	if twice := float64(2 * w); twice >= rect.Max.X-rect.Min.X || twice >= rect.Max.Y-rect.Min.Y {
-		frame(d, rect)
 		return
-	}
-	light, dark := shadeColour(d.stroke, true), shadeColour(d.stroke, false)
-	if inset {
-		light, dark = dark, light
 	}
 	x0, y0, x1, y1 := rect.Min.X, rect.Min.Y, rect.Max.X, rect.Max.Y
 	band := func(pts ...[2]float64) geom.Path {
@@ -165,16 +217,12 @@ func bevel(d *drawing, rect geom.Rect, inset bool) {
 		[2]float64{x1 - w, y1 - w}, [2]float64{x1 - w, y0 + w}, [2]float64{x0 + w, y0 + w}), dark)
 }
 
-// shadeColour returns c moved halfway to white when lighter is set and
-// halfway to black otherwise, in its own colour space: a CMYK colour moves
-// its components the other way.
-func shadeColour(c []float64, lighter bool) []float64 {
+// darker returns c moved halfway to black, in its own colour space: a CMYK
+// colour moves its components towards 1.
+func darker(c []float64) []float64 {
 	out := make([]float64, len(c))
-	if len(c) == 4 {
-		lighter = !lighter
-	}
 	for i, v := range c {
-		if lighter {
+		if len(c) == 4 {
 			out[i] = v + float64((1-v)/2)
 		} else {
 			out[i] = v / 2

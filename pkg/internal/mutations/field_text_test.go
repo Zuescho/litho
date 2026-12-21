@@ -313,3 +313,26 @@ func TestFilledListBoxFlattensItsNewSelection(t *testing.T) {
 	}
 }
 
+// TestGeneratedBoxFollowsTheBorderStyle pins that a generated appearance
+// paints the /MK box by the renderer's rule: a beveled or inset border
+// strokes /BC and paints a band inside it, and the value starts past both.
+//
+// # Corpus evidence
+//
+//   - pdfjs bug1724918.pdf, evaljs.pdf, issue13003.pdf: Acrobat-written
+//     widgets with /BS /S /I paint the band in 0.501953 above and 0.75293
+//     below.
+func TestGeneratedBoxFollowsTheBorderStyle(t *testing.T) {
+	t.Parallel()
+
+	drawn := generatedFor(t, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (t) /V (Hi) /DA (/Helv 12 Tf 0 g) /BS << /W 1 /S /I >> /MK << /BC [0] /BG [1] >> /Rect [0 0 150 22] >>")
+	for _, want := range []string{"0.5 0.5 m 149.5 0.5 l 149.5 21.5 l 0.5 21.5 l h S", "0.502 g 1 1 m 1 21 l 149 21 l 148 20 l 2 20 l 2 2 l h f", "0.7529 g"} {
+		if !strings.Contains(drawn, want) {
+			t.Errorf("the box %q does not paint %q", drawn, want)
+		}
+	}
+	runs := drawnRuns(t, drawn)
+	if len(runs) != 1 || runs[0].x != 3 {
+		t.Errorf("drew %+v, want the value from x 3, past the border and its band", runs)
+	}
+}

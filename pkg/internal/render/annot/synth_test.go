@@ -381,17 +381,23 @@ func TestSynthesizeEmptyFieldBox(t *testing.T) {
 	// /BG fills /Rect; /BC strokes inside it at the /BS width.
 	_, c := synthOne(t, "<< /Type /Annot /Subtype /Widget /FT /Tx /Rect [10 10 90 30] /BS << /W 2 >> /MK << /BC [1 0 0] /BG [0.9] >> >>")
 	wantIn(t, c, "0.9 g", "1 0 0 RG", "2 w", "11 11 m 89 11 l 89 29 l 11 29 l h S")
-	// With neither /BS nor /Border no border is drawn, as poppler draws it.
+	// With neither /BS nor /Border the border is solid and 1 wide (Tables 164
+	// and 166), as Acrobat draws it.
 	_, c = synthOne(t, "<< /Type /Annot /Subtype /Widget /FT /Tx /Rect [10 10 90 30] /MK << /BC [1 0 0] /BG [0.9] >> >>")
-	if strings.Contains(c, " S") {
-		t.Errorf("content %q strokes a border no /BS or /Border states", c)
-	}
-	// A beveled border lightens /BC on the top and left, darkens it on the
-	// bottom and right; an inset one swaps them.
-	_, c = synthOne(t, "<< /Type /Annot /Subtype /Widget /FT /Tx /Rect [10 10 90 30] /BS << /W 2 /S /B >> /MK << /BC [1 0 0] >> >>")
-	wantIn(t, c, "1 0.5 0.5 rg 10 10 m 10 30 l", "0.5 0 0 rg 10 10 m 90 10 l")
+	wantIn(t, c, "1 0 0 RG 1 w", "10.5 10.5 m 89.5 10.5 l 89.5 29.5 l 10.5 29.5 l h S")
+	// A beveled border strokes /BC, then a band inside it, white on the top
+	// and left and /BG darkened on the bottom and right; an inset one paints
+	// the band in Acrobat's greys.
+	_, c = synthOne(t, "<< /Type /Annot /Subtype /Widget /FT /Tx /Rect [10 10 90 30] /BS << /W 2 /S /B >> /MK << /BC [1 0 0] /BG [0 0 1] >> >>")
+	wantIn(t, c, "11 11 m 89 11 l 89 29 l 11 29 l h S", "1 g 12 12 m 12 28 l 88 28 l", "0 0 0.5 rg 12 12 m 88 12 l")
 	_, c = synthOne(t, "<< /Type /Annot /Subtype /Widget /FT /Tx /Rect [10 10 90 30] /BS << /W 2 /S /I >> /MK << /BC [1 0 0] >> >>")
-	wantIn(t, c, "0.5 0 0 rg 10 10 m 10 30 l", "1 0.5 0.5 rg 10 10 m 90 10 l")
+	wantIn(t, c, "11 11 m 89 11 l 89 29 l 11 29 l h S", "0.502 g 12 12 m 12 28 l", "0.7529 g 12 12 m 88 12 l")
+	// A dashed border dashes the frame; an underline strokes the bottom edge
+	// inside the box.
+	_, c = synthOne(t, "<< /Type /Annot /Subtype /Widget /FT /Tx /Rect [10 10 90 30] /BS << /S /D >> /MK << /BC [0] >> >>")
+	wantIn(t, c, "[3] 0 d", "10.5 10.5 m 89.5 10.5 l")
+	_, c = synthOne(t, "<< /Type /Annot /Subtype /Widget /FT /Tx /Rect [10 10 90 30] /BS << /S /U /W 2 >> /MK << /BC [0] >> >>")
+	wantIn(t, c, "10 11 m 90 11 l S")
 	// An inherited /FT, an off check box, a bare push button and a
 	// signature field draw their box.
 	for _, dict := range []string{

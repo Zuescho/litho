@@ -257,7 +257,7 @@ func TestFlattenDrawsAnEmptyFieldsCharacteristics(t *testing.T) {
 	if len(drawn) != 1 {
 		t.Fatalf("the flatten drew %d appearances, want the box", len(drawn))
 	}
-	for _, want := range []string{"1 1 0 rg\n0 0 120 20 re\nf", "0 G\n2 w\n1 1 118 18 re\nS"} {
+	for _, want := range []string{"1 1 0 rg 0 0 m 120 0 l 120 20 l 0 20 l h f", "0 G 2 w", "1 1 m 119 1 l 119 19 l 1 19 l h S"} {
 		if !strings.Contains(drawn[0], want) {
 			t.Errorf("the appearance %q does not paint %q", drawn[0], want)
 		}
