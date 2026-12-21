@@ -125,7 +125,7 @@ func readLut(b []byte, pcs string, fromPCS bool) (*pipeline, error) {
 		return nil, fmt.Errorf("%w: lookup table curves of %d and %d entries", ErrMalformed, inEntries, outEntries)
 	}
 	read := func(n int) ([]float64, error) {
-		if pos+n*width > len(b) {
+		if pos+n*width > len(b) { // fits int: n <= max(maxCLUTEntries 2^22 via checkShape, 65535), width <= 2
 			return nil, fmt.Errorf("%w: lookup table past its tag", ErrMalformed)
 		}
 		v := make([]float64, n)
@@ -136,7 +136,7 @@ func readLut(b []byte, pcs string, fromPCS bool) (*pipeline, error) {
 				v[i] = float64(b[pos+i]) / 255
 			}
 		}
-		pos += n * width
+		pos += n * width // fits int: n <= max(maxCLUTEntries 2^22 via checkShape, 65535), width <= 2
 		return v, nil
 	}
 	for range p.in {
@@ -242,7 +242,9 @@ func readCurves(b []byte, off, n int, kind string) ([]curve, error) {
 // readABMatrix reads the 3 by 3 matrix and offsets of a lutAtoBType or
 // lutBtoAType tag.
 func readABMatrix(b []byte, off int, kind string) (*[12]float64, error) {
-	if off+48 > len(b) {
+	// Compared without forming off+48: an offset read from the profile
+	// may lie near 2^31, where a 32-bit int wraps the sum.
+	if off > len(b)-48 {
 		return nil, fmt.Errorf("%w: %s matrix", ErrMalformed, kind)
 	}
 	var m [12]float64
@@ -255,7 +257,7 @@ func readABMatrix(b []byte, off int, kind string) (*[12]float64, error) {
 // readABCLUT reads the CLUT of a lutAtoBType or lutBtoAType tag: in grid
 // counts, a precision byte, then the points of out values each.
 func readABCLUT(b []byte, off, in, out int) (*clut, error) {
-	if off+20 > len(b) {
+	if off > len(b)-20 {
 		return nil, fmt.Errorf("%w: CLUT header", ErrMalformed)
 	}
 	c := &clut{out: out}
@@ -275,8 +277,8 @@ func readABCLUT(b []byte, off, in, out int) (*clut, error) {
 	if precision != 1 && precision != 2 {
 		return nil, fmt.Errorf("%w: CLUT precision %d", ErrMalformed, precision)
 	}
-	n := points * out
-	if n > maxCLUTEntries || off+20+n*precision > len(b) {
+	n := points * out                                      // fits int: points <= maxCLUTEntries (2^22), out <= maxOutputs (15)
+	if n > maxCLUTEntries || n*precision > len(b)-off-20 { // fits int: n <= maxCLUTEntries (2^22), checked first; precision <= 2
 		return nil, fmt.Errorf("%w: CLUT past its tag", ErrMalformed)
 	}
 	c.data = make([]float64, n)
@@ -396,7 +398,7 @@ func checkShape(in, out, grid int) error {
 			return fmt.Errorf("%w: CLUT of more than %d points", ErrLimit, maxCLUTEntries)
 		}
 	}
-	if points*out > maxCLUTEntries {
+	if points*out > maxCLUTEntries { // fits int: points <= maxCLUTEntries (2^22) checked in loop, out <= 15
 		return fmt.Errorf("%w: CLUT of more than %d values", ErrLimit, maxCLUTEntries)
 	}
 	return nil
