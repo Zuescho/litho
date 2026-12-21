@@ -706,9 +706,13 @@ func traverseFieldsAt(ctx context.Context, doc *document.Document, fields ast.Pd
 						value, stated = document.DecodePdfString(val), true
 					}
 				case "Btn":
-					// Button or Checkbox
+					// Button or Checkbox. The empty name is no state a
+					// widget shows (12.7.4.2.3): the box is off.
 					if val, ok := vRes.(ast.PdfName); ok {
 						value, stated = nameValue(val), true
+						if val == "" {
+							value = "Off"
+						}
 					}
 				default:
 					// Fallback for other types or missing FT
