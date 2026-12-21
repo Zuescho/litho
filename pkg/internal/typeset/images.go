@@ -55,7 +55,7 @@ func encodeImage(ctx context.Context, img image.Image) (*ImageSource, error) {
 	if err := checkPixels(width, height); err != nil {
 		return nil, err
 	}
-	if p, ok := img.(*image.Paletted); ok && width*height > maxRGBPaletted {
+	if p, ok := img.(*image.Paletted); ok && width*height > maxRGBPaletted { // fits int: w*h <= maxImagePixels (<= MaxInt/4), checkPixels above
 		return encodePaletted(ctx, p)
 	}
 	src := &ImageSource{Width: width, Height: height}
@@ -247,7 +247,7 @@ func (s *ImageSource) decode(ctx context.Context) (image.Image, error) {
 		var err error
 		if s.predicted {
 			err = unfilter(s.samplesReader(), s.Height, s.Width, 1, func(y int, row []byte) error {
-				copy(img.Pix[y*img.Stride:], row)
+				copy(img.Pix[y*img.Stride:], row) // fits int: y < Height: < 4*W*H <= 4*maxImagePixels, checkPixels
 				return nil
 			})
 		} else {
@@ -266,7 +266,7 @@ func (s *ImageSource) decode(ctx context.Context) (image.Image, error) {
 	// the memory charged for the decode: a scratch copy of every sample
 	// would be three more bytes a pixel, charged to nothing.
 	rgb := func(y int, row []byte) error {
-		pix := img.Pix[y*img.Stride:]
+		pix := img.Pix[y*img.Stride:] // fits int: y < Height: < 4*W*H <= 4*maxImagePixels, checkPixels
 		for x := range s.Width {
 			copy(pix[4*x:4*x+3], row[3*x:3*x+3])
 			pix[4*x+3] = 0xFF
@@ -284,7 +284,7 @@ func (s *ImageSource) decode(ctx context.Context) (image.Image, error) {
 	}
 	if s.hasAlpha() {
 		err := inflateRows(s.alphaReader(), s.Height, s.Width, func(y int, row []byte) error {
-			pix := img.Pix[y*img.Stride:]
+			pix := img.Pix[y*img.Stride:] // fits int: y < Height: < 4*W*H <= 4*maxImagePixels, checkPixels
 			for x, a := range row {
 				pix[4*x+3] = a
 			}
@@ -332,10 +332,12 @@ func decodeIndexed(s *ImageSource, l *ImageLayout, img *image.NRGBA) error {
 	bits := l.BitsPerComponent
 	colors := len(l.Palette) / 3
 	row := func(y int, row []byte) error {
-		pix := img.Pix[y*img.Stride:]
+		pix := img.Pix[y*img.Stride:] // fits int: y < Height: < 4*W*H <= 4*maxImagePixels, checkPixels
 		for x := range s.Width {
-			bit := x * bits
-			v := int(row[bit/8]>>(8-bits-bit%8)) & (1<<bits - 1)
+			// By whole bytes of eight samples: x*bits passes a 32-bit
+			// int on a row of more than 2^28 samples of 8 bits.
+			bit := x % 8 * bits
+			v := int(row[x/8*bits+bit/8]>>(8-bits-bit%8)) & (1<<bits - 1)
 			if v >= colors {
 				return fmt.Errorf("%w: index %d past a palette of %d colours", ErrInvalidImage, v, colors)
 			}
@@ -354,7 +356,7 @@ func decodeIndexed(s *ImageSource, l *ImageLayout, img *image.NRGBA) error {
 		return err
 	}
 	return inflateRows(s.alphaReader(), s.Height, s.Width, func(y int, row []byte) error {
-		pix := img.Pix[y*img.Stride:]
+		pix := img.Pix[y*img.Stride:] // fits int: y < Height: < 4*W*H <= 4*maxImagePixels, checkPixels
 		for x, a := range row {
 			pix[4*x+3] = a
 		}
