@@ -361,6 +361,21 @@ func TestConvert_TableHeaders(t *testing.T) {
 	}
 }
 
+// TestConvert_SlideTitleHeading locks a slide's title as its heading: the
+// title placeholder's paragraphs H1, every other text P.
+func TestConvert_SlideTitleHeading(t *testing.T) {
+	title := box(0, 0, 400, 100, para("Plan", arial(40)))
+	title.Text.Heading = true
+	out := convert(t, deck(&Slide{Shapes: []*Shape{title, box(0, 200, 400, 100, para("Body", arial(20)))}}), office.Options{})
+	var roles []string
+	for _, k := range out.Structure.Kids[0].Kids {
+		roles = append(roles, k.Role)
+	}
+	if want := []string{"H1", "P"}; !slices.Equal(roles, want) {
+		t.Errorf("roles %q, want %q", roles, want)
+	}
+}
+
 // TestConvert_NotesMaster checks notes pages laid out by a notes master,
 // against deck-notes as Impress prints it: a slide with notes in the
 // master's slide box, its notes in the master's text box, its number in

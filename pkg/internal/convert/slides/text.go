@@ -2367,6 +2367,12 @@ func (b *builder) paragraph(p *Paragraph, i, n int, body *TextBody, f fit, numbe
 		st.Padding[css.Bottom] = css.Pts(space(p.SpaceAfter, p.SpaceAfterPct))
 	}
 	node := &layout.Node{Kind: layout.Element, Style: st, Role: "P"}
+	if body.Heading {
+		// A slide's title heads the slide, its Sect: every slide's is
+		// H1, which skips no level whatever slide a reader starts at
+		// (ISO 14289-1, 7.4.2).
+		node.Role = "H1"
+	}
 	if len(runs) == 0 {
 		// An empty paragraph keeps its line.
 		st.Height = css.Pts(lb.height)

@@ -367,6 +367,9 @@ func (r *reader) autoShape(c *shapeCtx, el *ooxml.Element) *slides.Shape {
 		if p.class() == "title" && c.title == "" && s.Text != nil {
 			c.title = plain(s.Text)
 		}
+		if p.class() == "title" && c.slide && s.Text != nil {
+			s.Text.Heading = true
+		}
 	}
 	if tx := kid(el, "txXfrm"); tx != nil && s.Text != nil {
 		return splitText(s, tx)

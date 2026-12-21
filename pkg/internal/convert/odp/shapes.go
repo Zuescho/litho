@@ -135,6 +135,9 @@ func (r *reader) shape(el *odf.Element, pc *pageCtx, depth int, href string) []*
 	if s.Alt == "" {
 		s.Alt = odf.Describe(el)
 	}
+	if !pc.master && el.A(odf.NSPresentation, "class") == "title" && s.Text != nil {
+		s.Text.Heading = true
+	}
 	if pc.master && depth == 0 && el.A(odf.NSPresentation, "class") == "" {
 		// A master page's own drawing repeats on every slide that shows
 		// it, as a page's background does: a pagination artifact (ISO

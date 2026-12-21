@@ -63,6 +63,17 @@ func TestPresentation_Slides(t *testing.T) {
 	if want := []string{"Second", "First", ""}; !slices.Equal(titles, want) {
 		t.Errorf("titles %q, want %q", titles, want)
 	}
+	for i, s := range doc.Slides {
+		var headings []bool
+		for _, sh := range s.Shapes {
+			if sh.Text != nil {
+				headings = append(headings, sh.Text.Heading)
+			}
+		}
+		if want := i < 2; len(headings) != 1 || headings[0] != want {
+			t.Errorf("slide %d: text headings %v, want [%v]", i+1, headings, want)
+		}
+	}
 	if want := []string{"Second", "First", "Slide 3"}; !slices.Equal(names, want) {
 		t.Errorf("names %q, want %q", names, want)
 	}

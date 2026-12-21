@@ -624,6 +624,9 @@ type TextBody struct {
 	// Paragraphs are the paragraphs, in order; an empty paragraph keeps
 	// its line.
 	Paragraphs []Paragraph
+	// Heading marks the text of a slide's title placeholder, whose
+	// paragraphs are the slide's heading.
+	Heading bool
 	// Insets are the distances from the text rectangle to the text,
 	// indexed by [css.Side].
 	Insets [4]float64

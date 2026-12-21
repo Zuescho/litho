@@ -196,6 +196,8 @@ func TestRead_TitleAndNotes(t *testing.T) {
 	}
 	if sh := doc.Slides[0].Shapes; len(sh) != 2 || len(sh[1].Text.Paragraphs) != 0 {
 		t.Errorf("shapes = %+v, want the title and the empty placeholder without text", sh)
+	} else if !sh[0].Text.Heading || sh[1].Text.Heading {
+		t.Errorf("headings %v, %v, want the title's alone", sh[0].Text.Heading, sh[1].Text.Heading)
 	}
 	if got := texts(doc.Slides[0].Notes); !slices.Equal(got, []string{"NOTE-1", "NOTE-2"}) {
 		t.Errorf("notes = %q", got)
