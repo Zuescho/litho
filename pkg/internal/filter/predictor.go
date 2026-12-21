@@ -129,6 +129,14 @@ func applyPNGPredictor(data []byte, params *predictorParams) ([]byte, error) {
 	if numRows == 0 {
 		return data, nil
 	}
+	if numRows == 1 && tail > 0 {
+		// Data shorter than one row is reversed over the samples it holds:
+		// every filter reads a sample's left neighbours and the row above,
+		// none to its right, so they come out as over the whole row, and
+		// what is held stays within the stream's own decoded bytes however
+		// many /Columns its parameters state.
+		rowBytes, tail = tail, 0
+	}
 
 	result := make([]byte, numRows*rowBytes) // fits int: numRows-1 rows of stride > rowBytes lie within len(data), plus one row
 	prevRow := make([]byte, rowBytes)
