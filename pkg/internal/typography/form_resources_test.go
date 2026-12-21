@@ -81,6 +81,7 @@ func TestFormRecursionRestoresResources(t *testing.T) {
 	want := graphics.ImageBox{
 		Name: "Im1", ObjNum: 8, MinX: 10, MinY: 20, MaxX: 110, MaxY: 70,
 		CTM: [6]float64{100, 0, 0, 50, 10, 20}, Op: 3, PageOp: 3,
+		Clip: graphics.BoundingBox{MaxX: 612, MaxY: 792},
 	}
 	if !reflect.DeepEqual(boxes[0], want) {
 		t.Errorf("box = %+v, want %+v", boxes[0], want)

@@ -274,6 +274,12 @@ type ImageBox struct {
 	// those forms is what a caller edits to change this placement alone.
 	// Nil when the page's own content painted the image.
 	Forms []FormCall
+	// Clip holds the bounds of the clipping path in force at the Do or BI:
+	// the image paints nothing outside. See [imageClip].
+	Clip BoundingBox
+	// Hidden reports optional content that is off around the image or on the
+	// image XObject itself (ISO 32000-1, 8.11.3): a viewer does not draw it.
+	Hidden bool
 }
 
 // FormCall is one Do that drew a form XObject: Op is the index of the Do in
@@ -348,6 +354,8 @@ func handleDoXObject(ctx context.Context, m *Machine, state *State, op content.O
 	box.ObjNum = objNum
 	box.Op, box.FormDepth, box.PageOp = m.OpIndex, m.FormDepth, m.PageOpIndex
 	box.Forms = slices.Clone(m.FormCalls)
+	box.Clip = imageClip(state)
+	box.Hidden = m.inHiddenOC() || !document.OCVisible(ctx, m.Doc, stream.Dict["OC"])
 	m.imageBoxes = append(m.imageBoxes, box)
 }
 
@@ -374,7 +382,29 @@ func handleInlineImage(_ context.Context, m *Machine, state *State, _ content.Op
 	}
 	box := imageBoxFromCTM(InlineImageName, state.CTM)
 	box.Op, box.FormDepth, box.PageOp = m.OpIndex, m.FormDepth, m.PageOpIndex
+	box.Clip, box.Hidden = imageClip(state), m.inHiddenOC()
 	m.imageBoxes = append(m.imageBoxes, box)
+}
+
+// imageClip returns the bounds an image drawn in state is clipped to. A W
+// with no path built leaves [State.ClippingPath] holding nothing, where
+// viewers leave the clip as it was, so such a clip bounds nothing here.
+//
+// # Corpus evidence
+//
+//   - pdfjs issue12306.pdf: each page runs W n with no path, then draws its
+//     scan over the whole page, and poppler shows it.
+func imageClip(state *State) BoundingBox {
+	if state.ClippingPath.MinX == math.MaxFloat64 {
+		return BoundingBox{MinX: -math.MaxFloat64, MinY: -math.MaxFloat64, MaxX: math.MaxFloat64, MaxY: math.MaxFloat64}
+	}
+	return state.ClippingPath
+}
+
+// inHiddenOC reports whether an open marked-content sequence is optional
+// content that is off, whatever [Machine.IgnoreOCVisibility] says.
+func (m *Machine) inHiddenOC() bool {
+	return slices.ContainsFunc(m.MarkedContent, func(mc MarkedContentState) bool { return mc.IsHiddenOC })
 }
 
 // resolveXObject looks a name up in the current /XObject resources, reporting

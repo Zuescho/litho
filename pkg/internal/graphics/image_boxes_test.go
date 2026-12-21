@@ -2,6 +2,7 @@ package graphics
 
 import (
 	"context"
+	"math"
 	"reflect"
 	"testing"
 
@@ -61,7 +62,8 @@ func TestImageBoxes_RecordsPlacementWhenAsked(t *testing.T) {
 	got := boxes[0]
 	want := ImageBox{
 		Name: "Im1", MinX: 10, MinY: 20, MaxX: 110, MaxY: 70,
-		CTM: [6]float64{100, 0, 0, 50, 10, 20},
+		CTM:  [6]float64{100, 0, 0, 50, 10, 20},
+		Clip: BoundingBox{MaxX: 612, MaxY: 792},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("box = %+v, want %+v", got, want)
@@ -91,7 +93,8 @@ func TestImageBoxes_FlippedCTMReportsTheAreaCovered(t *testing.T) {
 	// corner and both scales are negative, so the matrix has to be carried too.
 	want := ImageBox{
 		Name: "Im1", MinX: 60, MinY: 170, MaxX: 100, MaxY: 200,
-		CTM: [6]float64{-40, 0, 0, -30, 100, 200},
+		CTM:  [6]float64{-40, 0, 0, -30, 100, 200},
+		Clip: BoundingBox{MaxX: 612, MaxY: 792},
 	}
 	if !reflect.DeepEqual(boxes[0], want) {
 		t.Errorf("box = %+v, want %+v", boxes[0], want)
@@ -119,7 +122,8 @@ func TestImageBoxes_InlineImageIsRecorded(t *testing.T) {
 	}
 	want := ImageBox{
 		Name: InlineImageName, MinX: 5, MinY: 15, MaxX: 85, MaxY: 55,
-		CTM: [6]float64{80, 0, 0, 40, 5, 15},
+		CTM:  [6]float64{80, 0, 0, 40, 5, 15},
+		Clip: BoundingBox{MaxX: 612, MaxY: 792},
 	}
 	if !reflect.DeepEqual(boxes[0], want) {
 		t.Errorf("box = %+v, want %+v", boxes[0], want)
@@ -199,6 +203,45 @@ func TestImageBoxes_UnresolvableDoIsCounted(t *testing.T) {
 			// able to tell "nothing here" from "I could not tell".
 			if got := m.UnresolvedXObjects(); got != 1 {
 				t.Errorf("UnresolvedXObjects() = %d, want 1", got)
+			}
+		})
+	}
+}
+
+// TestImageBoxes_ClipAndHidden pins what a box says of whether its image
+// shows: the bounds of the clip in force, which a W with no path leaves open,
+// and optional content that is off around it.
+func TestImageBoxes_ClipAndHidden(t *testing.T) {
+	op := func(operator string, operands ...ast.PdfObject) content.Operation {
+		return content.Operation{Operator: operator, Operands: operands}
+	}
+	rect := op("re", ast.PdfInt(10), ast.PdfInt(20), ast.PdfInt(30), ast.PdfInt(40))
+	open := BoundingBox{MinX: -math.MaxFloat64, MinY: -math.MaxFloat64, MaxX: math.MaxFloat64, MaxY: math.MaxFloat64}
+	page := BoundingBox{MaxX: 612, MaxY: 792}
+	for _, tc := range []struct {
+		name   string
+		ops    []content.Operation
+		clip   BoundingBox
+		hidden bool
+	}{
+		{"clipped", []content.Operation{rect, op("W"), op("n"), doOp("Im1")}, BoundingBox{MinX: 10, MinY: 20, MaxX: 40, MaxY: 60}, false},
+		{"clipped to no path", []content.Operation{op("W"), op("n"), doOp("Im1")}, open, false},
+		{"in a hidden layer", []content.Operation{op("BDC", ast.PdfName("OC"), ast.PdfName("Off")), doOp("Im1")}, page, true},
+		{"after a hidden layer", []content.Operation{op("BDC", ast.PdfName("OC"), ast.PdfName("Off")), op("EMC"), doOp("Im1")}, page, false},
+		{"inline in a hidden layer", []content.Operation{op("BDC", ast.PdfName("OC"), ast.PdfName("Off")), op("BI", ast.PdfDict{})}, page, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := testMachine()
+			m.RecordImageBoxes = true
+			m.IgnoreOCVisibility = true
+			m.Resources = imageResources()
+			m.ActiveOCs["Off"] = false
+			if err := m.Execute(context.Background(), tc.ops); err != nil {
+				t.Fatalf("Execute: %v", err)
+			}
+			boxes := m.ImageBoxes()
+			if len(boxes) != 1 || boxes[0].Clip != tc.clip || boxes[0].Hidden != tc.hidden {
+				t.Errorf("ImageBoxes() = %+v, want one clipped to %+v, hidden %v", boxes, tc.clip, tc.hidden)
 			}
 		})
 	}
