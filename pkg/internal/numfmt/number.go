@@ -121,7 +121,7 @@ func (s *section) fixed(x float64, first bool) Result {
 	for range min(m.scale, maxScalingCommas) {
 		x /= 1000
 	}
-	if m.exp == len(s.toks) {
+	if m.exp == len(s.toks) || s.excel {
 		x = significant15(x)
 	}
 	dec := min(m.decDigits, maxDecimalPlaces)

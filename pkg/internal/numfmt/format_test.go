@@ -982,23 +982,26 @@ func TestFormat_CalcNatNum(t *testing.T) {
 // TestApply_FifteenDigits rounds the value of a section of digit
 // placeholders without an exponent to 15 significant digits before the
 // section's own decimals, as Excel and Calc show it, and leaves General
-// and scientific sections as they are.
+// and, in Calc, scientific sections as they are. excel is Excel's text
+// where it differs.
 func TestApply_FifteenDigits(t *testing.T) {
 	for _, tc := range []struct {
-		code string
-		v    float64
-		want string
+		code        string
+		v           float64
+		want, excel string
 	}{
-		{"0.000", 1197858.2014999967, "1197858.202"},
-		{"#,##0.000", 1186494.8504999997, "1,186,494.851"},
-		{"0.000", -1197858.2014999967, "-1197858.202"},
-		{"0.00000", 1.4999999999999998e-05, "0.00002"},
-		{"0.0%", 0.0595, "6.0%"},
-		{"0", 2026.4999999999998, "2027"},
-		{"0.000", 9.999499999999999, "10.000"},
-		{"0.00E+00", 123499.99999999999, "1.23E+05"},
-		{"General", 1e15 + 0.5, "1E+015"},
-		{"0.00", 0.1 + 0.2, "0.30"},
+		{"0.000", 1197858.2014999967, "1197858.202", ""},
+		{"#,##0.000", 1186494.8504999997, "1,186,494.851", ""},
+		{"0.000", -1197858.2014999967, "-1197858.202", ""},
+		{"0.00000", 1.4999999999999998e-05, "0.00002", ""},
+		{"0.0%", 0.0595, "6.0%", ""},
+		{"0", 2026.4999999999998, "2027", ""},
+		{"0.000", 9.999499999999999, "10.000", ""},
+		{"0.00E+00", 123499.99999999999, "1.23E+05", "1.24E+05"},
+		{"0.00E+00", -123499.99999999999, "-1.23E+05", "-1.24E+05"},
+		{"0", 0.49999999999999994, "1", ""},
+		{"General", 1e15 + 0.5, "1E+015", ""},
+		{"0.00", 0.1 + 0.2, "0.30", ""},
 	} {
 		f, err := Parse(tc.code)
 		if err != nil {
@@ -1010,8 +1013,12 @@ func TestApply_FifteenDigits(t *testing.T) {
 		if tc.code == "General" {
 			continue
 		}
-		if got := f.Excel().Apply(Value{Kind: Number, Number: tc.v}).Text; got != tc.want {
-			t.Errorf("Excel %q of %v = %q, want %q", tc.code, tc.v, got, tc.want)
+		want := tc.want
+		if tc.excel != "" {
+			want = tc.excel
+		}
+		if got := f.Excel().Apply(Value{Kind: Number, Number: tc.v}).Text; got != want {
+			t.Errorf("Excel %q of %v = %q, want %q", tc.code, tc.v, got, want)
 		}
 	}
 	// General narrowed to a column: Excel from the rounded value, Calc

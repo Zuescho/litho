@@ -218,9 +218,10 @@ func formatFloat(v float64, f floatFormat, dec int, erase bool) string {
 // show in a section of digit placeholders without an exponent, the float
 // noise past the 15th digit gone before the format rounds to its own
 // decimals, so 1197858.2014999967 shows .202 in a format of three
-// decimals. Calc rounds a scientific mantissa as it is, and narrows a
-// General number to its column from the value as it is; Excel narrows
-// General from the rounded value ([excelNarrow]).
+// decimals. Excel rounds a scientific mantissa from the rounded value
+// too, Calc from the value as it is. Calc narrows a General number to
+// its column from the value as it is; Excel narrows General from the
+// rounded value ([excelNarrow]).
 //
 // # Corpus evidence
 //
@@ -241,6 +242,9 @@ func formatFloat(v float64, f floatFormat, dec int, erase bool) string {
 //     0.00E+00 as 1.23E+05; in General, in a column of 11 characters,
 //     1197858.2014999967 as 1197858.201, and in one of 10,
 //     1186494.8504999997 as 1186494.85.
+//   - probe, xlsx: Excel prints 123499.99999999999 in 0.00E+00 as
+//     1.24E+05, 0.49999999999999994 in 0 as 1, and 1e15+0.5 in General
+//     as 1E+15.
 func significant15(x float64) float64 {
 	if x == 0 || math.IsNaN(x) || math.IsInf(x, 0) {
 		return x
