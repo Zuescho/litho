@@ -1271,3 +1271,56 @@ func TestShape_Described(t *testing.T) {
 		}
 	}
 }
+
+// TestGroup_Described holds how a group its author describes is tagged: one
+// Figure of all it draws when its shapes say nothing of their own, a Div
+// with the description as its title when they hold text or a description,
+// which an Alt would replace (ISO 14289-1, 7.3; ISO 32000-1, 14.9.3), in a
+// line, in a nested group, anchored to the page and as VML.
+func TestGroup_Described(t *testing.T) {
+	t.Parallel()
+	const (
+		ns   = `xmlns:wpg="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup"`
+		pr   = `<wpg:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1270000" cy="1270000"/><a:chOff x="0" y="0"/><a:chExt cx="1270000" cy="1270000"/></a:xfrm></wpg:grpSpPr>`
+		sp   = `<wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="635000" cy="635000"/></a:xfrm><a:prstGeom prst="ellipse"/><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></wps:spPr>`
+		oval = `<wps:wsp>` + sp + `<wps:bodyPr/></wps:wsp>`
+		told = `<wps:wsp><wps:cNvPr id="9" name="o" descr="own"/>` + sp + `<wps:bodyPr/></wps:wsp>`
+		text = `<wps:wsp>` + sp + `<wps:txbx><w:txbxContent><w:p><w:r><w:t>words</w:t></w:r></w:p></w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp>`
+	)
+	data := func(kids string) string {
+		return `<a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup"><wpg:wgp ` + ns + `>` + pr + kids + `</wpg:wgp></a:graphicData></a:graphic>`
+	}
+	inline := func(docPr, kids string) string {
+		return `<w:p><w:r><w:drawing><wp:inline><wp:extent cx="1270000" cy="1270000"/><wp:docPr id="1" name="g" ` + docPr + `/>` + data(kids) + `</wp:inline></w:drawing></w:r></w:p>`
+	}
+	page := func(kids string) string {
+		return `<w:p><w:r><w:drawing><wp:anchor behindDoc="0"><wp:positionH relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionV>` +
+			`<wp:extent cx="1270000" cy="1270000"/><wp:wrapNone/><wp:docPr id="1" name="g" descr="told"/>` + data(kids) + `</wp:anchor></w:drawing></w:r></w:p>`
+	}
+	for _, tc := range []struct{ name, body, want string }{
+		{"shapes", inline(`descr="told"`, oval+oval), "Figure:told/"},
+		{"title alone", inline(`title="told"`, oval), "Figure:told/"},
+		{"undescribed", inline("", oval+oval), ""},
+		{"text", inline(`descr="told"`, oval+text), "Div:/told Div:/"},
+		{"described shape", inline(`descr="told"`, oval+told), "Div:/told Figure:own/"},
+		{"nested", inline("", `<wpg:grpSp><wpg:cNvPr id="3" name="n" descr="told"/>`+pr+oval+oval+`</wpg:grpSp>`+oval), "Figure:told/"},
+		{"nested in a described one", inline(`descr="all"`, `<wpg:grpSp><wpg:cNvPr id="3" name="n" descr="told"/>`+pr+oval+`</wpg:grpSp>`), "Div:/all Figure:told/"},
+		{"on the page", page(oval + oval), "Figure:told/"},
+		{"text on the page", page(oval + text), "Div:/told"},
+		{"VML", `<w:p><w:r><w:pict><v:group alt="told" style="width:200pt;height:100pt" coordsize="200,100"><v:oval style="position:absolute;left:0;top:0;width:50;height:50"/></v:group></w:pict></w:r></w:p>`, "Figure:told/"},
+	} {
+		var got []string
+		root := build(t, tc.body, nil).root
+		for _, n := range find(root, func(n *layout.Node) bool { return n.Role == "Div" || n.Role == "Figure" }) {
+			got = append(got, n.Role+":"+n.Alt+"/"+n.Title)
+		}
+		if s := strings.Join(got, " "); s != tc.want {
+			t.Errorf("%s: tagged %q, want %q", tc.name, s, tc.want)
+		}
+		for _, n := range find(root, func(n *layout.Node) bool { return n.Role == "Figure" }) {
+			if len(find(n, func(k *layout.Node) bool { return k != n && k.Role != "" })) > 0 {
+				t.Errorf("%s: an element nested in the Figure", tc.name)
+			}
+		}
+	}
+}

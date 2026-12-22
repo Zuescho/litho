@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
@@ -269,6 +270,7 @@ func (d *document) place(p placement, n *layout.Node, sink *inlineSink) {
 		if (fromPageV(p.relV) || p.simple) && d.pageAnchors() {
 			st.PageAnchor = true
 			kids := detachKids(n, 0, 0, 0)
+			describeDetached(n, kids)
 			for _, k := range kids {
 				k.Style.PageAnchor = true
 				sink.add(k)
@@ -758,8 +760,15 @@ func pctPosition(e *ooxml.Element, name string) (float64, bool) {
 
 // group builds a wpg:wgp (MS-ODRAWXML, 2.3.4.3): an inline block of w by h
 // points holding its shapes and pictures positioned by their transforms in
-// the group's child coordinates.
-func (d *document) group(s *story, g *ooxml.Element, st *css.Style, w, h float64, depth int) *layout.Node {
+// the group's child coordinates. alt describes the group, "" to read its
+// own non-visual properties.
+func (d *document) group(s *story, g *ooxml.Element, st *css.Style, w, h float64, alt string, depth int) *layout.Node {
+	if alt == "" {
+		var decorative bool
+		if alt, decorative = ooxml.Describe(g.Child(ooxml.NSWPG, "cNvPr")); decorative {
+			alt = ""
+		}
+	}
 	gs := d.inlineCopy(st)
 	gs.Display = css.InlineBlock
 	gs.Width, gs.Height = css.Pts(w), css.Pts(h)
@@ -807,7 +816,7 @@ func (d *document) group(s *story, g *ooxml.Element, st *css.Style, w, h float64
 		case c.Is(ooxml.NSPic, "pic"):
 			kid = d.picture(s, ooxml.ParsePicture(c), st, cw, ch, "")
 		default:
-			kid = d.group(s, c, st, cw, ch, depth+1)
+			kid = d.group(s, c, st, cw, ch, "", depth+1)
 		}
 		if kid == nil {
 			continue
@@ -819,7 +828,82 @@ func (d *document) group(s *story, g *ooxml.Element, st *css.Style, w, h float64
 		}
 		n.Children = append(n.Children, kid)
 	}
+	return describeGroup(n, alt)
+}
+
+// describeGroup tags the group n as a shape of the description alt is, and
+// returns it; "" leaves it to its shapes. A group that shows no text and
+// no shape of which is described is one Figure of all it draws, whose alt
+// is alt (ISO 14289-1, 7.3). One that shows text, a described shape or a
+// link is a Div that keeps alt as its title (ISO 32000-1, 14.7.2, Table 323
+// /T), as a text box is ([document.textBox]): as /Alt it would replace what
+// a reader walks in it.
+//
+// # Corpus evidence
+//
+//   - poi/docx: document/60316.docx describes a group of text boxes
+//     "Contact Info".
+func describeGroup(n *layout.Node, alt string) *layout.Node {
+	if alt == "" || len(n.Children) == 0 {
+		return n
+	}
+	if office.HasText(n.Children) || tellsMore(n.Children, 0) {
+		n.Role, n.Title = "Div", alt
+		return n
+	}
+	clearRoles(n.Children, 0)
+	n.Role, n.Alt = "Figure", alt
 	return n
+}
+
+// tellsMore reports whether a node of nodes tells a reader something the
+// description of the group that holds them would hide: a description, a
+// title or a link of its own.
+func tellsMore(nodes []*layout.Node, depth int) bool {
+	return depth <= maxNesting && slices.ContainsFunc(nodes, func(k *layout.Node) bool {
+		return k.Alt != "" || k.Title != "" || k.Href != "" || tellsMore(k.Children, depth+1)
+	})
+}
+
+// clearRoles leaves nodes to the element that encloses them.
+func clearRoles(nodes []*layout.Node, depth int) {
+	if depth > maxNesting {
+		return
+	}
+	for _, k := range nodes {
+		k.Role = ""
+		clearRoles(k.Children, depth+1)
+	}
+}
+
+// describeDetached moves what [describeGroup] says of the group n to kids,
+// the shapes [detachKids] took out of it, which are no longer inside its
+// element: the first shape of a Figure is the Figure and the others are its
+// decoration, and the first text box of a Div with no title of its own
+// takes the group's.
+func describeDetached(n *layout.Node, kids []*layout.Node) {
+	switch {
+	case len(kids) == 0 || n.Title == "" && n.Alt == "":
+		return
+	case n.Role == "Figure":
+		first := true
+		for _, k := range kids {
+			if k.Kind != layout.Replaced {
+				continue
+			}
+			if k.Decorative = !first; first {
+				k.Role, k.Alt, first = n.Role, n.Alt, false
+			}
+		}
+	default:
+		for _, k := range kids {
+			if k.Role == "Div" && k.Title == "" {
+				k.Title = n.Title
+				break
+			}
+		}
+	}
+	n.Role, n.Title, n.Alt = "", "", ""
 }
 
 // breakAnywhere lets the text of n break between any two letters

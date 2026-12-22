@@ -649,6 +649,55 @@ func TestConvert_Describe(t *testing.T) {
 	}
 }
 
+// TestConvert_DescribedGroup holds how a group its author describes is
+// tagged: one Figure of all it draws, its pictures in no Figure of their
+// own and their links beside it, when its shapes say nothing of their own;
+// a Div with the description as its title when they hold text or a
+// description, which an Alt would replace (ISO 14289-1, 7.3 and 7.18.1; ISO
+// 32000-1, 14.9.3).
+func TestConvert_DescribedGroup(t *testing.T) {
+	at := func(y float64) typeset.Rect { return typeset.Rect{Y: y, Width: 100, Height: 50} }
+	pic := func(alt, href string) *Shape {
+		return &Shape{Kind: KindPicture, Alt: alt, Href: href, Box: at(0), Picture: tinyPicture(t)}
+	}
+	oval := &Shape{Kind: KindGeometry, Box: at(60), Fill: Fill{Kind: FillSolid, Color: css.Color{R: 1, A: 1}}}
+	words := box(0, 120, 100, 50, para("words", arial(10)))
+	group := func(alt string, kids ...*Shape) *Shape {
+		return &Shape{Kind: KindGroup, Alt: alt, Box: typeset.Rect{Width: 100, Height: 200}, Kids: kids}
+	}
+	var tree func(e *typeset.StructElem) string
+	tree = func(e *typeset.StructElem) string {
+		s := e.Role
+		if e.Alt+e.Title != "" {
+			s += "(" + e.Alt + "/" + e.Title + ")"
+		}
+		if len(e.Kids) > 0 {
+			var kids []string
+			for _, k := range e.Kids {
+				kids = append(kids, tree(k))
+			}
+			s += "[" + strings.Join(kids, " ") + "]"
+		}
+		return s
+	}
+	for _, tc := range []struct {
+		name  string
+		shape *Shape
+		want  string
+	}{
+		{"shapes", group("told", oval, pic("", "https://example.com")), "Sect[Figure(told/) Link]"},
+		{"undescribed", group("", oval, pic("", "")), "Sect[Figure]"},
+		{"text", group("told", oval, words), "Sect[Div(/told)[P]]"},
+		{"described shape", group("told", oval, pic("own", "")), "Sect[Div(/told)[Figure(own/)]]"},
+		{"nested", group("", group("told", oval), oval), "Sect[Figure(told/)]"},
+	} {
+		out := convert(t, deck(&Slide{Shapes: []*Shape{tc.shape}}), office.Options{})
+		if got := tree(out.Structure.Kids[0]); got != tc.want {
+			t.Errorf("%s: structure %s, want %s", tc.name, got, tc.want)
+		}
+	}
+}
+
 // TestConvert_PictureDrawingInFigure holds that a picture's Figure encloses
 // all it draws: the paths of a vector picture and an image inside the
 // clip that crops it, not the top-level images alone, so that no part of

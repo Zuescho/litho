@@ -1115,7 +1115,7 @@ func (d *document) vmlGroup(s *story, g *ooxml.Element, st *css.Style, w, h floa
 		}
 		n.Children = append(n.Children, kid)
 	}
-	return n
+	return describeGroup(n, strings.TrimSpace(attrOr(g, "alt")))
 }
 
 // vmlAlt returns what a VML picture says of itself for a reader who cannot

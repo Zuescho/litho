@@ -70,7 +70,7 @@ func (d *document) canvas(s *story, c *ooxml.Element, st *css.Style, w, h float6
 		case k.Is(ooxml.NSPic, "pic"):
 			kid = d.picture(s, ooxml.ParsePicture(k), st, b[2], b[3], "")
 		default:
-			kid = d.group(s, k, st, b[2], b[3], depth+1)
+			kid = d.group(s, k, st, b[2], b[3], "", depth+1)
 		}
 		if kid != nil {
 			n.Children = append(n.Children, absolute(kid, b[0], b[1]))

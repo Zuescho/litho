@@ -101,6 +101,10 @@ func (b *builder) shape(s *Shape, m typeset.Matrix, depth int, parent *typeset.S
 		}
 		sx, sy := box.Width/child.Width, box.Height/child.Height
 		inner := then(sm, m)
+		elem := parent
+		if s.Alt != "" && parent != nil {
+			elem = &typeset.StructElem{}
+		}
 		var frags []typeset.Fragment
 		for _, k := range s.Kids {
 			if k == nil {
@@ -110,12 +114,47 @@ func (b *builder) shape(s *Shape, m typeset.Matrix, depth int, parent *typeset.S
 			// box; the kid keeps its own turn and flips.
 			kk := *k
 			kk.Box = kidBox(k, child, box, sx, sy)
-			frags = append(frags, b.shape(&kk, inner, depth+1, parent)...)
+			frags = append(frags, b.shape(&kk, inner, depth+1, elem)...)
+		}
+		if elem != parent && len(frags) > 0 {
+			describeGroup(s.Alt, frags, elem, parent)
 		}
 		out = group(sm, frags)
 	}
 	b.link(s, then(sm, m), box, parent)
 	return out
+}
+
+// describeGroup hangs from parent a group described as alt, which draws
+// frags and whose shapes hung their structure from elem. A group whose
+// shapes hold no text and no description of their own is one Figure of all
+// it draws, as a described shape is ([builder.geometry]). Any other is a Div
+// of what its shapes hold, with alt as its title (ISO 32000-1, 14.7.2,
+// Table 323 /T): as /Alt it would replace the text and the descriptions a
+// reader walks. The Link elements of a Figure's shapes stay beside it (ISO
+// 14289-1, 7.18.1).
+func describeGroup(alt string, frags []typeset.Fragment, elem, parent *typeset.StructElem) {
+	if slices.ContainsFunc(elem.Kids, tellsMore) {
+		parent.Kids = append(parent.Kids, &typeset.StructElem{Role: "Div", Title: alt, Kids: elem.Kids})
+		return
+	}
+	fig := &typeset.StructElem{Role: "Figure", Alt: alt}
+	adopt(frags, fig)
+	parent.Kids = append(append(parent.Kids, fig), links(elem, nil)...)
+}
+
+// tellsMore reports whether e, an element of a group's shape, tells a
+// reader more than the group's description: text, a table, a description of
+// its own. A Figure without one, and a Link, which stays beside the group's
+// Figure, do not.
+func tellsMore(e *typeset.StructElem) bool {
+	switch {
+	case e == nil || e.Role == "Link":
+		return false
+	case e.Role == "Figure":
+		return e.Alt != "" || slices.ContainsFunc(e.Kids, tellsMore)
+	}
+	return true
 }
 
 // kidBox returns the box of k, a kid of a group whose child space child
