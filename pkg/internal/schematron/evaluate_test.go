@@ -2,6 +2,7 @@ package schematron
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -577,5 +578,28 @@ func TestValidate_NodeTypeTestIsAStep(t *testing.T) {
 				t.Errorf("%s on %s: %d violations, want %d", test, payload, len(violations), want)
 			}
 		}
+	}
+}
+
+// TestValidate_UnionContextMatchesEveryMember checks that each member of
+// a union context fires at any depth, not only the first.
+func TestValidate_UnionContextMatchesEveryMember(t *testing.T) {
+	t.Parallel()
+	schema := loadInline(t, `<schema xmlns="http://purl.oclc.org/dsdl/schematron" queryBinding="xslt2">
+  <pattern id="p"><rule context="a[@k = '|'] | b/c |
+      /x/d"><assert id="R" test="false()">m</assert></rule></pattern>
+</schema>`)
+	violations, skipped, err := Validate(context.Background(), schema,
+		[]byte(`<x><y><a k="|"/><a/><b><c/></b><d/></y><d/></x>`))
+	if err != nil || len(skipped) != 0 {
+		t.Fatalf("skipped %v, err %v", skipped, err)
+	}
+	var got []string
+	for _, v := range violations {
+		got = append(got, v.Path)
+	}
+	slices.Sort(got)
+	if want := []string{"/x/d", "/x/y/a", "/x/y/b/c"}; !slices.Equal(got, want) {
+		t.Errorf("fired on %v, want %v", got, want)
 	}
 }

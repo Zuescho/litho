@@ -645,7 +645,10 @@ func peelQuantifier(expr string) (kind, varName, path, body string, ok bool) {
 // expressions wrapped in parens, predicates, or already-prefixed
 // forms pass through unchanged.
 func anchorRuleContext(expr string) string {
-	s := strings.TrimLeft(expr, " \t\n")
+	if i := topLevelIndex(expr, '|'); i >= 0 {
+		return anchorRuleContext(expr[:i]) + "|" + anchorRuleContext(expr[i+1:])
+	}
+	s := strings.TrimLeft(expr, " \t\r\n")
 	if s == "" {
 		return expr
 	}

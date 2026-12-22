@@ -657,7 +657,7 @@ func rewriteTokenizeWhitespaceLiteral(expr string) string {
 		// Split on the top-level comma inside the argument list. A
 		// regex argument may legally contain a comma, so the splitter
 		// honours quoting depth.
-		commaIdx := topLevelComma(expr[argStart:argEnd])
+		commaIdx := topLevelIndex(expr[argStart:argEnd], ',')
 		if commaIdx < 0 {
 			b.WriteByte(expr[i])
 			i++
@@ -750,10 +750,10 @@ func rewriteAbsToleranceComparison(expr string) string {
 	}
 }
 
-// topLevelComma returns the byte index of the first top-level comma
+// topLevelIndex returns the byte index of the first top-level sep
 // in s (i.e. outside parens, brackets and quoted strings), or -1
 // when none exists.
-func topLevelComma(s string) int {
+func topLevelIndex(s string, sep byte) int {
 	depth := 0
 	inStr := byte(0)
 	for i := 0; i < len(s); i++ {
@@ -771,7 +771,7 @@ func topLevelComma(s string) int {
 			depth++
 		case ')', ']':
 			depth--
-		case ',':
+		case sep:
 			if depth == 0 {
 				return i
 			}
