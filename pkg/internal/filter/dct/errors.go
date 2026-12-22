@@ -16,6 +16,10 @@ var (
 	// limits.
 	ErrLimit = errors.New("JPEG data exceeds a decoding limit")
 
+	// ErrRowOrder indicates a coding [Decode] reads that does not code the
+	// rows of the image in order, which a [RowDecoder] needs.
+	ErrRowOrder = errors.New("JPEG data does not code its rows in order")
+
 	// ErrInvalidInput indicates samples or options [Encode] cannot write:
 	// a component count other than 1, 3 or 4, dimensions outside the frame
 	// header's range, samples that do not fill the image, or an option out

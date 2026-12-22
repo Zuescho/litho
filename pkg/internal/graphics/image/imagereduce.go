@@ -10,6 +10,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/filter"
+	"github.com/gotenberg/litho/pkg/internal/filter/dct"
 	"github.com/gotenberg/litho/pkg/internal/graphics"
 )
 
@@ -29,9 +30,10 @@ import (
 // each box. Its /SMask and /Mask stream are read at the size they are drawn
 // at, by [DecodeMaskAt].
 //
-// It refuses with [ErrImageTooLarge] what it cannot reduce so: a JPEG or
-// JPEG 2000 image, whose codestream shapes its samples and whose codec holds
-// the whole image; an image with a colour key /Mask or a soft mask with a
+// It refuses with [ErrImageTooLarge] what it cannot reduce so: a JPEG 2000
+// image and a JPEG one that does not code its rows in order
+// ([dct.NewRowDecoder]), whose codecs hold the whole image; a JPEG image
+// within the image budget; an image with a colour key /Mask or a soft mask with a
 // /Matte, read against the image's own samples; a colour space litho cannot
 // describe; rows past the stream budget. Short data reads as the decoder
 // reads it: a sample it lacks is zero.
@@ -53,9 +55,9 @@ func ReduceImageAt(ctx context.Context, doc *document.Document, name ast.PdfName
 	refuse := func(why string) (ast.PdfStream, bool, error) {
 		return stream, false, fmt.Errorf("%w: image %q of %dx%d %s", ErrImageTooLarge, string(name), width, height, why)
 	}
-	switch f := imageFilterName(ctx, doc, dict); f {
-	case "DCTDecode", "JPXDecode":
-		return refuse("is a " + f + " image")
+	codec := imageFilterName(ctx, doc, dict)
+	if codec == "JPXDecode" || codec == "DCTDecode" && int64(width)*int64(height) <= lim.MaxImagePixels {
+		return refuse("is a " + codec + " image")
 	}
 	if key, err := document.ResolveObject(ctx, doc, dict["Mask"]); err == nil {
 		if _, ok := key.(ast.PdfArray); ok {
@@ -74,6 +76,20 @@ func ReduceImageAt(ctx context.Context, doc *document.Document, name ast.PdfName
 	n := space.Components
 	indexed := space.Family == "Indexed"
 	bpc := statedBitsPerComponent(ctx, doc, dict)
+	var jpegRows *dct.RowDecoder
+	if codec == "DCTDecode" {
+		if jpegRows, err = doc.DCTRows(ctx, stream); err != nil {
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return stream, false, ctxErr
+			}
+			return refuse("cannot be read by rows: " + err.Error())
+		}
+		if jpegRows.Components != n {
+			return refuse(fmt.Sprintf("holds %d components a pixel for a space of %d", jpegRows.Components, n))
+		}
+		// The codestream, not the dictionary, shapes the samples.
+		width, height, bpc = jpegRows.Width, jpegRows.Height, 8
+	}
 	switch {
 	case bpc == 16 && !indexed, bpc == 1, bpc == 2, bpc == 4, bpc == 8:
 	default:
@@ -92,21 +108,7 @@ func ReduceImageAt(ctx context.Context, doc *document.Document, name ast.PdfName
 	kx, ky := maskGrid(width, height, cols, rows, min(maxPixels, lim.MaxStreamBytes/int64(n)))
 	rw, rh := ceilDiv(width, kx), ceilDiv(height, ky)
 
-	rc, err := doc.NewStreamReaderChecked(ctx, stream)
-	if err != nil {
-		if errors.Is(err, filter.ErrUnsupportedFilter) {
-			return stream, false, fmt.Errorf("image %q cannot be decoded: %w", string(name), err)
-		}
-		return stream, false, fmt.Errorf("opening image stream: %w", err)
-	}
-	defer func() {
-		if closeErr := rc.Close(); closeErr != nil {
-			doc.Logger.Debug("closing image stream reader", slog.Any("err", closeErr))
-		}
-	}()
-
 	out := make([]byte, rw*rh*n) // fits int: at most MaxStreamBytes, by the grid
-	row := make([]byte, rowBytes)
 	sums := make([]uint64, rw*n) // fits int: at most rw*rh*n
 	flush := func(ry int) {
 		bh := min(ky, height-ry*ky) // ry < ceil(height/ky), so 1 to ky rows (fits int: ry = y/ky, so ry*ky <= y < height)
@@ -121,31 +123,7 @@ func ReduceImageAt(ctx context.Context, doc *document.Document, name ast.PdfName
 			}
 		}
 	}
-	for y := range height {
-		if y%maskReduceRowsPerCheck == 0 {
-			if err := ctx.Err(); err != nil {
-				return stream, false, err
-			}
-		}
-		got, err := io.ReadFull(rc, row)
-		if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
-			return stream, false, fmt.Errorf("reading image %q: %w", string(name), err)
-		}
-		clear(row[got:])
-		if got == 0 && y == 0 {
-			return stream, false, fmt.Errorf("decoded data holds no sample of the %dx%d image %q", width, height, string(name))
-		}
-		if got == 0 {
-			// The rows the data lacks are zero samples, which add nothing
-			// to a mean and leave the reduced rows below zero: the band
-			// under way is the last to write.
-			if y%ky != 0 {
-				flush(y / ky)
-			}
-			doc.Logger.Debug("reading the samples short image data lacks",
-				slog.String("image", string(name)), slog.Int("rows", y), slog.Int("height", height))
-			break
-		}
+	add := func(y int, row []byte) {
 		if indexed {
 			if y%ky == 0 {
 				// The first sample of each box, its index as it stands.
@@ -159,6 +137,24 @@ func ReduceImageAt(ctx context.Context, doc *document.Document, name ast.PdfName
 		if (y+1)%ky == 0 || y+1 == height {
 			flush(y / ky)
 		}
+	}
+	if jpegRows != nil {
+		err = jpegRows.Decode(ctx, func(y int, row []byte) error {
+			add(y, row)
+			return nil
+		})
+	} else {
+		err = eachImageRow(ctx, doc, name, stream, rowBytes, height, add, func(rows int) {
+			// The rows the data lacks are zero samples, which add nothing
+			// to a mean and leave the reduced rows below zero: the band
+			// under way is the last to write.
+			if rows%ky != 0 {
+				flush(rows / ky)
+			}
+		})
+	}
+	if err != nil {
+		return stream, false, err
 	}
 	reduced := ast.PdfDict{}
 	for k, v := range dict {
@@ -182,6 +178,50 @@ func ReduceImageAt(ctx context.Context, doc *document.Document, name ast.PdfName
 		slog.String("image", string(name)), slog.Int("width", width), slog.Int("height", height),
 		slog.Int("reducedWidth", rw), slog.Int("reducedHeight", rh))
 	return ast.NewStream(reduced, out), true, nil
+}
+
+// eachImageRow calls add for each packed row of rowBytes bytes the filters of
+// the image stream decode to, from the top, at most height of them, a row
+// cut short padded with zero bytes. When the data ends before the last row it
+// calls short with how many rows there were. Data that holds no byte is an
+// error.
+func eachImageRow(ctx context.Context, doc *document.Document, name ast.PdfName, stream ast.PdfStream, rowBytes int64, height int, add func(y int, row []byte), short func(rows int)) error {
+	rc, err := doc.NewStreamReaderChecked(ctx, stream)
+	if err != nil {
+		if errors.Is(err, filter.ErrUnsupportedFilter) {
+			return fmt.Errorf("image %q cannot be decoded: %w", string(name), err)
+		}
+		return fmt.Errorf("opening image stream: %w", err)
+	}
+	defer func() {
+		if closeErr := rc.Close(); closeErr != nil {
+			doc.Logger.Debug("closing image stream reader", slog.Any("err", closeErr))
+		}
+	}()
+	row := make([]byte, rowBytes)
+	for y := range height {
+		if y%maskReduceRowsPerCheck == 0 {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+		}
+		got, err := io.ReadFull(rc, row)
+		if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
+			return fmt.Errorf("reading image %q: %w", string(name), err)
+		}
+		if got == 0 && y == 0 {
+			return fmt.Errorf("decoded data holds no sample of the image %q", string(name))
+		}
+		if got == 0 {
+			short(y)
+			doc.Logger.Debug("reading the samples short image data lacks",
+				slog.String("image", string(name)), slog.Int("rows", y), slog.Int("height", height))
+			return nil
+		}
+		clear(row[got:])
+		add(y, row)
+	}
+	return nil
 }
 
 // accumulateImageRow adds the samples of one packed row of width pixels of

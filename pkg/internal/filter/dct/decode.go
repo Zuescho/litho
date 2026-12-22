@@ -100,6 +100,9 @@ type decoder struct {
 	dcOnly bool
 	// dcBlock is the block a DC-only decode reads one block into.
 	dcBlock [64]int16
+	// rows, when not nil, has coeffs hold one row of MCUs at a time and
+	// receives each as the scan completes it: see [RowDecoder].
+	rows func(my int) error
 }
 
 // Decode decodes a JPEG, baseline or progressive Huffman-coded (ITU-T T.81),
@@ -244,7 +247,8 @@ func (d *decoder) decodeSegments(ctx context.Context) error {
 		case m == 0xDA:
 			var next int
 			next, err = d.scan(ctx, body, p+2+length)
-			if err != nil {
+			if err != nil || d.rows != nil {
+				// Decoded by rows, the one scan is the image.
 				return err
 			}
 			p = next
@@ -299,7 +303,7 @@ func (d *decoder) frame(b []byte, progressive bool) error {
 	if d.width == 0 || d.height == 0 {
 		return fmt.Errorf("%w: %dx%d image", ErrMalformed, d.width, d.height)
 	}
-	if !d.dcOnly && int64(d.width)*int64(d.height) > d.maxSamples/int64(n) {
+	if !d.dcOnly && d.rows == nil && int64(d.width)*int64(d.height) > d.maxSamples/int64(n) {
 		return fmt.Errorf("%w: %dx%d image of %d components", ErrLimit, d.width, d.height, n)
 	}
 	d.hmax, d.vmax = 1, 1
@@ -320,6 +324,9 @@ func (d *decoder) frame(b []byte, progressive bool) error {
 	}
 	if d.dcOnly {
 		return d.dcFrame()
+	}
+	if d.rows != nil {
+		return d.rowFrame()
 	}
 	for _, c := range d.comps {
 		if !d.checkOnly {
@@ -417,6 +424,9 @@ func (d *decoder) scanHeader(b []byte) (scanParams, error) {
 		return scanParams{}, fmt.Errorf("%w: scan header", ErrMalformed)
 	}
 	ns := int(b[0])
+	if d.rows != nil && ns != len(d.comps) {
+		return scanParams{}, fmt.Errorf("%w: a scan codes %d of %d components", ErrRowOrder, ns, len(d.comps))
+	}
 	var sc []scanComp
 	used := make([]bool, len(d.comps))
 	for i := range ns {
@@ -476,6 +486,9 @@ func (d *decoder) scan(ctx context.Context, b []byte, dataStart int) (int, error
 		if d.dcOnly {
 			return d.dcOnlyBlock(r, s, bx, by, ah, al)
 		}
+		if d.rows != nil {
+			by %= s.c.v
+		}
 		coef := s.c.coeffs[(by*s.c.bw+bx)*64 : (by*s.c.bw+bx+1)*64] // fits int: by < c.bh, bx < c.bw: index < bw*bh*64 = len(c.coeffs)
 		switch {
 		case !d.progressive:
@@ -499,6 +512,12 @@ func (d *decoder) scan(ctx context.Context, b []byte, dataStart int) (int, error
 		perRow = ceilDiv(c.width, 8)
 		units = perRow * ceilDiv(c.height, 8) // fits int: component size <= 65535 a side: <= 8192 x 8192 blocks
 	}
+	// The rows of units one row of MCUs takes: a scan of one component codes
+	// its blocks, c.v rows of them a row of MCUs.
+	rowUnits, done := 1, 0
+	if ns == 1 {
+		rowUnits = sc[0].c.v
+	}
 	for u := 0; u < units; u++ {
 		if d.restartInterval > 0 && u > 0 && u%d.restartInterval == 0 {
 			r.restart()
@@ -514,6 +533,12 @@ func (d *decoder) scan(ctx context.Context, b []byte, dataStart int) (int, error
 			}
 		}
 		ux, uy := u%perRow, u/perRow
+		if d.rows != nil && ux == 0 && uy > 0 && uy%rowUnits == 0 {
+			if err := d.rows(uy/rowUnits - 1); err != nil {
+				return 0, err
+			}
+			done = uy / rowUnits
+		}
 		var err error
 		if ns == 1 {
 			err = block(sc[0], ux, uy)
@@ -534,6 +559,13 @@ func (d *decoder) scan(ctx context.Context, b []byte, dataStart int) (int, error
 		// scans gave them.
 		if err != nil || r.exhausted() {
 			break
+		}
+	}
+	if d.rows != nil {
+		for my := done; my < d.mcusY; my++ {
+			if err := d.rows(my); err != nil {
+				return 0, err
+			}
 		}
 	}
 	return r.nextMarker(), nil //nolint:nilerr // Damaged scan data ends the scan, keeping the blocks decoded (see above).
@@ -741,26 +773,46 @@ func idct(coef []int16, q *[64]int32, out *[64]byte) {
 // pixels reconstructs the samples of every component and assembles the
 // output rows.
 func (d *decoder) pixels(colorTransform int) []byte {
-	planes := make([][]byte, len(d.comps))
-	var block [64]byte
-	for ci, c := range d.comps {
-		plane := make([]byte, c.bw*8*c.bh*8) // fits int: c.bw*c.bh*64, which frame formed with intconv.Mul
-		stride := c.bw * 8
-		for by := range c.bh {
-			for bx := range c.bw {
-				idct(c.coeffs[(by*c.bw+bx)*64:(by*c.bw+bx+1)*64], &d.quant[c.tq], &block)
-				for y := range 8 {
-					copy(plane[(by*8+y)*stride+bx*8:], block[y*8:y*8+8])
-				}
-			}
-		}
-		planes[ci] = plane
-	}
 	n := len(d.comps)
 	transform := d.transform(colorTransform)
 	out := make([]byte, d.width*d.height*n) // fits int: w*h <= maxSamples/n, checked in frame; maxSamples = 4*MaxImagePixels <= MaxInt
+	planes := d.rowPlanes()
+	band := 8 * d.vmax * d.width * n // fits int: at most 32 x 65535 x 4
+	for my := range d.mcusY {
+		d.mcuRow(my, my, planes, transform, out[my*band:min((my+1)*band, len(out))]) // fits int: my*band < len(out)
+	}
+	return out
+}
+
+// rowPlanes allocates a plane for each component of one row of MCUs.
+func (d *decoder) rowPlanes() [][]byte {
+	planes := make([][]byte, len(d.comps))
+	for ci, c := range d.comps {
+		planes[ci] = make([]byte, c.bw*8*c.v*8) // fits int: at most 65535 x 4 samples a row, padded, by 32 rows
+	}
+	return planes
+}
+
+// mcuRow reconstructs row my of the frame's MCUs, whose blocks are row at of
+// those the components' coeffs hold, into planes, and assembles its rows of
+// pixels, those the image has, into out.
+func (d *decoder) mcuRow(my, at int, planes [][]byte, transform bool, out []byte) {
+	var block [64]byte
+	for ci, c := range d.comps {
+		stride := c.bw * 8
+		for by := range c.v {
+			for bx := range c.bw {
+				i := ((at*c.v+by)*c.bw + bx) * 64 // fits int: below len(c.coeffs)
+				idct(c.coeffs[i:i+64], &d.quant[c.tq], &block)
+				for y := range 8 {
+					copy(planes[ci][(by*8+y)*stride+bx*8:], block[y*8:y*8+8])
+				}
+			}
+		}
+	}
+	n := len(d.comps)
 	sample := make([]byte, n)
-	for y := range d.height {
+	for y := range min(8*d.vmax, d.height-my*8*d.vmax) {
 		for x := range d.width {
 			for ci, c := range d.comps {
 				// The sample that covers the pixel, as a replicating
@@ -771,7 +823,6 @@ func (d *decoder) pixels(colorTransform int) []byte {
 			putPixel(out[(y*d.width+x)*n:], sample, transform)
 		}
 	}
-	return out
 }
 
 // putPixel writes the n samples of one pixel, its components' samples

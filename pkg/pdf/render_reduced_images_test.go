@@ -4,9 +4,12 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"image"
+	"image/color"
 	"math"
 	"testing"
 
+	"github.com/gotenberg/litho/internal/imagetest"
 	"github.com/gotenberg/litho/pkg/models"
 )
 
@@ -82,5 +85,75 @@ func TestRenderPage_DrawsAnImagePastTheImageBudgetReduced(t *testing.T) {
 	}
 	if worst > 1 {
 		t.Errorf("a box of the reduced image is %.2f levels from the whole one", worst)
+	}
+}
+
+// TestRenderPage_DrawsAJPEGPastTheImageBudgetReduced renders a
+// JPEG past a lowered MaxImagePixels. A baseline one is read by rows and looks
+// as it does under the default limits, counted in ReducedImages. A
+// progressive one, which codes no row whole, is left out and counted in
+// Skipped.
+func TestRenderPage_DrawsAJPEGPastTheImageBudgetReduced(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	const side = 800
+	img := image.NewRGBA(image.Rect(0, 0, side, side))
+	for y := range side {
+		for x := range side {
+			img.SetRGBA(x, y, color.RGBA{R: uint8(x / 4), G: uint8(200 - y/5), B: uint8(40 + (x+y)/10), A: 255})
+		}
+	}
+	for _, tc := range []struct {
+		name       string
+		components int
+		space      string
+		points     int
+		prog       bool
+		reduced    int
+	}{
+		{"RGB", 3, "/DeviceRGB", 48, false, 1},
+		{"grey", 1, "/DeviceGray", 48, false, 1},
+		{"CMYK stored inverted", 4, "/DeviceCMYK /Decode [1 0 1 0 1 0 1 0]", 48, false, 1},
+		{"a pixel for a device pixel", 3, "/DeviceRGB", 384, false, 1},
+		{"progressive", 3, "/DeviceRGB", 48, true, 0},
+		{"another component count", 1, "/DeviceRGB", 48, false, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			data := limitsPDF(
+				"<< /Type /Catalog /Pages 2 0 R >>",
+				"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+				"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 400] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>",
+				streamObj(fmt.Sprintf("/Type /XObject /Subtype /Image /Width %d /Height %d /BitsPerComponent 8 /Filter /DCTDecode /ColorSpace %s", side, side, tc.space),
+					imagetest.JPEG(img, imagetest.JPEGOptions{Components: tc.components, Progressive: tc.prog})),
+				streamObj("", fmt.Appendf(nil, "q %d 0 0 %d 0 0 cm /Im0 Do Q", tc.points, tc.points)),
+			)
+			whole, _, err := openLimited(t, data, models.Limits{}).RenderPageReport(ctx, 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, rep, err := openLimited(t, data, models.Limits{MaxImagePixels: side * side / 4}).RenderPageReport(ctx, 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := (models.RenderReport{ReducedImages: tc.reduced, Skipped: 1 - tc.reduced}); rep != want {
+				t.Fatalf("report %+v, want %+v", rep, want)
+			}
+			if tc.reduced == 0 {
+				return
+			}
+			b := whole.Bounds()
+			for y := b.Min.Y; y < b.Max.Y; y++ {
+				for x := b.Min.X; x < b.Max.X; x++ {
+					r1, g1, b1, _ := whole.At(x, y).RGBA()
+					r2, g2, b2, _ := got.At(x, y).RGBA()
+					for _, d := range []int{int(r1>>8) - int(r2>>8), int(g1>>8) - int(g2>>8), int(b1>>8) - int(b2>>8)} {
+						if d < -4 || d > 4 {
+							t.Fatalf("pixel %d,%d is %d levels from the whole image's", x, y, d)
+						}
+					}
+				}
+			}
+		})
 	}
 }

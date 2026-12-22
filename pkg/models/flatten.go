@@ -76,9 +76,9 @@ type FlattenedPage struct {
 	// [RenderReport.ReducedImages]. SkippedImages counts the images the
 	// composites left out, as a viewer leaves them out: an image that does
 	// not decode or whose mask does not, and one past the budget the reading
-	// cannot reduce, a JPEG or JPEG 2000 one, or one with a colour key mask
-	// or a matted soft mask. Both count over the drawing of the whole page
-	// the composites are cut from.
+	// cannot reduce, a JPEG 2000 or progressive JPEG one, or one with a
+	// colour key mask or a matted soft mask. Both count over the drawing of
+	// the whole page the composites are cut from.
 	ReducedImages int `json:"reducedImages"`
 	SkippedImages int `json:"skippedImages"`
 }

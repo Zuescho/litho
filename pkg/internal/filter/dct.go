@@ -44,6 +44,12 @@ func dctStatedHeight(dict ast.PdfDict) int {
 	return pdfIntOr(dict["Height"], 0)
 }
 
+// dctColorTransform returns the /ColorTransform of parms (ISO 32000-1, Table
+// 13), or -1 when it states none.
+func dctColorTransform(parms ast.PdfDict) int {
+	return pdfIntOr(parms["ColorTransform"], -1)
+}
+
 // decodeDCT implements the DCTDecode filter (ISO 32000-1, 7.4.8).
 // It decodes JPEG data and returns raw pixel bytes:
 //   - Gray:        1 byte per pixel
@@ -176,11 +182,7 @@ func decodeDCTFrame(ctx context.Context, data []byte, parms, dict ast.PdfDict, m
 // asked. A frame past maxSamples once cut to the height dict states fails
 // with [ErrImageTooLarge].
 func decodeDCTLenient(ctx context.Context, data []byte, parms, dict ast.PdfDict, maxSamples int64, jpegErr error) (codecFrame, error) {
-	colorTransform := -1
-	if v, ok := parms["ColorTransform"].(ast.PdfInt); ok {
-		colorTransform = intconv.Clamp(v)
-	}
-	out, comps, width, height, err := dct.Decode(ctx, data, colorTransform, dctStatedHeight(dict), maxSamples)
+	out, comps, width, height, err := dct.Decode(ctx, data, dctColorTransform(parms), dctStatedHeight(dict), maxSamples)
 	if err == nil {
 		return codecFrame{out, width, height, comps}, nil
 	}

@@ -116,7 +116,7 @@ type Limits struct {
 	// size it is drawn at, still decodes.
 	// [github.com/gotenberg/litho/pkg/pdf.Reader.RenderPage] reads an image
 	// past it reduced to about the resolution the page draws it at, but for
-	// a JPEG or JPEG 2000 one, and
+	// a JPEG 2000 or progressive JPEG one, and
 	// [github.com/gotenberg/litho/pkg/pdf.Reader.RenderPageReport] counts it
 	// in [RenderReport.ReducedImages].
 	// [github.com/gotenberg/litho/pkg/pdf.WithMaxImageDPI] downsamples an

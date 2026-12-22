@@ -18,6 +18,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/core/xref"
 	"github.com/gotenberg/litho/pkg/internal/crypto"
 	"github.com/gotenberg/litho/pkg/internal/filter"
+	"github.com/gotenberg/litho/pkg/internal/filter/dct"
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/panicerr"
 	"github.com/gotenberg/litho/pkg/models"
@@ -540,6 +541,13 @@ func (d *Document) DecodeStreamUpTo(ctx context.Context, stream ast.PdfStream, s
 	stream = d.resolveStreamFilterKeys(ctx, stream)
 	data, found, err := d.Filters.DecodeStreamUpTo(ctx, stream, stop)
 	return data, found, panicerr.Log(d.Logger, err)
+}
+
+// DCTRows returns a decoder that reads the image of a stream whose last
+// filter is DCTDecode a row at a time, with the contract of
+// [filter.Decoder.DCTRows].
+func (d *Document) DCTRows(ctx context.Context, stream ast.PdfStream) (*dct.RowDecoder, error) {
+	return d.Filters.DCTRows(ctx, d.resolveStreamFilterKeys(ctx, stream))
 }
 
 // NewStreamReader returns a lazy [io.ReadCloser] using the document's filter

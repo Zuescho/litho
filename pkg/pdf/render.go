@@ -271,8 +271,8 @@ func WithRenderRedactionReading() RenderOption {
 // cannot be read, rather than painted showing what the mask hides. A mask past
 // [models.Limits.MaxImagePixels] is read at the resolution the page draws it
 // at, and so is an image past it, each pixel the mean of the samples it
-// stands for, read a row at a time; a JPEG or JPEG 2000 image past it, or
-// one with a colour key mask or a matted soft mask, is left out. A soft mask of the graphics state whose group would pass
+// stands for, read a row at a time; a JPEG 2000 or progressive JPEG image
+// past it, or one with a colour key mask or a matted soft mask, is left out. A soft mask of the graphics state whose group would pass
 // [models.Limits.MaxRenderPixels] is drawn at a coarser resolution, and hides
 // what it masks when even that does not fit. A transparency group past it
 // paints its content through the group's alpha and soft mask, without the

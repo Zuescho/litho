@@ -12,6 +12,7 @@ import (
 	"github.com/andybalholm/brotli"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
+	"github.com/gotenberg/litho/pkg/internal/filter/dct"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/models"
@@ -288,6 +289,35 @@ func (d *Decoder) DecodeStreamUpTo(ctx context.Context, stream ast.PdfStream, st
 		data = decoded
 	}
 	return data, false, nil
+}
+
+// DCTRows returns a decoder that reads the image of a stream whose last
+// filter is DCTDecode a row at a time, its lines bounded by the /Height the
+// stream's dictionary states, for a caller that cannot hold the image. It
+// fails with [dct.ErrRowOrder] when the coding does not hold the rows in
+// order, and with [ErrUnsupportedFilter] when it is one litho lacks and when a
+// plugin claims the filter, whose reading of the data is not litho's.
+func (d *Decoder) DCTRows(ctx context.Context, stream ast.PdfStream) (*dct.RowDecoder, error) {
+	filters, err := streamFilterNames(stream.Dict)
+	if err != nil {
+		return nil, err
+	}
+	last := len(filters) - 1
+	if last < 0 || filters[last] != "DCTDecode" || d.Handles(filters[last]) {
+		return nil, fmt.Errorf("%w: no built-in DCTDecode ends the chain", ErrUnsupportedFilter)
+	}
+	data, _, err := d.DecodeStreamUpTo(ctx, stream, filters[last])
+	if err != nil {
+		return nil, err
+	}
+	rows, err := dct.NewRowDecoder(ctx, data, dctColorTransform(extractDecodeParms(stream.Dict, len(filters))[last]), dctStatedHeight(stream.Dict))
+	switch {
+	case errors.Is(err, dct.ErrUnsupported):
+		return nil, fmt.Errorf("%w: DCTDecode: %w", ErrUnsupportedFilter, err)
+	case err != nil:
+		return nil, fmt.Errorf("dct decode: %w", err)
+	}
+	return rows, nil
 }
 
 // NewStreamReader returns an io.ReadCloser that lazily decodes a PDF stream
