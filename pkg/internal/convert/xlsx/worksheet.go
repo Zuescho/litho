@@ -458,7 +458,7 @@ func (w *sheetReader) sheetData(data *ooxml.Element) error {
 			if r.cells > sheet.MaxCells {
 				return fmt.Errorf("%w: more than %d cells", limits.ErrInputTooLarge, sheet.MaxCells)
 			}
-			if err := limits.BudgetFrom(r.ctx).ChargeUnits(1, sheet.CellCost, "cells"); err != nil {
+			if err := sheet.ChargeCells(limits.BudgetFrom(r.ctx), 1); err != nil {
 				return err
 			}
 			row.Cells = append(row.Cells, cell)
@@ -469,7 +469,7 @@ func (w *sheetReader) sheetData(data *ooxml.Element) error {
 			}
 			// A sheet whose rows are hidden by default shows the rows it
 			// lists, empty ones too: they are kept, and charged as cells.
-			if err := limits.BudgetFrom(r.ctx).ChargeUnits(1, sheet.CellCost, "cells"); err != nil {
+			if err := sheet.ChargeCells(limits.BudgetFrom(r.ctx), 1); err != nil {
 				return err
 			}
 		}

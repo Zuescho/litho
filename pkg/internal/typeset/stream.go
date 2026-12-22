@@ -28,8 +28,8 @@ type PageSink interface {
 	// the pages to come included, holds at least n elements, and reports
 	// whether the document is still tagged. Once it is not, the sink reads
 	// no element, and the converter keeps none and hands over no tree: a
-	// tree past [MaxStructElems] costs the document its tags, not its
-	// pages. Calling it is optional: the sink counts the tree at the end
+	// tree past [MaxStructElems] or the memory budget costs the document its
+	// tags, not its pages. Calling it is optional: the sink counts the tree at the end
 	// too, but a converter that calls it early spares the elements' memory.
 	// It is called between two pages, after Expect when the converter calls
 	// that.
@@ -70,9 +70,11 @@ type PageSink interface {
 //
 // # Untagged files
 //
-// A document whose structure tree passes [MaxStructElems] is written
-// without its tags: the same pages, links and outline, and a warning
-// [Stream.Close] puts first among the end's. Under a budget whose limits
+// A document whose structure tree passes [MaxStructElems], or whose
+// converter charged it to a budget that does not hold it
+// ([limits.Budget.ChargeTags]), is written without its tags: the same
+// pages, links and outline, and a warning [Stream.Close] puts first among
+// the end's. Under a budget whose limits
 // are strict ([limits.Budget.Strict]) it is refused instead.
 //
 // # Errors
@@ -94,9 +96,8 @@ type Stream struct {
 	checked bool
 	v       validator
 	// maxElems is the most elements of a structure tree the file is
-	// tagged with; untagged is set once the tree passed it.
+	// tagged with.
 	maxElems int
-	untagged bool
 	// received counts the pages handed over.
 	received int
 	// expected is the page count [Stream.Expect] announced, -1 for none.
@@ -344,8 +345,8 @@ func (s *Stream) write(ctx context.Context, n int, p *Page, links []Link) error 
 	if err := s.w.spill(ctx); err != nil {
 		return err
 	}
-	if len(s.v.order) > s.maxElems {
-		// The elements the pages written name all stay in the tree.
+	// The elements the pages written name all stay in the tree.
+	if s.w.st != nil && (len(s.v.order) > s.maxElems || s.w.mem.TagsRefused()) {
 		return s.untag(ctx)
 	}
 	return nil
@@ -406,7 +407,7 @@ func (s *Stream) Close(ctx context.Context, tail *Document, dst io.Writer) error
 	if tail == nil || len(tail.Pages) > 0 {
 		return s.fail(fmt.Errorf("%w: the end of a document carries no page", ErrInvalidPage))
 	}
-	if !s.untagged && (tail.Structure != nil) != (s.w.st != nil) {
+	if !s.w.untagged && (tail.Structure != nil) != (s.w.st != nil) {
 		return s.fail(fmt.Errorf("%w: a structure tree that a tagged stream lacks, or an untagged one gets", ErrDetachedElement))
 	}
 	if s.expected >= 0 && s.received != s.expected {
@@ -424,9 +425,6 @@ func (s *Stream) Close(ctx context.Context, tail *Document, dst io.Writer) error
 	dest, err := s.end(ctx, tail)
 	if err != nil {
 		return s.fail(err)
-	}
-	if s.untagged {
-		s.dropTree(tail)
 	}
 	// The end has checked what the pages named: the file is written
 	// without it.
@@ -447,10 +445,9 @@ func (s *Stream) closeWhole(ctx context.Context, tail *Document, dst io.Writer) 
 	}
 	SelectPages(&doc, pages)
 	tail.Warnings, tail.Structure, tail.Outline = doc.Warnings, doc.Structure, doc.Outline
-	err = doc.validate(ctx, s.w.version, s.maxElems, false)
+	err = doc.validate(ctx, s.w.version, s.maxElems, s.w.untagged)
 	if tooManyElems(err) {
 		if err = s.untag(ctx); err == nil {
-			s.dropTree(tail)
 			err = doc.validate(ctx, s.w.version, s.maxElems, true)
 		}
 	}
@@ -483,7 +480,7 @@ func (s *Stream) end(ctx context.Context, tail *Document) (func(Dest) Dest, erro
 	dest := func(d Dest) Dest { return d }
 	if sel != nil {
 		var kept map[*StructElem]bool
-		if sel.dropped && tail.Structure != nil && !s.untagged {
+		if sel.dropped && tail.Structure != nil && !s.w.untagged {
 			// s.v recorded the elements of every fragment and kept link of
 			// the pages written: what [PruneStructure] counts as used.
 			PruneTree(tail.Structure, s.v.parents)
@@ -523,7 +520,7 @@ func (s *Stream) end(ctx context.Context, tail *Document) (func(Dest) Dest, erro
 		return dest, nil
 	}
 	var elems map[*StructElem]bool
-	if !s.untagged {
+	if !s.w.untagged {
 		var err error
 		elems, err = structElems(ctx, tail.Structure, s.maxElems)
 		if tooManyElems(err) {
@@ -557,6 +554,9 @@ func (s *Stream) end(ctx context.Context, tail *Document) (func(Dest) Dest, erro
 // writeFile finishes the file from tail and writes it to dst.
 func (s *Stream) writeFile(ctx context.Context, tail *Document, dst io.Writer, dest func(Dest) Dest) error {
 	w := s.w
+	if w.untagged {
+		tail.Structure = nil
+	}
 	trailer, err := w.finish(ctx, tail, s.producer, dest)
 	if err != nil {
 		return err
@@ -581,6 +581,9 @@ func (s *Stream) writeFile(ctx context.Context, tail *Document, dst io.Writer, d
 	w.made = nil
 	if w.st != nil {
 		w.st.release()
+	}
+	if w.untagged {
+		s.dropTree(tail)
 	}
 	return nil
 }

@@ -953,7 +953,7 @@ func (r *reader) row(ts *tableState, el *odf.Element, hidden, header bool) {
 		if i > 0 {
 			row.Cells = append([]sheet.Cell(nil), cells...)
 		}
-		if err := limits.BudgetFrom(r.ctx).ChargeUnits(int64(len(cells)), sheet.CellCost, "cells"); err != nil {
+		if err := sheet.ChargeCells(limits.BudgetFrom(r.ctx), len(cells)); err != nil {
 			r.stop(err)
 			break
 		}

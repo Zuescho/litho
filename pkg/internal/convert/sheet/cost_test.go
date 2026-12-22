@@ -64,9 +64,10 @@ type untagSink struct {
 	err          error
 }
 
-func (s *untagSink) Elements(_ context.Context, n int64) (bool, error) {
+func (s *untagSink) Elements(ctx context.Context, n int64) (bool, error) {
 	if s.count == 0 && n > s.limit {
 		s.count, s.at = n, s.pages
+		limits.BudgetFrom(ctx).ReleaseTags()
 	}
 	if s.count > 0 {
 		return false, s.err
@@ -116,7 +117,7 @@ func TestConvert_KeepsNoElementPastTheCap(t *testing.T) {
 			ctx, mem, done := limits.WithBudget(context.Background(), models.Limits{})
 			defer done()
 			// What the reader charges the cells' elements.
-			if err := mem.ChargeUnits(rows*cols, structElemCost, "cells"); err != nil {
+			if err := mem.ChargeTags(rows*cols, structElemCost); err != nil {
 				t.Fatal(err)
 			}
 			sink := &untagSink{limit: 1000}

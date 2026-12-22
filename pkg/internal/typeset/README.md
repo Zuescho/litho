@@ -139,8 +139,9 @@ resolves when the converter announces its page count (`PageSink.Expect`),
 holding only the pages that come before their turn; without the count, it
 holds every page until the end.
 
-A document whose structure tree passes `MaxStructElems` is written without
-tags: the stream takes the marked content back out of the pages already
+A document whose structure tree passes `MaxStructElems`, or whose converter
+charged it to a budget that does not hold it (`Budget.ChargeTags`), is
+written without tags: the stream takes the marked content back out of the pages already
 written and writes none from then on, with a warning, or refuses the
 document under strict limits. A converter that calls `PageSink.Elements` as
 its tree grows learns it early and stops keeping elements.

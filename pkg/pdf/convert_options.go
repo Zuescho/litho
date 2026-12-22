@@ -511,8 +511,9 @@ func WithConvertLimits(l models.Limits) ConvertOption {
 // [models.Limits.MaxConvertMemoryBytes], is drawn reduced, and a picture
 // past the pixel cap that cannot be read reduced is left out, each with a
 // warning of code [models.WarningLimitReached]; and a document that needs
-// more than 1,000,000 structure elements is written without tags, with the
-// same warning (see [Conversion]).
+// more than 1,000,000 structure elements, or a spreadsheet whose structure
+// elements do not fit MaxConvertMemoryBytes, is written without tags, with
+// the same warning (see [Conversion]).
 //
 // Under it, a picture past MaxImagePixels fails the conversion with an
 // error wrapping [ErrConvertInputTooLarge] that names the picture's size and
@@ -520,7 +521,8 @@ func WithConvertLimits(l models.Limits) ConvertOption {
 // MaxConvertMemoryBytes is decoded whole, so the budget refuses it with
 // [ErrConvertMemoryBudget]. A document past the structure elements fails
 // with an error wrapping [ErrConvertInputTooLarge], a spreadsheet mostly
-// before it is laid out. Nothing is written. A source within the limits
+// before it is laid out, and a spreadsheet whose structure elements do not
+// fit the budget with [ErrConvertMemoryBudget]. Nothing is written. A source within the limits
 // converts to the same bytes with or without it.
 //
 // The fixed anti-abuse caps that also warn limit-reached, such as the

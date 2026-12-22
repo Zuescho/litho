@@ -266,15 +266,18 @@ type Limits struct {
 	// only the pages it writes later than they come; HTML about 120 bytes a
 	// source byte in paragraphs of one line and 75 in paragraphs of several,
 	// some 250 KiB a full page; a DOCX some 220 KiB a full page and a few
-	// KiB a page of one line; a sheet about 0.85 to 1.5 KiB a cell; a picture 4
+	// KiB a page of one line; a sheet about 0.85 to 1.5 KiB a
+	// cell, half a KiB or more of it for its tags; a picture 4
 	// bytes a pixel (8 for 16 bits a channel) while it is decoded, then its
 	// compressed samples, and a JPEG written as it is its file. So the
 	// default holds a text source at the default MaxConvertInputBytes, and
 	// refuses an HTML source of more than about 8 MiB of paragraphs of one
-	// line, or 14 MiB of paragraphs of several, and a workbook of more
-	// than about 700,000 cells read from ODS or 800,000 from XLSX; it holds
-	// a CSV file of a million short numbers, which passes the million
-	// structure elements a file is tagged with and is written without tags.
+	// line, or 14 MiB of paragraphs of several. It holds a workbook with
+	// its tags up to about 700,000 cells read from ODS or 810,000 from XLSX,
+	// and without them up to the million cells a workbook may have: a
+	// spreadsheet whose tags do not fit is written without them, with a
+	// [WarningLimitReached], unless
+	// [github.com/gotenberg/litho/pkg/pdf.WithStrictLimits] is given.
 	// [github.com/gotenberg/litho/pkg/pdf.WithConvertLogger] logs the peak
 	// of the account of each conversion at Debug, which measures a caller's
 	// own documents. The Go heap a

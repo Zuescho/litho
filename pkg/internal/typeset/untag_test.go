@@ -184,3 +184,66 @@ func TestStream_UntaggingGivesBackItsCharge(t *testing.T) {
 		}
 	}
 }
+
+// TestStream_UntagsWhenTheEndPassesTheBudget locks the tags the budget
+// takes back for the fonts, once every page is written with them: the file
+// is the one untagged from its first page.
+func TestStream_UntagsWhenTheEndPassesTheBudget(t *testing.T) {
+	const tags = 1 << 20
+	for _, v := range []typeset.Version{typeset.Version14, typeset.Version17, typeset.Version20} {
+		write := func(atEnd bool) []byte {
+			t.Helper()
+			ctx, mem, done := limits.WithBudget(context.Background(), models.Limits{MaxConvertMemoryBytes: 8 << 20})
+			defer done()
+			if err := mem.ChargeTags(1, tags); err != nil {
+				t.Fatal(err)
+			}
+			doc := untagDoc(t, 5)
+			// The end gives back what the comments cost before it charges the
+			// fonts: one comment costs less than they do.
+			for _, pg := range doc.Pages[1:] {
+				pg.Comments = nil
+			}
+			s, err := typeset.NewStream(ctx, typeset.Options{Version: v, Spool: -1}, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer s.Abort()
+			// room leaves the account no more than n bytes.
+			room := func(n int64) {
+				t.Helper()
+				if err := mem.Charge(8<<20-mem.Held()-n, "the rest"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if !atEnd {
+				room(1)
+			}
+			for _, pg := range doc.Pages {
+				if err := s.Page(ctx, pg); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if mem.TagsRefused() == atEnd {
+				t.Fatalf("tags refused %v once the pages are written", !atEnd)
+			}
+			if atEnd {
+				room(1)
+			}
+			tail := *doc
+			tail.Pages = nil
+			var out bytes.Buffer
+			if err := s.Close(ctx, &tail, &out); err != nil {
+				t.Fatal(err)
+			}
+			if !mem.TagsRefused() || !strings.Contains(tail.Warnings[0].Message, "memory budget of 8388608 bytes; the PDF is written without tags") {
+				t.Errorf("tags refused %v, warnings %+v", mem.TagsRefused(), tail.Warnings)
+			}
+			return fileIdent.ReplaceAll(out.Bytes(), nil)
+		}
+		want, got := write(false), write(true)
+		if !bytes.Equal(got, want) || bytes.Contains(got, []byte("/StructParent")) {
+			t.Errorf("%s: %d bytes, not the %d of the file untagged from its first page", v, len(got), len(want))
+		}
+	}
+}

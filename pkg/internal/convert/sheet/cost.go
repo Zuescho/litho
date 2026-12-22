@@ -17,15 +17,16 @@ import (
 // Every reader (CSV, SpreadsheetML, OpenDocument) applies it.
 const MaxCells = 1_000_000
 
-// CellCost is what one cell costs the conversion's memory budget, charged
-// when it is read: the cell of the model and its plan entries
-// ([cellModelCost]), and the one structure element the pages build for it
-// ([structElemCost]), which lives until the document is written. Its
-// glyph runs and fragments are charged apart, when they are laid out, and
-// the structure elements past one a cell when the pages build them
-// ([elemAccount]). Charging a cell's element when it is read lets a
-// workbook the budget cannot write fail while it is read, before any page
-// is planned.
+// ChargeCells charges mem for n cells as they are read: the cells of the
+// model and their plan entries ([cellModelCost]), and the one structure
+// element the pages build for each ([structElemCost]), which lives until
+// the document is written. Their glyph runs and fragments are charged
+// apart, when they are laid out, and the structure elements past one a cell
+// when the pages build them ([elemAccount]).
+//
+// The elements are charged by themselves ([limits.Budget.ChargeTags]): a
+// workbook the budget holds without them alone goes on without tags from
+// the cell that passes it, before any page is planned.
 //
 // # Corpus evidence
 //
@@ -36,7 +37,19 @@ const MaxCells = 1_000_000
 //     the file is written, 0.61, 0.60 and 0.60 times it.
 //   - probe, csv: 1,000,000 cells hold 591 MiB once their pages are laid
 //     out, against an account of 796 MiB.
-const CellCost = cellModelCost + structElemCost
+//   - probe, xlsx, ods: without tags, 950,000 numbers read from XLSX hold at
+//     most 232 MiB of live heap while their pages are written, against an
+//     account of 240 MiB, and 1,000,000 read from ODS 243 MiB against 246.
+//   - probe, csv: without tags, 1,000,000 fields, half of them distinct
+//     texts of 20 characters, hold 277 MiB of live heap, the 12 MiB source
+//     included, against an account of 244 MiB; the process peaks at 584 MiB
+//     under a budget of 300 MiB.
+func ChargeCells(mem *limits.Budget, n int) error {
+	if err := mem.ChargeUnits(int64(n), cellModelCost, "cells"); err != nil {
+		return err
+	}
+	return mem.ChargeTags(int64(n), structElemCost)
+}
 
 // cellModelCost is what the model holds of one cell once the workbook is
 // read and its pages planned: the Cell, its share of its row, its strings
@@ -71,7 +84,7 @@ const structElemCost = 512
 // elemAccount follows the structure tree of a workbook: whether the
 // document still carries one, and what it costs. It charges the structure
 // elements the pages build past the one a cell's charge stands for
-// ([CellCost]): a row cut across pages has a TR on each, a run of empty
+// ([ChargeCells]): a row cut across pages has a TR on each, a run of empty
 // cells a spanning TD, and text overflowing into the pages to its right a
 // TR and a TD on every one of them, so a sheet of few cells may build many
 // elements. Each is charged [structElemCost] as its page is built, and held
@@ -100,19 +113,16 @@ func newElemAccount(mem *limits.Budget, doc *Document, sink typeset.PageSink) *e
 }
 
 // expect tells the sink that the document holds at least n elements. When
-// it writes the document without tags for it, the charge of the elements,
-// built and to come, is given back: a page's leave memory with it.
+// it writes the document without tags, for that count or because the budget
+// does not hold them, it has given their charge back, and no page keeps its
+// elements from then on.
 func (a *elemAccount) expect(ctx context.Context, n int64) error {
 	if a.sink == nil || a.untagged {
 		return nil
 	}
 	tagged, err := a.sink.Elements(ctx, n)
-	if err != nil || tagged {
-		return err
-	}
-	a.untagged = true
-	a.mem.Release(max(a.built, a.credit) * structElemCost)
-	return nil
+	a.untagged = err == nil && !tagged
+	return err
 }
 
 // add counts the elements of the trees kids, a page's, and charges those
@@ -124,7 +134,7 @@ func (a *elemAccount) add(ctx context.Context, kids []*typeset.StructElem) error
 	}
 	charged := max(a.built-a.credit, 0)
 	a.built += typeset.CountElems(kids...)
-	if err := a.mem.ChargeUnits(max(a.built-a.credit, 0)-charged, structElemCost, "structure elements"); err != nil {
+	if err := a.mem.ChargeTags(max(a.built-a.credit, 0)-charged, structElemCost); err != nil {
 		return err
 	}
 	// The Document element stands over the pages'.

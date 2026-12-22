@@ -195,3 +195,61 @@ func TestTrace_KeepsTheAccountAtItsPeak(t *testing.T) {
 		t.Errorf("peak %d, %+v; want 500 of 300 cells and 200 XML trees", peak, held)
 	}
 }
+
+// TestBudget_TakesTheTagsBeforeItRefuses locks what a charge past the limit
+// does with the tags charged: it takes them all back, whatever it charges,
+// and is refused when it does not fit without them, or under strict limits.
+func TestBudget_TakesTheTagsBeforeItRefuses(t *testing.T) {
+	budget := func(t *testing.T) *limits.Budget {
+		t.Helper()
+		_, b, done := limits.WithBudget(context.Background(), models.Limits{MaxConvertMemoryBytes: 1000})
+		t.Cleanup(done)
+		if err := b.Charge(300, "cells"); err != nil {
+			t.Fatal(err)
+		}
+		if err := b.ChargeTags(2, 300); err != nil {
+			t.Fatal(err)
+		}
+		if b.Held() != 900 || b.TagsRefused() {
+			t.Fatalf("%d bytes held, tags refused %v, want 900 and the tags kept", b.Held(), b.TagsRefused())
+		}
+		return b
+	}
+	t.Run("by the tags", func(t *testing.T) {
+		b := budget(t)
+		if err := b.ChargeTags(1, 101); err != nil || !b.TagsRefused() || b.Held() != 300 {
+			t.Fatalf("%v, refused %v, %d bytes held, want the 300 of the cells", err, b.TagsRefused(), b.Held())
+		}
+		if err := b.ChargeTags(1<<40, 1<<40); err != nil || b.Held() != 300 {
+			t.Errorf("a later tag: %v, %d bytes held, want none for it", err, b.Held())
+		}
+		if err := b.Charge(701, "cells"); !errors.Is(err, limits.ErrMemoryBudget) {
+			t.Errorf("err = %v, want ErrMemoryBudget", err)
+		}
+	})
+	t.Run("by another charge", func(t *testing.T) {
+		b := budget(t)
+		if err := b.Charge(700, "glyph runs"); err != nil || !b.TagsRefused() || b.Held() != 1000 {
+			t.Errorf("%v, refused %v, %d bytes held, want 1000 without the tags", err, b.TagsRefused(), b.Held())
+		}
+	})
+	t.Run("by a charge that never fits", func(t *testing.T) {
+		if err := budget(t).Charge(701, "glyph runs"); !errors.Is(err, limits.ErrMemoryBudget) {
+			t.Errorf("err = %v, want ErrMemoryBudget", err)
+		}
+	})
+	t.Run("strict", func(t *testing.T) {
+		b := budget(t)
+		b.SetStrict()
+		if err := b.ChargeTags(1, 101); !errors.Is(err, limits.ErrMemoryBudget) || b.TagsRefused() {
+			t.Errorf("err = %v, want ErrMemoryBudget", err)
+		}
+	})
+	t.Run("released", func(t *testing.T) {
+		b := budget(t)
+		b.ReleaseTags()
+		if err := b.Charge(700, "glyph runs"); err != nil || b.TagsRefused() || b.Held() != 1000 {
+			t.Errorf("%v, refused %v, %d bytes held, want 1000 and no refusal", err, b.TagsRefused(), b.Held())
+		}
+	})
+}

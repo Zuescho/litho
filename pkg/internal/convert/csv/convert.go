@@ -204,7 +204,7 @@ func Read(ctx context.Context, data []byte, fonts *text.Fonts, opts office.Optio
 			row.Cells = append(row.Cells, c)
 		}
 		if len(row.Cells) > 0 {
-			if err := mem.ChargeUnits(int64(len(row.Cells)), sheet.CellCost, "cells"); err != nil {
+			if err := sheet.ChargeCells(mem, len(row.Cells)); err != nil {
 				return nil, nil, err
 			}
 			sh.Rows = append(sh.Rows, row)

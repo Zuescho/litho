@@ -199,3 +199,120 @@ func TestConvert_UntaggedFileRemediates(t *testing.T) {
 		}
 	}
 }
+
+// budgetWorkbooks returns a workbook of rows of ten short numbers and
+// words in each spreadsheet format, with a link.
+func budgetWorkbooks(t *testing.T, rows int) map[testFormat][]byte {
+	t.Helper()
+	var csv, xlsx, ods strings.Builder
+	for r := range rows {
+		fmt.Fprintf(&xlsx, `<row r="%d">`, r+1)
+		ods.WriteString(`<table:table-row>`)
+		for c := range 10 {
+			if c == 3 {
+				fmt.Fprintf(&csv, "w%d,", r)
+				fmt.Fprintf(&xlsx, `<c r="%c%d" t="inlineStr"><is><t>w%d</t></is></c>`, 'A'+c, r+1, r)
+				fmt.Fprintf(&ods, `<table:table-cell office:value-type="string"><text:p>w%d</text:p></table:table-cell>`, r)
+				continue
+			}
+			n := (r*7 + c*13) % 1000
+			fmt.Fprintf(&csv, "%d,", n)
+			fmt.Fprintf(&xlsx, `<c r="%c%d"><v>%d</v></c>`, 'A'+c, r+1, n)
+			fmt.Fprintf(&ods, `<table:table-cell office:value-type="float" office:value="%d"><text:p>%d</text:p></table:table-cell>`, n, n)
+		}
+		csv.WriteByte('\n')
+		xlsx.WriteString(`</row>`)
+		ods.WriteString(`</table:table-row>`)
+	}
+	return map[testFormat][]byte{
+		formatCSV: []byte(csv.String()),
+		formatXLSX: withPictureParts(t, testXLSX(t), map[string]string{
+			"xl/worksheets/sheet1.xml": `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetData>` + xlsx.String() +
+				`</sheetData><hyperlinks><hyperlink ref="A1" location="Sales!A150"/></hyperlinks></worksheet>`,
+		}),
+		formatODS: []byte(`<?xml version="1.0" encoding="UTF-8"?><office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.3" office:mimetype="application/vnd.oasis.opendocument.spreadsheet">` +
+			`<office:body><office:spreadsheet><table:table table:name="S">` + ods.String() + `</table:table></office:spreadsheet></office:body></office:document>`),
+	}
+}
+
+// TestConvert_WorkbookWhoseTagsPassTheBudgetIsUntagged converts a workbook
+// of each spreadsheet format under budgets from one that refuses it to one
+// that holds it with its tags, whatever is being read, laid out or written
+// when the budget runs out. Between the two the file is the tagged one
+// without its tags, and the first warning names the budget; a larger budget
+// never writes less, and strict limits refuse every file that would lose
+// its tags.
+func TestConvert_WorkbookWhoseTagsPassTheBudgetIsUntagged(t *testing.T) {
+	if raceEnabled {
+		t.Skip("measures the memory account, not races: the account is the same without the detector")
+	}
+	t.Parallel()
+	dir := convertFontDir(t)
+	for format, src := range budgetWorkbooks(t, 200) {
+		t.Run(string(format), func(t *testing.T) {
+			t.Parallel()
+			convert := func(limit int64, opts ...ConvertOption) ([]byte, *models.ConvertReport, error) {
+				var out bytes.Buffer
+				rep, err := fromFormat(format, bytes.NewReader(src), append(opts, WithConvertFontDirs(dir), WithConvertLimits(models.Limits{MaxConvertMemoryBytes: limit}))...).WriteTo(context.Background(), &out)
+				return out.Bytes(), rep, err
+			}
+			tagged, plain, err := convert(0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			const (
+				refused = iota
+				untagged
+				whole
+			)
+			var first []byte
+			var seen [whole + 1]int
+			last := refused
+			for limit := int64(512 << 10); limit <= 16<<20 && last != whole; limit += 64 << 10 {
+				out, rep, err := convert(limit)
+				got := whole
+				switch {
+				case err != nil:
+					if !errors.Is(err, ErrConvertMemoryBudget) || len(out) > 0 {
+						t.Fatalf("under %d bytes: %v and %d bytes written, want ErrConvertMemoryBudget", limit, err, len(out))
+					}
+					got = refused
+				case !bytes.Equal(out, tagged):
+					got = untagged
+					w := rep.Warnings[0]
+					if len(rep.Warnings) != len(plain.Warnings)+1 || w.Code != models.WarningLimitReached || w.Effect != models.EffectApproximated ||
+						!strings.Contains(w.Message, fmt.Sprintf("memory budget of %d bytes; the PDF is written without tags", limit)) {
+						t.Fatalf("under %d bytes: warnings %+v, want the missing tags first", limit, rep.Warnings)
+					}
+					for _, key := range []string{"/StructParent", "/StructElem", "/StructTreeRoot", "/MarkInfo", "/Tabs"} {
+						if bytes.Contains(out, []byte(key)) {
+							t.Fatalf("under %d bytes: the untagged file holds %s", limit, key)
+						}
+					}
+				}
+				if got < last {
+					t.Fatalf("under %d bytes: outcome %d after %d under a smaller budget", limit, got, last)
+				}
+				last = got
+				seen[got]++
+				if got == whole {
+					continue
+				}
+				if _, _, err := convert(limit, WithStrictLimits()); !errors.Is(err, ErrConvertMemoryBudget) {
+					t.Fatalf("under %d bytes and strict limits: %v, want ErrConvertMemoryBudget", limit, err)
+				}
+				if got == untagged && first == nil {
+					first = out
+				}
+			}
+			if seen[refused] == 0 || seen[untagged] < 3 || seen[whole] == 0 {
+				t.Fatalf("%v budgets refused, untagged and tagged, want some of each", seen)
+			}
+			t.Logf("%v budgets refused, untagged and tagged", seen)
+			want, got := untaggedViewOf(t, tagged), untaggedViewOf(t, first)
+			if !reflect.DeepEqual(got.pages, want.pages) || got.links != want.links || len(got.bookmarks) != len(want.bookmarks) {
+				t.Errorf("%d pages, %d links and %d bookmarks, not the %d, %d and %d of the tagged file", len(got.pages), got.links, len(got.bookmarks), len(want.pages), want.links, len(want.bookmarks))
+			}
+		})
+	}
+}

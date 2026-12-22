@@ -54,6 +54,7 @@ func (s *Stream) Elements(ctx context.Context, n int64) (bool, error) {
 		return false, s.err
 	case s.w.st == nil:
 		return false, nil
+	case s.w.mem.TagsRefused():
 	case n <= int64(s.maxElems):
 		return true, nil
 	case s.resolve != nil || s.ord != nil || s.sel != nil && s.sel.dropped:
@@ -71,12 +72,12 @@ func (s *Stream) Elements(ctx context.Context, n int64) (bool, error) {
 // property of the whole file): the pages written lose their marked content
 // and their keys in the parent tree, and those to come get none. What the
 // pages draw, their links and the outline stay. It fails with the cap's
-// refusal when the conversion's limits are strict.
+// refusal when the conversion's limits are strict, under which the budget
+// gives up no tags.
 func (s *Stream) untag(ctx context.Context) error {
 	if s.w.mem.Strict() {
 		return structElemsError(s.maxElems)
 	}
-	s.untagged = true
 	s.v.untagged, s.v.parents, s.v.order = true, nil, nil
 	return s.w.untag(ctx)
 }
@@ -85,17 +86,22 @@ func (s *Stream) untag(ctx context.Context) error {
 // says why it has no tags. The warning comes first: a report that keeps
 // the first warnings alone keeps it.
 func (s *Stream) dropTree(tail *Document) {
+	why := fmt.Sprintf("the document needs more than %d structure elements", s.maxElems)
+	if s.w.mem.TagsRefused() {
+		why = fmt.Sprintf("the document's structure elements do not fit the memory budget of %d bytes", s.w.mem.Limits().MaxConvertMemoryBytes)
+	}
 	tail.Structure = nil
 	tail.Warnings = append([]Warning{{
 		Code:    warn.LimitReached,
 		Effect:  warn.Approximated,
-		Message: fmt.Sprintf("the document needs more than %d structure elements; the PDF is written without tags", s.maxElems),
+		Message: why + "; the PDF is written without tags",
 	}}, tail.Warnings...)
 }
 
 // untag takes the structure out of what the writer has written so far, and
-// makes it write none.
+// makes it write none. It gives the tags' charge back.
 func (w *docWriter) untag(ctx context.Context) error {
+	w.mem.ReleaseTags()
 	st := w.st
 	w.st, w.untagged = nil, true
 	var buf bytes.Buffer

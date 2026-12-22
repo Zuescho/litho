@@ -388,9 +388,7 @@ func (w *docWriter) finish(ctx context.Context, tail *Document, producer string,
 	if w.st != nil {
 		w.st.number(tail.Structure)
 	}
-	for _, pl := range w.links {
-		w.alloc.AllocAt(pl.ref.ObjectNum, w.linkDict(pl, n, dest))
-	}
+	comments := w.comment
 	w.finishComments(n)
 	// ISO 32000-1, 7.7.3.2: a flat tree of one Pages node is a valid page
 	// tree.
@@ -424,6 +422,20 @@ func (w *docWriter) finish(ctx context.Context, tail *Document, producer string,
 		if err := w.spill(ctx); err != nil {
 			return nil, err
 		}
+	}
+
+	if w.st != nil && w.mem.TagsRefused() {
+		// The fonts, the last to be charged, took the tags' room. The
+		// comments alone are written with their keys in the parent tree.
+		if err := w.untag(ctx); err != nil {
+			return nil, err
+		}
+		for _, pc := range comments {
+			delete(pc.dict, "StructParent")
+		}
+	}
+	for _, pl := range w.links {
+		w.alloc.AllocAt(pl.ref.ObjectNum, w.linkDict(pl, n, dest))
 	}
 
 	catalog := ast.PdfDict{

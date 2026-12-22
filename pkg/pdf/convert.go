@@ -113,12 +113,15 @@ func (k convertKind) name() string {
 // page.
 //
 // A document that needs more than 1,000,000 structure elements, such as a
-// CSV file of 950,000 fields, is written without tags. Its pages, links and
-// bookmarks are the same, and the first of [models.ConvertReport.Warnings]
-// is a [models.WarningLimitReached] that says so. A remediation to a profile
-// that requires tags infers them from the pages, as it does for any untagged
-// file: it knows nothing of the source's own structure. Under
-// [WithStrictLimits] the conversion fails instead.
+// CSV file of 950,000 fields, is written without tags. So is a spreadsheet
+// that [models.Limits.MaxConvertMemoryBytes] holds only without its
+// structure elements, such as an XLSX workbook of 850,000 cells under the
+// default budget. The pages, links and bookmarks are the same, and the first
+// of [models.ConvertReport.Warnings] is a [models.WarningLimitReached] that
+// says which of the two it was. A remediation to a profile that requires
+// tags infers them from the pages, as it does for any untagged file: it
+// knows nothing of the source's own structure. Under [WithStrictLimits] the
+// conversion fails instead.
 //
 // Identical source bytes, options and font files write identical bytes, on
 // every machine and architecture (amd64, arm64, 386, arm), whatever its
@@ -512,13 +515,20 @@ func wordProcessingConfig(opts []WordProcessingOption) convertConfig {
 // A workbook holds at most 1,000,000 cells. An XLSX workbook that lists
 // more fails with [ErrConvertInputTooLarge]; an OpenDocument spreadsheet
 // prints its first 1,000,000 and reports the rest with a
-// [models.WarningLimitReached]. Each cell is charged to
-// [models.Limits.MaxConvertMemoryBytes] as it is read, so under the
-// default budget an XLSX workbook of more than about 800,000 cells of one
-// number, or an OpenDocument one of more than about 700,000, fails first
-// with [ErrConvertMemoryBudget]: the cap binds under a larger budget. A
-// sheet prints, as Excel and Calc do, at most 1,048,576 rows of 16,384
-// columns.
+// [models.WarningLimitReached]. Each part of the file holds at most
+// 2,000,000 XML elements, which fails first, with the same error, for an
+// XLSX sheet of more than about 950,000 numbers in ten columns; an
+// OpenDocument part counts 2,000,000 tags and texts, about 380,000 cells
+// that each hold a value of their own, and more where the file repeats
+// cells or rows.
+//
+// Each cell is charged to [models.Limits.MaxConvertMemoryBytes] as it is
+// read, and so are its tags. Under the default budget an XLSX workbook of
+// more than about 810,000 short numbers in ten columns, or an OpenDocument
+// one of more than about 700,000, is written without tags (see
+// [Conversion]). A workbook the budget does not hold without them either
+// fails with [ErrConvertMemoryBudget]. A sheet prints, as Excel and Calc do,
+// at most 1,048,576 rows of 16,384 columns.
 //
 // The notes of a sheet's cells print where its page setup asks, as its
 // application prints them, and nowhere when it asks for none, the
@@ -576,9 +586,10 @@ func spreadsheetConfig(opts []SpreadsheetOption) convertConfig {
 // Calc's sheet size, and a field at most 65,536 bytes: what lies past them
 // is left out with a [models.WarningLimitReached], and so are the fields
 // that hold something past the first 1,000,000. The default memory budget
-// holds that many short numbers, written without tags (see [Conversion]);
-// a file of longer fields may fail first with [ErrConvertMemoryBudget]. An
-// empty file fails with [ErrConvertMalformed]; any other bytes convert.
+// holds that many short numbers and words, written without tags (see
+// [Conversion]); a file a lower budget does not hold without them either
+// fails with [ErrConvertMemoryBudget]. An empty file fails with
+// [ErrConvertMalformed]; any other bytes convert.
 func FromCSV(src io.Reader, opts ...CSVOption) *Conversion {
 	var cfg convertConfig
 	for _, o := range opts {

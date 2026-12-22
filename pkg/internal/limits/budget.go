@@ -49,6 +49,12 @@ type Budget struct {
 	err    error
 	cancel context.CancelCauseFunc
 
+	// tags is the part of held [Budget.ChargeTags] accounted; noTags is set
+	// once it was given back, and tagsRefused when a charge past the limit
+	// took it.
+	tags                int64
+	noTags, tagsRefused bool
+
 	// trace, nil unless [Budget.Trace] turned it on, follows the account
 	// by what it holds.
 	trace *Trace
@@ -91,8 +97,8 @@ func (b *Budget) Limits() models.Limits {
 }
 
 // SetStrict makes the conversion fail past a limit instead of lowering
-// what it writes. A document whose structure tree passes its cap is
-// refused, not written without tags. A picture past a limit fails instead
+// what it writes. A document whose structure tree passes its cap or the
+// limit is refused, not written without tags. A picture past a limit fails instead
 // of being read reduced: [Budget.CheckPicture] refuses a picture past
 // [models.Limits.MaxImagePixels] for the whole conversion, and
 // [Budget.PictureDecodeFits] lets every picture be decoded whole, so the
@@ -184,6 +190,9 @@ func (b *Budget) ChargePicture(w, h int, m color.Model) (int64, error) {
 // [ErrMemoryBudget] when the account would pass the limit or an earlier
 // charge already failed. A refused charge is not accounted. A charge of
 // zero or less bytes accounts nothing and fails only after a refusal.
+//
+// A charge that would pass the limit first takes what [Budget.ChargeTags]
+// accounted, and is refused only when it does not fit without it.
 func (b *Budget) Charge(n int64, what string) error {
 	if b == nil {
 		return nil
@@ -195,6 +204,9 @@ func (b *Budget) Charge(n int64, what string) error {
 		return nil
 	}
 	held := b.held.Add(n)
+	if (held > b.limit || held < 0) && b.refuseTags() {
+		held = b.held.Load()
+	}
 	if held > b.limit || held < 0 {
 		b.held.Add(-n)
 		return b.refuse(fmt.Errorf("%w: holding %d more bytes of %s would pass the limit of %d bytes", ErrMemoryBudget, n, what, b.limit))
@@ -220,6 +232,75 @@ func (b *Budget) ChargeUnits(count, cost int64, what string) error {
 		return b.Charge(b.limit+1, what)
 	}
 	return b.Charge(count*cost, what)
+}
+
+// ChargeTags charges count structure elements of cost bytes each, the part
+// of a document a conversion gives up before it is refused: when this
+// charge or a later one, of anything, would pass the limit, the budget
+// takes back all that ChargeTags accounted and [Budget.TagsRefused] reports
+// true from then on, for the conversion to go on without tags. From then
+// on, and after [Budget.ReleaseTags], it accounts nothing. It fails when an
+// earlier charge failed and, under [Budget.SetStrict], as
+// [Budget.ChargeUnits] does. What decides is the order of the charges
+// alone, so one goroutine makes every charge of a conversion that calls it.
+func (b *Budget) ChargeTags(count, cost int64) error {
+	if b == nil || count <= 0 || cost <= 0 {
+		return b.Charge(0, tagsName)
+	}
+	n := b.limit + 1
+	if count <= b.limit/cost {
+		n = count * cost
+	}
+	b.mu.Lock()
+	if b.noTags {
+		n = 0
+	}
+	b.tags += n
+	b.mu.Unlock()
+	return b.Charge(n, tagsName)
+}
+
+// tagsName is what a refusal and a [Trace] call the bytes of
+// [Budget.ChargeTags].
+const tagsName = "structure elements"
+
+// ReleaseTags gives back what [Budget.ChargeTags] accounted, for a
+// document that goes on without tags.
+func (b *Budget) ReleaseTags() {
+	if b == nil {
+		return
+	}
+	b.mu.Lock()
+	n := b.tags
+	b.tags, b.noTags = 0, true
+	b.mu.Unlock()
+	b.Release(n)
+}
+
+// refuseTags gives back the tags for a charge past the limit and reports
+// whether there were any to give.
+func (b *Budget) refuseTags() bool {
+	b.mu.Lock()
+	ok := !b.strict && b.tags > 0
+	if ok {
+		b.tagsRefused = true
+	}
+	b.mu.Unlock()
+	if ok {
+		b.ReleaseTags()
+	}
+	return ok
+}
+
+// TagsRefused reports whether a charge past the limit took back what
+// [Budget.ChargeTags] accounted: the document's tags do not fit the budget.
+func (b *Budget) TagsRefused() bool {
+	if b == nil {
+		return false
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.tagsRefused
 }
 
 // Take is [Budget.ChargeUnits] for a site that returns no error: it
