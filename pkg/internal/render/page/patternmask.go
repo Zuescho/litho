@@ -2,6 +2,7 @@ package page
 
 import (
 	"fmt"
+	"image"
 
 	"github.com/gotenberg/litho/pkg/internal/graphics"
 	"github.com/gotenberg/litho/pkg/internal/render/imgpaint"
@@ -12,19 +13,42 @@ import (
 // patternStencil paints an image mask whose fill colour is a pattern (ISO
 // 32000-1, 8.9.6.2: the mask's samples mark where the current fill colour,
 // a pattern included, is painted). The stencil is drawn opaque into a
-// raster of the page, under the current clip, and its coverage then paints
-// the pattern as a filled path's would, in the fill alpha.
-func (r *renderer) patternStencil(s *scope, mask *imgpaint.Alpha, p imgpaint.Params, st *graphics.State) error {
-	w, h := r.width, r.height
-	release, err := r.reserve(int64(w) * int64(h))
+// raster of bounds, the device pixels it reaches, under the current clip,
+// and its coverage then paints the pattern as a filled path's would, in the
+// fill alpha. p places the stencil on the whole page's grid.
+//
+// A page may paint thousands of small masks this way, one for each glyph a
+// scanner cut out, so a mask costs its own pixels and not the page's.
+//
+// # Corpus evidence
+//
+//   - pdfjs issue8078: one page paints a full text of inline image masks
+//     through patterns. With a raster of the page for each, it does not
+//     render in 100 seconds.
+func (r *renderer) patternStencil(s *scope, mask *imgpaint.Alpha, p imgpaint.Params, bounds image.Rectangle, st *graphics.State) error {
+	// A pixel of margin absorbs the rounding of the mask's bounds through
+	// the matrix it is drawn with.
+	area := bounds.Inset(-1).Intersect(image.Rect(0, 0, r.width, r.height))
+	if area.Empty() {
+		return nil
+	}
+	release, err := r.reserve(int64(area.Dx()) * int64(area.Dy()))
 	if err != nil {
 		return err
 	}
 	defer release()
-	scratch, err := surface.NewCanvas(w, h, r.budget)
+	scratch, err := surface.NewCanvas(area.Dx(), area.Dy(), r.budget)
 	if err != nil {
 		return fmt.Errorf("%w: image mask raster: %w", ErrTooLarge, err)
 	}
+	clip, err := r.clip().in(area, r.width, r.height, r.budget)
+	if err != nil {
+		return err
+	}
+	if clip != nil {
+		p.Clip = &surface.Mask{Width: area.Dx(), Height: area.Dy(), A: clip}
+	}
+	p.Origin = p.Origin.Add(area.Min)
 	p.Opacity = surface.Opaque
 	if err := imgpaint.DrawStencil(r.ctx, scratch, mask, 1, 1, 1, p); err != nil {
 		return fmt.Errorf("drawing image mask: %w", err)
@@ -33,6 +57,8 @@ func (r *renderer) patternStencil(s *scope, mask *imgpaint.Alpha, p imgpaint.Par
 	if cov.Empty() {
 		return nil
 	}
+	cov.X += area.Min.X
+	cov.Y += area.Min.Y
 	return r.paintCoverage(s, cov, st.Fill, st.FillAlpha, false)
 }
 

@@ -332,12 +332,8 @@ func (r *renderer) image(s *scope, name ast.PdfName, ref ast.PdfIndirectRef, str
 		}
 		stencil := imgpaint.StencilMask(img, bool(interpolate))
 		if st.Fill.Space.Family == graphics.FamilyPattern {
-			clipMask, err := c.mask1(r.width, r.height, r.budget)
-			if err != nil {
-				return err
-			}
-			p := imgpaint.Params{Matrix: onPage, Origin: r.origin, Interpolate: bool(interpolate), Clip: clipMask}
-			return r.imageFailed(r.patternStencil(s, stencil, p, st))
+			p := imgpaint.Params{Matrix: onPage, Origin: r.origin, Interpolate: bool(interpolate)}
+			return r.imageFailed(r.patternStencil(s, stencil, p, bounds, st))
 		}
 		conv, paints := r.colorFor(s, st.Fill.Space)
 		if !paints {
