@@ -10,7 +10,7 @@ import (
 	_ "image/png"  // registers PNG with image.Decode
 
 	_ "golang.org/x/image/bmp"  // registers BMP with image.Decode
-	"golang.org/x/image/tiff"   // registers TIFF with image.Decode
+	_ "golang.org/x/image/tiff" // registers TIFF with image.Decode
 	_ "golang.org/x/image/webp" // registers WebP with image.Decode
 
 	"github.com/gotenberg/litho/pkg/internal/limits"
@@ -92,7 +92,7 @@ func Decode(ctx context.Context, data []byte) (image.Image, error) {
 
 // decode is [Decode] without the picture's charge: mem is charged only
 // for the blocks a TIFF file's decoder holds while it decodes
-// ([tiffData.blockBuffer]).
+// ([blockBuffer]).
 func decode(mem *limits.Budget, data []byte) (image.Image, error) {
 	switch Sniff(data) {
 	case TIFF:
@@ -122,5 +122,5 @@ func decode(mem *limits.Budget, data []byte) (image.Image, error) {
 		return nil, err
 	}
 	defer mem.Release(held)
-	return tiff.Decode(view)
+	return t.image(view, entries)
 }

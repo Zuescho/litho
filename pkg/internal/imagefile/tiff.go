@@ -9,6 +9,7 @@ import (
 	"image"
 	"image/color"
 	"io"
+	"math/bits"
 
 	"golang.org/x/image/tiff"
 	"golang.org/x/image/tiff/lzw"
@@ -195,7 +196,7 @@ func (t *tiffData) page(ctx context.Context, off int64, entries []ifdEntry, o *O
 		if _, err := view.Seek(0, io.SeekStart); err != nil {
 			return nil, err
 		}
-		img, err := tiff.Decode(view)
+		img, err := t.image(view, entries)
 		if err != nil {
 			var unsupported tiff.UnsupportedError
 			if errors.As(err, &unsupported) {
@@ -212,9 +213,40 @@ func (t *tiffData) page(ctx context.Context, off int64, entries []ifdEntry, o *O
 	return &Picture{Source: src, Width: w, Height: h, XDPI: x.XDPI, YDPI: x.YDPI, Orientation: x.Orientation}, nil
 }
 
+// image decodes the page view shows ([tiffData.view]), whose IFD holds
+// entries. golang.org/x/image/tiff reads the white runs of a CCITT page as
+// white whatever its photometric interpretation: TIFF 6.0, section 10 has
+// them stand for zeroes, black where BlackIsZero says so and the first
+// colour of a palette.
+func (t *tiffData) image(view io.Reader, entries []ifdEntry) (image.Image, error) {
+	img, err := tiff.Decode(view)
+	if err != nil {
+		return nil, err
+	}
+	if c := t.value(entries, tagCompression, 1); c != 3 && c != 4 {
+		return img, nil
+	}
+	switch p := img.(type) {
+	case *image.Gray:
+		if t.value(entries, tagPhotometric, 0) != 0 {
+			for i, v := range p.Pix {
+				p.Pix[i] = 0xFF - v
+			}
+		}
+	case *image.Paletted:
+		if len(p.Palette) != 2 {
+			break
+		}
+		for i, v := range p.Pix {
+			p.Pix[i] = v ^ 1
+		}
+	}
+	return img, nil
+}
+
 // blockView returns the file as golang.org/x/image/tiff reads the page of w
 // by h pixels whose IFD lies at off, and the bytes the decoder holds at
-// most for the compressed blocks it reads ([tiffData.blockBuffer]). A
+// most for the compressed blocks it reads ([blockBuffer]). A
 // block past the page is bounded to it: a strip of RowsPerStrip past the
 // page's rows is rewritten to the page's rows, which TIFF 6.0, section 8
 // makes the same image, and a tile wider or taller than the page and its
@@ -231,17 +263,38 @@ func (t *tiffData) blockView(off int64, entries []ifdEntry, w, h int) (*io.Secti
 		offsets, counts = tagTileOffsets, tagTileByteCounts
 	}
 	bh = max(bh, 1)
-	view, err := t.view(off, uint32(bh)) //nolint:gosec // G115: bh is at most the page's rows, a 32-bit value
+	blocks := ((int64(w) + bw - 1) / bw) * ((int64(h) + bh - 1) / bh)
+	at, sizes := t.values(entries, offsets, blocks), t.values(entries, counts, blocks)
+	c := t.value(entries, tagCompression, 1)
+	data, copied := t.data, int64(0)
+	if c != 3 && c != 4 && t.value(entries, tagFillOrder, 1) == 2 {
+		data, copied = reversedBlocks(data, at, sizes), int64(len(data))
+	}
+	view, err := t.view(off, uint32(bh), data) //nolint:gosec // G115: bh is at most the page's rows, a 32-bit value
 	if err != nil {
 		return nil, 0, malformed("TIFF", err)
 	}
-	blocks := ((int64(w) + bw - 1) / bw) * ((int64(h) + bh - 1) / bh)
-	held := t.blockBuffer(t.value(entries, tagCompression, 1), t.values(entries, offsets, blocks), t.values(entries, counts, blocks), bw, bh)
-	return view, held, nil
+	return view, copied + blockBuffer(data, c, at, sizes, bw, bh), nil
+}
+
+// reversedBlocks returns data with the bits of each byte of the blocks of
+// counts bytes at offsets reversed: FillOrder 2 has a byte hold its first
+// pixel in its lowest bit (TIFF 6.0, section 8), which
+// golang.org/x/image/tiff reads for CCITT data alone.
+func reversedBlocks(data []byte, offsets, counts []int64) []byte {
+	out := bytes.Clone(data)
+	for i := range min(len(offsets), len(counts)) {
+		from := min(offsets[i], int64(len(data)))
+		to := min(from+counts[i], int64(len(data)))
+		for k := from; k < to; k++ {
+			out[k] = bits.Reverse8(data[k])
+		}
+	}
+	return out
 }
 
 // blockBuffer returns the bytes golang.org/x/image/tiff holds at most for
-// the blocks of bw by bh pixels at offsets, of the byte counts counts,
+// the blocks of data of bw by bh pixels at offsets, of the byte counts counts,
 // in compression c, while it reads them one after another: three times
 // those of the block that decompresses to the most bytes, which it reads
 // into a buffer that doubles as it grows, the bytes it held and the bytes
@@ -252,12 +305,12 @@ func (t *tiffData) blockView(off int64, entries []ifdEntry, w, h int) (*io.Secti
 // the next byte 128 times); a CCITT block holds a bit a pixel, and an
 // uncompressed one the bytes its count names, read at once up to 10 MiB,
 // past that in chunks of the file's own bytes.
-func (t *tiffData) blockBuffer(c uint32, offsets, counts []int64, bw, bh int64) int64 {
+func blockBuffer(data []byte, c uint32, offsets, counts []int64, bw, bh int64) int64 {
 	limit := bw * bh * tiffBlockCost
 	var most int64
 	for i := range min(len(offsets), len(counts)) {
 		at, n := offsets[i], counts[i]
-		raw := t.data[min(at, int64(len(t.data))):]
+		raw := data[min(at, int64(len(data))):]
 		raw = raw[:min(n, int64(len(raw)))]
 		var held int64
 		switch c {
@@ -342,10 +395,10 @@ func (t *tiffData) values(entries []ifdEntry, tag uint16, count int64) []int64 {
 }
 
 // view returns the file as golang.org/x/image/tiff reads the page whose IFD
-// lies at off: the file's bytes, its header pointing at a copy of that
+// lies at off: data, the file's bytes or a copy whose blocks are rewritten, its header pointing at a copy of that
 // IFD placed past them, which ends the chain and whose RowsPerStrip is
 // rows.
-func (t *tiffData) view(off int64, rows uint32) (*io.SectionReader, error) {
+func (t *tiffData) view(off int64, rows uint32, data []byte) (*io.SectionReader, error) {
 	n := int64(len(t.data))
 	count := int64(t.bo.Uint16(t.data[off:]))
 	raw := t.data[off : off+2+12*count]
@@ -367,7 +420,7 @@ func (t *tiffData) view(off int64, rows uint32) (*io.SectionReader, error) {
 	head := make([]byte, 8)
 	copy(head, t.data[:4])
 	t.bo.PutUint32(head[4:], uint32(at)) //nolint:gosec // G115: checked above
-	v := &tiffView{data: t.data, head: head, ifd: ifd, at: at}
+	v := &tiffView{data: data, head: head, ifd: ifd, at: at}
 	return io.NewSectionReader(v, 0, at+int64(len(ifd))), nil
 }
 
