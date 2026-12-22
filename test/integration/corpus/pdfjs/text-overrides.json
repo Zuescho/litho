@@ -1,13 +1,6 @@
 {
   "overrides": [
     {
-      "fixture": "bug1108301",
-      "page": 1,
-      "pdfjs": "কিপরাইটঃ- এেসা দব্ ীন িশিখ পর্ কাশনী",
-      "expected": "কিপরাইটঃ- এেসা দব্ীন িশিখ পর্কাশনী",
-      "reason": "PDF.js reads a word break inside two words: at the pinned commit it gives no advance to a glyph whose text holds a nonspacing mark anywhere, here a conjunct's base beside its mark, so the next glyph seems a glyph's width away. The page shows each as one word; ISO 32000-1, 9.4.4 moves the pen by the width of every glyph shown."
-    },
-    {
       "fixture": "issue11656",
       "page": 1,
       "pdfjs": "שלום עולם מה שלום כולם?\nאני יורד מן החוטים, אני כבר ילד אמיתי.\nכמו כל הילדים.\nלחיוב פעולות אלה לפי סעיף15(ב)(4) לחוק מבקר המדינה",

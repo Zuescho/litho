@@ -71,13 +71,6 @@
       "reason": "Every show is a literal string under /WinAnsiEncoding, whose code 20 is space (ISO 32000-1, Annex D.2), the character 9.3.3 treats as the word separator, and F2's /ToUnicode maps code 41 to U+E000 (9.10.2). PDF.js joins the words of the lines after the figures."
     },
     {
-      "fixture": "fontclaims_2b",
-      "page": 1,
-      "pdfjs": "\u0001\u0003 \u0003 \u0006 a \u0006\u0007 a",
-      "expected": "\u0001\u0003 \u0003 \u0006 a \u0006\u0007 a A",
-      "reason": "Font HV shows code 01, which its /ToUnicode CMap maps to U+0041, and ISO 32000-1, 9.10.2 reads /ToUnicode first. PDF.js reports no text for that show."
-    },
-    {
       "fixture": "fontcopies_2b",
       "page": 16,
       "pdfjs": "\u0005 \u0005 \u0005 \u0005 \u0003 \u0001 \u0005",
@@ -164,7 +157,7 @@
     {
       "fixture": "type0nodesc_2b",
       "page": 1,
-      "pdfjs": "\u0001 \u0000\u0001",
+      "pdfjs": "\u0001 \u0001",
       "unscored": true,
       "reason": "C1 is Adobe-Identity with no /ToUnicode, and N1 to N4 lack the one descendant CIDFont ISO 32000-1, 9.7.6.1 requires, so no code on the page has a Unicode value (9.10.2)."
     },
