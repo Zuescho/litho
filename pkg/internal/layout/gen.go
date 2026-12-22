@@ -449,7 +449,9 @@ func (e *engine) genNode(n *Node, parent *box, ctx genCtx, ordinal *int) []*box 
 		b.abs = isAbs(st)
 		b.inline = float == css.FloatNone && !b.abs && st.Display == css.InlineBlock
 		b.chain = cl
-		e.enter(n, b, ctx)
+		if in := e.enter(n, b, ctx); len(cl.frags) > 0 {
+			e.chained = append(e.chained, chainBox{b, in.structDepth})
+		}
 		return []*box{b}
 	}
 	switch {

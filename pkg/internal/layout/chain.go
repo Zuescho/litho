@@ -45,6 +45,103 @@ type chainLink struct {
 	links []typeset.Link
 	auto  bool
 	h     float64
+	// kids are the elements of the content's structure tree that start on
+	// the link's page, and flow the chain's state every link of it shares.
+	kids []*typeset.StructElem
+	flow *chainFlow
+}
+
+// chainFlow is what the links of one chain share.
+type chainFlow struct {
+	// links are the links that paint content, and depth the levels of the
+	// structure tree of the content.
+	links []*chainLink
+	depth int
+	// tagged reports that the content keeps the elements its own layout
+	// gave it, hung from the links' ([engine.hangChains]).
+	tagged bool
+}
+
+// chainBox is the box a layout made of a link that paints content, and the
+// levels of the structure tree down to its element.
+type chainBox struct {
+	b     *box
+	depth int
+}
+
+// hangChains hangs the structure the content of each chain got in its own
+// layout from the elements of its links: every link holds the elements
+// that start in it, and one that runs on into the next link, a paragraph
+// the boxes break, stays whole under the link it starts in, as one element
+// holds content of several pages (ISO 32000-1, 14.7.2). The content of a
+// chain one of whose links has no grouping element of its own to hold
+// blocks, or was not generated, or whose tree would nest too deep, hangs
+// from the links' elements themselves.
+func (e *engine) hangChains() {
+	made := map[*chainFlow]int{}
+	for _, cb := range e.chained {
+		cb.b.chain.flow.tagged = false
+		if el := cb.b.elem; el != nil && groupingRoles[el.Role] && cb.b.node.Role == el.Role && cb.depth+cb.b.chain.flow.depth <= maxStructDepth {
+			made[cb.b.chain.flow]++
+		}
+	}
+	for _, cb := range e.chained {
+		if cl := cb.b.chain; made[cl.flow] == len(cl.flow.links) {
+			cl.flow.tagged = true
+			cb.b.elem.Kids = append(cb.b.elem.Kids, cl.kids...)
+		}
+	}
+}
+
+// startKids gives each of links the kids of root, the structure tree of
+// the chain's content, whose first content its page paints.
+func startKids(root *typeset.StructElem, links []*chainLink) {
+	top := map[*typeset.StructElem]*typeset.StructElem{}
+	for _, k := range root.Kids {
+		stack := []*typeset.StructElem{k}
+		for len(stack) > 0 {
+			el := stack[len(stack)-1]
+			stack = append(stack[:len(stack)-1], el.Kids...)
+			top[el] = k
+		}
+	}
+	first := map[*typeset.StructElem]*chainLink{}
+	for _, cl := range links {
+		forEachParent(cl.frags, 0, func(el *typeset.StructElem) {
+			if k := top[el]; k != nil && first[k] == nil {
+				first[k] = cl
+			}
+		})
+	}
+	for _, k := range root.Kids {
+		if cl := first[k]; cl != nil {
+			cl.kids = append(cl.kids, k)
+		}
+	}
+}
+
+// forEachParent calls f with the element of every leaf of frags that has
+// one; depth bounds the groups it descends.
+func forEachParent(frags []typeset.Fragment, depth int, f func(*typeset.StructElem)) {
+	if depth > MaxVectorDepth {
+		return
+	}
+	for _, fr := range frags {
+		var el *typeset.StructElem
+		switch v := fr.(type) {
+		case *typeset.Text:
+			el = v.Parent
+		case *typeset.Image:
+			el = v.Parent
+		case *typeset.Path:
+			el = v.Parent
+		case *typeset.Group:
+			forEachParent(v.Content, depth+1, f)
+		}
+		if el != nil {
+			f(el)
+		}
+	}
 }
 
 // linkNode is one link met in the tree: its node, its place in the chain.
@@ -174,11 +271,13 @@ func layoutChain(ctx context.Context, links []linkNode, fonts *text.Fonts, opts 
 		delete(out, first)
 		return
 	}
+	flow := &chainFlow{depth: structDepth(res.Structure)}
 	for i, n := range nodes {
 		if i >= len(res.Pages) {
 			break
 		}
 		cl := out[n]
+		cl.flow = flow
 		if depthOf(res.Pages[i].Content) < MaxVectorDepth {
 			cl.frags = res.Pages[i].Content
 			for _, l := range res.Pages[i].Links {
@@ -186,7 +285,14 @@ func layoutChain(ctx context.Context, links []linkNode, fonts *text.Fonts, opts 
 				// page of the document to point at.
 				if l.URI != "" {
 					cl.links = append(cl.links, l)
+				} else if l.Parent != nil {
+					// A Link element holds a link annotation (ISO
+					// 32000-1, 14.8.4.4.2), which this one loses.
+					l.Parent.Role = "Span"
 				}
+			}
+			if len(cl.frags) > 0 {
+				flow.links = append(flow.links, cl)
 			}
 		}
 		if cl.auto {
@@ -198,6 +304,7 @@ func layoutChain(ctx context.Context, links []linkNode, fonts *text.Fonts, opts 
 			}
 		}
 	}
+	startKids(res.Structure, flow.links)
 }
 
 // linkWidth returns the content width of a link from its style, false
@@ -235,19 +342,37 @@ func pts(d css.Dimension) float64 {
 }
 
 // chainContent paints the share of its chain's content the link b holds
-// in its content box, with its external links.
+// in its content box, with its external links. The leaves of a tagged
+// chain ([engine.hangChains]) keep the elements and the order the content's
+// own layout gave them.
 func (p *painter) chainContent(b *box) {
 	if b.chain == nil || len(b.chain.frags) == 0 || b.hidden {
 		return
 	}
 	x, y := b.contentX()+p.dx, b.contentY()+p.dy
-	g := &typeset.Group{Opacity: 1, Transform: typeset.Matrix{A: 1, D: 1, E: x, F: y}, Content: adopt(b.chain.frags, b.elem, 0)}
-	orderOwned(g, p.orderOf(b), 0)
+	g := &typeset.Group{Opacity: 1, Transform: typeset.Matrix{A: 1, D: 1, E: x, F: y}, Content: b.chain.frags}
 	page := p.e.monoPage(y, b.h)
-	p.emit(b, true, g, y, y+b.h, page)
+	tagged := b.chain.flow.tagged && !p.artifact && p.capture == nil && !inLeader(b)
+	if tagged {
+		if p.mono >= 0 {
+			page = p.mono
+		}
+		c := p.holder(b, true)
+		d := &ditem{frag: g, y0: y, y1: y + b.h, page: page}
+		c.kids = append(c.kids, d)
+		p.e.chargeEmitted(d)
+	} else {
+		g.Content = adopt(b.chain.frags, b.elem, 0)
+		orderOwned(g, p.orderOf(b), 0)
+		p.emit(b, true, g, y, y+b.h, page)
+	}
 	for _, l := range b.chain.links {
 		r := typeset.Rect{X: x + l.Rect.X, Y: y + l.Rect.Y, Width: l.Rect.Width, Height: l.Rect.Height}
-		p.links = append(p.links, pendingLink{lk: &link{href: l.URI}, rect: r})
+		lk := &link{href: l.URI}
+		if tagged {
+			lk.elem, lk.contents, lk.described = l.Parent, l.Contents, true
+		}
+		p.links = append(p.links, pendingLink{lk: lk, rect: r})
 	}
 }
 

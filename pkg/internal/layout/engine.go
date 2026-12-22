@@ -167,6 +167,8 @@ type engine struct {
 	// chains maps the links of the chains of linked boxes to what each
 	// paints (chain.go).
 	chains map[*Node]*chainLink
+	// chained are the boxes of the links that paint content.
+	chained []chainBox
 	// mem is the conversion's memory budget, nil for none; held is what
 	// this engine charged it, released when the layout drops the engine.
 	mem  *limits.Budget

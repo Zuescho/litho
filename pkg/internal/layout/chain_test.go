@@ -130,3 +130,73 @@ func TestHiddenText(t *testing.T) {
 		}
 	}
 }
+
+// TestChain_Structure hangs the elements of a chain's content from its
+// links: each under the link it starts in, a paragraph the links break one
+// element of both, an external link its Link element. A chain one of whose
+// links has no grouping element of its own hangs its content from the
+// links' elements.
+func TestChain_Structure(t *testing.T) {
+	para := func(kids ...*Node) *Node {
+		n := el(sty(), kids...)
+		n.Role = "P"
+		return n
+	}
+	content := func() []*Node {
+		a := el(sty(display(css.Inline)), txt(sty(), "c"))
+		a.Role, a.Href = "Link", "https://example.com/"
+		return []*Node{para(txt(sty(), "a")), para(txt(sty(), "aa bb cc dd")), para(a)}
+	}
+	link := func(n *Node, role string) *Node {
+		n.Role = role
+		return n
+	}
+	for _, tc := range []struct {
+		name, role string
+		want       string
+	}{
+		{"grouping links", "Div", "Document[Div[P(a) P(aa bb cc dd)] Div[P[Link(c)]]]"},
+		{"a link without an element", "", "Document[Div[P(aaa bb )] P(cc ddc)]"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			res := run(t, doc(link(chained(0, 0, 0, 20, 30, content()...), "Div"), link(chained(1, 0, 50, 20, 30), tc.role)), page(100, 100))
+			texts := map[*typeset.StructElem]string{}
+			var walk func(frags []typeset.Fragment)
+			walk = func(frags []typeset.Fragment) {
+				for _, f := range frags {
+					switch v := f.(type) {
+					case *typeset.Text:
+						for i := range v.Glyphs {
+							texts[v.Parent] += v.GlyphText(i)
+						}
+					case *typeset.Group:
+						walk(v.Content)
+					}
+				}
+			}
+			walk(res.Pages[0].Content)
+			var tree func(e *typeset.StructElem) string
+			tree = func(e *typeset.StructElem) string {
+				s := e.Role
+				if texts[e] != "" {
+					s += "(" + texts[e] + ")"
+				}
+				for i, k := range e.Kids {
+					s += map[bool]string{true: "[", false: " "}[i == 0] + tree(k)
+				}
+				if len(e.Kids) > 0 {
+					s += "]"
+				}
+				return s
+			}
+			if got := tree(res.Structure); got != tc.want {
+				t.Errorf("structure %s, want %s", got, tc.want)
+			}
+			if tc.role == "Div" {
+				if l := res.Pages[0].Links; len(l) != 1 || l[0].Parent == nil || l[0].Parent.Role != "Link" {
+					t.Errorf("links %+v, want one under its Link element", l)
+				}
+			}
+		})
+	}
+}

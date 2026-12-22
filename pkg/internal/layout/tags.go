@@ -77,6 +77,7 @@ var opaqueRoles = map[string]bool{
 // stop once the tree holds [typeset.MaxStructElems] elements: the content
 // past that stays with its element.
 func (e *engine) anonymize(rb *box) {
+	e.hangChains()
 	parent := map[*typeset.StructElem]*typeset.StructElem{}
 	count := 0
 	stack := []*typeset.StructElem{e.root}
@@ -215,7 +216,7 @@ func (t *tagWalk) walk(b *box, run int) {
 		}
 		t.add(b.outside.elem, tagEvent{mark: b.outside})
 	}
-	if b.elem != nil && (b.kind == kindText || b.kind == kindReplaced && !b.embeds() || b.chain != nil) {
+	if b.elem != nil && (b.kind == kindText || b.kind == kindReplaced && !b.embeds() || b.chain != nil && len(b.chain.frags) > 0 && !b.chain.flow.tagged) {
 		r := 0
 		if inlineLevel {
 			r = run
