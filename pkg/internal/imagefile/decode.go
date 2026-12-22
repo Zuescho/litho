@@ -44,6 +44,9 @@ func DecodeConfig(data []byte) (image.Config, string, error) {
 // it; on an error nothing stays charged. It returns the budget's refusal
 // as it is and a decoder's error as the decoder words it.
 //
+// A GIF is its first frame on the file's screen ([gifImage]), as a viewer
+// shows it.
+//
 // A TIFF file's first page is decoded through the guard of its blocks
 // ([tiffData.blockView]), charged for what its decoder holds: a strip of
 // more rows than the page is read as the page's rows, which TIFF 6.0,
@@ -67,7 +70,7 @@ func Decode(ctx context.Context, data []byte) (image.Image, error) {
 		mem.Release(charged)
 		return nil, err
 	}
-	img, err := decode(mem, data)
+	img, err := decode(mem, data, cfg.Width, cfg.Height)
 	mem.Release(scratch)
 	if err != nil {
 		mem.Release(charged)
@@ -92,10 +95,15 @@ func Decode(ctx context.Context, data []byte) (image.Image, error) {
 
 // decode is [Decode] without the picture's charge: mem is charged only
 // for the blocks a TIFF file's decoder holds while it decodes
-// ([blockBuffer]).
-func decode(mem *limits.Budget, data []byte) (image.Image, error) {
+// ([blockBuffer]) and the screen a GIF's first frame is composed on. w and h
+// are the size its header states.
+func decode(mem *limits.Budget, data []byte, w, h int) (image.Image, error) {
 	switch Sniff(data) {
 	case TIFF:
+	case GIF:
+		img, screen, err := gifImage(mem, data, w, h)
+		mem.Release(screen)
+		return img, err
 	case BMP:
 		return bmpImage(data)
 	case WebP:
@@ -112,7 +120,7 @@ func decode(mem *limits.Budget, data []byte) (image.Image, error) {
 	if err != nil {
 		return nil, malformed("TIFF", err)
 	}
-	w, h := int(t.value(entries, tagImageWidth, 0)), int(t.value(entries, tagImageLength, 0)) // fits int: 32-bit values, checked positive next
+	w, h = int(t.value(entries, tagImageWidth, 0)), int(t.value(entries, tagImageLength, 0)) // fits int: 32-bit values, checked positive next
 	if w <= 0 || h <= 0 {
 		return nil, malformed("TIFF", fmt.Errorf("a page of %d by %d pixels", w, h))
 	}

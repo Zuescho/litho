@@ -307,3 +307,45 @@ func TestDecode_ReadsWhatOtherWritersStore(t *testing.T) {
 		}
 	}
 }
+
+// TestDecode_PlacesAGIFFrameOnItsScreen decodes a GIF whose first frame
+// covers part of its screen: the picture is the screen, the frame at its
+// place and the rest clear, with a palette that has room for a clear entry
+// and with a full one.
+func TestDecode_PlacesAGIFFrameOnItsScreen(t *testing.T) {
+	t.Parallel()
+	for _, colours := range []int{4, 256} {
+		palette := make(color.Palette, colours)
+		for i := range palette {
+			palette[i] = color.NRGBA{R: uint8(i), G: 100, B: 200, A: 255} //nolint:gosec // G115: below 256
+		}
+		frame := image.NewPaletted(image.Rect(10, 8, 22, 14), palette)
+		for i := range frame.Pix {
+			frame.Pix[i] = 3
+		}
+		var data bytes.Buffer
+		if err := gif.EncodeAll(&data, &gif.GIF{Image: []*image.Paletted{frame}, Delay: []int{0}, Config: image.Config{Width: 40, Height: 30}}); err != nil {
+			t.Fatal(err)
+		}
+		ctx, mem, done := limits.WithBudget(context.Background(), models.Limits{MaxConvertMemoryBytes: 1 << 20})
+		img, err := Decode(ctx, data.Bytes())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if b := img.Bounds(); b != image.Rect(0, 0, 40, 30) {
+			t.Fatalf("%d colours: decoded %v, want the screen", colours, b)
+		}
+		for _, p := range []struct {
+			x, y int
+			want color.NRGBA
+		}{{9, 8, color.NRGBA{}}, {10, 8, color.NRGBA{R: 3, G: 100, B: 200, A: 255}}, {21, 13, color.NRGBA{R: 3, G: 100, B: 200, A: 255}}, {22, 13, color.NRGBA{}}} {
+			if got := straight8(img, p.x, p.y); got != p.want && (got.A != 0 || p.want.A != 0) {
+				t.Errorf("%d colours: pixel %d,%d is %v, want %v", colours, p.x, p.y, got, p.want)
+			}
+		}
+		if held, want := mem.Held(), 40*30*limits.PixelCost(img.ColorModel()); held != want {
+			t.Errorf("%d colours: %d bytes stay charged, want the picture's %d", colours, held, want)
+		}
+		done()
+	}
+}

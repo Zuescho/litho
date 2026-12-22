@@ -31,38 +31,48 @@ func readGIF(ctx context.Context, data []byte, fn func(*Picture) error) error {
 	if err := checkSize(ctx, w, h); err != nil {
 		return err
 	}
-	// The frame decodes into a picture of its own rectangle, a byte a
-	// pixel, which the decoder bounds by the screen; a frame smaller than
-	// the screen is composed on a screen beside it, indexed or, with a
-	// full palette, in straight colour, charged once the frame says which.
 	mem := limits.BudgetFrom(ctx)
 	var screen int64
 	defer func() { mem.Release(screen) }()
-	src, err := decoded(ctx, w, h, color.Palette{}, func() (image.Image, error) {
-		frame, err := gif.Decode(bytes.NewReader(data))
-		if err != nil {
+	src, err := decoded(ctx, w, h, color.Palette{}, func() (img image.Image, err error) {
+		if img, screen, err = gifImage(mem, data, w, h); err != nil {
 			return nil, malformed("GIF", err)
 		}
-		p, ok := frame.(*image.Paletted)
-		if !ok {
-			return nil, malformed("GIF", errors.New("the first frame is not indexed"))
-		}
-		if p.Rect != image.Rect(0, 0, w, h) {
-			var cost int64 = 1
-			if gifClear(p.Palette) < 0 && len(p.Palette) == 256 {
-				cost = limits.PixelCost(color.NRGBAModel)
-			}
-			if err := mem.ChargeUnits(int64(w)*int64(h), cost, "decoded pictures"); err != nil {
-				return nil, err
-			}
-			screen = int64(w) * int64(h) * cost
-		}
-		return composeGIF(p, w, h), nil
+		return img, nil
 	}, encodeOptions{})
 	if err != nil {
 		return err
 	}
 	return fn(&Picture{Source: src, Width: w, Height: h, Orientation: 1})
+}
+
+// gifImage decodes the first image of the GIF data on its screen of w by h
+// pixels ([composeGIF]). The frame decodes into a picture of its own
+// rectangle, a byte a pixel, which the decoder bounds by the screen; a frame
+// smaller than the screen is composed on a screen beside it, indexed or, with
+// a full palette, in straight colour. gifImage charges mem for that screen
+// once the frame says which, and returns the bytes charged, for the caller to
+// release.
+func gifImage(mem *limits.Budget, data []byte, w, h int) (image.Image, int64, error) {
+	frame, err := gif.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, 0, err
+	}
+	p, ok := frame.(*image.Paletted)
+	if !ok {
+		return nil, 0, errors.New("the first frame is not indexed")
+	}
+	if p.Rect == image.Rect(0, 0, w, h) {
+		return p, 0, nil
+	}
+	var cost int64 = 1
+	if gifClear(p.Palette) < 0 && len(p.Palette) == 256 {
+		cost = limits.PixelCost(color.NRGBAModel)
+	}
+	if err := mem.ChargeUnits(int64(w)*int64(h), cost, "decoded pictures"); err != nil {
+		return nil, 0, err
+	}
+	return composeGIF(p, w, h), int64(w) * int64(h) * cost, nil
 }
 
 // composeGIF places the frame p on a screen of w by h pixels, the rest of
