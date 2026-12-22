@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/gotenberg/litho/pkg/internal/testlimit"
 )
 
 // hierNode is a data point of a test hierarchy: its text, its parent's
@@ -278,7 +280,7 @@ func TestDiagramHierarchyOfHostileDefinitions(t *testing.T) {
 			if root == nil || root.W != 1_000_000 || root.H != 500_000 {
 				t.Fatal("the root is not the diagram's box")
 			}
-			if d := time.Since(start); d > 20*time.Second {
+			if d := time.Since(start); d > testlimit.Duration(20*time.Second) {
 				t.Errorf("took %v", d)
 			}
 		})

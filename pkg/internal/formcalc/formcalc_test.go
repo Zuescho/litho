@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/dop251/goja"
+
+	"github.com/gotenberg/litho/pkg/internal/testlimit"
 )
 
 // testFields are the fields the scripts of these tests read.
@@ -447,7 +449,7 @@ func TestRun_StopsAtItsStepBudget(t *testing.T) {
 		if errors.Is(err, errSteps) && in.Steps() != budget+1 {
 			t.Errorf("%.60s: stopped after %d steps, want %d", script, in.Steps(), budget+1)
 		}
-		if d := time.Since(start); d > time.Second {
+		if d := time.Since(start); d > testlimit.Duration(time.Second) {
 			t.Errorf("%.60s: stopped after %v", script, d)
 		}
 	}

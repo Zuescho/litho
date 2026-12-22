@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gotenberg/litho/pkg/internal/testlimit"
 	"github.com/gotenberg/litho/pkg/models"
 )
 
@@ -478,8 +479,8 @@ func TestHostileObjectsStayInTheirBudget(t *testing.T) {
 			case !tc.refused && res.Summary != tc.want:
 				t.Errorf("the call returned %q, want %q", res.Summary, tc.want)
 			}
-			if tc.timeBound != 0 && res.Wall > tc.timeBound {
-				t.Errorf("the call took %v, past %v", res.Wall, tc.timeBound)
+			if timeBound := testlimit.Duration(tc.timeBound); timeBound != 0 && res.Wall > timeBound {
+				t.Errorf("the call took %v, past %v", res.Wall, timeBound)
 			}
 			bound := uint64(objectBudgetMemoryBound)
 			if tc.memoryBound != 0 {

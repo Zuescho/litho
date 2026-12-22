@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gotenberg/litho/pkg/internal/testlimit"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
@@ -22,7 +23,7 @@ func TestRender_PieLabelsInLinearTime(t *testing.T) {
 	}}}}}
 	start := time.Now()
 	frags := Render(context.Background(), ahem(t), c, typeset.Rect{Width: 500, Height: 300})
-	if d := time.Since(start); d > 5*time.Second {
+	if d := time.Since(start); d > testlimit.Duration(5*time.Second) {
 		t.Errorf("drawing took %v", d)
 	}
 	if len(frags) == 0 {

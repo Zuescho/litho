@@ -8,6 +8,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/layout"
+	"github.com/gotenberg/litho/pkg/internal/testlimit"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
@@ -129,7 +130,7 @@ func TestSheetLinker_ManyLinks(t *testing.T) {
 	sl := &sheetLinker{doc: doc, pages: pages, waiting: map[int][]*typeset.Dest{}}
 	start := time.Now()
 	sl.resolve(pg)
-	if took := time.Since(start); took > 3*time.Second {
+	if took := time.Since(start); took > testlimit.Duration(3*time.Second) {
 		t.Errorf("%d links took %v", links, took)
 	}
 	if len(pg.Links) != links {

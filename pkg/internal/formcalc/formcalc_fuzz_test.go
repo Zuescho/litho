@@ -6,6 +6,8 @@ import (
 	"maps"
 	"testing"
 	"time"
+
+	"github.com/gotenberg/litho/pkg/internal/testlimit"
 )
 
 // FuzzRun runs arbitrary script text as a calculation and checks the bounds
@@ -45,7 +47,7 @@ func FuzzRun(f *testing.F) {
 		if err == nil {
 			_, err = in.EventValue(context.Background())
 		}
-		if d := time.Since(start); d > time.Second {
+		if d := time.Since(start); d > testlimit.Duration(time.Second) {
 			t.Errorf("returned %v after its start, for a budget of %d steps", d, budget)
 		}
 		if in.Spent() > MaxMemory {

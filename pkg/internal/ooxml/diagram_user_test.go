@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/gotenberg/litho/pkg/internal/testlimit"
 )
 
 // TestDiagramUserVariables states the user-defined variables a layout
@@ -65,7 +67,7 @@ func TestDiagramUserVariablesAtTheCaps(t *testing.T) {
 	e := &engine{root: root}
 	start := time.Now()
 	vars := e.userVars(cons)
-	if took := time.Since(start); took > time.Second/4 {
+	if took := time.Since(start); took > testlimit.Duration(time.Second/4) {
 		t.Errorf("the user variables took %v to resolve, want under a quarter of a second", took)
 	}
 	if vars["userA"] != 20 || vars["userB"] != 10 {

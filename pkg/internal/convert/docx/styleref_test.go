@@ -13,6 +13,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/layout"
+	"github.com/gotenberg/litho/pkg/internal/testlimit"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
@@ -323,7 +324,7 @@ func TestStyleRef_OnPageAtScale(t *testing.T) {
 	if got, _ := r.onPage(styleRef{style: "heading 1"}, 10+paras/10); got != "p"+strconv.Itoa(lastHeading) {
 		t.Errorf("past the last page: %q, want the last before it", got)
 	}
-	if d := time.Since(start); d > 5*time.Second {
+	if d := time.Since(start); d > testlimit.Duration(5*time.Second) {
 		t.Errorf("%d pages answered in %v", pages, d)
 	}
 }

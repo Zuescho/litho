@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/gotenberg/litho/pkg/internal/testlimit"
 )
 
 // runOnForm runs script as the calculation of the field target of form and
@@ -187,7 +189,7 @@ func TestFormFunctionsStayInTheirBudget(t *testing.T) {
 		err := in.Run(context.Background(), tc.script)
 		elapsed := time.Since(start)
 		t.Logf("%.50s: %v, %d bytes charged, %v", tc.script, elapsed, in.Spent(), err)
-		if elapsed > 1500*time.Millisecond {
+		if elapsed > testlimit.Duration(1500*time.Millisecond) {
 			t.Errorf("%.50s: ran %v", tc.script, elapsed)
 		}
 		if in.Spent() > MaxMemory {

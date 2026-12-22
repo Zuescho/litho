@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
+	"github.com/gotenberg/litho/pkg/internal/testlimit"
 )
 
 // pivotScaleDoc returns a document whose first sheet holds a source of n
@@ -36,7 +37,7 @@ func TestPivot_ManyMembersLinear(t *testing.T) {
 	b := newBuilder(t.Context(), doc, pinnedFonts(t), office.Options{})
 	start := time.Now()
 	b.pivotOutput(p)
-	if d := time.Since(start); d > 5*time.Second {
+	if d := time.Since(start); d > testlimit.Duration(5*time.Second) {
 		t.Errorf("a pivot table of 131,072 members took %v", d)
 	}
 }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/layout"
+	"github.com/gotenberg/litho/pkg/internal/testlimit"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
@@ -302,7 +303,7 @@ func TestChapter_AtByIndex(t *testing.T) {
 			t.Fatalf("page %d shows no chapter", page)
 		}
 	}
-	if d := time.Since(start); d > 5*time.Second {
+	if d := time.Since(start); d > testlimit.Duration(5*time.Second) {
 		t.Errorf("%d pages answered in %v", maxChapterBlocks/20, d)
 	}
 }

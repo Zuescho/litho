@@ -11,6 +11,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/fieldname"
+	"github.com/gotenberg/litho/pkg/internal/testlimit"
 	"github.com/gotenberg/litho/pkg/models"
 )
 
@@ -197,7 +198,7 @@ func TestManyStatesCostTheirSum(t *testing.T) {
 			if len(fields) != 1 || len(fields[0].States) != tc.states || len(fields[0].Options) != tc.options {
 				t.Fatalf("got %d fields, want one of %d states and %d options", len(fields), tc.states, tc.options)
 			}
-			if elapsed > 3*time.Second {
+			if elapsed > testlimit.Duration(3*time.Second) {
 				t.Errorf("describing the field took %v, past 3s", elapsed)
 			}
 		})

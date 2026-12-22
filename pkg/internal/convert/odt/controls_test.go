@@ -14,6 +14,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/odf"
+	"github.com/gotenberg/litho/pkg/internal/testlimit"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
@@ -158,7 +159,7 @@ func TestControlElem_ManyControlsLinear(t *testing.T) {
 			t.Fatalf("control %s found %v", id, el)
 		}
 	}
-	if d := time.Since(start); d > 5*time.Second {
+	if d := time.Since(start); d > testlimit.Duration(5*time.Second) {
 		t.Errorf("finding %d controls took %v", n, d)
 	}
 }

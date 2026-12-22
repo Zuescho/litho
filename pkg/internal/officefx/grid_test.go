@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/gotenberg/litho/pkg/internal/effect"
+	"github.com/gotenberg/litho/pkg/internal/testlimit"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
@@ -72,7 +73,7 @@ func TestGaussian_WideBlursTakeBoxes(t *testing.T) {
 	if err := BlurEdge(context.Background(), s, Gaussian(1000)); err != nil {
 		t.Fatal(err)
 	}
-	if d := time.Since(start); d > 3*time.Second {
+	if d := time.Since(start); d > testlimit.Duration(3*time.Second) {
 		t.Errorf("a blur of deviation 1,000 pixels over 2048 by 2048 took %v", d)
 	}
 }

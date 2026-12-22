@@ -11,6 +11,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
+	"github.com/gotenberg/litho/pkg/internal/testlimit"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/models"
 )
@@ -409,7 +410,7 @@ func TestParse_WMFObjectTable(t *testing.T) {
 	data := full.bytes()
 	start := time.Now()
 	parseOK(t, data)
-	if d := time.Since(start); d > 10*time.Second {
+	if d := time.Since(start); d > testlimit.Duration(10*time.Second) {
 		t.Errorf("a full table's records played in %v", d)
 	}
 }

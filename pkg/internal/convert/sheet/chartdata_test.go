@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/gotenberg/litho/pkg/internal/chart"
+	"github.com/gotenberg/litho/pkg/internal/testlimit"
 )
 
 func TestChartValues_ReadsTheCellsRowByRow(t *testing.T) {
@@ -104,7 +105,7 @@ func TestChartValues_PassesOverHiddenStretches(t *testing.T) {
 			for range tc.calls {
 				got = ChartVisibleValues(tc.sh, tc.rg)
 			}
-			if d := time.Since(start); d > 2*time.Second {
+			if d := time.Since(start); d > testlimit.Duration(2*time.Second) {
 				t.Fatalf("%d reads took %v", tc.calls, d)
 			}
 			if tc.want != nil && !slices.Equal(got, tc.want) {

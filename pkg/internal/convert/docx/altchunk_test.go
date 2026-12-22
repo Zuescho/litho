@@ -19,6 +19,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
+	"github.com/gotenberg/litho/pkg/internal/testlimit"
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
@@ -334,7 +335,7 @@ func TestAltChunk_HeadingStylesFoundOnce(t *testing.T) {
 			t.Fatalf("heading 2 takes %q, want H2a", got)
 		}
 	}
-	if d := time.Since(start); d > 3*time.Second {
+	if d := time.Since(start); d > testlimit.Duration(3*time.Second) {
 		t.Errorf("20,000 headings found their style in %v", d)
 	}
 	for _, n := range []int{0, 1, 7, 10} {

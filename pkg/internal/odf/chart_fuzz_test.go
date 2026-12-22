@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/gotenberg/litho/pkg/internal/chart"
+	"github.com/gotenberg/litho/pkg/internal/testlimit"
 	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
@@ -32,7 +33,7 @@ func FuzzChartFromDocument(f *testing.F) {
 		}
 		start := time.Now()
 		frags := chart.Render(context.Background(), fonts, c, typeset.Rect{X: 5, Y: 5, Width: 300, Height: 200})
-		if d := time.Since(start); d > 2*time.Second {
+		if d := time.Since(start); d > testlimit.Duration(2*time.Second) {
 			t.Fatalf("rendering took %v", d)
 		}
 		if len(frags) > 1 {

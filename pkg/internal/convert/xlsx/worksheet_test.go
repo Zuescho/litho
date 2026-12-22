@@ -13,6 +13,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/convert/sheet"
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/testlimit"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
@@ -444,7 +445,7 @@ func TestRead_TableStyleWholeSheet(t *testing.T) {
 			}}, minimalStyles, "", "", map[string]string{"xl/tables/table1.xml": table, "xl/theme/theme1.xml": testTheme})
 			start := time.Now()
 			doc, _ := readBytes(t, zipFiles(t, files))
-			if elapsed := time.Since(start); elapsed > 20*time.Second {
+			if elapsed := time.Since(start); elapsed > testlimit.Duration(20*time.Second) {
 				t.Errorf("reading took %v", elapsed)
 			}
 			if c, ok := cellAt(doc.Sheets[0], 1048575, 0); !ok || c.Style == nil || c.Value.Number != 1 {

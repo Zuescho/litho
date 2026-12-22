@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/gotenberg/litho/pkg/internal/limits"
+	"github.com/gotenberg/litho/pkg/internal/testlimit"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/models"
 )
@@ -199,7 +200,7 @@ func TestExpandEntities_HostileExpansionsAreRefusedAtOnce(t *testing.T) {
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("got %v, want %v", err, tc.want)
 			}
-			if d := time.Since(start); d > 2*time.Second {
+			if d := time.Since(start); d > testlimit.Duration(2*time.Second) {
 				t.Errorf("refused after %s", d)
 			}
 		})

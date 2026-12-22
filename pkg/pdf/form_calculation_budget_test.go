@@ -16,6 +16,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/gotenberg/litho/pkg/internal/testlimit"
 )
 
 // calculationBudgetPDF builds the document of a hostile form: one page, one
@@ -238,7 +240,7 @@ func calculationWallBound() time.Duration {
 	if raceEnabled {
 		return 10 * time.Second
 	}
-	return 3 * time.Second
+	return testlimit.Duration(3 * time.Second)
 }
 
 // calculationMemoryBound is the most memory, above what the process mapped

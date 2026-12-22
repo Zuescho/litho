@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode/utf16"
 
+	"github.com/gotenberg/litho/pkg/internal/testlimit"
 	"github.com/gotenberg/litho/pkg/internal/typography/fontbuild"
 )
 
@@ -547,7 +548,7 @@ func TestNewFonts_SystemFontsFootprint(t *testing.T) {
 	if kept > 64<<20 {
 		t.Errorf("index keeps %d bytes, want under 64 MiB", kept)
 	}
-	if !raceEnabled && elapsed > time.Second {
+	if !raceEnabled && elapsed > testlimit.Duration(time.Second) {
 		t.Errorf("indexing took %v, want under 1 s", elapsed)
 	}
 	if f.loadedFaces() != 0 {

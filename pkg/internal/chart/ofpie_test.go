@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gotenberg/litho/pkg/internal/testlimit"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
@@ -142,7 +143,7 @@ func TestOfPieSecond_ManyCustomPointsStayLinear(t *testing.T) {
 	}
 	start := time.Now()
 	second := (&renderer{c: &Chart{}}).ofPieSecond(o, vals, MaxPoints)
-	if d := time.Since(start); d > time.Second {
+	if d := time.Since(start); d > testlimit.Duration(time.Second) {
 		t.Errorf("splitting took %v", d)
 	}
 	if len(second) != MaxPoints || !second[0] || second[1] {

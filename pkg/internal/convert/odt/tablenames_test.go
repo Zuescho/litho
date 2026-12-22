@@ -15,6 +15,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/odf"
+	"github.com/gotenberg/litho/pkg/internal/testlimit"
 )
 
 // TestTableFormula_VariablesByPlace locks the value a table formula
@@ -113,7 +114,7 @@ func TestTableFormula_VariableSetsAreBounded(t *testing.T) {
 			if name == "at-cap" && wstatus(status) != wOK {
 				t.Errorf("a formula naming a variable at the cap is %v, want computed", wstatus(status))
 			}
-			if seconds > 30 {
+			if seconds > testlimit.Duration(30*time.Second).Seconds() {
 				t.Errorf("computing took %.1f s", seconds)
 			}
 			if heapMiB > 512 {

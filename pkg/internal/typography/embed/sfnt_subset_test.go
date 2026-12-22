@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	"github.com/gotenberg/litho/pkg/internal/testlimit"
 )
 
 func TestParseLocaOffsets_Short(t *testing.T) {
@@ -577,7 +579,7 @@ func TestExpandCompositeClosure_LinearOnAChain(t *testing.T) {
 	if len(keep) != n {
 		t.Errorf("kept %d glyphs, want %d", len(keep), n)
 	}
-	if d := time.Since(start); d > 5*time.Second {
+	if d := time.Since(start); d > testlimit.Duration(5*time.Second) {
 		t.Errorf("the closure took %v, want well under 5 s", d)
 	}
 }

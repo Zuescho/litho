@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gotenberg/litho/pkg/internal/testlimit"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
@@ -90,7 +91,7 @@ func TestTrendCurve_MovingAverageOfALongPeriod(t *testing.T) {
 	for range 50 {
 		got = movingAverage(Trendline{Kind: TrendMovingAverage, Period: period, Moving: MovingPrior}, xs, ys)
 	}
-	if d := time.Since(start); d > 3*time.Second {
+	if d := time.Since(start); d > testlimit.Duration(3*time.Second) {
 		t.Errorf("50 averages in %v", d)
 	}
 	if len(got) != n-period+1 {
