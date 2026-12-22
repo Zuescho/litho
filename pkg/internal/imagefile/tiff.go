@@ -179,7 +179,7 @@ type tiffDecoder struct {
 // dimension and T.6. [tiffData.layout] reads what it refuses or misreads.
 func (t *tiffData) decoder(off int64, entries []ifdEntry, w, h int) (*tiffDecoder, error) {
 	d := &tiffDecoder{t: t, entries: entries, w: w, h: h}
-	if !t.misread(entries) {
+	if !t.misread(entries, w) {
 		view, held, err := t.blockView(off, entries, w, h)
 		if err == nil {
 			cfg, cerr := tiff.DecodeConfig(view)
@@ -207,11 +207,15 @@ func (d *tiffDecoder) lay() error {
 
 // misread reports a page golang.org/x/image/tiff decodes to the wrong
 // picture, or opens and then fails on: planes read as pixels, T.4 rows
-// coded in two dimensions, and a JPEG block.
-func (t *tiffData) misread(entries []ifdEntry) bool {
+// coded in two dimensions, a JPEG block, and tiles past the page's right
+// edge, whose padding it reads as pixels unless they are of 8-bit RGB.
+func (t *tiffData) misread(entries []ifdEntry, w int) bool {
+	photometric := t.value(entries, tagPhotometric, photoBlackIsZero)
+	tile := t.value(entries, tagTileWidth, 0)
 	return t.value(entries, tagSamplesPerPixel, 1) > 1 && t.value(entries, tagPlanarConfiguration, 1) == 2 ||
 		t.value(entries, tagCompression, tiffNone) == tiffFax3 && t.value(entries, tagT4Options, 0)&1 != 0 ||
-		t.value(entries, tagCompression, tiffNone) == tiffJPEG
+		t.value(entries, tagCompression, tiffNone) == tiffJPEG ||
+		tile > 0 && int64(w)%int64(tile) != 0 && (photometric != photoRGB || t.value(entries, tagBitsPerSample, 1) != 8)
 }
 
 // decode decodes the page, whose picture the caller has charged to ctx's

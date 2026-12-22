@@ -107,6 +107,10 @@ func TestDecode_ReadsTheTIFFLayoutsOfScannersAndPress(t *testing.T) {
 		}
 		return out
 	}
+	tile := make([]byte, 16*16)
+	copy(tile, []byte{1, 2, 3})
+	copy(tile[16:], []byte{4, 5, 6})
+	tile[3], tile[16+5] = 99, 99 // padding, which no pixel shows
 	studio := []int{16, 1, 235, 1, 128, 1, 240, 1, 128, 1, 240, 1}
 	for _, tc := range []struct {
 		name string
@@ -133,6 +137,7 @@ func TestDecode_ReadsTheTIFFLayoutsOfScannersAndPress(t *testing.T) {
 		{"16-bit CMYK", tiffOf(le, page(tiffTags{tagImageWidth: {1}, tagImageLength: {1}, tagBitsPerSample: {16, 16, 16, 16}, tagSamplesPerPixel: {4}, tagPhotometric: {5}}), []byte{9, 1, 9, 2, 9, 3, 9, 4}), []color.Color{color.CMYK{C: 1, M: 2, Y: 3, K: 4}}},
 		{"YCbCr, one colour for two by two pixels", tiffOf(le, page(tiffTags{tagBitsPerSample: {8, 8, 8}, tagSamplesPerPixel: {3}, tagPhotometric: {6}}), []byte{10, 20, 30, 40, 128, 128, 50, 0, 60, 0, 128, 128}), rgb(10, 10, 10, 20, 20, 20, 50, 50, 50, 30, 30, 30, 40, 40, 40, 60, 60, 60)},
 		{"YCbCr in the studio range", tiffOf(le, page(tiffTags{tagImageLength: {1}, tagBitsPerSample: {8, 8, 8}, tagSamplesPerPixel: {3}, tagPhotometric: {6}, tagYCbCrSubSampling: {1, 1}, tagReferenceBlackWhite: studio}), []byte{16, 128, 128, 235, 128, 128, 81, 90, 240}), rgb(0, 0, 0, 255, 255, 255, 254, 0, 0)},
+		{"tiles past the page's right edge", tiffOf(le, page(tiffTags{tagPhotometric: {1}, tagTileWidth: {16}, tagTileLength: {16}}), tile), gray(1, 2, 3, 4, 5, 6)},
 		{"CCITT's modified Huffman, rows on bytes", tiffOf(le, page(tiffTags{tagImageWidth: {4}, tagBitsPerSample: {1}, tagCompression: {2}, tagPhotometric: {0}}), []byte{0b10110000, 0b00110101, 0b01100000}), gray(255, 255, 255, 255, 0, 0, 0, 0)},
 	} {
 		cfg, format, err := DecodeConfig(tc.data)
