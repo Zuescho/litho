@@ -402,6 +402,12 @@
     "height": 300
   },
   {
+    "id": "filters/feDropShadow/flood-color=currentColor.svg",
+    "png": "filters/feDropShadow/flood-color=currentColor.png",
+    "width": 300,
+    "height": 300
+  },
+  {
     "id": "filters/feDropShadow/hsla-color.svg",
     "png": "filters/feDropShadow/hsla-color.png",
     "width": 300,
@@ -458,6 +464,12 @@
   {
     "id": "filters/feFlood/default-values.svg",
     "png": "filters/feFlood/default-values.png",
+    "width": 300,
+    "height": 300
+  },
+  {
+    "id": "filters/feFlood/partial-subregion-with-primitiveUnits=objectBoundingBox.svg",
+    "png": "filters/feFlood/partial-subregion-with-primitiveUnits=objectBoundingBox.png",
     "width": 300,
     "height": 300
   },
@@ -810,6 +822,18 @@
     "height": 300
   },
   {
+    "id": "filters/filter/default-subregion-from-input.svg",
+    "png": "filters/filter/default-subregion-from-input.png",
+    "width": 300,
+    "height": 300
+  },
+  {
+    "id": "filters/filter/default-subregion-from-multiple-inputs.svg",
+    "png": "filters/filter/default-subregion-from-multiple-inputs.png",
+    "width": 300,
+    "height": 300
+  },
+  {
     "id": "filters/filter/everything-via-xlink-href.svg",
     "png": "filters/filter/everything-via-xlink-href.png",
     "width": 300,
@@ -960,6 +984,12 @@
     "height": 300
   },
   {
+    "id": "filters/filter/on-group-with-an-empty-filtered-child.svg",
+    "png": "filters/filter/on-group-with-an-empty-filtered-child.png",
+    "width": 300,
+    "height": 300
+  },
+  {
     "id": "filters/filter/on-zero-sized-shape.svg",
     "png": "filters/filter/on-zero-sized-shape.png",
     "width": 300,
@@ -1016,6 +1046,12 @@
   {
     "id": "filters/filter/subregion-and-primitiveUnits=objectBoundingBox-2.svg",
     "png": "filters/filter/subregion-and-primitiveUnits=objectBoundingBox-2.png",
+    "width": 300,
+    "height": 300
+  },
+  {
+    "id": "filters/filter/subregion-and-primitiveUnits=objectBoundingBox-3.svg",
+    "png": "filters/filter/subregion-and-primitiveUnits=objectBoundingBox-3.png",
     "width": 300,
     "height": 300
   },
@@ -1136,6 +1172,12 @@
   {
     "id": "filters/filter/zero-sized-subregion.svg",
     "png": "filters/filter/zero-sized-subregion.png",
+    "width": 300,
+    "height": 300
+  },
+  {
+    "id": "filters/flood-color/currentColor.svg",
+    "png": "filters/flood-color/currentColor.png",
     "width": 300,
     "height": 300
   },
@@ -1374,6 +1416,12 @@
     "height": 300
   },
   {
+    "id": "masking/mask/nested-mask-with-reference-to-parent.svg",
+    "png": "masking/mask/nested-mask-with-reference-to-parent.png",
+    "width": 300,
+    "height": 300
+  },
+  {
     "id": "masking/mask/nested-objectBoundingBox.svg",
     "png": "masking/mask/nested-objectBoundingBox.png",
     "width": 300,
@@ -1406,6 +1454,12 @@
   {
     "id": "masking/mask/on-group-with-transform.svg",
     "png": "masking/mask/on-group-with-transform.png",
+    "width": 300,
+    "height": 300
+  },
+  {
+    "id": "masking/mask/recursive-indirect-on-child.svg",
+    "png": "masking/mask/recursive-indirect-on-child.png",
     "width": 300,
     "height": 300
   },
@@ -1476,8 +1530,8 @@
     "height": 300
   },
   {
-    "id": "paint-servers/linearGradient/attributes-via-xlink-href-only-required.svg",
-    "png": "paint-servers/linearGradient/attributes-via-xlink-href-only-required.png",
+    "id": "paint-servers/linearGradient/empty-gradientTransform-via-href.svg",
+    "png": "paint-servers/linearGradient/empty-gradientTransform-via-href.png",
     "width": 300,
     "height": 300
   },
@@ -1496,6 +1550,12 @@
   {
     "id": "paint-servers/linearGradient/invalid-child-3.svg",
     "png": "paint-servers/linearGradient/invalid-child-3.png",
+    "width": 300,
+    "height": 300
+  },
+  {
+    "id": "paint-servers/linearGradient/invalid-gradientTransform-via-href.svg",
+    "png": "paint-servers/linearGradient/invalid-gradientTransform-via-href.png",
     "width": 300,
     "height": 300
   },
@@ -1520,12 +1580,6 @@
   {
     "id": "paint-servers/linearGradient/single-stop-with-opacity-used-by-stroke.svg",
     "png": "paint-servers/linearGradient/single-stop-with-opacity-used-by-stroke.png",
-    "width": 300,
-    "height": 300
-  },
-  {
-    "id": "paint-servers/linearGradient/stops-via-xlink-href-complex-order-1.svg",
-    "png": "paint-servers/linearGradient/stops-via-xlink-href-complex-order-1.png",
     "width": 300,
     "height": 300
   },
@@ -1658,6 +1712,12 @@
   {
     "id": "paint-servers/stop/stop-color-with-currentColor-3.svg",
     "png": "paint-servers/stop/stop-color-with-currentColor-3.png",
+    "width": 300,
+    "height": 300
+  },
+  {
+    "id": "painting/color/currentColor.svg",
+    "png": "painting/color/currentColor.png",
     "width": 300,
     "height": 300
   },
@@ -1956,18 +2016,6 @@
     "height": 300
   },
   {
-    "id": "painting/stroke-dasharray/0-n-with-round-caps.svg",
-    "png": "painting/stroke-dasharray/0-n-with-round-caps.png",
-    "width": 300,
-    "height": 300
-  },
-  {
-    "id": "painting/stroke-dasharray/em-units.svg",
-    "png": "painting/stroke-dasharray/em-units.png",
-    "width": 300,
-    "height": 300
-  },
-  {
     "id": "painting/stroke-dasharray/even-count.svg",
     "png": "painting/stroke-dasharray/even-count.png",
     "width": 300,
@@ -1982,6 +2030,18 @@
   {
     "id": "painting/stroke-dasharray/negative-values.svg",
     "png": "painting/stroke-dasharray/negative-values.png",
+    "width": 300,
+    "height": 300
+  },
+  {
+    "id": "painting/stroke-dasharray/path-length-negative.svg",
+    "png": "painting/stroke-dasharray/path-length-negative.png",
+    "width": 300,
+    "height": 300
+  },
+  {
+    "id": "painting/stroke-dasharray/path-length-on-rect.svg",
+    "png": "painting/stroke-dasharray/path-length-on-rect.png",
     "width": 300,
     "height": 300
   },
@@ -2550,6 +2610,12 @@
     "height": 300
   },
   {
+    "id": "structure/style/comment-between-rules.svg",
+    "png": "structure/style/comment-between-rules.png",
+    "width": 300,
+    "height": 300
+  },
+  {
     "id": "structure/style/current-color-stroke-before-color.svg",
     "png": "structure/style/current-color-stroke-before-color.png",
     "width": 300,
@@ -2588,12 +2654,6 @@
   {
     "id": "structure/style/type-selector.svg",
     "png": "structure/style/type-selector.png",
-    "width": 300,
-    "height": 300
-  },
-  {
-    "id": "structure/style/universal-selector.svg",
-    "png": "structure/style/universal-selector.png",
     "width": 300,
     "height": 300
   },
@@ -2742,14 +2802,20 @@
     "height": 300
   },
   {
-    "id": "structure/symbol/opacity-on-use.svg",
-    "png": "structure/symbol/opacity-on-use.png",
+    "id": "structure/symbol/simple-case.svg",
+    "png": "structure/symbol/simple-case.png",
     "width": 300,
     "height": 300
   },
   {
-    "id": "structure/symbol/simple-case.svg",
-    "png": "structure/symbol/simple-case.png",
+    "id": "structure/symbol/with-percent-size-on-use.svg",
+    "png": "structure/symbol/with-percent-size-on-use.png",
+    "width": 300,
+    "height": 300
+  },
+  {
+    "id": "structure/symbol/with-size-on-symbol-and-use.svg",
+    "png": "structure/symbol/with-size-on-symbol-and-use.png",
     "width": 300,
     "height": 300
   },
@@ -2762,12 +2828,6 @@
   {
     "id": "structure/symbol/with-transform.svg",
     "png": "structure/symbol/with-transform.png",
-    "width": 300,
-    "height": 300
-  },
-  {
-    "id": "structure/symbol/with-viewBox-and-custom-use-rect.svg",
-    "png": "structure/symbol/with-viewBox-and-custom-use-rect.png",
     "width": 300,
     "height": 300
   },

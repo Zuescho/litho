@@ -21,11 +21,11 @@ import (
 )
 
 // The PDF.js revision the generated tables come from: PDFJS_REVISION of
-// test/integration/corpus/versions.env, the master commit the text goldens are
+// test/integration/corpus/versions.env, the commit the text goldens are
 // generated with, so litho reads a font with the tables PDF.js read it with
 // when the goldens were made. The download uses the commit, which cannot move.
 const (
-	pdfjsCommit = "1591ddfa8d0dfda931812cd7b654e12442c14c22"
+	pdfjsCommit = "0a4153349dc473ba950fc17941c5ca7eda43c1de"
 	pdfjsRepo   = "https://github.com/mozilla/pdf.js"
 	rawBaseURL  = "https://raw.githubusercontent.com/mozilla/pdf.js"
 	sourcePath  = "src/core/standard_fonts.js"

@@ -59,6 +59,10 @@ test-unit-386: ## Run unit tests on linux/386, where int is 32 bits
 bench: ## Run all benchmarks
 	go test -run=^$$ -bench=. -benchmem ./...
 
+# The Python the golden environments start from: 3.11 or later, which the
+# pinned fontTools and Pillow releases need.
+PYTHON ?= python3
+
 OUTLINE_GOLDENS := pkg/internal/typography/truetype/testdata pkg/internal/typography/cff/testdata pkg/internal/typography/varfont/testdata
 
 .PHONY: outline-goldens
@@ -66,7 +70,7 @@ outline-goldens: ## Regenerate the TrueType, CFF and variable font instance gold
 	@set -e; \
 	version="$${FONTTOOLS_VERSION:-$$(sed -n 's/^FONTTOOLS_VERSION=//p' test/integration/corpus/versions.env)}"; \
 	venv="$$(mktemp -d)"; trap 'rm -rf "$$venv"' EXIT; \
-	python3 -m venv "$$venv"; \
+	$(PYTHON) -m venv "$$venv"; \
 	"$$venv/bin/pip" install --quiet --disable-pip-version-check "fonttools==$$version"; \
 	for dir in $(OUTLINE_GOLDENS); do "$$venv/bin/python" -I "$$dir/gen_outlines_golden.py"; done; \
 	npx prettier --write $(addsuffix /outlines_golden.json,$(OUTLINE_GOLDENS)) pkg/internal/typography/varfont/testdata/cff2_golden.json
@@ -78,7 +82,7 @@ icc-goldens: ## Regenerate the ICC transform goldens with the Pillow (littleCMS)
 	@set -e; \
 	version="$${PILLOW_VERSION:-$$(sed -n 's/^PILLOW_VERSION=//p' test/integration/corpus/versions.env)}"; \
 	venv="$$(mktemp -d)"; trap 'rm -rf "$$venv"' EXIT; \
-	python3 -m venv "$$venv"; \
+	$(PYTHON) -m venv "$$venv"; \
 	"$$venv/bin/pip" install --quiet --disable-pip-version-check "pillow==$$version"; \
 	"$$venv/bin/python" -I $(ICC_GOLDENS)/gen_transform_golden.py; \
 	npx prettier --write $(ICC_GOLDENS)/transform_golden.json

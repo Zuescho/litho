@@ -221,8 +221,8 @@ RUN : "${KOSIT_VERSION:?build through corpus goldens, which passes versions.env}
   && mkdir -p /opt/kosit-config \
   && unzip -q /tmp/xrechnung-config.zip -d /opt/kosit-config \
   && rm /tmp/xrechnung-config.zip \
-  # Swap KoSIT's bundled EN 16931 CII XSLT (v1.3.15 in the
-  # 2026-01-31 release) for the v1.3.16 release litho's
+  # Swap KoSIT's bundled EN 16931 CII XSLT (v1.3.16 in the
+  # 2026-08-31 release) for the v1.3.17 release litho's
   # bundled schematron also tracks. Keeps the matrix comparing
   # the same rule semantics on both sides; without the swap,
   # KoSIT applies the older rule list and disagreement reads

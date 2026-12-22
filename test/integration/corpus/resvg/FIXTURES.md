@@ -1,6 +1,6 @@
 # resvg corpus fixtures
 
-SVG tests from [resvg](https://github.com/linebender/resvg) at the commit `RESVG_COMMIT` in `corpus/versions.env` pins (the v0.49.0 tag), scored by the `svgdraw` feature (see `FEATURES.md`). Nothing from resvg is committed but the list of tests and the hashes of the files they read; `make corpus-fetch CORPUS=resvg` downloads the files into `test/integration/testdata/resvg/` (gitignored) and the fonts the text tests draw with into `test/integration/testdata/fonts/resvg/`. The downloaded files are data: nothing runs from there.
+SVG tests from [resvg](https://github.com/linebender/resvg) at the commit `RESVG_COMMIT` in `corpus/versions.env` pins (the v0.51.0 tag), scored by the `svgdraw` feature (see `FEATURES.md`). Nothing from resvg is committed but the list of tests and the hashes of the files they read; `make corpus-fetch CORPUS=resvg` downloads the files into `test/integration/testdata/resvg/` (gitignored) and the fonts the text tests draw with into `test/integration/testdata/fonts/resvg/`. The downloaded files are data: nothing runs from there.
 
 | File            | What it holds                                                                                                                                                          |
 | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

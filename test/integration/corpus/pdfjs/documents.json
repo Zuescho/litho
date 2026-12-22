@@ -14,6 +14,10 @@
     "path": "test/pdfs/22060_A1_01_Plans.pdf"
   },
   {
+    "id": "90ms_rksj_h_sample.pdf",
+    "path": "test/pdfs/90ms_rksj_h_sample.pdf"
+  },
+  {
     "id": "ArabicCIDTrueType.pdf",
     "path": "test/pdfs/ArabicCIDTrueType.pdf"
   },
@@ -28,6 +32,10 @@
   {
     "id": "ContentStreamNoCycleType3insideType3.pdf",
     "path": "test/pdfs/ContentStreamNoCycleType3insideType3.pdf"
+  },
+  {
+    "id": "Embedded_font.pdf",
+    "path": "test/pdfs/Embedded_font.pdf"
   },
   {
     "id": "GHOSTSCRIPT-698804-1-fuzzed.pdf",
@@ -308,8 +316,20 @@
     "path": "test/pdfs/attachment.pdf"
   },
   {
+    "id": "auth-event-ef-open.pdf",
+    "path": "test/pdfs/auth-event-ef-open.pdf"
+  },
+  {
     "id": "autoprint.pdf",
     "path": "test/pdfs/autoprint.pdf"
+  },
+  {
+    "id": "autoprint_will_print.pdf",
+    "path": "test/pdfs/autoprint_will_print.pdf"
+  },
+  {
+    "id": "axial_shading_many_inputs.pdf",
+    "path": "test/pdfs/axial_shading_many_inputs.pdf"
   },
   {
     "id": "bad-PageLabels.pdf",
@@ -1156,6 +1176,10 @@
     "path": "test/pdfs/bug1799927.pdf"
   },
   {
+    "id": "bug1802506.pdf",
+    "path": "test/pdfs/bug1802506.pdf"
+  },
+  {
     "id": "bug1802888.pdf",
     "path": "test/pdfs/bug1802888.pdf"
   },
@@ -1262,6 +1286,10 @@
     "path": "test/pdfs/bug1872721.pdf"
   },
   {
+    "id": "bug1873345.pdf",
+    "path": "test/pdfs/bug1873345.pdf"
+  },
+  {
     "id": "bug1883609.pdf",
     "path": "test/pdfs/bug1883609.pdf"
   },
@@ -1270,8 +1298,16 @@
     "path": "test/pdfs/bug1885505.pdf"
   },
   {
+    "id": "bug1888084.pdf",
+    "path": "test/pdfs/bug1888084.pdf"
+  },
+  {
     "id": "bug1889122.pdf",
     "path": "test/pdfs/bug1889122.pdf"
+  },
+  {
+    "id": "bug1898053_minimal.pdf",
+    "path": "test/pdfs/bug1898053_minimal.pdf"
   },
   {
     "id": "bug1898802.pdf",
@@ -1402,12 +1438,48 @@
     "path": "test/pdfs/bug2014080.pdf"
   },
   {
+    "id": "bug2022700.pdf",
+    "path": "test/pdfs/bug2022700.pdf",
+    "url": "https://bugzilla.mozilla.org/attachment.cgi?id=9552059",
+    "optional": true
+  },
+  {
     "id": "bug2025674.pdf",
     "path": "test/pdfs/bug2025674.pdf"
   },
   {
     "id": "bug2026037.pdf",
     "path": "test/pdfs/bug2026037.pdf"
+  },
+  {
+    "id": "bug2035197_1.pdf",
+    "path": "test/pdfs/bug2035197_1.pdf"
+  },
+  {
+    "id": "bug2035197_2.pdf",
+    "path": "test/pdfs/bug2035197_2.pdf"
+  },
+  {
+    "id": "bug2055455.pdf",
+    "path": "test/pdfs/bug2055455.pdf"
+  },
+  {
+    "id": "bug2065923.pdf",
+    "path": "test/pdfs/bug2065923.pdf"
+  },
+  {
+    "id": "bug2082236.pdf",
+    "path": "test/pdfs/bug2082236.pdf"
+  },
+  {
+    "id": "bug2084610.pdf",
+    "path": "test/pdfs/bug2084610.pdf",
+    "url": "https://bugzilla.mozilla.org/attachment.cgi?id=9665985",
+    "optional": true
+  },
+  {
+    "id": "bug2086012.pdf",
+    "path": "test/pdfs/bug2086012.pdf"
   },
   {
     "id": "bug766086.pdf",
@@ -1618,8 +1690,16 @@
     "path": "test/pdfs/ccitt_EndOfBlock_false.pdf"
   },
   {
+    "id": "cff_bluescale_small_zones.pdf",
+    "path": "test/pdfs/cff_bluescale_small_zones.pdf"
+  },
+  {
     "id": "checkbox-bad-appearance.pdf",
     "path": "test/pdfs/checkbox-bad-appearance.pdf"
+  },
+  {
+    "id": "checkbox_no_appearance.pdf",
+    "path": "test/pdfs/checkbox_no_appearance.pdf"
   },
   {
     "id": "chrome-text-selection-markedContent.pdf",
@@ -1628,6 +1708,10 @@
   {
     "id": "cid_cff.pdf",
     "path": "test/pdfs/cid_cff.pdf"
+  },
+  {
+    "id": "cidfont_cmap_overflow.pdf",
+    "path": "test/pdfs/cidfont_cmap_overflow.pdf"
   },
   {
     "id": "clippath.pdf",
@@ -1678,6 +1762,10 @@
     "path": "test/pdfs/copy_paste_ligatures.pdf"
   },
   {
+    "id": "crypt_filters.pdf",
+    "path": "test/pdfs/crypt_filters.pdf"
+  },
+  {
     "id": "dates.pdf",
     "path": "test/pdfs/dates.pdf"
   },
@@ -1688,6 +1776,10 @@
   {
     "id": "decodeACSuccessive.pdf",
     "path": "test/pdfs/decodeACSuccessive.pdf"
+  },
+  {
+    "id": "devicen-none-zero-domain.pdf",
+    "path": "test/pdfs/devicen-none-zero-domain.pdf"
   },
   {
     "id": "devicen.pdf",
@@ -1726,6 +1818,10 @@
   {
     "id": "empty_protected.pdf",
     "path": "test/pdfs/empty_protected.pdf"
+  },
+  {
+    "id": "encrypted-attachment.pdf",
+    "path": "test/pdfs/encrypted-attachment.pdf"
   },
   {
     "id": "endchar.pdf",
@@ -1842,6 +1938,10 @@
   {
     "id": "function_based_shading.pdf",
     "path": "test/pdfs/function_based_shading.pdf"
+  },
+  {
+    "id": "function_based_shading_cmyk.pdf",
+    "path": "test/pdfs/function_based_shading_cmyk.pdf"
   },
   {
     "id": "geothermal.pdf",
@@ -1986,6 +2086,10 @@
     "path": "test/pdfs/issue1015.pdf",
     "url": "https://web.archive.org/web/20150218145854/http://faculty.washington.edu/fidelr/RayaPubs/TheCaseStudyMethod.pdf",
     "optional": true
+  },
+  {
+    "id": "issue10175.pdf",
+    "path": "test/pdfs/issue10175.pdf"
   },
   {
     "id": "issue10272.pdf",
@@ -2312,8 +2416,8 @@
     "optional": true
   },
   {
-    "id": "issue11878.pdf",
-    "path": "test/pdfs/issue11878.pdf"
+    "id": "issue11878_reduced.pdf",
+    "path": "test/pdfs/issue11878_reduced.pdf"
   },
   {
     "id": "issue11913.pdf",
@@ -3136,6 +3240,12 @@
     "optional": true
   },
   {
+    "id": "issue1597.pdf",
+    "path": "test/pdfs/issue1597.pdf",
+    "url": "https://web.archive.org/web/20151126034816/https://www.rijksoverheid.nl/binaries/rijksoverheid/documenten/brieven/2012/04/23/afschrift-brief-aan-koning-beatrix-over-ontslag-kabinet/afschrift-brief-aan-koningin-beatrix-over-ontslag-kabinet.pdf",
+    "optional": true
+  },
+  {
     "id": "issue15977_reduced.pdf",
     "path": "test/pdfs/issue15977_reduced.pdf"
   },
@@ -3206,6 +3316,12 @@
   {
     "id": "issue16287.pdf",
     "path": "test/pdfs/issue16287.pdf"
+  },
+  {
+    "id": "issue1629.pdf",
+    "path": "test/pdfs/issue1629.pdf",
+    "url": "https://web.archive.org/web/20160115122540/http://is.muni.cz/www/20544/noty/sbm/Taize/Adoramus_te_Christe.pdf",
+    "optional": true
   },
   {
     "id": "issue16300.pdf",
@@ -3432,6 +3548,10 @@
     "optional": true
   },
   {
+    "id": "issue17333.pdf",
+    "path": "test/pdfs/issue17333.pdf"
+  },
+  {
     "id": "issue17492.pdf",
     "path": "test/pdfs/issue17492.pdf"
   },
@@ -3544,6 +3664,10 @@
     "path": "test/pdfs/issue18030.pdf"
   },
   {
+    "id": "issue18032.pdf",
+    "path": "test/pdfs/issue18032.pdf"
+  },
+  {
     "id": "issue18036.pdf",
     "path": "test/pdfs/issue18036.pdf"
   },
@@ -3618,6 +3742,12 @@
     "path": "test/pdfs/issue18360.pdf"
   },
   {
+    "id": "issue18384.pdf",
+    "path": "test/pdfs/issue18384.pdf",
+    "url": "https://github.com/user-attachments/files/16098122/N9941ID.pdf",
+    "optional": true
+  },
+  {
     "id": "issue18408_reduced.pdf",
     "path": "test/pdfs/issue18408_reduced.pdf"
   },
@@ -3646,6 +3776,10 @@
   {
     "id": "issue18536.pdf",
     "path": "test/pdfs/issue18536.pdf"
+  },
+  {
+    "id": "issue18548_reduced.pdf",
+    "path": "test/pdfs/issue18548_reduced.pdf"
   },
   {
     "id": "issue18561.pdf",
@@ -3960,6 +4094,10 @@
     "optional": true
   },
   {
+    "id": "issue20294_reduced.pdf",
+    "path": "test/pdfs/issue20294_reduced.pdf"
+  },
+  {
     "id": "issue20302.pdf",
     "path": "test/pdfs/issue20302.pdf",
     "url": "https://github.com/user-attachments/files/22526382/JADC2.via.ABMS.PDF",
@@ -3984,6 +4122,12 @@
     "optional": true
   },
   {
+    "id": "issue20433.pdf",
+    "path": "test/pdfs/issue20433.pdf",
+    "url": "https://web.archive.org/web/20251107005559/https://octopdf.com/octopdf-sample.pdf",
+    "optional": true
+  },
+  {
     "id": "issue20439.pdf",
     "path": "test/pdfs/issue20439.pdf"
   },
@@ -3994,6 +4138,14 @@
   {
     "id": "issue20489.pdf",
     "path": "test/pdfs/issue20489.pdf"
+  },
+  {
+    "id": "issue20504.pdf",
+    "path": "test/pdfs/issue20504.pdf"
+  },
+  {
+    "id": "issue20504_skia.pdf",
+    "path": "test/pdfs/issue20504_skia.pdf"
   },
   {
     "id": "issue20513.pdf",
@@ -4070,14 +4222,60 @@
     "optional": true
   },
   {
+    "id": "issue21346.pdf",
+    "path": "test/pdfs/issue21346.pdf"
+  },
+  {
     "id": "issue2139.pdf",
     "path": "test/pdfs/issue2139.pdf",
     "url": "https://web.archive.org/web/20130124003705/http://www.cs.wustl.edu/~cytron/cse547/PDFs/p1.pdf",
     "optional": true
   },
   {
+    "id": "issue21406.pdf",
+    "path": "test/pdfs/issue21406.pdf",
+    "url": "https://github.com/user-attachments/files/28716910/emptyPage.pdf",
+    "optional": true
+  },
+  {
+    "id": "issue21430.pdf",
+    "path": "test/pdfs/issue21430.pdf",
+    "url": "https://github.com/user-attachments/files/28821514/xxx.pdf",
+    "optional": true
+  },
+  {
+    "id": "issue21436.pdf",
+    "path": "test/pdfs/issue21436.pdf"
+  },
+  {
+    "id": "issue21458.pdf",
+    "path": "test/pdfs/issue21458.pdf",
+    "url": "https://github.com/user-attachments/files/28985267/Gumbel.Distillation.pdf",
+    "optional": true
+  },
+  {
     "id": "issue215.pdf",
     "path": "test/pdfs/issue215.pdf"
+  },
+  {
+    "id": "issue21523.pdf",
+    "path": "test/pdfs/issue21523.pdf",
+    "url": "https://github.com/user-attachments/files/29594283/Zavrnitev.-.dopis.-.71634.-.SI_CL_26_001893.-.71634.-.331459.-.2026070113544.pdf",
+    "optional": true
+  },
+  {
+    "id": "issue21570.pdf",
+    "path": "test/pdfs/issue21570.pdf"
+  },
+  {
+    "id": "issue21579.pdf",
+    "path": "test/pdfs/issue21579.pdf"
+  },
+  {
+    "id": "issue21582.pdf",
+    "path": "test/pdfs/issue21582.pdf",
+    "url": "https://github.com/user-attachments/files/30091865/VBA-21-0966-ARE.pdf",
+    "optional": true
   },
   {
     "id": "issue2176.pdf",
@@ -4086,6 +4284,34 @@
   {
     "id": "issue2177.pdf",
     "path": "test/pdfs/issue2177.pdf"
+  },
+  {
+    "id": "issue21878.pdf",
+    "path": "test/pdfs/issue21878.pdf"
+  },
+  {
+    "id": "issue21890.pdf",
+    "path": "test/pdfs/issue21890.pdf"
+  },
+  {
+    "id": "issue22011.pdf",
+    "path": "test/pdfs/issue22011.pdf"
+  },
+  {
+    "id": "issue22044.pdf",
+    "path": "test/pdfs/issue22044.pdf"
+  },
+  {
+    "id": "issue22124.pdf",
+    "path": "test/pdfs/issue22124.pdf"
+  },
+  {
+    "id": "issue22370.pdf",
+    "path": "test/pdfs/issue22370.pdf"
+  },
+  {
+    "id": "issue22381.pdf",
+    "path": "test/pdfs/issue22381.pdf"
   },
   {
     "id": "issue2386.pdf",
@@ -4161,6 +4387,12 @@
     "id": "issue2799.pdf",
     "path": "test/pdfs/issue2799.pdf",
     "url": "https://web.archive.org/web/20160118144632/http://www.pdf-archive.com/2016/01/18/simple-vivace-3/simple-vivace-3.pdf",
+    "optional": true
+  },
+  {
+    "id": "issue2829.pdf",
+    "path": "test/pdfs/issue2829.pdf",
+    "url": "https://web.archive.org/web/20150211163733/http://www.ym.edu.tw/bcial/property/IP/laws/iplaws01.pdf",
     "optional": true
   },
   {
@@ -4448,6 +4680,12 @@
     "path": "test/pdfs/issue4630.pdf"
   },
   {
+    "id": "issue4648.pdf",
+    "path": "test/pdfs/issue4648.pdf",
+    "url": "https://web.archive.org/web/20240415131452/http://www.braidense.it/rd/03595.pdf",
+    "optional": true
+  },
+  {
     "id": "issue4650.pdf",
     "path": "test/pdfs/issue4650.pdf"
   },
@@ -4492,6 +4730,12 @@
   {
     "id": "issue4881.pdf",
     "path": "test/pdfs/issue4881.pdf"
+  },
+  {
+    "id": "issue4883.pdf",
+    "path": "test/pdfs/issue4883.pdf",
+    "url": "https://web.archive.org/web/20140603135304/http://www.tipp2014.nl/TIPP2014_3rd_bulletin.pdf",
+    "optional": true
   },
   {
     "id": "issue4890.pdf",
@@ -4570,6 +4814,10 @@
   {
     "id": "issue5334.pdf",
     "path": "test/pdfs/issue5334.pdf"
+  },
+  {
+    "id": "issue5377.pdf",
+    "path": "test/pdfs/issue5377.pdf"
   },
   {
     "id": "issue5421.pdf",
@@ -5060,6 +5308,12 @@
     "path": "test/pdfs/issue7598.pdf"
   },
   {
+    "id": "issue7625.pdf",
+    "path": "test/pdfs/issue7625.pdf",
+    "url": "https://github.com/mozilla/pdf.js/files/467169/Er.aestetik.en.loftestang.for.laering.pdf",
+    "optional": true
+  },
+  {
     "id": "issue7665.pdf",
     "path": "test/pdfs/issue7665.pdf"
   },
@@ -5070,6 +5324,12 @@
   {
     "id": "issue7769.pdf",
     "path": "test/pdfs/issue7769.pdf"
+  },
+  {
+    "id": "issue7802.pdf",
+    "path": "test/pdfs/issue7802.pdf",
+    "url": "https://github.com/mozilla/pdf.js/files/587268/Wheeling.VA.Daily.Intelligencer.1880.12.11889.pdf",
+    "optional": true
   },
   {
     "id": "issue7821.pdf",
@@ -5114,6 +5374,12 @@
     "path": "test/pdfs/issue7901.pdf"
   },
   {
+    "id": "issue7998.pdf",
+    "path": "test/pdfs/issue7998.pdf",
+    "url": "https://bugs.ghostscript.com/attachment.cgi?id=13156",
+    "optional": true
+  },
+  {
     "id": "issue8019.pdf",
     "path": "test/pdfs/issue8019.pdf",
     "url": "https://github.com/mozilla/pdf.js/files/748704/R9450_5_2_jersey.pdf",
@@ -5139,6 +5405,12 @@
     "id": "issue8076.pdf",
     "path": "test/pdfs/issue8076.pdf",
     "url": "https://github.com/mozilla/pdf.js/files/1135236/eID_Broschuere-page16.pdf",
+    "optional": true
+  },
+  {
+    "id": "issue8078.pdf",
+    "path": "test/pdfs/issue8078.pdf",
+    "url": "https://bugs.ghostscript.com/attachment.cgi?id=7455",
     "optional": true
   },
   {
@@ -5456,6 +5728,14 @@
     "path": "test/pdfs/issue9972-3.pdf"
   },
   {
+    "id": "issue_cff_unsigned_bbox.pdf",
+    "path": "test/pdfs/issue_cff_unsigned_bbox.pdf"
+  },
+  {
+    "id": "issue_cmap12.pdf",
+    "path": "test/pdfs/issue_cmap12.pdf"
+  },
+  {
     "id": "jai.pdf",
     "path": "test/pdfs/jai.pdf",
     "url": "https://web.archive.org/web/20160115202027/http://docs.oracle.com/cd/E19957-01/806-5413-10/806-5413-10.pdf",
@@ -5464,6 +5744,10 @@
   {
     "id": "javauninstall-7r.pdf",
     "path": "test/pdfs/javauninstall-7r.pdf"
+  },
+  {
+    "id": "jbig2_file_header.pdf",
+    "path": "test/pdfs/jbig2_file_header.pdf"
   },
   {
     "id": "jbig2_huffman_1.pdf",
@@ -5486,6 +5770,18 @@
     "path": "test/pdfs/jp2k-resetprob.pdf"
   },
   {
+    "id": "jpx_numcomps.pdf",
+    "path": "test/pdfs/jpx_numcomps.pdf"
+  },
+  {
+    "id": "jpx_smaskindata.pdf",
+    "path": "test/pdfs/jpx_smaskindata.pdf"
+  },
+  {
+    "id": "jpx_subsampling.pdf",
+    "path": "test/pdfs/jpx_subsampling.pdf"
+  },
+  {
     "id": "js-authors.pdf",
     "path": "test/pdfs/js-authors.pdf"
   },
@@ -5498,8 +5794,50 @@
     "path": "test/pdfs/js-colors.pdf"
   },
   {
+    "id": "kdchart.pdf",
+    "path": "test/pdfs/kdchart.pdf",
+    "url": "https://web.archive.org/web/20160117133330/http://www.pdf-archive.com/2016/01/17/kdchart-1/kdchart-1.pdf",
+    "optional": true
+  },
+  {
+    "id": "knockout_blend_multiply.pdf",
+    "path": "test/pdfs/knockout_blend_multiply.pdf"
+  },
+  {
+    "id": "knockout_groups_test.pdf",
+    "path": "test/pdfs/knockout_groups_test.pdf"
+  },
+  {
+    "id": "knockout_inner_backdrop.pdf",
+    "path": "test/pdfs/knockout_inner_backdrop.pdf"
+  },
+  {
+    "id": "knockout_isolated_overlap.pdf",
+    "path": "test/pdfs/knockout_isolated_overlap.pdf"
+  },
+  {
+    "id": "knockout_nested.pdf",
+    "path": "test/pdfs/knockout_nested.pdf"
+  },
+  {
+    "id": "knockout_nested_group_alpha.pdf",
+    "path": "test/pdfs/knockout_nested_group_alpha.pdf"
+  },
+  {
+    "id": "knockout_nonisolated_sparse.pdf",
+    "path": "test/pdfs/knockout_nonisolated_sparse.pdf"
+  },
+  {
+    "id": "knockout_smask.pdf",
+    "path": "test/pdfs/knockout_smask.pdf"
+  },
+  {
     "id": "labelled_pages.pdf",
     "path": "test/pdfs/labelled_pages.pdf"
+  },
+  {
+    "id": "large_jpeg_downscale.pdf",
+    "path": "test/pdfs/large_jpeg_downscale.pdf"
   },
   {
     "id": "link-annotation-border.pdf",
@@ -5516,6 +5854,10 @@
     "path": "test/pdfs/liveprogramming.pdf",
     "url": "https://web.archive.org/web/20120730111852/http://blog.lassus.se/files/liveprogramming.pdf",
     "optional": true
+  },
+  {
+    "id": "many_inferred_links.pdf",
+    "path": "test/pdfs/many_inferred_links.pdf"
   },
   {
     "id": "mao.pdf",
@@ -5538,6 +5880,14 @@
   {
     "id": "multiline.pdf",
     "path": "test/pdfs/multiline.pdf"
+  },
+  {
+    "id": "multiline_inferred_links.pdf",
+    "path": "test/pdfs/multiline_inferred_links.pdf"
+  },
+  {
+    "id": "multimedia_annotations.pdf",
+    "path": "test/pdfs/multimedia_annotations.pdf"
   },
   {
     "id": "multiple-filters-length-zero.pdf",
@@ -5582,6 +5932,20 @@
     "path": "test/pdfs/non-embedded-NuptialScript.pdf"
   },
   {
+    "id": "nonembedded_type1_tounicode.pdf",
+    "path": "test/pdfs/nonembedded_type1_tounicode.pdf"
+  },
+  {
+    "id": "nonisolated_blend_smask.pdf",
+    "path": "test/pdfs/nonisolated_blend_smask.pdf"
+  },
+  {
+    "id": "ocs.pdf",
+    "path": "test/pdfs/ocs.pdf",
+    "url": "https://web.archive.org/web/20100215194419/http://www.unibuc.ro/uploads_en/29535/10/Cyrillic_Alphabets-Chars.pdf",
+    "optional": true
+  },
+  {
     "id": "ohkubo-SS04.pdf",
     "path": "test/pdfs/ohkubo-SS04.pdf",
     "url": "https://web.archive.org/web/20160113135557/http://www.sapid.org/html2/PDF-ja/ohkubo-SS04.pdf",
@@ -5594,6 +5958,14 @@
   {
     "id": "operator-in-TJ-array.pdf",
     "path": "test/pdfs/operator-in-TJ-array.pdf"
+  },
+  {
+    "id": "operator_list_cycle.pdf",
+    "path": "test/pdfs/operator_list_cycle.pdf"
+  },
+  {
+    "id": "opt_demo.pdf",
+    "path": "test/pdfs/opt_demo.pdf"
   },
   {
     "id": "outline_goto_action.pdf",
@@ -5626,8 +5998,20 @@
     "path": "test/pdfs/paragraph_and_link.pdf"
   },
   {
+    "id": "pattern_fill_pending_state.pdf",
+    "path": "test/pdfs/pattern_fill_pending_state.pdf"
+  },
+  {
     "id": "pattern_text_embedded_font.pdf",
     "path": "test/pdfs/pattern_text_embedded_font.pdf"
+  },
+  {
+    "id": "pattern_text_non_embedded_font.pdf",
+    "path": "test/pdfs/pattern_text_non_embedded_font.pdf"
+  },
+  {
+    "id": "pattern_text_rotated_fallback_glyphs.pdf",
+    "path": "test/pdfs/pattern_text_rotated_fallback_glyphs.pdf"
   },
   {
     "id": "pdf.pdf",
@@ -5650,6 +6034,254 @@
   {
     "id": "pdkids.pdf",
     "path": "test/pdfs/pdkids.pdf"
+  },
+  {
+    "id": "perf_codecs_ccitt.pdf",
+    "path": "test/pdfs/perf_codecs_ccitt.pdf"
+  },
+  {
+    "id": "perf_codecs_jbig2.pdf",
+    "path": "test/pdfs/perf_codecs_jbig2.pdf"
+  },
+  {
+    "id": "perf_codecs_jpeg_cmyk.pdf",
+    "path": "test/pdfs/perf_codecs_jpeg_cmyk.pdf"
+  },
+  {
+    "id": "perf_codecs_jpeg_gray_progressive.pdf",
+    "path": "test/pdfs/perf_codecs_jpeg_gray_progressive.pdf"
+  },
+  {
+    "id": "perf_codecs_jpx.pdf",
+    "path": "test/pdfs/perf_codecs_jpx.pdf"
+  },
+  {
+    "id": "perf_codecs_legacy_filters.pdf",
+    "path": "test/pdfs/perf_codecs_legacy_filters.pdf"
+  },
+  {
+    "id": "perf_images_16bit.pdf",
+    "path": "test/pdfs/perf_images_16bit.pdf"
+  },
+  {
+    "id": "perf_images_cmyk.pdf",
+    "path": "test/pdfs/perf_images_cmyk.pdf"
+  },
+  {
+    "id": "perf_images_flate_predictor.pdf",
+    "path": "test/pdfs/perf_images_flate_predictor.pdf"
+  },
+  {
+    "id": "perf_images_indexed.pdf",
+    "path": "test/pdfs/perf_images_indexed.pdf"
+  },
+  {
+    "id": "perf_images_inline.pdf",
+    "path": "test/pdfs/perf_images_inline.pdf"
+  },
+  {
+    "id": "perf_images_inline_raw.pdf",
+    "path": "test/pdfs/perf_images_inline_raw.pdf"
+  },
+  {
+    "id": "perf_images_jpeg_large.pdf",
+    "path": "test/pdfs/perf_images_jpeg_large.pdf"
+  },
+  {
+    "id": "perf_images_jpeg_thumbnails.pdf",
+    "path": "test/pdfs/perf_images_jpeg_thumbnails.pdf"
+  },
+  {
+    "id": "perf_images_masks.pdf",
+    "path": "test/pdfs/perf_images_masks.pdf"
+  },
+  {
+    "id": "perf_images_repeated.pdf",
+    "path": "test/pdfs/perf_images_repeated.pdf"
+  },
+  {
+    "id": "perf_images_scan_bilevel.pdf",
+    "path": "test/pdfs/perf_images_scan_bilevel.pdf"
+  },
+  {
+    "id": "perf_images_scan_gray.pdf",
+    "path": "test/pdfs/perf_images_scan_gray.pdf"
+  },
+  {
+    "id": "perf_images_smask.pdf",
+    "path": "test/pdfs/perf_images_smask.pdf"
+  },
+  {
+    "id": "perf_images_stencil_masks.pdf",
+    "path": "test/pdfs/perf_images_stencil_masks.pdf"
+  },
+  {
+    "id": "perf_paths_clips.pdf",
+    "path": "test/pdfs/perf_paths_clips.pdf"
+  },
+  {
+    "id": "perf_paths_curves.pdf",
+    "path": "test/pdfs/perf_paths_curves.pdf"
+  },
+  {
+    "id": "perf_paths_hairlines.pdf",
+    "path": "test/pdfs/perf_paths_hairlines.pdf"
+  },
+  {
+    "id": "perf_paths_map.pdf",
+    "path": "test/pdfs/perf_paths_map.pdf"
+  },
+  {
+    "id": "perf_paths_operators.pdf",
+    "path": "test/pdfs/perf_paths_operators.pdf"
+  },
+  {
+    "id": "perf_paths_polygons.pdf",
+    "path": "test/pdfs/perf_paths_polygons.pdf"
+  },
+  {
+    "id": "perf_patterns_tiling_colored.pdf",
+    "path": "test/pdfs/perf_patterns_tiling_colored.pdf"
+  },
+  {
+    "id": "perf_patterns_tiling_images.pdf",
+    "path": "test/pdfs/perf_patterns_tiling_images.pdf"
+  },
+  {
+    "id": "perf_patterns_tiling_uncolored.pdf",
+    "path": "test/pdfs/perf_patterns_tiling_uncolored.pdf"
+  },
+  {
+    "id": "perf_shadings_axial_radial.pdf",
+    "path": "test/pdfs/perf_shadings_axial_radial.pdf"
+  },
+  {
+    "id": "perf_shadings_colorspaces.pdf",
+    "path": "test/pdfs/perf_shadings_colorspaces.pdf"
+  },
+  {
+    "id": "perf_shadings_function_based.pdf",
+    "path": "test/pdfs/perf_shadings_function_based.pdf"
+  },
+  {
+    "id": "perf_shadings_mesh_patches.pdf",
+    "path": "test/pdfs/perf_shadings_mesh_patches.pdf"
+  },
+  {
+    "id": "perf_shadings_mesh_triangles.pdf",
+    "path": "test/pdfs/perf_shadings_mesh_triangles.pdf"
+  },
+  {
+    "id": "perf_structure_annotations.pdf",
+    "path": "test/pdfs/perf_structure_annotations.pdf"
+  },
+  {
+    "id": "perf_structure_colorspace_fills.pdf",
+    "path": "test/pdfs/perf_structure_colorspace_fills.pdf"
+  },
+  {
+    "id": "perf_structure_colorspace_images.pdf",
+    "path": "test/pdfs/perf_structure_colorspace_images.pdf"
+  },
+  {
+    "id": "perf_structure_content_array.pdf",
+    "path": "test/pdfs/perf_structure_content_array.pdf"
+  },
+  {
+    "id": "perf_structure_forms.pdf",
+    "path": "test/pdfs/perf_structure_forms.pdf"
+  },
+  {
+    "id": "perf_structure_graphics_states.pdf",
+    "path": "test/pdfs/perf_structure_graphics_states.pdf"
+  },
+  {
+    "id": "perf_structure_optional_content.pdf",
+    "path": "test/pdfs/perf_structure_optional_content.pdf"
+  },
+  {
+    "id": "perf_structure_shared_resources.pdf",
+    "path": "test/pdfs/perf_structure_shared_resources.pdf"
+  },
+  {
+    "id": "perf_structure_transfer_functions.pdf",
+    "path": "test/pdfs/perf_structure_transfer_functions.pdf"
+  },
+  {
+    "id": "perf_text_cff.pdf",
+    "path": "test/pdfs/perf_text_cff.pdf"
+  },
+  {
+    "id": "perf_text_cff_embedded_variants.pdf",
+    "path": "test/pdfs/perf_text_cff_embedded_variants.pdf"
+  },
+  {
+    "id": "perf_text_cid_truetype.pdf",
+    "path": "test/pdfs/perf_text_cid_truetype.pdf"
+  },
+  {
+    "id": "perf_text_cjk_nonembedded.pdf",
+    "path": "test/pdfs/perf_text_cjk_nonembedded.pdf"
+  },
+  {
+    "id": "perf_text_cmap_mixed.pdf",
+    "path": "test/pdfs/perf_text_cmap_mixed.pdf"
+  },
+  {
+    "id": "perf_text_labels.pdf",
+    "path": "test/pdfs/perf_text_labels.pdf"
+  },
+  {
+    "id": "perf_text_office_nonembedded.pdf",
+    "path": "test/pdfs/perf_text_office_nonembedded.pdf"
+  },
+  {
+    "id": "perf_text_render_modes.pdf",
+    "path": "test/pdfs/perf_text_render_modes.pdf"
+  },
+  {
+    "id": "perf_text_standard14.pdf",
+    "path": "test/pdfs/perf_text_standard14.pdf"
+  },
+  {
+    "id": "perf_text_transformed.pdf",
+    "path": "test/pdfs/perf_text_transformed.pdf"
+  },
+  {
+    "id": "perf_text_truetype.pdf",
+    "path": "test/pdfs/perf_text_truetype.pdf"
+  },
+  {
+    "id": "perf_text_type1.pdf",
+    "path": "test/pdfs/perf_text_type1.pdf"
+  },
+  {
+    "id": "perf_text_type3_bitmap.pdf",
+    "path": "test/pdfs/perf_text_type3_bitmap.pdf"
+  },
+  {
+    "id": "perf_text_type3_vector.pdf",
+    "path": "test/pdfs/perf_text_type3_vector.pdf"
+  },
+  {
+    "id": "perf_transparency_alpha.pdf",
+    "path": "test/pdfs/perf_transparency_alpha.pdf"
+  },
+  {
+    "id": "perf_transparency_blend_modes.pdf",
+    "path": "test/pdfs/perf_transparency_blend_modes.pdf"
+  },
+  {
+    "id": "perf_transparency_group_stacks.pdf",
+    "path": "test/pdfs/perf_transparency_group_stacks.pdf"
+  },
+  {
+    "id": "perf_transparency_groups.pdf",
+    "path": "test/pdfs/perf_transparency_groups.pdf"
+  },
+  {
+    "id": "perf_transparency_soft_masks.pdf",
+    "path": "test/pdfs/perf_transparency_soft_masks.pdf"
   },
   {
     "id": "personwithdog.pdf",
@@ -5694,6 +6326,10 @@
     "path": "test/pdfs/poppler-937-0-fuzzed.pdf"
   },
   {
+    "id": "postscript_type4_many_outputs.pdf",
+    "path": "test/pdfs/postscript_type4_many_outputs.pdf"
+  },
+  {
     "id": "pr12564.pdf",
     "path": "test/pdfs/pr12564.pdf"
   },
@@ -5713,12 +6349,6 @@
     "id": "pr4606.pdf",
     "path": "test/pdfs/pr4606.pdf",
     "url": "https://web.archive.org/web/20140411084003/http://www.prensalibre.com/multimedia/Terremoto-1976-Sismo-terremoto_del_76-guatemala-Teremoto-temblorgt_PREFIL20140203_0001.pdf",
-    "optional": true
-  },
-  {
-    "id": "pr4731.pdf",
-    "path": "test/pdfs/pr4731.pdf",
-    "url": "https://web.archive.org/web/20150830132600/http://rudar.ruc.dk/bitstream/1800/12945/1/samlet-29Nov1035.pdf",
     "optional": true
   },
   {
@@ -5818,6 +6448,10 @@
     "path": "test/pdfs/resetform.pdf"
   },
   {
+    "id": "resetform_parent.pdf",
+    "path": "test/pdfs/resetform_parent.pdf"
+  },
+  {
     "id": "rotated.pdf",
     "path": "test/pdfs/rotated.pdf"
   },
@@ -5832,6 +6466,10 @@
   {
     "id": "rotation.pdf",
     "path": "test/pdfs/rotation.pdf"
+  },
+  {
+    "id": "saslprep-r6.pdf",
+    "path": "test/pdfs/saslprep-r6.pdf"
   },
   {
     "id": "scan-bad.pdf",
@@ -5860,12 +6498,32 @@
     "optional": true
   },
   {
+    "id": "signed_verified.pdf",
+    "path": "test/pdfs/signed_verified.pdf"
+  },
+  {
     "id": "simpletype3font.pdf",
     "path": "test/pdfs/simpletype3font.pdf"
   },
   {
     "id": "sizes.pdf",
     "path": "test/pdfs/sizes.pdf"
+  },
+  {
+    "id": "smask_alpha_bc.pdf",
+    "path": "test/pdfs/smask_alpha_bc.pdf"
+  },
+  {
+    "id": "smask_alpha_oob.pdf",
+    "path": "test/pdfs/smask_alpha_oob.pdf"
+  },
+  {
+    "id": "smask_alpha_oob_transfer.pdf",
+    "path": "test/pdfs/smask_alpha_oob_transfer.pdf"
+  },
+  {
+    "id": "smask_luminosity_oob_transfer.pdf",
+    "path": "test/pdfs/smask_luminosity_oob_transfer.pdf"
   },
   {
     "id": "smaskdim.pdf",
@@ -5878,6 +6536,10 @@
   {
     "id": "standard_fonts.pdf",
     "path": "test/pdfs/standard_fonts.pdf"
+  },
+  {
+    "id": "structure_no_parent_tree.pdf",
+    "path": "test/pdfs/structure_no_parent_tree.pdf"
   },
   {
     "id": "structure_simple.pdf",
@@ -5896,6 +6558,10 @@
     "path": "test/pdfs/text_clip_cff_cid.pdf"
   },
   {
+    "id": "text_field_own_canvas_calc.pdf",
+    "path": "test/pdfs/text_field_own_canvas_calc.pdf"
+  },
+  {
     "id": "text_rise_eol_bug.pdf",
     "path": "test/pdfs/text_rise_eol_bug.pdf"
   },
@@ -5912,8 +6578,24 @@
     "path": "test/pdfs/tiling-pattern-box.pdf"
   },
   {
+    "id": "tiling-pattern-fold-order.pdf",
+    "path": "test/pdfs/tiling-pattern-fold-order.pdf"
+  },
+  {
     "id": "tiling-pattern-large-steps.pdf",
     "path": "test/pdfs/tiling-pattern-large-steps.pdf"
+  },
+  {
+    "id": "tiling-pattern-tiny-steps-large.pdf",
+    "path": "test/pdfs/tiling-pattern-tiny-steps-large.pdf"
+  },
+  {
+    "id": "tiling-pattern-tiny-steps.pdf",
+    "path": "test/pdfs/tiling-pattern-tiny-steps.pdf"
+  },
+  {
+    "id": "tiling_pattern_cell_state.pdf",
+    "path": "test/pdfs/tiling_pattern_cell_state.pdf"
   },
   {
     "id": "tiling_patterns_variations.pdf",
@@ -5944,6 +6626,10 @@
     "path": "test/pdfs/tracemonkey_with_editable_annotations.pdf"
   },
   {
+    "id": "transfer_maps.pdf",
+    "path": "test/pdfs/transfer_maps.pdf"
+  },
+  {
     "id": "transparency_group.pdf",
     "path": "test/pdfs/transparency_group.pdf"
   },
@@ -5972,6 +6658,18 @@
     "optional": true
   },
   {
+    "id": "type3_advance.pdf",
+    "path": "test/pdfs/type3_advance.pdf"
+  },
+  {
+    "id": "type3_d0_alpha.pdf",
+    "path": "test/pdfs/type3_d0_alpha.pdf"
+  },
+  {
+    "id": "type3_glyph_error.pdf",
+    "path": "test/pdfs/type3_glyph_error.pdf"
+  },
+  {
     "id": "type4psfunc.pdf",
     "path": "test/pdfs/type4psfunc.pdf"
   },
@@ -5990,6 +6688,10 @@
   {
     "id": "vertical.pdf",
     "path": "test/pdfs/vertical.pdf"
+  },
+  {
+    "id": "vertical_rotated_fallback_glyphs.pdf",
+    "path": "test/pdfs/vertical_rotated_fallback_glyphs.pdf"
   },
   {
     "id": "vesta.pdf",
@@ -6289,6 +6991,12 @@
     "id": "xfa_issue13611.pdf",
     "path": "test/pdfs/xfa_issue13611.pdf",
     "url": "https://github.com/mozilla/pdf.js/files/6695365/2229E.pdf",
+    "optional": true
+  },
+  {
+    "id": "xfa_issue13631.pdf",
+    "path": "test/pdfs/xfa_issue13631.pdf",
+    "url": "https://web.archive.org/web/20210627155758/https://www.co.lucas.oh.us/DocumentCenter/View/44843/WIBApplicationForm",
     "optional": true
   },
   {

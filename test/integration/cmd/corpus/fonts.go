@@ -163,8 +163,8 @@ func fontReleases(pins map[string]string) ([]fontRelease, error) {
 }
 
 // officeEquivalents are the releases of [officeEquivalentDirs], in its
-// order: the free faces that carry the advances of Microsoft faces the
-// Gotenberg image lacks (Gelasio for Georgia, Selawik for Segoe UI, Comic
+// order: the free faces that carry the advances of Microsoft faces
+// (Gelasio for Georgia, Selawik for Segoe UI, Comic
 // Relief for Comic Sans MS, Wine's Tahoma, IPAMincho for MS Mincho, AR PL
 // UMing for SimSun), two families a user may install, Poppins and Work
 // Sans, and Batang, Gulim and Dotum, the Korean faces Office draws in,

@@ -1874,7 +1874,7 @@
         ],
         "advance": 1352,
         "lsb": 20,
-        "box": [20, -5, 1093, 1036],
+        "box": [20, -5, 1094, 1036],
         "vadvance": 1206
       }
     ],
@@ -1888,7 +1888,7 @@
         "usWidthClass": 4
       },
       "hhea": { "ascent": 800, "descent": -200, "advanceWidthMax": 1352 },
-      "head": { "xMin": 20, "yMin": -5, "xMax": 1093, "yMax": 1036 }
+      "head": { "xMin": 20, "yMin": -5, "xMax": 1094, "yMax": 1036 }
     }
   },
   {

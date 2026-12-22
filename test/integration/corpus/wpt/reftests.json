@@ -72,6 +72,105 @@
     "resources": []
   },
   {
+    "id": "compat/webkit-text-stroke-colr-foreground-color-001.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "compat/webkit-text-stroke-colr-foreground-color-001-ref.html",
+        "rel": "match",
+        "resources": ["compat/resources/COLR-foreground-color-test-font.ttf"]
+      },
+      {
+        "path": "compat/webkit-text-stroke-colr-foreground-color-001-notref.html",
+        "rel": "mismatch",
+        "resources": ["compat/resources/COLR-foreground-color-test-font.ttf"]
+      }
+    ],
+    "resources": ["compat/resources/COLR-foreground-color-test-font.ttf"]
+  },
+  {
+    "id": "compat/webkit-text-stroke-colr-foreground-color-002.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "compat/webkit-text-stroke-colr-foreground-color-002-ref.html",
+        "rel": "match",
+        "resources": ["compat/resources/COLR-foreground-color-test-font.ttf"]
+      },
+      {
+        "path": "compat/webkit-text-stroke-colr-foreground-color-002-notref.html",
+        "rel": "mismatch",
+        "resources": ["compat/resources/COLR-foreground-color-test-font.ttf"]
+      }
+    ],
+    "resources": ["compat/resources/COLR-foreground-color-test-font.ttf"]
+  },
+  {
+    "id": "compat/webkit-text-stroke-colr-foreground-color-003.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "compat/webkit-text-stroke-colr-foreground-color-003-ref.html",
+        "rel": "match",
+        "resources": ["compat/resources/COLR-foreground-color-test-font.ttf"]
+      }
+    ],
+    "resources": ["compat/resources/COLR-foreground-color-test-font.ttf"]
+  },
+  {
+    "id": "compat/webkit-text-stroke-colr-foreground-color-004.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "compat/webkit-text-stroke-colr-foreground-color-004-ref.html",
+        "rel": "match",
+        "resources": ["compat/resources/COLR-foreground-color-test-font.ttf"]
+      }
+    ],
+    "resources": ["compat/resources/COLR-foreground-color-test-font.ttf"]
+  },
+  {
+    "id": "compat/webkit-text-stroke-colr-foreground-color-005.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "compat/webkit-text-stroke-colr-foreground-color-005-ref.html",
+        "rel": "match",
+        "resources": ["compat/resources/COLR-foreground-color-test-font.ttf"]
+      }
+    ],
+    "resources": ["compat/resources/COLR-foreground-color-test-font.ttf"]
+  },
+  {
+    "id": "compat/webkit-text-stroke-colr-foreground-color-006.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "compat/webkit-text-stroke-colr-foreground-color-006-ref.html",
+        "rel": "match",
+        "resources": ["compat/resources/COLR-foreground-color-test-font.ttf"]
+      },
+      {
+        "path": "compat/webkit-text-stroke-colr-foreground-color-006-notref.html",
+        "rel": "mismatch",
+        "resources": ["compat/resources/COLR-foreground-color-test-font.ttf"]
+      }
+    ],
+    "resources": ["compat/resources/COLR-foreground-color-test-font.ttf"]
+  },
+  {
+    "id": "compat/webkit-text-stroke-colr-foreground-color-007.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "compat/webkit-text-stroke-colr-foreground-color-007-ref.html",
+        "rel": "match",
+        "resources": ["compat/resources/COLR-foreground-color-test-font.ttf"]
+      }
+    ],
+    "resources": ["compat/resources/COLR-foreground-color-test-font.ttf"]
+  },
+  {
     "id": "css/CSS2/abspos/abspos-containing-block-initial-004a.xht",
     "print": false,
     "refs": [
@@ -6060,6 +6159,18 @@
     "resources": []
   },
   {
+    "id": "css/CSS2/floats/float-below-float-with-fractional-height.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/CSS2/floats/float-below-float-with-fractional-height-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
     "id": "css/CSS2/floats/float-in-inline-anonymous-block-with-overflow-hidden.html",
     "print": false,
     "refs": [
@@ -6410,18 +6521,6 @@
       {
         "path": "css/CSS2/floats/floats-wrap-top-below-001r-notref.xht",
         "rel": "mismatch",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
-    "id": "css/CSS2/floats/floats-wrap-top-below-inline-002r.xht",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/CSS2/floats/floats-wrap-top-below-002r-ref.xht",
-        "rel": "match",
         "resources": []
       }
     ],
@@ -8717,18 +8816,6 @@
     "resources": []
   },
   {
-    "id": "css/CSS2/linebox/anonymous-inline-inherit-001.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/CSS2/linebox/anonymous-inline-inherit-001-ref.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
     "id": "css/CSS2/linebox/baseline-block-with-overflow-001.html",
     "print": false,
     "refs": [
@@ -10225,6 +10312,18 @@
     "refs": [
       {
         "path": "css/CSS2/linebox/vertical-align-sub-001-ref.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/CSS2/linebox/vertical-align-top-bottom-aligned-subtree-line-box.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/CSS2/linebox/vertical-align-top-bottom-aligned-subtree-line-box-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -21118,6 +21217,18 @@
     "resources": []
   },
   {
+    "id": "css/css-align/baseline-of-scrollable-003.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-align/reference/baseline-of-scrollable-003-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
     "id": "css/css-align/baseline-rules/overflow-hidden-block-in-inline-baseline.html",
     "print": false,
     "refs": [
@@ -21219,6 +21330,18 @@
     "refs": [
       {
         "path": "css/css-anchor-position/anchor-center-002-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-anchor-position/anchor-center-no-default-static-position.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-anchor-position/anchor-center-no-default-static-position-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -22174,7 +22297,7 @@
     "resources": []
   },
   {
-    "id": "css/css-anchor-position/position-try-order-include-base.html",
+    "id": "css/css-anchor-position/position-try-order-include-base-001.html",
     "print": false,
     "refs": [
       {
@@ -22210,11 +22333,11 @@
     "resources": []
   },
   {
-    "id": "css/css-anchor-position/position-visibility-anchors-visible-both-position-fixed.html",
+    "id": "css/css-anchor-position/position-visibility-anchor-visible-both-position-fixed.html",
     "print": false,
     "refs": [
       {
-        "path": "css/css-anchor-position/position-visibility-anchors-visible-both-position-fixed-ref.html",
+        "path": "css/css-anchor-position/position-visibility-anchor-visible-both-position-fixed-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -22222,11 +22345,11 @@
     "resources": []
   },
   {
-    "id": "css/css-anchor-position/position-visibility-anchors-visible-clip.html",
+    "id": "css/css-anchor-position/position-visibility-anchor-visible-clip.html",
     "print": false,
     "refs": [
       {
-        "path": "css/css-anchor-position/position-visibility-anchors-visible-clip-ref.html",
+        "path": "css/css-anchor-position/position-visibility-anchor-visible-clip-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -22234,11 +22357,11 @@
     "resources": []
   },
   {
-    "id": "css/css-anchor-position/position-visibility-anchors-visible-css-visibility.html",
+    "id": "css/css-anchor-position/position-visibility-anchor-visible-css-visibility.html",
     "print": false,
     "refs": [
       {
-        "path": "css/css-anchor-position/position-visibility-anchors-visible-css-visibility-ref.html",
+        "path": "css/css-anchor-position/position-visibility-anchor-visible-css-visibility-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -22246,11 +22369,11 @@
     "resources": []
   },
   {
-    "id": "css/css-anchor-position/position-visibility-anchors-visible-in-overflow.html",
+    "id": "css/css-anchor-position/position-visibility-anchor-visible-in-overflow.html",
     "print": false,
     "refs": [
       {
-        "path": "css/css-anchor-position/position-visibility-anchors-visible-in-overflow-ref.html",
+        "path": "css/css-anchor-position/position-visibility-anchor-visible-in-overflow-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -22258,7 +22381,7 @@
     "resources": []
   },
   {
-    "id": "css/css-anchor-position/position-visibility-anchors-visible-inline-cb.html",
+    "id": "css/css-anchor-position/position-visibility-anchor-visible-inline-cb.html",
     "print": false,
     "refs": [
       {
@@ -22754,11 +22877,37 @@
     "resources": []
   },
   {
+    "id": "css/css-backgrounds/background-clip/clip-border-area-complex-color.html",
+    "print": false,
+    "refs": [
+      {
+        "fuzzy": [0, 5, 0, 1000],
+        "path": "css/css-backgrounds/background-clip/clip-border-area-complex-color-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
     "id": "css/css-backgrounds/background-clip/clip-border-area-on-body-propagated-to-root.html",
     "print": false,
     "refs": [
       {
         "path": "css/css-backgrounds/reference/green-root-background.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-backgrounds/background-clip/clip-border-area-text-non-solid.html",
+    "print": false,
+    "refs": [
+      {
+        "fuzzy": [0, 130, 0, 5000],
+        "path": "css/css-backgrounds/background-clip/clip-border-area-text-non-solid-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -22791,6 +22940,18 @@
     "resources": []
   },
   {
+    "id": "css/css-backgrounds/background-clip/clip-text-composited-descendant-with-bg-color.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-backgrounds/background-clip/clip-text-composited-descendant-with-bg-color-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
     "id": "css/css-backgrounds/background-clip/clip-text-constrain-geometry.html",
     "print": false,
     "refs": [
@@ -22815,11 +22976,48 @@
     "resources": []
   },
   {
+    "id": "css/css-backgrounds/background-clip/clip-text-ellipsis.html",
+    "print": false,
+    "refs": [
+      {
+        "fuzzy": [0, 45, 0, 1350],
+        "path": "css/css-backgrounds/background-clip/clip-text-ellipsis-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-backgrounds/background-clip/clip-text-fragmentation.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-backgrounds/background-clip/clip-text-fragmentation-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
     "id": "css/css-backgrounds/background-clip/clip-text-inline-block-child.html",
     "print": false,
     "refs": [
       {
         "path": "css/css-backgrounds/background-clip/clip-text-inline-block-child-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-backgrounds/background-clip/clip-text-inline.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-backgrounds/background-clip/clip-text-inline-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -22851,6 +23049,30 @@
     "resources": []
   },
   {
+    "id": "css/css-backgrounds/background-clip/clip-text-scaled.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-backgrounds/background-clip/clip-text-scaled-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-backgrounds/background-clip/clip-text-stacking-context-child.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-backgrounds/background-clip/clip-text-stacking-context-child-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
     "id": "css/css-backgrounds/background-clip/clip-text-text-emphasis.html",
     "print": false,
     "refs": [
@@ -22869,6 +23091,18 @@
     "refs": [
       {
         "path": "css/css-backgrounds/background-clip/clip-text-transform-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-backgrounds/background-clip_padding-box.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-backgrounds/reference/background_clip_padding-box.html",
         "rel": "match",
         "resources": []
       }
@@ -22936,6 +23170,31 @@
     "resources": []
   },
   {
+    "id": "css/css-backgrounds/background-gradient-interpolation-001.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-backgrounds/background-gradient-interpolation-001-notref.html",
+        "rel": "mismatch",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-backgrounds/background-image-table-cells-straddling-no-repeat.html",
+    "print": false,
+    "refs": [
+      {
+        "fuzzy": [0, 1, 0, 4500],
+        "path": "css/reference/ref-filled-green-100px-square-only.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
     "id": "css/css-backgrounds/background-margin-transformed-root.html",
     "print": false,
     "refs": [
@@ -22949,11 +23208,47 @@
     "resources": []
   },
   {
+    "id": "css/css-backgrounds/background-none-none-and-color.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-backgrounds/background-none-none-and-color-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-backgrounds/background-origin-002.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-backgrounds/reference/background-origin-002-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": ["css/css-backgrounds/support/60x60-green.png"]
+  },
+  {
     "id": "css/css-backgrounds/background-origin-004.html",
     "print": false,
     "refs": [
       {
         "path": "css/css-backgrounds/reference/background-origin-004-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": ["css/css-backgrounds/support/60x60-green.png"]
+  },
+  {
+    "id": "css/css-backgrounds/background-origin-006.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-backgrounds/reference/background-origin-006-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -23073,6 +23368,32 @@
         "path": "css/css-backgrounds/background-repeat-space-3-ref.html",
         "rel": "match",
         "resources": ["css/css-backgrounds/support/aqua-yellow-32x32.png"]
+      }
+    ],
+    "resources": ["css/css-backgrounds/support/aqua-yellow-32x32.png"]
+  },
+  {
+    "id": "css/css-backgrounds/background-repeat-space-7.html",
+    "print": false,
+    "refs": [
+      {
+        "fuzzy": [0, 32, 0, 16500],
+        "path": "css/css-backgrounds/background-repeat-space-7-ref.html",
+        "rel": "match",
+        "resources": ["css/css-backgrounds/support/aqua-yellow-32x32.png"]
+      }
+    ],
+    "resources": ["css/css-backgrounds/support/aqua-yellow-32x32.png"]
+  },
+  {
+    "id": "css/css-backgrounds/background-repeat-space-8.html",
+    "print": false,
+    "refs": [
+      {
+        "fuzzy": [0, 80, 0, 15880],
+        "path": "css/css-backgrounds/background-repeat-space-8-ref.html",
+        "rel": "match",
+        "resources": ["css/css-backgrounds/support/aqua-yellow-37x37.png"]
       }
     ],
     "resources": ["css/css-backgrounds/support/aqua-yellow-32x32.png"]
@@ -23200,6 +23521,18 @@
     "resources": ["css/css-backgrounds/support/50x50-green.png"]
   },
   {
+    "id": "css/css-backgrounds/background-size-012.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-backgrounds/reference/background-size-002-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": ["css/css-backgrounds/support/60x60-green.png"]
+  },
+  {
     "id": "css/css-backgrounds/background-size-013.html",
     "print": false,
     "refs": [
@@ -23296,6 +23629,18 @@
       }
     ],
     "resources": ["css/css-backgrounds/support/50x50-green.png"]
+  },
+  {
+    "id": "css/css-backgrounds/background-size-042.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-backgrounds/reference/background-size-041-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
   },
   {
     "id": "css/css-backgrounds/background-size-contain-001.html",
@@ -23432,585 +23777,6 @@
     "resources": []
   },
   {
-    "id": "css/css-backgrounds/border-bottom-left-radius-004.xht",
-    "print": false,
-    "refs": [
-      {
-        "fuzzy": [0, 4, 0, 7],
-        "path": "css/css-backgrounds/border-bottom-left-radius-004-ref.xht",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
-    "id": "css/css-backgrounds/border-bottom-width-medium.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-backgrounds/reference/border-top-width-3px-ref.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
-    "id": "css/css-backgrounds/border-bottom-width-thin.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-backgrounds/reference/border-top-width-1px-ref.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
-    "id": "css/css-backgrounds/border-image-002.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-backgrounds/reference/ref-filled-green-100px-square.xht",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": ["css/css-backgrounds/support/1pxgreen-98pxred.png"]
-  },
-  {
-    "id": "css/css-backgrounds/border-image-003.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-backgrounds/reference/ref-filled-green-100px-square.xht",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": ["css/css-backgrounds/support/12x12-green.png"]
-  },
-  {
-    "id": "css/css-backgrounds/border-image-004.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-backgrounds/reference/ref-filled-green-100px-square.xht",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": ["css/css-backgrounds/support/1pxgreen-98pxred.png"]
-  },
-  {
-    "id": "css/css-backgrounds/border-image-006.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-backgrounds/reference/border-image-006-ref.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": ["css/css-backgrounds/support/1x1-green.png"]
-  },
-  {
-    "id": "css/css-backgrounds/border-image-011.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-backgrounds/reference/ref-filled-green-100px-square.xht",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": ["css/css-backgrounds/support/60x60-green.png"]
-  },
-  {
-    "id": "css/css-backgrounds/border-image-017.xht",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/reference/ref-filled-green-100px-square.xht",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": [
-      "css/css-backgrounds/support/50x50-green.png",
-      "css/css-backgrounds/support/outline-5px-10px-15px-20px-green.png"
-    ]
-  },
-  {
-    "id": "css/css-backgrounds/border-image-018.xht",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/reference/ref-filled-green-100px-square.xht",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": [
-      "css/css-backgrounds/support/50x50-green.png",
-      "css/css-backgrounds/support/outline-5px-10px-15px-20px-green.png"
-    ]
-  },
-  {
-    "id": "css/css-backgrounds/border-image-019.xht",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/reference/ref-filled-green-100px-square.xht",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": [
-      "css/css-backgrounds/support/50x50-green.png",
-      "css/css-backgrounds/support/outline-5px-10px-15px-20px-green.png"
-    ]
-  },
-  {
-    "id": "css/css-backgrounds/border-image-020.xht",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/reference/ref-filled-green-100px-square.xht",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": [
-      "css/css-backgrounds/support/50x50-green.png",
-      "css/css-backgrounds/support/outline-5px-10px-15px-20px-green.png"
-    ]
-  },
-  {
-    "id": "css/css-backgrounds/border-image-021.html",
-    "print": false,
-    "refs": [
-      {
-        "fuzzy": [0, 1, 0, 4000],
-        "path": "css/css-backgrounds/reference/ref-filled-green-100px-square.xht",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
-    "id": "css/css-backgrounds/border-image-displayed-with-transparent-border-color.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-backgrounds/border-image-displayed-with-transparent-border-color-ref.html",
-        "rel": "match",
-        "resources": ["css/css-backgrounds/support/100x100-blue-and-orange.png"]
-      }
-    ],
-    "resources": ["css/css-backgrounds/support/100x100-blue-and-orange.png"]
-  },
-  {
-    "id": "css/css-backgrounds/border-image-outset-003.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-backgrounds/border-image-outset-003-ref.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
-    "id": "css/css-backgrounds/border-image-outset-004.html",
-    "print": false,
-    "refs": [
-      {
-        "fuzzy": [0, 1, 0, 1500],
-        "path": "css/css-backgrounds/reference/ref-filled-green-100px-square.xht",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": ["css/css-backgrounds/support/green_color.png"]
-  },
-  {
-    "id": "css/css-backgrounds/border-image-repeat-repeat-001.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-backgrounds/reference/border-image-repeat-repeat-001-ref.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": [
-      "css/css-backgrounds/support/500x500-white-red-green-irreg-polygon.png"
-    ]
-  },
-  {
-    "id": "css/css-backgrounds/border-image-repeat-round-2.html",
-    "print": false,
-    "refs": [
-      {
-        "fuzzy": [0, 55, 0, 380],
-        "path": "css/css-backgrounds/border-image-repeat-round-2-ref.html",
-        "rel": "match",
-        "resources": ["css/css-backgrounds/support/border.png"]
-      }
-    ],
-    "resources": ["css/css-backgrounds/support/border.png"]
-  },
-  {
-    "id": "css/css-backgrounds/border-image-repeat-space-011.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-backgrounds/reference/border-image-repeat-space-011-ref.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": [
-      "css/css-backgrounds/support/border-image-repeat-space-011.png"
-    ]
-  },
-  {
-    "id": "css/css-backgrounds/border-image-repeat-space-6.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-backgrounds/border-image-repeat-space-6-ref.html",
-        "rel": "match",
-        "resources": [
-          "css/css-backgrounds/support/reticule-bl.png",
-          "css/css-backgrounds/support/reticule-bo.png",
-          "css/css-backgrounds/support/reticule-br.png",
-          "css/css-backgrounds/support/reticule-ct.png",
-          "css/css-backgrounds/support/reticule-le.png",
-          "css/css-backgrounds/support/reticule-ri.png",
-          "css/css-backgrounds/support/reticule-tl.png",
-          "css/css-backgrounds/support/reticule-to.png",
-          "css/css-backgrounds/support/reticule-tr.png"
-        ]
-      }
-    ],
-    "resources": ["css/css-backgrounds/support/reticule.png"]
-  },
-  {
-    "id": "css/css-backgrounds/border-image-shorthand-002.htm",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-backgrounds/reference/border-image-shorthand-002-ref.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": ["css/css-backgrounds/support/9grid40-30-20-10-red-old.png"]
-  },
-  {
-    "id": "css/css-backgrounds/border-image-slice-001.xht",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/reference/ref-filled-green-100px-square.xht",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": [
-      "css/css-backgrounds/support/50x50-green.png",
-      "css/css-backgrounds/support/outline-5px-10px-15px-20px-green.png"
-    ]
-  },
-  {
-    "id": "css/css-backgrounds/border-image-slice-002.xht",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/reference/ref-filled-green-100px-square.xht",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": [
-      "css/css-backgrounds/support/50x50-green.png",
-      "css/css-backgrounds/support/outline-5px-10px-15px-20px-green.png"
-    ]
-  },
-  {
-    "id": "css/css-backgrounds/border-image-slice-003.xht",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-backgrounds/reference/ref-if-there-is-no-red.xht",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": ["css/css-backgrounds/support/swatch-red.png"]
-  },
-  {
-    "id": "css/css-backgrounds/border-image-slice-004.htm",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-backgrounds/reference/border-image-slice-004-ref.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": ["css/css-backgrounds/support/9grid20-40-red.png"]
-  },
-  {
-    "id": "css/css-backgrounds/border-image-slice-fill-002.html",
-    "print": false,
-    "refs": [
-      {
-        "fuzzy": [0, 112, 0, 199],
-        "path": "css/css-backgrounds/reference/border-image-slice-fill-002-ref.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": [
-      "css/css-backgrounds/support/500x500-red-with-green-center.png"
-    ]
-  },
-  {
-    "id": "css/css-backgrounds/border-image-slice-fill-003.html",
-    "print": false,
-    "refs": [
-      {
-        "fuzzy": [0, 112, 0, 199],
-        "path": "css/css-backgrounds/reference/ref-filled-green-100px-square.xht",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": [
-      "css/css-backgrounds/support/500x500-red-with-green-center.png"
-    ]
-  },
-  {
-    "id": "css/css-backgrounds/border-image-width-005.xht",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/reference/ref-filled-green-100px-square.xht",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": [
-      "css/css-backgrounds/support/outline-5px-10px-15px-20px-green.png"
-    ]
-  },
-  {
-    "id": "css/css-backgrounds/border-image-width-006.xht",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/reference/ref-filled-green-100px-square.xht",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": [
-      "css/css-backgrounds/support/outline-5px-10px-15px-20px-green.png"
-    ]
-  },
-  {
-    "id": "css/css-backgrounds/border-image-width-007.xht",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/reference/ref-filled-green-100px-square.xht",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": [
-      "css/css-backgrounds/support/outline-5px-10px-15px-20px-green.png"
-    ]
-  },
-  {
-    "id": "css/css-backgrounds/border-left-width-thick.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-backgrounds/reference/border-right-width-5px-ref.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
-    "id": "css/css-backgrounds/border-radius-001.xht",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-backgrounds/border-radius-001-ref.xht",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
-    "id": "css/css-backgrounds/border-radius-004.xht",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-backgrounds/border-radius-004-ref.xht",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
-    "id": "css/css-backgrounds/border-radius-005.xht",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-backgrounds/border-radius-005-ref.xht",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
-    "id": "css/css-backgrounds/border-radius-008.xht",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-backgrounds/border-radius-001-ref.xht",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
-    "id": "css/css-backgrounds/border-radius-009.xht",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-backgrounds/border-radius-009-ref.xht",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
-    "id": "css/css-backgrounds/border-radius-clipping-with-transform-001.html",
-    "print": false,
-    "refs": [
-      {
-        "fuzzy": [0, 100, 0, 6783],
-        "path": "css/css-backgrounds/border-radius-clipping-with-transform-001-ref.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
-    "id": "css/css-backgrounds/border-radius-horizontal-value-is-zero.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-backgrounds/reference/border-radius-horizontal-value-is-zero-ref.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
-    "id": "css/css-backgrounds/border-right-width-thick.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-backgrounds/reference/border-right-width-5px-ref.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
-    "id": "css/css-backgrounds/border-top-left-radius-005.xht",
-    "print": false,
-    "refs": [
-      {
-        "fuzzy": [0, 2, 0, 2],
-        "path": "css/css-backgrounds/border-top-left-radius-005-ref.xht",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
-    "id": "css/css-backgrounds/border-top-right-radius-004.xht",
-    "print": false,
-    "refs": [
-      {
-        "fuzzy": [0, 4, 0, 7],
-        "path": "css/css-backgrounds/border-top-right-radius-004-ref.xht",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
-    "id": "css/css-backgrounds/border-width-pixel-snapping-001-b.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-backgrounds/reference/border-width-pixel-snapping-001-ref.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
-    "id": "css/css-backgrounds/border-width-small-values-001-b.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-backgrounds/reference/border-width-small-values-001-ref.html",
-        "rel": "mismatch",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
-    "id": "css/css-backgrounds/border-width-small-values-001-e.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-backgrounds/reference/border-width-small-values-001-ref.html",
-        "rel": "mismatch",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
     "id": "css/css-backgrounds/box-shadow-029.html",
     "print": false,
     "refs": [
@@ -24053,6 +23819,25 @@
       {
         "path": "css/css-backgrounds/reference/box-shadow-body-ref.html",
         "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-backgrounds/box-shadow-border-radius-001.html",
+    "print": false,
+    "refs": [
+      {
+        "fuzzy": [0, 56, 0, 1192],
+        "path": "css/css-backgrounds/reference/box-shadow-border-radius-001-ref.html",
+        "rel": "match",
+        "resources": []
+      },
+      {
+        "fuzzy": [0, 56, 0, 1192],
+        "path": "css/css-backgrounds/reference/box-shadow-border-radius-001-notref.html",
+        "rel": "mismatch",
         "resources": []
       }
     ],
@@ -24107,6 +23892,18 @@
     "resources": []
   },
   {
+    "id": "css/css-backgrounds/box-shadow-multiple-001.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-backgrounds/reference/box-shadow-multiple-001-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
     "id": "css/css-backgrounds/box-shadow-outset-without-border-radius-001.html",
     "print": false,
     "refs": [
@@ -24143,11 +23940,48 @@
     "resources": []
   },
   {
+    "id": "css/css-backgrounds/box-shadow-radius-000.html",
+    "print": false,
+    "refs": [
+      {
+        "fuzzy": [0, 25, 0, 90],
+        "path": "css/css-backgrounds/box-shadow-radius-000-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-backgrounds/box-shadow-radius-001.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-backgrounds/box-shadow-radius-001-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
     "id": "css/css-backgrounds/box-shadow-table-border-collapse-001.html",
     "print": false,
     "refs": [
       {
         "path": "css/css-backgrounds/reference/box-shadow-table-border-collapse-001-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-backgrounds/box-shadow/block-in-inline-fragmentation-001.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-backgrounds/box-shadow/block-in-inline-fragmentation-001-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -24172,6 +24006,30 @@
     "refs": [
       {
         "path": "css/css-backgrounds/box-shadow/slice-block-fragmentation-001-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-backgrounds/box-shadow/slice-block-fragmentation-002.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-backgrounds/box-shadow/slice-block-fragmentation-002-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-backgrounds/box-shadow/slice-inline-fragmentation-001.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-backgrounds/box-shadow/slice-inline-fragmentation-001-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -24213,6 +24071,34 @@
       }
     ],
     "resources": []
+  },
+  {
+    "id": "css/css-backgrounds/inset-box-shadow-stacking-context-scroll.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-backgrounds/inset-box-shadow-scroll-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-backgrounds/order-of-images.htm",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-backgrounds/reference/order-of-images-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": [
+      "css/css-backgrounds/support/black_color.png",
+      "css/css-backgrounds/support/blue_color.png",
+      "css/css-backgrounds/support/orange_color.png"
+    ]
   },
   {
     "id": "css/css-box/margin-trim/block-container-block-001.html",
@@ -24659,6 +24545,18 @@
     "resources": []
   },
   {
+    "id": "css/css-break/abspos-003-print.html",
+    "print": true,
+    "refs": [
+      {
+        "path": "css/css-break/abspos-003-print-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
     "id": "css/css-break/abspos-in-opacity-001.html",
     "print": false,
     "refs": [
@@ -24995,18 +24893,6 @@
     "resources": []
   },
   {
-    "id": "css/css-break/break-inside-avoid-min-block-size-1.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-break/break-inside-avoid-min-block-size-1-ref.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
     "id": "css/css-break/clipping-002.html",
     "print": false,
     "refs": [
@@ -25168,18 +25054,6 @@
     "refs": [
       {
         "path": "css/reference/ref-filled-green-100px-square.xht",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
-    "id": "css/css-break/out-of-flow-in-multicolumn-014.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-break/out-of-flow-in-multicolumn-014-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -25511,6 +25385,30 @@
     "resources": []
   },
   {
+    "id": "css/css-break/trailing-margin-before-empty-block-001-print.html",
+    "print": true,
+    "refs": [
+      {
+        "path": "css/css-break/trailing-margin-before-empty-block-001-print-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-break/trailing-margin-before-empty-block-002-print.html",
+    "print": true,
+    "refs": [
+      {
+        "path": "css/css-break/trailing-margin-before-empty-block-002-print-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
     "id": "css/css-break/transform-009.html",
     "print": false,
     "refs": [
@@ -25528,18 +25426,6 @@
     "refs": [
       {
         "path": "css/reference/ref-filled-green-100px-square.xht",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
-    "id": "css/css-break/transform-023-print.html",
-    "print": true,
-    "refs": [
-      {
-        "path": "css/css-break/transform-023-print-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -25684,18 +25570,6 @@
     "refs": [
       {
         "path": "css/css-color/color-mix-percents-01-ref.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
-    "id": "css/css-color/contrast-color-001.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-color/contrast-color-001-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -25871,6 +25745,18 @@
     "resources": []
   },
   {
+    "id": "css/css-color/hsl-011.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-color/hsl-011-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
     "id": "css/css-color/hsla-003.html",
     "print": false,
     "refs": [
@@ -26039,18 +25925,6 @@
     "resources": []
   },
   {
-    "id": "css/css-color/oklab-006.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-color/oklab-006-ref.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
     "id": "css/css-color/oklab-l-over-1-2.html",
     "print": false,
     "refs": [
@@ -26152,6 +26026,19 @@
     "refs": [
       {
         "path": "css/css-color/greensquare-display-p3-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-color/rec2020-gamma-001.html",
+    "print": false,
+    "refs": [
+      {
+        "fuzzy": [0, 1, 0, 36864],
+        "path": "css/css-color/rec2020-gamma-001-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -29046,18 +28933,6 @@
     "resources": []
   },
   {
-    "id": "css/css-counter-styles/armenian/css3-counter-styles-008.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-counter-styles/armenian/css3-counter-styles-008-ref.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
     "id": "css/css-counter-styles/armenian/css3-counter-styles-009.html",
     "print": false,
     "refs": [
@@ -29070,59 +28945,11 @@
     "resources": []
   },
   {
-    "id": "css/css-counter-styles/bengali/css3-counter-styles-118.html",
+    "id": "css/css-counter-styles/counter-style-at-rule/descriptor-duplicate-and-unknown.html",
     "print": false,
     "refs": [
       {
-        "path": "css/css-counter-styles/bengali/css3-counter-styles-118-ref.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
-    "id": "css/css-counter-styles/cambodian/css3-counter-styles-159.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-counter-styles/cambodian/css3-counter-styles-159-ref.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
-    "id": "css/css-counter-styles/cjk-earthly-branch/css3-counter-styles-201.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-counter-styles/cjk-earthly-branch/css3-counter-styles-201-ref.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
-    "id": "css/css-counter-styles/cjk-earthly-branch/css3-counter-styles-202.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-counter-styles/cjk-earthly-branch/css3-counter-styles-202-ref.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
-    "id": "css/css-counter-styles/cjk-heavenly-stem/css3-counter-styles-206.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-counter-styles/cjk-heavenly-stem/css3-counter-styles-206-ref.html",
+        "path": "css/css-counter-styles/counter-style-at-rule/descriptor-duplicate-and-unknown-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -29206,59 +29033,11 @@
     ]
   },
   {
-    "id": "css/css-counter-styles/counter-style-at-rule/redefine-builtin.html",
+    "id": "css/css-counter-styles/decimal-leading-zero/counter-decimal-leading-zero.html",
     "print": false,
     "refs": [
       {
-        "path": "css/css-counter-styles/counter-style-at-rule/redefine-builtin-ref.html",
-        "rel": "match",
-        "resources": [
-          "css/css-counter-styles/counter-style-at-rule/support/test-common.css"
-        ]
-      }
-    ],
-    "resources": [
-      "css/css-counter-styles/counter-style-at-rule/support/test-common.css"
-    ]
-  },
-  {
-    "id": "css/css-counter-styles/counter-style-at-rule/system-cyclic-invalid.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-counter-styles/counter-style-at-rule/system-common-invalid-ref.html",
-        "rel": "match",
-        "resources": [
-          "css/css-counter-styles/counter-style-at-rule/support/test-common.css"
-        ]
-      }
-    ],
-    "resources": [
-      "css/css-counter-styles/counter-style-at-rule/support/test-common.css"
-    ]
-  },
-  {
-    "id": "css/css-counter-styles/counter-style-at-rule/system-symbolic-invalid.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-counter-styles/counter-style-at-rule/system-common-invalid-ref.html",
-        "rel": "match",
-        "resources": [
-          "css/css-counter-styles/counter-style-at-rule/support/test-common.css"
-        ]
-      }
-    ],
-    "resources": [
-      "css/css-counter-styles/counter-style-at-rule/support/test-common.css"
-    ]
-  },
-  {
-    "id": "css/css-counter-styles/gujarati/css3-counter-styles-122.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-counter-styles/gujarati/css3-counter-styles-122-ref.html",
+        "path": "css/css-counter-styles/decimal-leading-zero/counter-decimal-leading-zero-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -29326,42 +29105,6 @@
     "resources": []
   },
   {
-    "id": "css/css-counter-styles/lower-armenian/css3-counter-styles-114.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-counter-styles/lower-armenian/css3-counter-styles-114-ref.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
-    "id": "css/css-counter-styles/lower-roman/css3-counter-styles-019.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-counter-styles/lower-roman/css3-counter-styles-019-ref.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
-    "id": "css/css-counter-styles/lower-roman/css3-counter-styles-020a.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-counter-styles/lower-roman/css3-counter-styles-020a-ref.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
     "id": "css/css-counter-styles/malayalam/css3-counter-styles-135.html",
     "print": false,
     "refs": [
@@ -29398,18 +29141,6 @@
     "resources": []
   },
   {
-    "id": "css/css-counter-styles/myanmar/css3-counter-styles-142.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-counter-styles/myanmar/css3-counter-styles-142-ref.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
     "id": "css/css-counter-styles/persian/css3-counter-styles-104.html",
     "print": false,
     "refs": [
@@ -29422,11 +29153,11 @@
     "resources": []
   },
   {
-    "id": "css/css-counter-styles/simp-chinese-formal/counter-simp-chinese-formal.html",
+    "id": "css/css-counter-styles/ready-made/counter-circled-decimal.html",
     "print": false,
     "refs": [
       {
-        "path": "css/css-counter-styles/simp-chinese-formal/counter-simp-chinese-formal-ref.html",
+        "path": "css/css-counter-styles/ready-made/counter-circled-decimal-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -29434,16 +29165,191 @@
     "resources": []
   },
   {
-    "id": "css/css-counter-styles/simp-chinese-formal/css3-counter-styles-078.html",
+    "id": "css/css-counter-styles/ready-made/counter-double-circled-decimal.html",
     "print": false,
     "refs": [
       {
-        "path": "css/css-counter-styles/simp-chinese-formal/css3-counter-styles-078-ref.html",
+        "path": "css/css-counter-styles/ready-made/counter-double-circled-decimal-ref.html",
         "rel": "match",
         "resources": []
-      },
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-counter-styles/ready-made/counter-ethiopic-halehame-ti-er.html",
+    "print": false,
+    "refs": [
       {
-        "path": "css/css-counter-styles/simp-chinese-formal/css3-counter-styles-078-alt-ref.html",
+        "path": "css/css-counter-styles/ready-made/counter-ethiopic-halehame-ti-er-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-counter-styles/ready-made/counter-ethiopic-halehame.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-counter-styles/ready-made/counter-ethiopic-halehame-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-counter-styles/ready-made/counter-gujarati-alpha.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-counter-styles/ready-made/counter-gujarati-alpha-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-counter-styles/ready-made/counter-kaffa.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-counter-styles/ready-made/counter-kaffa-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-counter-styles/ready-made/counter-kannada-alpha.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-counter-styles/ready-made/counter-kannada-alpha-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-counter-styles/ready-made/counter-khmer-consonant.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-counter-styles/ready-made/counter-khmer-consonant-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-counter-styles/ready-made/counter-lepcha.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-counter-styles/ready-made/counter-lepcha-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-counter-styles/ready-made/counter-lower-macedonian.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-counter-styles/ready-made/counter-lower-macedonian-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-counter-styles/ready-made/counter-manipuri.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-counter-styles/ready-made/counter-manipuri-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-counter-styles/ready-made/counter-odia.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-counter-styles/ready-made/counter-odia-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-counter-styles/ready-made/counter-silti.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-counter-styles/ready-made/counter-silti-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-counter-styles/ready-made/counter-super-decimal.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-counter-styles/ready-made/counter-super-decimal-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-counter-styles/ready-made/counter-telugu-alpha.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-counter-styles/ready-made/counter-telugu-alpha-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-counter-styles/ready-made/counter-yemsa.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-counter-styles/ready-made/counter-yemsa-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-counter-styles/simp-chinese-formal/counter-simp-chinese-formal.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-counter-styles/simp-chinese-formal/counter-simp-chinese-formal-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -29492,30 +29398,6 @@
     "resources": []
   },
   {
-    "id": "css/css-counter-styles/thai/css3-counter-styles-153.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-counter-styles/thai/css3-counter-styles-153-ref.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
-    "id": "css/css-counter-styles/trad-chinese-formal/css3-counter-styles-087.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-counter-styles/trad-chinese-formal/css3-counter-styles-087-ref.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
     "id": "css/css-counter-styles/trad-chinese-formal/css3-counter-styles-088.html",
     "print": false,
     "refs": [
@@ -29526,18 +29408,6 @@
       },
       {
         "path": "css/css-counter-styles/trad-chinese-formal/css3-counter-styles-088-alt-ref.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
-    "id": "css/css-counter-styles/trad-chinese-informal/css3-counter-styles-082.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-counter-styles/trad-chinese-informal/css3-counter-styles-082-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -31672,6 +31542,18 @@
     "resources": []
   },
   {
+    "id": "css/css-flexbox/flex-basis-stretch-function-001.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/reference/ref-filled-green-100px-square.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
     "id": "css/css-flexbox/flex-box-wrap.html",
     "print": false,
     "refs": [
@@ -32385,18 +32267,6 @@
     "refs": [
       {
         "path": "css/css-flexbox/flexbox-baseline-multi-item-vert-001-ref.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
-    "id": "css/css-flexbox/flexbox-baseline-multi-line-horiz-004.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-flexbox/flexbox-baseline-multi-line-horiz-004-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -34415,6 +34285,18 @@
     "resources": []
   },
   {
+    "id": "css/css-flexbox/table-as-item-specified-height-002.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-flexbox/table-as-item-specified-height-002-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
     "id": "css/css-flexbox/table-as-item-specified-height.html",
     "print": false,
     "refs": [
@@ -34569,6 +34451,40 @@
       }
     ],
     "resources": ["css/css-fonts/support/fonts/no-combining-marks.ttf"]
+  },
+  {
+    "id": "css/css-fonts/colr-foreground-color-alpha-001.html",
+    "print": false,
+    "refs": [
+      {
+        "fuzzy": [0, 2, 0, 10000],
+        "path": "css/css-fonts/colr-foreground-color-alpha-001-ref.html",
+        "rel": "match",
+        "resources": [
+          "css/css-fonts/resources/COLR-foreground-color-single-layer-test-font.ttf"
+        ]
+      }
+    ],
+    "resources": [
+      "css/css-fonts/resources/COLR-foreground-color-single-layer-test-font.ttf"
+    ]
+  },
+  {
+    "id": "css/css-fonts/colr-foreground-color-alpha-002.html",
+    "print": false,
+    "refs": [
+      {
+        "fuzzy": [0, 2, 0, 10000],
+        "path": "css/css-fonts/colr-foreground-color-alpha-002-ref.html",
+        "rel": "match",
+        "resources": [
+          "css/css-fonts/resources/COLR-foreground-color-single-layer-test-font.ttf"
+        ]
+      }
+    ],
+    "resources": [
+      "css/css-fonts/resources/COLR-foreground-color-single-layer-test-font.ttf"
+    ]
   },
   {
     "id": "css/css-fonts/downloadable-font-print.html",
@@ -38196,18 +38112,6 @@
     "resources": []
   },
   {
-    "id": "css/css-grid/abspos/grid-abspos-staticpos-justify-self-rtl-last-baseline-003.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-grid/abspos/grid-abspos-staticpos-justify-self-rtl-last-baseline-003-ref.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
     "id": "css/css-grid/abspos/grid-abspos-staticpos-justify-self-rtl-last-baseline-004.html",
     "print": false,
     "refs": [
@@ -39780,18 +39684,6 @@
     "resources": []
   },
   {
-    "id": "css/css-grid/grid-items/grid-inline-order-property-auto-placement-005.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-grid/reference/grid-2x2-blue-yellow-lime-magenta.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
     "id": "css/css-grid/grid-items/grid-inline-order-property-painting-001.html",
     "print": false,
     "refs": [
@@ -40102,6 +39994,30 @@
       }
     ],
     "resources": ["css/css-grid/grid-items/support/100x100-green.png"]
+  },
+  {
+    "id": "css/css-grid/grid-items/grid-item-percentage-margins-intrinsic-tracks-002.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-grid/grid-items/grid-item-percentage-margins-intrinsic-tracks-002-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-grid/grid-items/grid-item-percentage-padding-auto-row-001.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/reference/ref-filled-green-100px-square.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
   },
   {
     "id": "css/css-grid/grid-items/grid-item-percentage-size-in-positioned-grid-001.html",
@@ -41112,6 +41028,30 @@
     "resources": []
   },
   {
+    "id": "css/css-grid/layout-algorithm/flex-sizing-rows-indefinite-height-explicit-columns.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/reference/ref-filled-green-100px-square.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-grid/layout-algorithm/flex-sizing-rows-indefinite-height-row-gap.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/reference/ref-filled-green-100px-square.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
     "id": "css/css-grid/layout-algorithm/flex-sizing-rows-indefinite-height.html",
     "print": false,
     "refs": [
@@ -41250,6 +41190,18 @@
     "refs": [
       {
         "path": "css/reference/ref-filled-green-100px-square.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-grid/layout-algorithm/grid-item-spanning-flexible-tracks-padding-001.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-grid/layout-algorithm/grid-item-spanning-flexible-tracks-padding-001-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -41681,21 +41633,6 @@
     "resources": []
   },
   {
-    "id": "css/css-images/gradient/display-p3-linear-gradient.html",
-    "print": false,
-    "refs": [
-      {
-        "fuzzy": [1, 10, 0, 24000],
-        "path": "css/css-images/gradient/display-p3-linear-gradient-ref.html",
-        "rel": "match",
-        "resources": [
-          "css/css-images/gradient/resources/red-green-gradient-linear-colorspace.png"
-        ]
-      }
-    ],
-    "resources": []
-  },
-  {
     "id": "css/css-images/gradient/gradient-analogous-missing-components-002.html",
     "print": false,
     "refs": [
@@ -41714,6 +41651,31 @@
     "refs": [
       {
         "path": "css/css-images/gradient/gradient-analogous-missing-components-004-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-images/gradient/gradient-display-p3-repeat-005.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-images/gradient/gradient-display-p3-repeat-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-images/gradient/gradient-display-p3-repeat-006.html",
+    "print": false,
+    "refs": [
+      {
+        "fuzzy": [0, 2, 0, 7200],
+        "path": "css/css-images/gradient/gradient-display-p3-repeat-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -42127,19 +42089,6 @@
     "resources": []
   },
   {
-    "id": "css/css-images/normalization-radial-degenerate.html",
-    "print": false,
-    "refs": [
-      {
-        "fuzzy": [0, 1, 0, 40000],
-        "path": "css/css-images/reference/100x100-blue.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
     "id": "css/css-images/normalization-radial.html",
     "print": false,
     "refs": [
@@ -42310,11 +42259,59 @@
     "resources": []
   },
   {
+    "id": "css/css-inline/alignment-baseline/alignment-baseline-inline-box-001.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-inline/alignment-baseline/alignment-baseline-inline-box-001-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-inline/alignment-baseline/alignment-baseline-inline-box-002.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-inline/alignment-baseline/alignment-baseline-inline-box-002-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-inline/alignment-baseline/alignment-baseline-inline-box-003.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-inline/alignment-baseline/alignment-baseline-inline-box-003-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
     "id": "css/css-inline/baseline-source/baseline-source-inline-box.html",
     "print": false,
     "refs": [
       {
         "path": "css/css-inline/baseline-source/baseline-source-inline-box-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-inline/baseline-source/baseline-source-last-004.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-inline/baseline-source/baseline-source-last-004-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -43354,6 +43351,30 @@
     "resources": []
   },
   {
+    "id": "css/css-inline/text-box-trim/text-box-trim-line-clamp-003.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-inline/text-box-trim/text-box-trim-line-clamp-003-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-inline/text-box-trim/text-box-trim-line-clamp-004.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-inline/text-box-trim/text-box-trim-line-clamp-004-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
     "id": "css/css-inline/text-box-trim/text-box-trim-line-clamp-auto-001.html",
     "print": false,
     "refs": [
@@ -43371,6 +43392,30 @@
     "refs": [
       {
         "path": "css/css-inline/text-box-trim/text-box-trim-line-clamp-auto-002-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-inline/text-box-trim/text-box-trim-line-clamp-auto-003.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-inline/text-box-trim/text-box-trim-line-clamp-auto-003-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-inline/text-box-trim/text-box-trim-line-clamp-auto-004.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-inline/text-box-trim/text-box-trim-line-clamp-auto-004-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -43786,18 +43831,6 @@
     "resources": []
   },
   {
-    "id": "css/css-lists/counter-reset-reversed-list-item-start.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-lists/counter-7-ref.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
     "id": "css/css-lists/counter-reset-reversed-not-list-item-start.html",
     "print": false,
     "refs": [
@@ -44145,6 +44178,18 @@
     "refs": [
       {
         "path": "css/css-lists/outside-marker-in-multicol-relpos-content-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-lists/outside-marker-nested-line-root-padding.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-lists/outside-marker-nested-line-root-padding-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -44516,19 +44561,6 @@
     "resources": []
   },
   {
-    "id": "css/css-masking/clip-path/clip-path-ellipse-003.html",
-    "print": false,
-    "refs": [
-      {
-        "fuzzy": [0, 60, 0, 900],
-        "path": "css/css-masking/clip-path/reference/clip-path-circle-ref.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
     "id": "css/css-masking/clip-path/clip-path-ellipse-004.html",
     "print": false,
     "refs": [
@@ -44630,11 +44662,11 @@
     "resources": []
   },
   {
-    "id": "css/css-masking/clip-path/clip-path-inline-001.html",
+    "id": "css/css-masking/clip-path/clip-path-fractional-position-001.html",
     "print": false,
     "refs": [
       {
-        "path": "css/reference/ref-filled-green-100px-square.xht",
+        "path": "css/css-masking/clip-path/clip-path-fractional-position-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -44642,11 +44674,108 @@
     "resources": []
   },
   {
-    "id": "css/css-masking/clip-path/clip-path-inline-004.html",
+    "id": "css/css-masking/clip-path/clip-path-fractional-position-002.html",
     "print": false,
     "refs": [
       {
-        "path": "css/css-masking/clip-path/clip-path-inline-004-ref.html",
+        "path": "css/css-masking/clip-path/clip-path-fractional-position-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-masking/clip-path/clip-path-fractional-position-003.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-masking/clip-path/clip-path-fractional-position-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-masking/clip-path/clip-path-fractional-position-004.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-masking/clip-path/clip-path-fractional-position-zoom-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-masking/clip-path/clip-path-halfBorderBox-1a.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-masking/clip-path/clip-path-halfBorderBox-1a-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-masking/clip-path/clip-path-halfBorderBox-1b.html",
+    "print": false,
+    "refs": [
+      {
+        "fuzzy": [0, 100, 0, 1000],
+        "path": "css/css-masking/clip-path/clip-path-halfBorderBox-1b-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-masking/clip-path/clip-path-halfBorderBox-1c.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-masking/clip-path/clip-path-halfBorderBox-1c-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-masking/clip-path/clip-path-halfBorderBox-1d.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-masking/clip-path/clip-path-halfBorderBox-1d-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-masking/clip-path/clip-path-halfBorderBox-2a.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-masking/clip-path/clip-path-halfBorderBox-2a-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-masking/clip-path/clip-path-inline-001.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/reference/ref-filled-green-100px-square.xht",
         "rel": "match",
         "resources": []
       }
@@ -44822,18 +44951,6 @@
     "refs": [
       {
         "path": "css/css-masking/clip-path/reference/clip-path-path-with-zoom-ref.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
-    "id": "css/css-masking/clip-path/clip-path-polygon-001.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-masking/clip-path/reference/clip-path-rectangle-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -45230,18 +45347,6 @@
     "resources": []
   },
   {
-    "id": "css/css-masking/clip/clip-negative-values-003.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-masking/clip/reference/clip-vertical-stripe-ref.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
     "id": "css/css-masking/clip/clip-negative-values-004.html",
     "print": false,
     "refs": [
@@ -45386,18 +45491,6 @@
     "resources": []
   },
   {
-    "id": "css/css-masking/clip/clip-rect-auto-005.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-masking/clip/reference/clip-rect-bottom-ref.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
     "id": "css/css-masking/clip/clip-rect-auto-006.html",
     "print": false,
     "refs": [
@@ -45487,6 +45580,117 @@
     "refs": [
       {
         "path": "css/css-masking/mask-image/mask-clip-7-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-masking/mask-image/mask-clip-no-clip-box-shadow-composited.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-masking/mask-image/mask-clip-no-clip-box-shadow-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-masking/mask-image/mask-clip-no-clip-box-shadow.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-masking/mask-image/mask-clip-no-clip-box-shadow-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-masking/mask-image/mask-clip-no-clip-composited-descendant.html",
+    "print": false,
+    "refs": [
+      {
+        "fuzzy": [0, 8, 0, 4000],
+        "path": "css/css-masking/mask-image/mask-clip-no-clip-composited-descendant-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-masking/mask-image/mask-clip-no-clip-in-flow-overflow.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-masking/mask-image/mask-clip-no-clip-in-flow-overflow-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-masking/mask-image/mask-clip-no-clip-inline.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-masking/mask-image/mask-clip-no-clip-inline-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-masking/mask-image/mask-clip-no-clip-multiple-layers.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-masking/mask-image/mask-clip-no-clip-multiple-layers-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-masking/mask-image/mask-clip-no-clip-no-repeat.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-masking/mask-image/mask-clip-no-clip-no-repeat-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-masking/mask-image/mask-clip-no-clip-overflow.html",
+    "print": false,
+    "refs": [
+      {
+        "fuzzy": [0, 8, 0, 4000],
+        "path": "css/css-masking/mask-image/mask-clip-no-clip-overflow-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-masking/mask-image/mask-clip-no-clip-transform.html",
+    "print": false,
+    "refs": [
+      {
+        "fuzzy": [0, 8, 0, 4000],
+        "path": "css/css-masking/mask-image/mask-clip-no-clip-transform-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -45780,6 +45984,18 @@
     "refs": [
       {
         "path": "css/reference/ref-filled-green-100px-square-only.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-multicol/column-break-ink-overflow-after-spanner-001.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-multicol/column-break-ink-overflow-after-spanner-001-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -46683,18 +46899,6 @@
     "resources": []
   },
   {
-    "id": "css/css-multicol/multicol-nested-029.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-multicol/multicol-nested-029-ref.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
     "id": "css/css-multicol/multicol-nested-033.html",
     "print": false,
     "refs": [
@@ -47090,18 +47294,6 @@
     "refs": [
       {
         "path": "css/css-multicol/multicol-span-all-children-height-004a-ref.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
-    "id": "css/css-multicol/multicol-span-all-children-height-004b.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-multicol/multicol-span-all-children-height-004b-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -47522,6 +47714,18 @@
     "resources": []
   },
   {
+    "id": "css/css-multicol/spanner-in-inline-filter-004.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-multicol/spanner-in-inline-filter-001-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
     "id": "css/css-multicol/zero-column-width-layout.html",
     "print": false,
     "refs": [
@@ -47539,18 +47743,6 @@
     "refs": [
       {
         "path": "css/reference/ref-filled-green-100px-square.xht",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
-    "id": "css/css-overflow/flex-nested-container-with-scrollable-descendant.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-overflow/flex-nested-container-with-scrollable-descendant-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -47674,11 +47866,71 @@
     "resources": []
   },
   {
-    "id": "css/css-overflow/line-clamp/block-ellipsis-bidi-002.html",
+    "id": "css/css-overflow/line-clamp/block-ellipsis-043.html",
     "print": false,
     "refs": [
       {
-        "path": "css/css-overflow/line-clamp/reference/block-ellipsis-bidi-002-ref.html",
+        "path": "css/reference/ref-filled-green-100px-square.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-overflow/line-clamp/block-ellipsis-044.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/reference/ref-filled-green-100px-square.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-overflow/line-clamp/block-ellipsis-045.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/reference/ref-filled-green-100px-square.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-overflow/line-clamp/block-ellipsis-046.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/reference/ref-filled-green-100px-square.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-overflow/line-clamp/block-ellipsis-047.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/reference/ref-filled-green-100px-square.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-overflow/line-clamp/block-ellipsis-048.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/reference/ref-filled-green-100px-square.xht",
         "rel": "match",
         "resources": []
       }
@@ -47711,11 +47963,11 @@
     "resources": []
   },
   {
-    "id": "css/css-overflow/line-clamp/line-clamp-009.html",
+    "id": "css/css-overflow/line-clamp/discard/discard-multicol-007.html",
     "print": false,
     "refs": [
       {
-        "path": "css/css-overflow/line-clamp/reference/webkit-line-clamp-006-ref.html",
+        "path": "css/css-overflow/line-clamp/discard/reference/discard-multicol-007-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -47752,6 +48004,18 @@
     "refs": [
       {
         "path": "css/css-overflow/line-clamp/reference/webkit-line-clamp-001-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-overflow/line-clamp/line-clamp-051.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-overflow/line-clamp/reference/line-clamp-051-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -47993,7 +48257,32 @@
     "print": false,
     "refs": [
       {
+        "fuzzy": [0, 1, 0, 4327],
         "path": "css/reference/ref-filled-green-100px-square.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-overflow/line-clamp/line-clamp-with-floats-018.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-overflow/line-clamp/reference/line-clamp-with-floats-018-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-overflow/line-clamp/line-clamp-with-text-overflow-bidi-001.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-overflow/line-clamp/reference/line-clamp-with-text-overflow-bidi-001-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -48114,18 +48403,6 @@
     "refs": [
       {
         "path": "css/css-overflow/overflow-body-propagation-008-ref.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
-    "id": "css/css-overflow/overflow-clip-margin-009.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-overflow/overflow-clip-margin-009-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -48999,18 +49276,6 @@
     "resources": []
   },
   {
-    "id": "css/css-position/position-absolute-in-inline-011.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-position/position-absolute-in-inline-011-ref.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
     "id": "css/css-position/position-absolute-in-inline-margin-top.html",
     "print": false,
     "refs": [
@@ -49047,11 +49312,11 @@
     "resources": []
   },
   {
-    "id": "css/css-position/position-absolute-root-element-flex.html",
+    "id": "css/css-position/position-absolute-negative-sized-imcb-fit-content.html",
     "print": false,
     "refs": [
       {
-        "path": "css/css-position/position-absolute-root-element-ref.html",
+        "path": "css/css-position/position-absolute-negative-sized-imcb-fit-content-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -49059,7 +49324,19 @@
     "resources": []
   },
   {
-    "id": "css/css-position/position-absolute-root-element-grid.html",
+    "id": "css/css-position/position-absolute-negative-sized-imcb-static-position-opposite-direction.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-position/position-absolute-negative-sized-imcb-static-position-opposite-direction-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-position/position-absolute-root-element-flex.html",
     "print": false,
     "refs": [
       {
@@ -49100,6 +49377,18 @@
     "refs": [
       {
         "path": "css/css-position/position-fixed-root-element-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-position/position-fixed-scroll-nested-fixed-z-order.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-position/position-fixed-scroll-nested-fixed-z-order-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -49244,6 +49533,18 @@
     "refs": [
       {
         "path": "css/reference/ref-filled-green-100px-square.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-position/position-relative-root-percentage-top.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-position/position-relative-root-percentage-top-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -49479,18 +49780,6 @@
     "resources": []
   },
   {
-    "id": "css/css-position/position-static-001.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/reference/ref-filled-green-200px-square.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
     "id": "css/css-position/static-position/htb-ltr-ltr.html",
     "print": false,
     "refs": [
@@ -49508,18 +49797,6 @@
     "refs": [
       {
         "path": "css/css-position/static-position/htb-ref.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
-    "id": "css/css-position/static-position/inline-level-absolute-in-block-level-context-001.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/reference/ref-filled-green-100px-square-only.html",
         "rel": "match",
         "resources": []
       }
@@ -49719,6 +49996,18 @@
     "resources": []
   },
   {
+    "id": "css/css-position/sticky/position-sticky-fixed-ancestor-001-print.html",
+    "print": true,
+    "refs": [
+      {
+        "path": "css/css-position/sticky/position-sticky-fixed-ancestor-001-print-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
     "id": "css/css-position/sticky/position-sticky-fixed-ancestor-003.html",
     "print": false,
     "refs": [
@@ -49796,18 +50085,6 @@
     "refs": [
       {
         "path": "css/css-position/sticky/position-sticky-table-pixel-rounding-ref.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
-    "id": "css/css-position/sticky/position-sticky-table-td-subpixel-zoom.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-position/sticky/position-sticky-table-td-subpixel-zoom-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -50180,6 +50457,18 @@
     "refs": [
       {
         "path": "css/css-pseudo/first-line-replaced-001-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-pseudo/first-line-single-character-font-size.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/reference/ref-filled-green-100px-square.xht",
         "rel": "match",
         "resources": []
       }
@@ -51329,6 +51618,30 @@
     "refs": [
       {
         "path": "css/css-shapes/shape-outside/shape-box/reference/shape-outside-content-box-with-margin-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-shapes/shape-outside/shape-box/shape-outside-half-border-box-001.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-shapes/shape-outside/shape-box/reference/shape-outside-half-border-box-001-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-shapes/shape-outside/shape-box/shape-outside-half-border-box-002.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-shapes/shape-outside/shape-box/reference/shape-outside-half-border-box-002-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -52537,6 +52850,18 @@
     "resources": []
   },
   {
+    "id": "css/css-shapes/shape-outside/supported-shapes/inset/shape-outside-inset-asymmetric-rtl.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-shapes/shape-outside/supported-shapes/inset/shape-outside-inset-asymmetric-rtl-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
     "id": "css/css-shapes/shape-outside/supported-shapes/path/shape-outside-path-000.html",
     "print": false,
     "refs": [
@@ -53235,6 +53560,18 @@
     "resources": []
   },
   {
+    "id": "css/css-sizing/aspect-ratio/aspect-ratio-percentage-height.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-sizing/aspect-ratio/aspect-ratio-percentage-height-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
     "id": "css/css-sizing/aspect-ratio/auto-margins-001.html",
     "print": false,
     "refs": [
@@ -53848,6 +54185,30 @@
   },
   {
     "id": "css/css-sizing/aspect-ratio/block-aspect-ratio-with-margin-collapsing-002.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/reference/ref-filled-green-100px-square.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-sizing/aspect-ratio/block-aspect-ratio-with-margin-collapsing-003.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/reference/ref-filled-green-100px-square.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-sizing/aspect-ratio/block-aspect-ratio-with-margin-collapsing-004.html",
     "print": false,
     "refs": [
       {
@@ -54956,6 +55317,18 @@
     "refs": [
       {
         "path": "css/reference/ref-filled-green-100px-square.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-sizing/aspect-ratio/grid-aspect-ratio-automatic-minimum-in-definite-height-grid.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-sizing/aspect-ratio/grid-aspect-ratio-automatic-minimum-in-definite-height-grid-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -56181,11 +56554,71 @@
     "resources": []
   },
   {
+    "id": "css/css-sizing/fit-content-length-percentage-abspos-001.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/reference/ref-filled-green-100px-square.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-sizing/fit-content-length-percentage-box-sizing-001.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/reference/ref-filled-green-100px-square.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-sizing/fit-content-length-percentage-contribution-margins-001.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/reference/ref-filled-green-100px-square.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-sizing/fit-content-length-percentage-margins-001.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/reference/ref-filled-green-100px-square.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
     "id": "css/css-sizing/fit-content-min-inline-size.html",
     "print": false,
     "refs": [
       {
         "path": "css/reference/ref-filled-green-100px-square-only.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-sizing/fit-content-negative-margin-inline.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-sizing/fit-content-negative-margin-inline-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -56565,6 +56998,270 @@
     "resources": []
   },
   {
+    "id": "css/css-sizing/stretch-function-abspos-001.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/reference/ref-filled-green-100px-square.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-sizing/stretch-function-abspos-min-max-001.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/reference/ref-filled-green-100px-square.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-sizing/stretch-function-abspos-percentage-child-001.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/reference/ref-filled-green-100px-square.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-sizing/stretch-function-block-size-001.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/reference/ref-filled-green-100px-square.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-sizing/stretch-function-block-size-indefinite-001.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/reference/ref-filled-green-100px-square.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-sizing/stretch-function-block-size-margins-001.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/reference/ref-filled-green-100px-square.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-sizing/stretch-function-block-size-percentage-child-001.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/reference/ref-filled-green-100px-square.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-sizing/stretch-function-block-size-stretch-child-001.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/reference/ref-filled-green-100px-square.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-sizing/stretch-function-contribution-001.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/reference/ref-filled-green-100px-square.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-sizing/stretch-function-flex-items-001.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/reference/ref-filled-green-100px-square.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-sizing/stretch-function-grid-auto-repeat-001.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/reference/ref-filled-green-100px-square.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-sizing/stretch-function-grid-auto-repeat-002.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/reference/ref-filled-green-100px-square.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-sizing/stretch-function-grid-items-001.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/reference/ref-filled-green-100px-square.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-sizing/stretch-function-inline-size-001.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/reference/ref-filled-green-100px-square.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-sizing/stretch-function-inline-size-margins-001.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/reference/ref-filled-green-100px-square.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-sizing/stretch-function-min-max-block-size-001.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/reference/ref-filled-green-100px-square.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-sizing/stretch-function-min-max-contribution-001.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/reference/ref-filled-green-100px-square.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-sizing/stretch-function-min-max-inline-size-001.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/reference/ref-filled-green-100px-square.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-sizing/stretch-function-table-001.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/reference/ref-filled-green-100px-square.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-sizing/stretch-function-table-cell-001.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/reference/ref-filled-green-100px-square.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-sizing/stretch-function-table-contribution-001.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/reference/ref-filled-green-100px-square.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-sizing/stretch-function-table-percentage-001.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/reference/ref-filled-green-100px-square.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
     "id": "css/css-sizing/stretch/abspos-1.html",
     "print": false,
     "refs": [
@@ -56750,6 +57447,18 @@
     "refs": [
       {
         "path": "css/css-sizing/stretch/stretch-float-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-sizing/stretch/stretch-inline-block-next-to-float.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-sizing/stretch/stretch-inline-block-next-to-float-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -57045,6 +57754,18 @@
     "resources": []
   },
   {
+    "id": "css/css-tables/collapsed-border-background-inset-spanning-and-missing-cells.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-tables/collapsed-border-background-inset-spanning-and-missing-cells-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
     "id": "css/css-tables/collapsed-border-background-inset.html",
     "print": false,
     "refs": [
@@ -57100,6 +57821,66 @@
     "refs": [
       {
         "path": "css/css-tables/collapsed-border-large-rowgroup-002-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-tables/collapsed-border-overflow-001.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/reference/ref-filled-green-100px-square.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-tables/collapsed-border-overflow-002.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/reference/ref-filled-green-100px-square.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-tables/collapsed-border-overflow-003.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/reference/ref-filled-green-100px-square.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-tables/collapsed-border-overflow-004.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/reference/ref-filled-green-100px-square.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-tables/collapsed-border-overflow-006.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/reference/ref-filled-green-100px-square.xht",
         "rel": "match",
         "resources": []
       }
@@ -57179,11 +57960,11 @@
     "resources": []
   },
   {
-    "id": "css/css-tables/display-contents-003.html",
+    "id": "css/css-tables/empty-table-height.html",
     "print": false,
     "refs": [
       {
-        "path": "css/css-tables/display-contents-003-ref.html",
+        "path": "css/css-tables/min-height-table-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -57191,11 +57972,23 @@
     "resources": []
   },
   {
-    "id": "css/css-tables/empty-table-height.html",
+    "id": "css/css-tables/fixed-table-layout-collapsed-border-rtl-001.html",
     "print": false,
     "refs": [
       {
-        "path": "css/css-tables/min-height-table-ref.html",
+        "path": "css/css-tables/fixed-table-layout-collapsed-border-rtl-001-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-tables/fixed-table-layout-collapsed-border-rtl-002.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-tables/fixed-table-layout-collapsed-border-rtl-002-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -57735,6 +58528,30 @@
     "resources": []
   },
   {
+    "id": "css/css-tables/table-cell-percent-height-row-groups-print.html",
+    "print": true,
+    "refs": [
+      {
+        "path": "css/css-tables/table-cell-percent-height-row-groups-print-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-tables/table-cell-percent-height-rowspan-fragmented-print.html",
+    "print": true,
+    "refs": [
+      {
+        "path": "css/css-tables/table-cell-percent-height-rowspan-fragmented-print-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
     "id": "css/css-tables/table-cell-tiny-width-excess-width-distribution.html",
     "print": false,
     "refs": [
@@ -57836,6 +58653,19 @@
     "refs": [
       {
         "path": "css/reference/ref-filled-green-100px-square-only.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-tables/table-opacity-caption.html",
+    "print": false,
+    "refs": [
+      {
+        "fuzzy": [0, 1, 0, 5004],
+        "path": "css/css-tables/table-opacity-caption-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -58683,18 +59513,6 @@
     "resources": []
   },
   {
-    "id": "css/css-text/hyphens/hyphens-overflow-001.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-text/hyphens/reference/hyphens-overflow-001-ref.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
     "id": "css/css-text/hyphens/hyphens-punctuation-001.html",
     "print": false,
     "refs": [
@@ -58843,6 +59661,18 @@
     "refs": [
       {
         "path": "css/css-text/letter-spacing/reference/letter-spacing-nesting-003-ref.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-text/letter-spacing/letter-spacing-trim-end-003.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-text/letter-spacing/reference/letter-spacing-trim-end-003-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -59443,18 +60273,6 @@
     "refs": [
       {
         "path": "css/css-text/text-align/reference/text-align-justify-ref-005.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
-    "id": "css/css-text/text-align/text-align-last-end.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-text/text-align/text-align-last-end-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -60247,6 +61065,18 @@
     "resources": []
   },
   {
+    "id": "css/css-text/white-space/text-wrap-balance-line-clamp-012.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-text/white-space/reference/text-wrap-balance-line-clamp-012-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
     "id": "css/css-text/white-space/trailing-ideographic-space-001.html",
     "print": false,
     "refs": [
@@ -60315,6 +61145,18 @@
     "refs": [
       {
         "path": "css/css-text/white-space/reference/white-space-break-spaces-005-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-text/white-space/trailing-ideographic-space-028.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-text/white-space/reference/trailing-ideographic-space-028-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -60773,18 +61615,6 @@
     "resources": []
   },
   {
-    "id": "css/css-text/word-break/word-break-manual-001.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-text/word-break/reference/word-break-manual-001-ref.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
     "id": "css/css-text/word-space-transform/word-space-transform-010.html",
     "print": false,
     "refs": [
@@ -61236,6 +62066,18 @@
     "refs": [
       {
         "path": "css/css-transforms/scaley-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-transforms/singular-scale-sibling-opacity.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-transforms/singular-scale-sibling-opacity-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -62325,18 +63167,6 @@
     "resources": []
   },
   {
-    "id": "css/css-transforms/transform-translatex-001.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-transforms/transform-translatex-ref.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
     "id": "css/css-transforms/transform-translatex-002.html",
     "print": false,
     "refs": [
@@ -62780,18 +63610,6 @@
   },
   {
     "id": "css/css-values/calc-in-calc.html",
-    "print": false,
-    "refs": [
-      {
-        "path": "css/css-values/reference/all-green.html",
-        "rel": "match",
-        "resources": []
-      }
-    ],
-    "resources": []
-  },
-  {
-    "id": "css/css-values/calc-in-max.html",
     "print": false,
     "refs": [
       {
@@ -63346,6 +64164,66 @@
   },
   {
     "id": "css/css-values/rlh-unit-001.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/reference/ref-filled-green-100px-square.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-values/tree-counting/sibling-count-rule-cache.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/reference/ref-filled-green-100px-square.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-values/urls/integrity/url-font-integrity-same-origin-negative.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-values/urls/support/font-integrity-fallback-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-values/urls/integrity/url-font-integrity-same-origin.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/reference/ref-filled-green-100px-square.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-values/urls/integrity/url-image-integrity-same-origin-negative.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/reference/ref-filled-green-100px-square.xht",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-values/urls/integrity/url-image-integrity-same-origin.html",
     "print": false,
     "refs": [
       {
@@ -68804,11 +69682,47 @@
     "resources": []
   },
   {
+    "id": "css/css-writing-modes/bidi-nested-inline-padding-001.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-writing-modes/reference/bidi-nested-inline-padding-001-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-writing-modes/bidi-nested-inline-padding-002.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-writing-modes/reference/bidi-nested-inline-padding-002-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
     "id": "css/css-writing-modes/bidi-plaintext-br-001.html",
     "print": false,
     "refs": [
       {
         "path": "css/css-writing-modes/reference/bidi-plaintext-br-001-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-writing-modes/bidi-plaintext-br-002.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-writing-modes/reference/bidi-plaintext-br-002-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -72187,6 +73101,54 @@
     "refs": [
       {
         "path": "css/css-writing-modes/orthogonal-cell-001-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-writing-modes/orthogonal-cell-rowspan-001.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-writing-modes/reference/orthogonal-cell-rowspan-001-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-writing-modes/orthogonal-cell-rowspan-002.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-writing-modes/reference/orthogonal-cell-rowspan-002-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-writing-modes/orthogonal-cell-rowspan-003.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-writing-modes/reference/orthogonal-cell-rowspan-003-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/css-writing-modes/orthogonal-cell-rowspan-004.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/css-writing-modes/reference/orthogonal-cell-rowspan-004-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -75884,7 +76846,7 @@
     "print": false,
     "refs": [
       {
-        "fuzzy": [0, 1, 0, 5],
+        "fuzzy": [0, 1, 0, 15],
         "path": "css/fill-stroke/reference/paint-order-001-ref.html",
         "rel": "match",
         "resources": []
@@ -76094,7 +77056,7 @@
     "print": false,
     "refs": [
       {
-        "fuzzy": [0, 1, 0, 8],
+        "fuzzy": [0, 2, 0, 8],
         "path": "css/filter-effects/backdrop-filter-clip-rect-ref.html",
         "rel": "match",
         "resources": []
@@ -76183,6 +77145,30 @@
       {
         "fuzzy": [0, 6, 0, 8000],
         "path": "css/filter-effects/backdrop-filter-image-size-filter-size-mismatch-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/filter-effects/backdrop-filter-in-backface-hidden-transform.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/filter-effects/backdrop-filter-in-backface-hidden-transform-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/filter-effects/backdrop-filter-in-transform-clip-surface-content.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/filter-effects/backdrop-filter-in-transform-clip-surface-content-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -77353,7 +78339,7 @@
     "print": false,
     "refs": [
       {
-        "fuzzy": [0, 2, 0, 300],
+        "fuzzy": [0, 2, 0, 1107],
         "path": "css/filter-effects/filter-unbounded-child-in-layer-plane-ref.html",
         "rel": "match",
         "resources": []
@@ -77438,6 +78424,7 @@
     "print": false,
     "refs": [
       {
+        "fuzzy": [0, 2, 0, 1640],
         "path": "css/filter-effects/reference/filters-drop-shadow-002-ref.html",
         "rel": "match",
         "resources": []
@@ -77611,6 +78598,7 @@
     "print": false,
     "refs": [
       {
+        "fuzzy": [0, 1, 0, 4],
         "path": "css/filter-effects/reference/green-100x100.html",
         "rel": "match",
         "resources": []
@@ -78097,6 +79085,42 @@
     "refs": [
       {
         "path": "css/motion/offset-path-ray-contain-005-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/motion/offset-path-ray-coord-box-offset-position-normal-001.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/motion/offset-path-ray-coord-box-offset-position-normal-001-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/motion/offset-path-ray-coord-box-offset-position-normal-002.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/motion/offset-path-ray-coord-box-offset-position-normal-002-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "css/motion/offset-path-ray-line-clamp-001.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "css/motion/offset-path-ray-line-clamp-001-ref.html",
         "rel": "match",
         "resources": []
       }
@@ -81301,6 +82325,18 @@
     "refs": [
       {
         "path": "mathml/relations/css-styling/out-of-flow/absolutely-positioned-001-ref.html",
+        "rel": "match",
+        "resources": []
+      }
+    ],
+    "resources": []
+  },
+  {
+    "id": "mathml/relations/css-styling/out-of-flow/absolutely-positioned-005.html",
+    "print": false,
+    "refs": [
+      {
+        "path": "mathml/relations/css-styling/out-of-flow/absolutely-positioned-005-ref.html",
         "rel": "match",
         "resources": []
       }

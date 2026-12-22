@@ -2,7 +2,7 @@
 
 // Derived from src/core/standard_fonts.js of PDF.js
 // (https://github.com/mozilla/pdf.js), commit
-// 1591ddfa8d0dfda931812cd7b654e12442c14c22. Copyright 2015 Mozilla
+// 0a4153349dc473ba950fc17941c5ca7eda43c1de. Copyright 2015 Mozilla
 // Foundation, licensed under the Apache License, Version 2.0: see
 // LICENSE-pdfjs. The lookup tables are transcribed into Go maps with their
 // values unchanged.
@@ -770,6 +770,10 @@ var pdfjsNonStdFontMap = map[string]string{
 	"MS-PMincho-Italic":        "MS PMincho-Italic",
 	"NuptialScript":            "Times-Italic",
 	"SegoeUISymbol":            "Helvetica",
+	"TrebuchetMS":              "Helvetica",
+	"TrebuchetMS-Bold":         "Helvetica-Bold",
+	"TrebuchetMS-BoldItalic":   "Helvetica-BoldOblique",
+	"TrebuchetMS-Italic":       "Helvetica-Oblique",
 }
 
 // pdfjsSerifFonts is PDF.js's getSerifFonts: the font families PDF.js knows
