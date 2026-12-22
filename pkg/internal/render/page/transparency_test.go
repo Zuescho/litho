@@ -180,6 +180,32 @@ func TestAlphaIsShape(t *testing.T) {
 	})
 }
 
+// TestTransparentElementKnocksOut checks an element at a constant alpha of 0
+// in a knockout group (ISO 32000-1, 11.4.6): its shape takes away what the
+// group painted before it and it paints nothing, so the backdrop shows. In a
+// group that is not knockout it changes nothing.
+func TestTransparentElementKnocksOut(t *testing.T) {
+	t.Parallel()
+	group := func(attrs, content string) string {
+		return stream("/Type /XObject /Subtype /Form /BBox [0 0 100 50] /Group << /S /Transparency "+attrs+" >> "+
+			"/Resources << /ExtGState << /Z << /ca 0 /CA 0 >> /O << /ca 1 /CA 1 >> >> /XObject << /In 9 0 R >> >>", content)
+	}
+	const elements = "1 0 0 rg 0 0 100 50 re f /Z gs 10 10 20 30 re f 0 0 1 rg q 20 0 0 30 40 10 cm BI /IM true /W 1 /H 1 /BPC 1 ID \x00 EI Q /In Do"
+	img, _ := draw(t, fixture{
+		page:    "/Resources << /XObject << /K 5 0 R /N 6 0 R >> >>",
+		content: "0 1 0 rg 0 0 100 100 re f q 1 0 0 1 0 50 cm /K Do Q /N Do",
+		objs: []string{
+			group("/K true", elements), group("", elements), "null", "null",
+			stream("/Type /XObject /Subtype /Form /BBox [70 10 90 40] /Group << /S /Transparency >>", "0 g 70 10 20 30 re f"),
+		},
+	})
+	green := rgb{0, 255, 0}
+	expect(t, img, 1, map[[2]int]rgb{
+		{5, 25}: red, {20, 25}: green, {50, 25}: green, {80, 25}: green, {95, 25}: red,
+		{20, 75}: red, {50, 75}: red, {80, 75}: red,
+	})
+}
+
 // TestTextKnockout checks the text knockout parameter (ISO 32000-1, 9.3.8):
 // with TK true, the default, the glyphs of a text object are one element,
 // so two overlapping glyphs at ca 0.5 show one alpha where they overlap;

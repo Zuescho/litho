@@ -111,6 +111,20 @@ func (e effects) params(mask *blend.Mask) blend.Params {
 	return blend.Params{Mode: e.mode, Opacity: e.opacity, SoftMask: mask, AlphaIsShape: e.ais, Keep: e.keep, Spots: e.spots, Uncompensated: e.uncompensated}
 }
 
+// paintsNothing reports whether an element painted with fx leaves the group
+// being painted as it is: a constant alpha of 0 does, but in a knockout group.
+// There an element's shape takes away what the elements before it painted
+// (ISO 32000-1, 11.4.6, and the (1 - fs) term of 11.4.8), whatever its
+// alpha: one at alpha 0 opens a hole down to the group's backdrop.
+//
+// # Corpus evidence
+//
+//   - pdfjs issue18032.pdf: a panel painted at alpha 0 in a knockout group cuts
+//     a white window out of a gradient, as poppler 26.11.0 draws it.
+func (r *renderer) paintsNothing(fx effects) bool {
+	return fx.opacity.Transparent() && !r.top().group.Knockout()
+}
+
 // top returns the group being painted.
 func (r *renderer) top() *frame {
 	return &r.groups[len(r.groups)-1]
@@ -145,7 +159,7 @@ func (r *renderer) paint(bounds image.Rectangle, fx effects, draw func(v view, o
 // colour, which keeps it from a trip through sRGB. A nil native composites
 // the layer's colour.
 func (r *renderer) paintAs(bounds image.Rectangle, fx effects, native *blend.Components, draw func(v view, op surface.Opacity) error) error {
-	if fx.opacity.Transparent() {
+	if r.paintsNothing(fx) {
 		return nil
 	}
 	if v, ok := r.directView(); ok && !fx.blends() {
@@ -208,7 +222,7 @@ func (r *renderer) paintAs(bounds image.Rectangle, fx effects, native *blend.Com
 // coverage, and the layers are composited in their components, with no trip
 // through sRGB.
 func (r *renderer) paintPlanes(bounds image.Rectangle, fx effects, planes int, draw func(v view, op surface.Opacity, plane int) error) error {
-	if fx.opacity.Transparent() {
+	if r.paintsNothing(fx) {
 		return nil
 	}
 	// An image under overprint paints process colour alone, and leaves the
@@ -248,7 +262,7 @@ func (r *renderer) paintPlanes(bounds image.Rectangle, fx effects, planes int, d
 // paintSolid paints coverage cov in the colour c, as [renderer.paint] does,
 // without a layer: a solid colour's coverage is its shape and alpha.
 func (r *renderer) paintSolid(cov *raster.Coverage, c solid, fx effects) error {
-	if cov == nil || cov.Empty() || fx.opacity.Transparent() {
+	if cov == nil || cov.Empty() || r.paintsNothing(fx) {
 		return nil
 	}
 	rect := image.Rect(cov.X, cov.Y, cov.X+cov.Width, cov.Y+cov.Height)

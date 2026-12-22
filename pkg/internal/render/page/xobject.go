@@ -280,7 +280,7 @@ func (r *renderer) group(ops []content.Operation, resources ast.PdfDict, base ge
 	r.groups = append(r.groups, frame{group: g, direct: g.Direct()})
 	err = r.run(ops, resources, base, depth)
 	r.groups = r.groups[:len(r.groups)-1]
-	if err != nil || fx.opacity.Transparent() {
+	if err != nil || r.paintsNothing(fx) {
 		return err
 	}
 	mask, err := r.softMask(fx.mask)

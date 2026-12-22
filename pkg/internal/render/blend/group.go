@@ -192,6 +192,9 @@ func (g *Group) copyBackdrop(backdrop Backdrop) {
 // Bounds returns the device pixels the group covers.
 func (g *Group) Bounds() image.Rectangle { return g.bounds }
 
+// Knockout reports whether g is a knockout group ([Attributes.Knockout]).
+func (g *Group) Knockout() bool { return g.attrs.Knockout }
+
 // Space returns the group's blending colour space, nil for sRGB.
 func (g *Group) Space() *Space { return g.space }
 
