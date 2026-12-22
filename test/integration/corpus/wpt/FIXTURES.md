@@ -4,7 +4,7 @@ Reftests from [web-platform-tests](https://github.com/web-platform-tests/wpt) at
 
 | File            | What it holds                                                                                                                                                  |
 | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `reftests.json` | The 6494 tests: each test's WPT path, whether it is a print reftest, its pages compared, its resources, and each reference with its relation and fuzziness     |
+| `reftests.json` | The 6582 tests: each test's WPT path, whether it is a print reftest, its pages compared, its resources, and each reference with its relation and fuzziness     |
 | `files.sha256`  | Every file the tests read (tests, references, their stylesheets, images and math fonts, `LICENSE.md`, `fonts/Ahem.ttf`): 10101 lines of `<sha256>  <WPT path>` |
 | `corpus update` | The selection script: reads a WPT checkout and writes `reftests.json`                                                                                          |
 | `corpus fetch`  | Downloads each listed file from `raw.githubusercontent.com` at the pinned commit, refuses one whose hash differs, and records the commit in `versions.json`    |
@@ -61,45 +61,45 @@ That leaves 13014 candidates. Each area and each probe then keeps at most its ca
 | `css/CSS2/values`                      | 14    |                |
 | `css/CSS2/visudet`                     | 19    |                |
 | `css/CSS2/visuren`                     | 26    |                |
-| `compat`                               | 6     |                |
+| `compat`                               | 13    |                |
 | `css/compositing`                      | 36    |                |
-| `css/css-align`                        | 7     |                |
-| `css/css-anchor-position`              | 105   | 1              |
+| `css/css-align`                        | 8     |                |
+| `css/css-anchor-position`              | 106   | 1              |
 | `css/css-animations`                   | 14    |                |
-| `css/css-backgrounds`                  | 123   |                |
+| `css/css-backgrounds`                  | 106   |                |
 | `css/css-box`                          | 36    |                |
-| `css/css-break`                        | 80    | 6              |
+| `css/css-break`                        | 80    | 8              |
 | `css/css-color`                        | 107   |                |
 | `css/css-conditional`                  | 139   |                |
 | `css/css-content`                      | 40    |                |
 | `css/css-counter-styles`               | 40    |                |
 | `css/css-display`                      | 110   |                |
-| `css/css-flexbox`                      | 302   | 2              |
-| `css/css-fonts`                        | 260   | 1              |
-| `css/css-grid`                         | 310   |                |
+| `css/css-flexbox`                      | 303   | 2              |
+| `css/css-fonts`                        | 262   | 1              |
+| `css/css-grid`                         | 313   |                |
 | `css/css-images`                       | 60    |                |
-| `css/css-inline`                       | 115   | 3              |
+| `css/css-inline`                       | 123   | 3              |
 | `css/css-lists`                        | 40    |                |
 | `css/css-logical`                      | 5     |                |
-| `css/css-masking`                      | 108   |                |
+| `css/css-masking`                      | 121   |                |
 | `css/css-multicol`                     | 160   | 2              |
-| `css/css-overflow`                     | 65    |                |
+| `css/css-overflow`                     | 71    |                |
 | `css/css-page`                         | 40    | 40             |
-| `css/css-position`                     | 84    | 1              |
-| `css/css-pseudo`                       | 83    |                |
+| `css/css-position`                     | 84    | 2              |
+| `css/css-pseudo`                       | 84    |                |
 | `css/css-ruby`                         | 11    |                |
-| `css/css-shapes`                       | 160   |                |
-| `css/css-sizing`                       | 313   |                |
-| `css/css-tables`                       | 99    | 2              |
+| `css/css-shapes`                       | 163   |                |
+| `css/css-sizing`                       | 345   |                |
+| `css/css-tables`                       | 109   | 4              |
 | `css/css-text`                         | 184   |                |
 | `css/css-text-decor`                   | 50    |                |
 | `css/css-transforms`                   | 126   |                |
-| `css/css-values`                       | 80    |                |
+| `css/css-values`                       | 84    |                |
 | `css/css-variables`                    | 62    |                |
-| `css/css-writing-modes`                | 797   |                |
+| `css/css-writing-modes`                | 804   |                |
 | `css/fill-stroke`                      | 1     |                |
-| `css/filter-effects`                   | 137   |                |
-| `css/motion`                           | 77    |                |
+| `css/filter-effects`                   | 139   |                |
+| `css/motion`                           | 80    |                |
 | `css/selectors`                        | 110   |                |
 | `html/rendering`                       | 1     |                |
 | `mathml/presentation-markup/direction` | 2     |                |
@@ -110,12 +110,12 @@ That leaves 13014 candidates. Each area and each probe then keeps at most its ca
 | `mathml/presentation-markup/scripts`   | 33    |                |
 | `mathml/presentation-markup/spaces`    | 4     |                |
 | `mathml/presentation-markup/tables`    | 6     |                |
-| `mathml/relations/css-styling`         | 38    |                |
+| `mathml/relations/css-styling`         | 39    |                |
 | `mathml/relations/html5-tree`          | 7     |                |
 | `mathml/relations/text-and-math`       | 2     |                |
-| Total                                  | 6494  | 82             |
+| Total                                  | 6582  | 87             |
 
-130 tests have a mismatch reference, 51 more than one reference, and 266 declare a fuzziness. The cell applies a fuzziness as WPT's runner does, lower bounds included: seven `css-images` gradient tests (`display-p3-linear-gradient`, `gradient-eval-001`, `-003`, `-006` and `-009`, `gradient-none-interpolation`, `gradient-powerless-hue-lch`) and `css-masking/mask-image/mask-opacity-1c` declare a maximum difference from 1, which a drawing within the range must reach; one identical to its reference passes, since their pixel ranges start at 0. Three print tests declare `<meta name="reftest-pages">`: `css/css-page/subpixel-page-size-001-print.html` (page 2) and `css/css-tables/collapsed-border-fragmentation-001-print.html` and `-002-print.html` (pages 1 and 2). `corpus update` writes it as the entry's `pages`, and the cell compares only those pages of the test with the reference, as WPT's runner does. 2507 are XHTML files that parse as HTML.
+133 tests have a mismatch reference, 54 more than one reference, and 274 declare a fuzziness. The cell applies a fuzziness as WPT's runner does, lower bounds included: six `css-images` gradient tests (`gradient-eval-001`, `-003`, `-006` and `-009`, `gradient-none-interpolation`, `gradient-powerless-hue-lch`) and `css-masking/mask-image/mask-opacity-1c` declare a maximum difference from 1, and `css-shapes` `shape-outside-path-003` and `shape-outside-shape-003` one of 255, which a drawing within the range must reach; one identical to its reference passes, since their pixel ranges start at 0. Three print tests declare `<meta name="reftest-pages">`: `css/css-page/subpixel-page-size-001-print.html` (page 2), `css/css-tables/collapsed-border-fragmentation-001-print.html` (page 1) and `-002-print.html` (page 2). `corpus update` writes it as the entry's `pages`, and the cell compares only those pages of the test with the reference, as WPT's runner does. 2488 are XHTML files that parse as HTML.
 
 To list the candidates again, at the pinned commit or a new one:
 

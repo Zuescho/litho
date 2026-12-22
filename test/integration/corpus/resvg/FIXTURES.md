@@ -4,7 +4,7 @@ SVG tests from [resvg](https://github.com/linebender/resvg) at the commit `RESVG
 
 | File            | What it holds                                                                                                                                                          |
 | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tests.json`    | The 504 tests: each SVG's path under `crates/resvg/tests/tests/`, its reference PNG and the PNG's size                                                                 |
+| `tests.json`    | The 514 tests: each SVG's path under `crates/resvg/tests/tests/`, its reference PNG and the PNG's size                                                                 |
 | `files.sha256`  | Every file the tests read (each SVG and PNG, the Noto Sans, Serif and Mono and Amiri fonts with their licences, resvg's MIT licence): 1017 lines of `<sha256>  <path>` |
 | `corpus update` | The selection script: reads a resvg checkout and writes `tests.json`                                                                                                   |
 | `corpus fetch`  | Downloads each listed file from `raw.githubusercontent.com` at the pinned commit, refuses one whose hash differs, and records the commit in `versions.json`            |
@@ -31,25 +31,25 @@ That leaves 954 candidates. Each area then keeps at most its cap, the candidates
 | `filters/feColorMatrix`        | 14    |
 | `filters/feComponentTransfer`  | 22    |
 | `filters/feComposite`          | 20    |
-| `filters/feDropShadow`         | 8     |
-| `filters/feFlood`              | 8     |
+| `filters/feDropShadow`         | 9     |
+| `filters/feFlood`              | 9     |
 | `filters/feGaussianBlur`       | 13    |
 | `filters/feMerge`              | 3     |
 | `filters/feMorphology`         | 16    |
 | `filters/feOffset`             | 9     |
 | `filters/feTile`               | 6     |
-| `filters/filter`               | 60    |
-| `filters/flood-color`          | 7     |
+| `filters/filter`               | 64    |
+| `filters/flood-color`          | 8     |
 | `filters/flood-opacity`        | 2     |
 | `masking/clip-rule`            | 1     |
 | `masking/clipPath`             | 10    |
-| `masking/mask`                 | 36    |
+| `masking/mask`                 | 38    |
 | `paint-servers/linearGradient` | 12    |
 | `paint-servers/radialGradient` | 10    |
 | `paint-servers/stop`           | 6     |
 | `paint-servers/stop-color`     | 1     |
 | `paint-servers/stop-opacity`   | 2     |
-| `painting/color`               | 2     |
+| `painting/color`               | 3     |
 | `painting/display`             | 4     |
 | `painting/fill`                | 10    |
 | `painting/fill-opacity`        | 3     |
@@ -87,7 +87,7 @@ That leaves 954 candidates. Each area then keeps at most its cap, the candidates
 | `text/text`                    | 6     |
 | `text/text-anchor`             | 3     |
 | `text/tspan`                   | 4     |
-| Total                          | 504   |
+| Total                          | 514   |
 
 To list the candidates again, at the pinned commit or a new one:
 
