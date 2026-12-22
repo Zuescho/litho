@@ -30,7 +30,8 @@ import (
 //     representative) when a line uses VAT category S. Same
 //     antchfx "//foo from non-root context" issue.
 //   - FX-SCH-A-000052 / BR-CO-17 + FX-SCH-A-000057 / BR-S-09:
-//     VAT category tax-amount tolerance arithmetic. The source
+//     VAT category tax-amount tolerance arithmetic, under the id
+//     of the Factur-X profiles and that of EN 16931. The source
 //     mixes abs(), xs:decimal-cast path steps, and a sentinel
 //     "round(rate) = 0" branch; the engine cannot generally
 //     compile abs(), so the rules silently land in the skipped
@@ -55,9 +56,11 @@ import (
 //     xs:decimal() casts on path-step references).
 //   - PEPPOL-EN16931-R054: TaxTotalAmount-by-currency count
 //     (XPath 2.0 `if/then/else` conditional).
-//   - PEPPOL-EN16931-R120: invoice line net amount equals
-//     quantity × net price + charges - allowances within the
-//     XSLT helper `u:slack(...)` tolerance.
+//   - PEPPOL-EN16931-R040: allowance or charge amount equals base
+//     amount × percentage, and PEPPOL-EN16931-R120: invoice line net
+//     amount equals quantity × net price + charges - allowances, both
+//     within the tolerance XRechnung gives the XSLT helper
+//     `u:slack(...)`. [PeppolRuleOverrides] has the one of PEPPOL.
 //   - BR-DE-TMP-32: German invoice delivery/period hint
 //     (`every $line ... satisfies ...` in an `or` chain that
 //     peelQuantifier cannot peel from top-level).
@@ -71,6 +74,8 @@ func BuiltinRuleOverrides() map[string]schematron.RuleOverride {
 		"BR-DE-19":            brDE19IBANCheck,
 		"BR-CO-18":            brCO18HeaderTaxBreakdown,
 		"BR-S-02":             brS02SellerVATIdentifier,
+		"BR-CO-17":            brCO17VATCalc,
+		"BR-S-09":             brS09StandardVAT,
 		"FX-SCH-A-000052":     brCO17VATCalc,
 		"FX-SCH-A-000057":     brS09StandardVAT,
 		"FX-SCH-A-000304":     brFXEXTCO11AllowanceTotal,
@@ -81,7 +86,8 @@ func BuiltinRuleOverrides() map[string]schematron.RuleOverride {
 		"FX-SCH-A-000374":     brFXEXT06ParentLine,
 		"FX-SCH-A-000354":     brFXENO4GermanDelivery,
 		"CII-SR-119":          ciiSR119GrossPriceConsistency,
-		"PEPPOL-EN16931-R120": peppolR120LineNetAmount,
+		"PEPPOL-EN16931-R040": r040AllowanceAmount(xrechnungSlack),
+		"PEPPOL-EN16931-R120": r120LineNetAmount(xrechnungSlack),
 		"PEPPOL-EN16931-R046": peppolR046GrossPrice,
 		"PEPPOL-EN16931-R054": peppolR054TaxCurrencyCount,
 		"BR-DE-TMP-32":        brDETMP32DeliveryHint,

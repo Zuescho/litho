@@ -6,91 +6,13 @@ import (
 	"strings"
 
 	"github.com/antchfx/xmlquery"
-
-	"github.com/gotenberg/litho/pkg/internal/detmath"
 )
 
-// PEPPOL BIS 3.0 + XRechnung-overlay rules whose XPath source uses
-// constructs the antchfx engine cannot evaluate: the XSLT helper
-// function `u:slack(...)`, top-level `if (...) then ... else ...`
-// expressions, and arithmetic-tolerance idioms wrapped in
-// `for $V in ... return ...` let-lists. The Go evaluators here port
-// each rule's spec intent directly so the verdict reflects the
-// schematron rather than landing in the skipped-advisory slice.
-
-// peppolR120LineNetAmount implements PEPPOL-EN16931-R120: the
-// invoice line net amount equals the quantity multiplied by the
-// item net price (per the price base quantity) plus charges minus
-// allowances, within the `u:slack` tolerance the schematron
-// computes from line counts.
-//
-// Spec wording (XPath 2.0 form):
-//
-//	u:slack($lineExtensionAmount,
-//	        ($quantity * ($priceAmount div $baseQuantity)) +
-//	        $chargesTotal - $allowancesTotal,
-//	        $slackValue)
-//
-// where u:slack(a, b, t) returns true when |a-b| <= t. The
-// schematron's $slackValue is 0.02 + 1/(10^scale_of_price), where
-// scale_of_price counts the price's fractional digits; this Go
-// port honours the same scale-aware tolerance so prices with many
-// decimal places get the wider band the XSLT helper computes.
-//
-// Context: ram:IncludedSupplyChainTradeLineItem (the invoice line).
-func peppolR120LineNetAmount(_ context.Context, node *xmlquery.Node) (bool, error) {
-	if node == nil {
-		return true, nil
-	}
-	settlement := findChild(node, "SpecifiedLineTradeSettlement")
-	if settlement == nil {
-		return true, nil
-	}
-	monetary := findChild(settlement, "SpecifiedTradeSettlementLineMonetarySummation")
-	if monetary == nil {
-		return true, nil
-	}
-	lineExt, ok := floatChild(monetary, "LineTotalAmount")
-	if !ok {
-		return true, nil
-	}
-
-	delivery := findChild(node, "SpecifiedLineTradeDelivery")
-	quantity := 0.0
-	if delivery != nil {
-		quantity, _ = floatChild(delivery, "BilledQuantity")
-	}
-
-	agreement := findChild(node, "SpecifiedLineTradeAgreement")
-	netPrice := findChild(agreement, "NetPriceProductTradePrice")
-	priceAmount, _ := floatChild(netPrice, "ChargeAmount")
-	priceScale := 0
-	if c := findChild(netPrice, "ChargeAmount"); c != nil {
-		priceScale = decimalScale(c.InnerText())
-	}
-	baseQuantity := 1.0
-	if v, ok := floatChild(netPrice, "BasisQuantity"); ok && v != 0 {
-		baseQuantity = v
-	}
-
-	var allowancesTotal, chargesTotal float64
-	for c := settlement.FirstChild; c != nil; c = c.NextSibling {
-		if c.Type != xmlquery.ElementNode || c.Data != "SpecifiedTradeAllowanceCharge" {
-			continue
-		}
-		actual, _ := floatChild(c, "ActualAmount")
-		if indicatorText(c) == "true" {
-			chargesTotal += actual
-		} else {
-			allowancesTotal += actual
-		}
-	}
-
-	computed := float64(quantity*(priceAmount/baseQuantity)) + chargesTotal - allowancesTotal
-	// u:slack: |LineExtensionAmount - computed| <= 0.02 + 1/(10^scale).
-	tolerance := 0.02 + detmath.Pow(10, -float64(priceScale))
-	return math.Abs(lineExt-computed) <= tolerance, nil
-}
+// PEPPOL BIS 3.0 + XRechnung-overlay rules whose XPath source uses constructs
+// the antchfx engine cannot evaluate, such as "if (...) then ... else ..."
+// inside a test. The Go evaluators here port each rule's spec intent directly
+// so the verdict reflects the schematron rather than landing in the
+// skipped-advisory slice.
 
 // peppolR046GrossPrice implements PEPPOL-EN16931-R046: when an
 // invoice line carries a gross price (ram:GrossPriceProductTradePrice/
@@ -325,16 +247,4 @@ func appliedTaxCategory(charge *xmlquery.Node) string {
 		return ""
 	}
 	return strings.TrimSpace(childText(tax, "CategoryCode"))
-}
-
-// decimalScale returns the number of fractional digits in s
-// (e.g. "12.345" → 3). Leading / trailing whitespace is trimmed;
-// non-decimal values return 0.
-func decimalScale(s string) int {
-	s = strings.TrimSpace(s)
-	dot := strings.IndexByte(s, '.')
-	if dot < 0 {
-		return 0
-	}
-	return len(s) - dot - 1
 }
