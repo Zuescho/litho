@@ -250,7 +250,9 @@ func (b *pageBuilder) region(rg *region) *layout.Node {
 		} else if c := u.st.Fill.Color; c.A > 0 && !draft {
 			ops := rectOps(u.x, u.y, u.w, u.h)
 			if b.doc.ExcelRules {
-				ops = rectOps(u.x+excelFillStart, u.y+excelFillStart, u.w+excelFillBleed, u.h+excelFillBleed)
+				z := g.printZoom()
+				start, bleed := excelFillStart/z, excelFillBleed/z
+				ops = rectOps(u.x+start, u.y+start, u.w+bleed, u.h+bleed)
 			}
 			if s := b.shear(u); s != 0 {
 				ops = parallelogramOps(u, s)
@@ -305,7 +307,7 @@ func (b *pageBuilder) region(rg *region) *layout.Node {
 			add(u)
 		}
 	}
-	b.borderPaths = append(b.borderPaths, bs.paths(b.doc.ExcelRules)...)
+	b.borderPaths = append(b.borderPaths, bs.paths(b.excelScale())...)
 	// Fills and borders of a region stay in it.
 	if len(b.fills) > clipFills {
 		grp := &typeset.Group{
@@ -326,7 +328,7 @@ func (b *pageBuilder) region(rg *region) *layout.Node {
 // grid draws the grid lines of a region: every row and column edge but
 // those inside a merge or crossed by overflowing text, and its frame.
 // Under Excel's rules a grid line is a printer pixel wide, in the band a
-// hair border takes ([excelBandShift]).
+// hair border takes ([excelBand]).
 //
 // # Corpus evidence
 //
@@ -338,8 +340,7 @@ func (b *pageBuilder) grid(rg *region, spans map[int][][2]float64) {
 	stroke := &typeset.Stroke{Color: typeset.Black, Width: gridWidth}
 	d := 0.0
 	if b.doc.ExcelRules {
-		stroke.Width = excelPixel
-		d = excelBandShift(excelPixel)
+		stroke.Width, d = excelBand(excelPixel, g.printZoom())
 	}
 	add := func(x1, y1, x2, y2 float64) {
 		b.gridPaths = append(b.gridPaths, &typeset.Path{Ops: lineOps(x1+d, y1+d, x2+d, y2+d), Stroke: stroke})
@@ -398,7 +399,7 @@ func (b *pageBuilder) grid(rg *region, spans map[int][][2]float64) {
 
 // excelHeadingFrame is the width of the frame Excel draws around each of
 // its printed headings, in points: 8 printer pixels, a thin border's band
-// ([excelBandShift]) right of and below each edge.
+// ([excelBand]) right of and below each edge.
 //
 // # Corpus evidence
 //
@@ -424,8 +425,7 @@ func (b *pageBuilder) headings(regs []*region) []*layout.Node {
 		// Excel frames its headings as thin borders ([excelHeadingFrame])
 		// and centres a label a band right of and half a band below its
 		// frame's edges.
-		stroke.Width = excelHeadingFrame
-		d = excelBandShift(excelHeadingFrame)
+		stroke.Width, d = excelBand(excelHeadingFrame, g.printZoom())
 	}
 	label := func(x, y, w, h float64, s string) {
 		b.gridPaths = append(b.gridPaths, &typeset.Path{Ops: rectOps(x+d, y+d, w, h), Stroke: stroke})

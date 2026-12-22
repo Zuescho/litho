@@ -119,10 +119,10 @@ func (b *pageBuilder) unitBorders(bs *borders, rg *region, u *unit) {
 	}
 	if (st.DiagonalUp || st.DiagonalDown) && st.Diagonal.Line != LineNone {
 		if st.DiagonalDown {
-			b.borderPaths = append(b.borderPaths, linePaths(st.Diagonal, u.x, u.y, u.x+u.w, u.y+u.h, false, b.doc.ExcelRules)...)
+			b.borderPaths = append(b.borderPaths, linePaths(st.Diagonal, u.x, u.y, u.x+u.w, u.y+u.h, false, b.excelScale())...)
 		}
 		if st.DiagonalUp {
-			b.borderPaths = append(b.borderPaths, linePaths(st.Diagonal, u.x, u.y+u.h, u.x+u.w, u.y, false, b.doc.ExcelRules)...)
+			b.borderPaths = append(b.borderPaths, linePaths(st.Diagonal, u.x, u.y+u.h, u.x+u.w, u.y, false, b.excelScale())...)
 		}
 	}
 }
@@ -147,9 +147,9 @@ func (b *pageBuilder) nextCol(c int) int {
 	return c + 1
 }
 
-// paths returns the border lines, in edge order, in Excel's bands when
-// excel is set ([excelBandShift]).
-func (bs *borders) paths(excel bool) []typeset.Fragment {
+// paths returns the border lines, in edge order, in the bands Excel fills
+// at the print scale excel when it is not 0 ([excelBand]).
+func (bs *borders) paths(excel float64) []typeset.Fragment {
 	out := make([]typeset.Fragment, 0, len(bs.order))
 	for _, k := range bs.order {
 		e := bs.edges[k]
@@ -162,9 +162,10 @@ func (bs *borders) paths(excel bool) []typeset.Fragment {
 // y2): one line, or two for a double one, extended by half its width at
 // both ends when extend is set so that the lines of a corner meet, as Calc
 // draws a cell frame, dashed in multiples of its width; under Excel's
-// rules, when excel is set, a straight line moved into Excel's band
-// ([excelBandShift]), a solid one filled as a rectangle.
-func linePaths(b Border, x1, y1, x2, y2 float64, extend, excel bool) []typeset.Fragment {
+// rules, when their print scale excel is not 0, a straight line moved into
+// Excel's band at that scale ([excelBand]), a solid one filled as a
+// rectangle.
+func linePaths(b Border, x1, y1, x2, y2 float64, extend bool, excel float64) []typeset.Fragment {
 	w := b.Width
 	if !numeric.Positive(w) {
 		w = hairline
@@ -173,6 +174,10 @@ func linePaths(b Border, x1, y1, x2, y2 float64, extend, excel bool) []typeset.F
 	dx, dy := x2-x1, y2-y1
 	horizontal := dy == 0
 	vertical := dx == 0
+	shift := 0.0
+	if excel > 0 && (horizontal || vertical) {
+		w, shift = excelBand(w, excel)
+	}
 	if extend && (horizontal || vertical) {
 		if horizontal {
 			x1, x2 = min(x1, x2)-float64(w/2), max(x1, x2)+float64(w/2)
@@ -180,10 +185,7 @@ func linePaths(b Border, x1, y1, x2, y2 float64, extend, excel bool) []typeset.F
 			y1, y2 = min(y1, y2)-float64(w/2), max(y1, y2)+float64(w/2)
 		}
 	}
-	if excel && (horizontal || vertical) {
-		d := excelBandShift(w)
-		x1, y1, x2, y2 = x1+d, y1+d, x2+d, y2+d
-	}
+	x1, y1, x2, y2 = x1+shift, y1+shift, x2+shift, y2+shift
 	stroke := func(lw, off float64) typeset.Fragment {
 		ox, oy := 0.0, 0.0
 		switch {
@@ -207,8 +209,8 @@ func linePaths(b Border, x1, y1, x2, y2 float64, extend, excel bool) []typeset.F
 		if b.Color.A == 0 {
 			s.Color = typeset.Black
 		}
-		if excel && s.Dash == nil && (horizontal || vertical) {
-			// Excel fills its solid band ([excelBandShift]).
+		if excel > 0 && s.Dash == nil && (horizontal || vertical) {
+			// Excel fills its solid band ([excelBand]).
 			ax, ay, bx, by := min(x1, x2)+ox, min(y1, y2)+oy, max(x1, x2)+ox, max(y1, y2)+oy
 			if horizontal {
 				ay, by = ay-float64(lw/2), ay+float64(lw/2)
@@ -226,18 +228,25 @@ func linePaths(b Border, x1, y1, x2, y2 float64, extend, excel bool) []typeset.F
 		}
 		gap = min(gap, w)
 		lw := max((w-gap)/2, hairline)
+		if excel > 0 && excel != 1 {
+			// Each line takes the pixels it scales to, the gap the rest.
+			lw, _ = excelBand((min(b.Width, maxBorderWidth)-gap)/2, excel)
+			gap = max(w-2*lw, 0)
+		}
 		off := float64(gap/2) + float64(lw/2)
 		return []typeset.Fragment{stroke(lw, -off), stroke(lw, off)}
 	}
 	return []typeset.Fragment{stroke(w, 0)}
 }
 
-// excelBandShift returns how far right and down of a cell's edge Excel
-// centres a rule w points wide: it fills a band of whole printer pixels
-// that starts 4 pixels past the edge less half the band's pixels, rounded
-// down, so that a thin rule of 8 pixels runs from the edge to 8 pixels
-// past it, a medium one of 16 from 4 before it to 12 past it, a thick one
-// of 24 from 8 before it to 16 past it, a hair of 1 from 4 to 5 past it.
+// excelBand returns the width Excel prints for a rule w points wide at the
+// scale z, and how far right and down of a cell's edge it centres it, both
+// in sheet points: it fills a band of whole printer pixels, one at least,
+// that starts 4 pixels past the edge, at any scale, less half the band's
+// pixels, rounded down, so that at 100% a thin rule of 8 pixels runs from
+// the edge to 8 pixels past it, a medium one of 16 from 4 before it to 12
+// past it, a thick one of 24 from 8 before it to 16 past it, a hair of 1
+// from 4 to 5 past it, and at 12% a thin one of 1 from 4 to 5 past it.
 // The band runs along the edge as far past both ends as the line's width
 // reaches from its centre, shifted alike, so that the bands of a corner
 // meet. A diagonal line keeps its centre.
@@ -257,15 +266,35 @@ func linePaths(b Border, x1, y1, x2, y2 float64, extend, excel bool) []typeset.F
 //     paper_sizes, merged_cells, 56644, ProductCompetitiveAnalysis).
 //   - poi/xlsx: 50846-border_colours prints the rule under the page's last
 //     row in the grid line's room past it ([excelGridLine]).
-func excelBandShift(w float64) float64 {
-	n := math.Round(w / excelPixel)
-	return float64((4-math.Floor(n/2))*excelPixel) + float64(w/2)
+//   - litho/xlsx: the thin rules of the sheets fitted to their paper start
+//     4 printer pixels past the edge at 12% (options_paper_fit_ref), 3 at
+//     37 and 39% (paper-fit-a5-portrait, fit_to_page), 2 at 49 to 60%
+//     (fit_to_page, paper-fit-a5-landscape, paper-fit) and 1 at 80 to 87%
+//     (column_widths, paper-fit-letter-landscape, paper-fit-a3-portrait).
+//   - litho/xlsx: real_budget, fitted at 68%, prints its double rules as
+//     two lines of 5 printer pixels 6 apart.
+func excelBand(w, z float64) (width, shift float64) {
+	n := math.Round(float64(w*z) / excelPixel)
+	if z != 1 {
+		n = max(n, 1)
+		w = n * excelPixel / z
+	}
+	return w, float64((4-math.Floor(n/2))*excelPixel/z) + float64(w/2)
+}
+
+// excelScale returns the scale the sheet prints at under Excel's rules, 0
+// under Calc's.
+func (b *pageBuilder) excelScale() float64 {
+	if !b.doc.ExcelRules {
+		return 0
+	}
+	return b.g.printZoom()
 }
 
 // excelFillStart and excelFillBleed place the fill of a cell under
 // Excel's rules: from 4 printer pixels right of and below the cell's
-// edges, on the device grid its rules take ([excelBandShift]), to 5 past
-// its far edges, a pixel over the next cell's fill.
+// edges, on the device grid its rules take ([excelBand]), to 5 past its
+// far edges, a pixel over the next cell's fill, whole at any print scale.
 //
 // # Corpus evidence
 //
@@ -273,6 +302,8 @@ func excelBandShift(w float64) float64 {
 //     right of and below the cells' edges to 0.67 and 0.62 past their far
 //     ones, each fill 0.12 over the next one's top; merged_cells, real_invoice,
 //     cf_cell_rules and real_budget from 0.48 to 0.55 to 0.60 to 0.70.
+//   - litho/xlsx: options_paper_fit_ref, fitted at 12%, fills its header
+//     from 4 printer pixels below the row's top to 5 past its bottom.
 const (
 	excelFillStart = 4 * excelPixel
 	excelFillBleed = 1 * excelPixel

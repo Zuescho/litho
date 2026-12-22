@@ -141,22 +141,38 @@ func TestLinePaths_ExcelBands(t *testing.T) {
 	for _, tc := range []struct {
 		name        string
 		w           float64
-		excel       bool
+		excel       float64
 		y, from, to float64
 	}{
-		{"thin", 8 * px, true, 20 + 4*px, 10, 110 + 8*px},
-		{"medium", 16 * px, true, 20 + 4*px, 10 - 4*px, 110 + 12*px},
-		{"thick", 24 * px, true, 20 + 4*px, 10 - 8*px, 110 + 16*px},
-		{"hair", px, true, 20 + 4.5*px, 10 + 4*px, 110 + 5*px},
-		{"Calc thin", 0.75, false, 20, 10 - 0.375, 110 + 0.375},
+		{"thin", 8 * px, 1, 20 + 4*px, 10, 110 + 8*px},
+		{"medium", 16 * px, 1, 20 + 4*px, 10 - 4*px, 110 + 12*px},
+		{"thick", 24 * px, 1, 20 + 4*px, 10 - 8*px, 110 + 16*px},
+		{"hair", px, 1, 20 + 4.5*px, 10 + 4*px, 110 + 5*px},
+		{"Calc thin", 0.75, 0, 20, 10 - 0.375, 110 + 0.375},
 	} {
 		x0, y0, x1, y1 := ruleBox(linePaths(Border{Line: LineSolid, Width: tc.w}, 10, 20, 110, 20, true, tc.excel)[0].(*typeset.Path))
 		if !near((y0+y1)/2, tc.y, 1e-9) || !near(y1-y0, tc.w, 1e-9) || !near(x0, tc.from, 1e-9) || !near(x1, tc.to, 1e-9) {
 			t.Errorf("%s: band %.3f..%.3f across, %.3f..%.3f along; want centred on %.3f, %.3f wide, from %.3f to %.3f", tc.name, y0, y1, x0, x1, tc.y, tc.w, tc.from, tc.to)
 		}
 	}
+	// At a print scale z the 4 pixels stay whole, and a rule keeps the
+	// pixels it scales to, one at least.
+	for _, tc := range []struct{ z, w, top, thick float64 }{
+		{0.87, 8, 1, 7}, {0.6, 8, 2, 5}, {0.39, 8, 3, 3}, {0.12, 8, 4, 1}, {0.12, 1, 4, 1}, {0.5, 16, 0, 8}, {2, 8, -4, 16},
+	} {
+		_, y0, _, y1 := ruleBox(linePaths(Border{Line: LineSolid, Width: tc.w * px}, 10, 20, 110, 20, true, tc.z)[0].(*typeset.Path))
+		if top, thick := (y0-20)*tc.z/px, (y1-y0)*tc.z/px; !near(top, tc.top, 1e-6) || !near(thick, tc.thick, 1e-6) {
+			t.Errorf("a rule of %v pixels at %v starts %.3f pixels past its edge, %.3f thick; want %v, %v", tc.w, tc.z, top, thick, tc.top, tc.thick)
+		}
+	}
+	two := linePaths(Border{Line: LineDouble, Width: 24 * px, Gap: 8 * px}, 10, 20, 110, 20, true, 0.68)
+	_, y0, _, y1 := ruleBox(two[0].(*typeset.Path))
+	_, y2, _, y3 := ruleBox(two[1].(*typeset.Path))
+	if k := 0.68 / px; !near((y1-y0)*k, 5, 1e-6) || !near((y2-y1)*k, 6, 1e-6) || !near((y3-y2)*k, 5, 1e-6) {
+		t.Errorf("a double rule at 68%% is %.3f, %.3f and %.3f pixels, want 5, 6 and 5", (y1-y0)*k, (y2-y1)*k, (y3-y2)*k)
+	}
 	// A vertical rule moves right and down alike.
-	x0, y0, x1, y1 := ruleBox(linePaths(Border{Line: LineSolid, Width: 8 * px}, 30, 0, 30, 50, true, true)[0].(*typeset.Path))
+	x0, y0, x1, y1 := ruleBox(linePaths(Border{Line: LineSolid, Width: 8 * px}, 30, 0, 30, 50, true, 1)[0].(*typeset.Path))
 	if !near(x0, 30, 1e-9) || !near(x1, 30+8*px, 1e-9) || !near(y0, 0, 1e-9) || !near(y1, 50+8*px, 1e-9) {
 		t.Errorf("vertical thin rule fills %.3f..%.3f across, %.3f..%.3f along", x0, x1, y0, y1)
 	}
