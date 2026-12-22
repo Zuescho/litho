@@ -308,6 +308,53 @@ func TestDecode_ReadsWhatOtherWritersStore(t *testing.T) {
 	}
 }
 
+// TestDecode_GrowsAGIFScreenToItsFrame decodes GIFs whose first frame
+// passes their screen: the picture reaches from the screen's origin to the
+// frame's far corner, the frame whole at its place.
+func TestDecode_GrowsAGIFScreenToItsFrame(t *testing.T) {
+	t.Parallel()
+	palette := color.Palette{color.NRGBA{R: 200, A: 255}, color.NRGBA{B: 200, A: 255}}
+	for _, tc := range []struct {
+		screen, frame image.Rectangle
+		want          image.Point
+	}{
+		{image.Rect(0, 0, 10, 10), image.Rect(0, 0, 24, 20), image.Pt(24, 20)},
+		{image.Rect(0, 0, 10, 10), image.Rect(6, 5, 30, 25), image.Pt(30, 25)},
+		{image.Rect(0, 0, 30, 30), image.Rect(4, 6, 44, 18), image.Pt(44, 30)},
+		{image.Rect(0, 0, 0, 0), image.Rect(3, 2, 9, 9), image.Pt(9, 9)},
+	} {
+		frame := image.NewPaletted(tc.frame, palette)
+		frame.SetColorIndex(tc.frame.Max.X-1, tc.frame.Max.Y-1, 1)
+		var data bytes.Buffer
+		if err := gif.EncodeAll(&data, &gif.GIF{Image: []*image.Paletted{frame}, Delay: []int{0}, Config: image.Config{Width: tc.frame.Max.X, Height: tc.frame.Max.Y}}); err != nil {
+			t.Fatal(err)
+		}
+		file := data.Bytes()
+		binary.LittleEndian.PutUint16(file[6:], uint16(tc.screen.Dx()))
+		binary.LittleEndian.PutUint16(file[8:], uint16(tc.screen.Dy()))
+		cfg, _, err := DecodeConfig(file)
+		if err != nil || image.Pt(cfg.Width, cfg.Height) != tc.want {
+			t.Errorf("%v on %v: %d by %d, %v, want %v", tc.frame, tc.screen, cfg.Width, cfg.Height, err, tc.want)
+			continue
+		}
+		img, err := Decode(t.Context(), file)
+		if err != nil {
+			t.Errorf("%v on %v: %v", tc.frame, tc.screen, err)
+			continue
+		}
+		last := tc.want.Sub(image.Pt(1, 1))
+		if a, z := straight8(img, tc.frame.Min.X, tc.frame.Min.Y), straight8(img, tc.frame.Max.X-1, tc.frame.Max.Y-1); a.R != 200 || z.B != 200 {
+			t.Errorf("%v on %v: the frame's corners are %v and %v", tc.frame, tc.screen, a, z)
+		}
+		if c := straight8(img, 0, last.Y); (c.A == 0) != !image.Pt(0, last.Y).In(tc.frame) {
+			t.Errorf("%v on %v: the bottom left is %v", tc.frame, tc.screen, c)
+		}
+		if p := readOne(t, file, Options{}); image.Pt(p.Width, p.Height) != tc.want {
+			t.Errorf("%v on %v: Read gives %d by %d", tc.frame, tc.screen, p.Width, p.Height)
+		}
+	}
+}
+
 // TestDecode_PlacesAGIFFrameOnItsScreen decodes a GIF whose first frame
 // covers part of its screen: the picture is the screen, the frame at its
 // place and the rest clear, with a palette that has room for a clear entry

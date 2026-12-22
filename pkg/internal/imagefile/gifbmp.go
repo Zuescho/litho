@@ -10,6 +10,7 @@ import (
 	"image/color"
 	"image/draw"
 	"image/gif"
+	"io"
 
 	"golang.org/x/image/bmp"
 
@@ -21,10 +22,10 @@ import (
 // on its logical screen as a viewer shows the first frame: the image at
 // its position, the rest of the screen transparent, as browsers leave it
 // whatever the background colour index (GIF89a, 18, which makes the
-// background a hint). A GIF states no resolution; its colours are sRGB,
+// background a hint), the screen grown to the image ([gifConfig]). A GIF states no resolution; its colours are sRGB,
 // written as DeviceRGB.
 func readGIF(ctx context.Context, data []byte, fn func(*Picture) error) error {
-	cfg, err := gif.DecodeConfig(bytes.NewReader(data))
+	cfg, err := gifConfig(data)
 	if err != nil {
 		return malformed("GIF header", err)
 	}
@@ -47,6 +48,63 @@ func readGIF(ctx context.Context, data []byte, fn func(*Picture) error) error {
 	return fn(&Picture{Source: src, Width: w, Height: h, Orientation: 1})
 }
 
+// gifConfig returns the colour model and the size of the first image of the
+// GIF data: its logical screen, grown to the right and to the bottom to
+// hold an image that passes it. GIF89a, 20 has an image fit its screen;
+// Chromium grows the screen so, one of no width or height included.
+func gifConfig(data []byte) (image.Config, error) {
+	cfg, err := gif.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return cfg, err
+	}
+	if _, frame := gifDescriptor(data); !frame.Empty() {
+		cfg.Width, cfg.Height = max(cfg.Width, frame.Max.X), max(cfg.Height, frame.Max.Y)
+	}
+	return cfg, nil
+}
+
+// gifDescriptor returns the offset of the first Image Descriptor of the GIF
+// data (GIF89a, 20), past the global colour table and the extensions, and
+// the rectangle it gives its image on the screen; an empty one when no
+// descriptor is reached.
+func gifDescriptor(data []byte) (int, image.Rectangle) {
+	const header, descriptor = 13, 9 // up to the global colour table; a descriptor's fields up to its local one
+	if len(data) < header {
+		return 0, image.Rectangle{}
+	}
+	i := header
+	if fields := data[10]; fields&0x80 != 0 {
+		i += 3 << (fields&7 + 1)
+	}
+	for i+1 < len(data) && data[i] == 0x21 { // an extension: its label, then blocks led by their size, a 0 last
+		for i += 2; i < len(data) && data[i] != 0; {
+			i += 1 + int(data[i])
+		}
+		i++
+	}
+	if i+descriptor > len(data) || data[i] != 0x2C {
+		return 0, image.Rectangle{}
+	}
+	field := func(at int) int { return int(binary.LittleEndian.Uint16(data[i+at:])) }
+	x, y := field(1), field(3)
+	return i, image.Rect(x, y, x+field(5), y+field(7))
+}
+
+// gifReader returns the GIF data as image/gif reads its first image, and
+// where the image it decodes lies on the screen: an image that passes the
+// screen, which image/gif refuses, is read at the origin of a screen of its
+// own size.
+func gifReader(data []byte) (io.Reader, image.Point) {
+	at, frame := gifDescriptor(data)
+	if frame.Empty() || frame.In(image.Rect(0, 0, int(binary.LittleEndian.Uint16(data[6:])), int(binary.LittleEndian.Uint16(data[8:])))) {
+		return bytes.NewReader(data), image.Point{}
+	}
+	return io.MultiReader(
+		bytes.NewReader(data[:6]), bytes.NewReader(data[at+5:at+9]), bytes.NewReader(data[10:at+1]),
+		bytes.NewReader(make([]byte, 4)), bytes.NewReader(data[at+5:]),
+	), frame.Min
+}
+
 // gifImage decodes the first image of the GIF data on its screen of w by h
 // pixels ([composeGIF]). The frame decodes into a picture of its own
 // rectangle, a byte a pixel, which the decoder bounds by the screen; a frame
@@ -55,7 +113,8 @@ func readGIF(ctx context.Context, data []byte, fn func(*Picture) error) error {
 // once the frame says which, and returns the bytes charged, for the caller to
 // release.
 func gifImage(mem *limits.Budget, data []byte, w, h int) (image.Image, int64, error) {
-	frame, err := gif.Decode(bytes.NewReader(data))
+	r, at := gifReader(data)
+	frame, err := gif.Decode(r)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -63,6 +122,7 @@ func gifImage(mem *limits.Budget, data []byte, w, h int) (image.Image, int64, er
 	if !ok {
 		return nil, 0, errors.New("the first frame is not indexed")
 	}
+	p.Rect = p.Rect.Add(at)
 	if p.Rect == image.Rect(0, 0, w, h) {
 		return p, 0, nil
 	}
