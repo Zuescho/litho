@@ -48,11 +48,13 @@ const maxCoverRects = 4096
 // glyph pixels it covered, so they stay hidden as they were. Which pixels
 // those are is read from three renderings at the composite's resolution:
 // the composite, the page drawn whole, and its text drawn alone
-// ([flattener.classifyBand]), each pixel's class kept in classes. Both draw a
-// glyph of a font the document does not embed as its whole box
-// ([page.Options.SolidPlaceholders]): a reader holding the font inks
-// anywhere inside it, where litho's hollow frame would keep only the frame
-// hidden.
+// ([flattener.classifyBand]), each pixel's class kept in classes. The text
+// drawn alone is drawn as the output draws it ([page.Options.NoTransparency]):
+// a glyph its group or its soft mask left out of the page has its pixels
+// there, and stays hidden with the rest. Both draw a glyph of a font the
+// document does not embed as its whole box ([page.Options.SolidPlaceholders]):
+// a reader holding the font inks anywhere inside it, where litho's hollow
+// frame would keep only the frame hidden.
 //
 // # Corpus evidence
 //
@@ -60,6 +62,10 @@ const maxCoverRects = 4096
 //     33 flattened CMYK pages to sRGB took 9.5 s of the 75 s of CPU its
 //     flattening took; reading the pixels of the text units alone takes
 //     about 3 s.
+//   - pdfjs perf_transparency_group_stacks.pdf: labels inside groups drawn
+//     under a soft mask that hides them came back opaque, 6,917 pixels of
+//     484,704 apart from the source at 72 dpi; 2,132 with the text drawn
+//     alone as the output draws it.
 //   - pdfjs issue19319.pdf: drawing the page whole at the glyph pixels alone
 //     took its flattening from 43 s to 38 s of CPU, and reading each area
 //     the text units share once, from 38 s to 37 s.
@@ -100,7 +106,7 @@ func glyphPixels(a *Analysis, g page.Geometry, r Region, px image.Rectangle) []i
 // page.
 func (f *flattener) classifyBand(ctx context.Context, pg *document.Page, a *Analysis, g page.Geometry, dpi float64, comp *page.Result, band, window image.Rectangle, want []image.Rectangle, classes *classMap, shared *page.Shared) error {
 	budget := limits.WithDefaults(f.doc.Limits()).MaxRenderPixels
-	text, _, err := page.RenderGroup(ctx, f.doc, pg, page.Options{DPI: dpi, Omit: models.RenderPaths | models.RenderImages | models.RenderShadings | models.RenderAnnotations, GroupSpace: true, DefaultGroupSpace: f.deviceSpace(ctx, pg), Shared: shared, Pool: f.pool, Overprint: f.overprint, SolidPlaceholders: true, WholePixels: true, Window: window})
+	text, _, err := page.RenderGroup(ctx, f.doc, pg, page.Options{DPI: dpi, Omit: models.RenderPaths | models.RenderImages | models.RenderShadings | models.RenderAnnotations, NoTransparency: true, GroupSpace: true, DefaultGroupSpace: f.deviceSpace(ctx, pg), Shared: shared, Pool: f.pool, Overprint: f.overprint, SolidPlaceholders: true, WholePixels: true, Window: window})
 	if err != nil {
 		return fmt.Errorf("rendering the page's text at %v dpi: %w", dpi, err)
 	}
@@ -225,6 +231,11 @@ func (c *coverage) hideCovered(ctx context.Context, a *Analysis, r Region, img r
 	transparent := make(map[int]bool, len(a.TransparentText))
 	for _, u := range a.TransparentText {
 		transparent[u] = true
+	}
+	for _, u := range units {
+		if a.Units[u].textTransparent {
+			transparent[u] = true
+		}
 	}
 	approximated := 0
 	for _, u := range units {

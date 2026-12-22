@@ -216,6 +216,9 @@ func (r *renderer) formXObject(s *scope, ref ast.PdfIndirectRef, stream ast.PdfS
 		return nil
 	}
 	if isGroup {
+		if r.plain {
+			atDo = atDo.opaque()
+		}
 		// A group's content reaches the page through the clip at whole
 		// pixels, elided or not, as poppler composites every group.
 		c = c.wholePixels()

@@ -242,6 +242,14 @@ type Options struct {
 	// area a reader holding the font's program may ink, which a caller
 	// reading where text paints needs whole.
 	SolidPlaceholders bool
+	// NoTransparency draws the page as if nothing carried a transparency but
+	// a constant alpha: a group XObject paints opaque, whatever alpha, blend
+	// mode and soft mask it is drawn under (ISO 32000-1, 11.6.6), and so does
+	// a painting under a soft mask or a blend mode that is not its colour
+	// over white, Normal, Multiply and Darken being that. A painting under
+	// none of those keeps its own alpha, and an alpha of 0 paints nothing.
+	// This is how the flattening's output draws the text it keeps.
+	NoTransparency bool
 	// ImagePixels, when not 0, lowers the size past which an image is drawn
 	// from a reduced reading, at about the resolution the page draws it
 	// ([Report.ReducedImages]), below models.Limits.MaxImagePixels: a caller
@@ -471,6 +479,7 @@ func RenderGroup(ctx context.Context, doc *document.Document, pg *document.Page,
 		omitGlyph:   opts.OmitGlyph,
 		omitClip:    opts.OmitGlyphClip,
 		solid:       opts.SolidPlaceholders,
+		plain:       opts.NoTransparency,
 		within:      opts.Within,
 		shared:      opts.Shared,
 		imagePixels: opts.ImagePixels,

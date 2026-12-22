@@ -153,6 +153,8 @@ type renderer struct {
 	// omitClip leaves the glyphs omitGlyph omits out of the text clip
 	// ([Options.OmitGlyphClip]).
 	omitClip bool
+	// plain draws without transparency ([Options.NoTransparency]).
+	plain bool
 	// solid fills placeholder glyphs whole ([Options.SolidPlaceholders]).
 	solid bool
 	// unadjusted turns stroke adjustment off ([renderer.adjusts]): set in

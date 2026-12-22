@@ -67,6 +67,33 @@ func TestFlattenKeepsCoveredTextHidden(t *testing.T) {
 	}
 }
 
+func TestFlattenKeepsTextItsGroupHidesHidden(t *testing.T) {
+	t.Parallel()
+	// A luminosity mask whose group paints black hides a group that shows
+	// text (ISO 32000-1, 11.5.3). The text stays in the content without its
+	// mask, so the image has to be drawn again over all of it.
+	group := func(data string) string {
+		return fmt.Sprintf("<< /Type /XObject /Subtype /Form /BBox [0 0 100 100] /Group << /S /Transparency /CS /DeviceGray >> "+
+			"/Resources << /Font << /F1 5 0 R >> >> /Length %d >>\nstream\n%s\nendstream", len(data), data)
+	}
+	out, report := checkFlattened(t, fixture{
+		objs: []string{
+			"<< /Type /ExtGState /SMask << /Type /Mask /S /Luminosity /G 8 0 R >> >>",
+			group("0 g 0 0 100 100 re f"),
+			group("0 g BT /F1 24 Tf 10 20 Td (Hidden) Tj ET"),
+		},
+		resources: "/ExtGState << /GS1 6 0 R /Masked 7 0 R >> /XObject << /Fm 9 0 R >>",
+		bare:      true,
+		content:   "0.9 1 0.9 rg 0 0 100 100 re f q /Masked gs /Fm Do Q q /GS1 gs 1 0 0 rg 5 60 20 30 re f Q",
+	})
+	if pr := report.Pages[0]; pr.TextUnderTransparency != 0 {
+		t.Errorf("report %+v: hidden text is no approximation", pr)
+	}
+	if !bytes.Contains(contentOf(t, out), []byte("Do")) {
+		t.Error("the form left the content")
+	}
+}
+
 func TestFlattenKeepsUnembeddedGlyphsHiddenWhole(t *testing.T) {
 	t.Parallel()
 	// Helvetica is not embedded, so litho draws its glyphs as hollow boxes,

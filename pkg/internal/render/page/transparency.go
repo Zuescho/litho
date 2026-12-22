@@ -82,12 +82,23 @@ type effects struct {
 // /UseBlackPtComp /OFF (ISO 32000-2, Table 57) the painting's
 // colours enter the group's space uncompensated, as they reach sRGB
 // ([renderer.colorOptions]).
+//
+// Under [Options.NoTransparency] a painting keeps its alpha alone, and one a
+// soft mask or another blend mode than those that option names applies to is
+// opaque.
 func (r *renderer) effectsOf(st *graphics.State, alpha float64) effects {
 	mode := blend.Normal
 	if st.BlendMode != "Normal" {
 		if m, ok := blend.ParseMode(st.BlendMode); ok {
 			mode = m
 		}
+	}
+	if r.plain {
+		fx := effects{mode: blend.Normal, opacity: surface.NewOpacity(alpha), uncompensated: r.blackPointOf(st) == icc.BPCOff}
+		if st.SoftMask != nil || (mode != blend.Normal && mode != blend.Multiply && mode != blend.Darken) {
+			fx = fx.opaque()
+		}
+		return fx
 	}
 	return effects{
 		mode:          mode.In(r.edition),
@@ -96,6 +107,16 @@ func (r *renderer) effectsOf(st *graphics.State, alpha float64) effects {
 		ais:           st.AlphaIsShape,
 		uncompensated: r.blackPointOf(st) == icc.BPCOff,
 	}
+}
+
+// opaque returns e at full alpha with Normal and no soft mask, or, when its
+// alpha is 0, still painting nothing.
+func (e effects) opaque() effects {
+	e.mode, e.mask, e.ais = blend.Normal, nil, false
+	if !e.opacity.Transparent() {
+		e.opacity = surface.Opaque
+	}
+	return e
 }
 
 // blends reports whether a painting needs its group's compositing: a blend
@@ -122,7 +143,7 @@ func (e effects) params(mask *blend.Mask) blend.Params {
 //   - pdfjs issue18032.pdf: a panel painted at alpha 0 in a knockout group cuts
 //     a white window out of a gradient, as poppler 26.11.0 draws it.
 func (r *renderer) paintsNothing(fx effects) bool {
-	return fx.opacity.Transparent() && !r.top().group.Knockout()
+	return fx.opacity.Transparent() && (r.plain || !r.top().group.Knockout())
 }
 
 // top returns the group being painted.
