@@ -2549,6 +2549,42 @@ func (w *Writer) AddMissingLinks(layout *Reader) (*models.MissingLinksReport, er
 	return report, nil
 }
 
+// SeparatePageResources gives each page that shares its /Resources dictionary
+// with other pages a dictionary of its own, holding only the fonts, images and
+// other resources the page uses (ISO 32000-1, 7.8.3). LibreOffice writes one
+// dictionary for all pages, and a viewer that loads what a page's dictionary
+// names before it draws the page, as PDF.js does, then reads every image of
+// the document to show the first page. What the pages draw does not change.
+// Uses incremental update. The mutation is queued and applied when
+// [Writer.WriteTo] is called.
+//
+// It reads the content of each page that shares a dictionary, and adds a few
+// hundred bytes for each page it changes.
+//
+// A page keeps the dictionary it shares when it uses all of it, when its
+// content does not decode, or when a form, a pattern, a Type 3 font or an
+// annotation it shows states no resources and takes them from the page. A
+// document whose pages share nothing is left as it is.
+func (w *Writer) SeparatePageResources() {
+	if w.refuseAfterRemediation("SeparatePageResources") != nil {
+		return
+	}
+	w.queue("SeparatePageResources", mutation{
+		apply: func(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document) error {
+			resolvedPages, err := w.reader.resolvePages(ctx)
+			if err != nil {
+				return fmt.Errorf("resolving pages: %w", err)
+			}
+			separated, err := mutations.SeparatePageResources(ctx, alloc, doc, resolvedPages)
+			if err != nil {
+				return err
+			}
+			doc.Logger.DebugContext(ctx, "page resources separated", slog.Int("pages", separated))
+			return nil
+		},
+	})
+}
+
 // AddAttachment embeds a file in the document's /EmbeddedFiles name
 // tree. This is the generic attachment API suitable for most use
 // cases. The mutation is queued and applied when [Writer.WriteTo] is

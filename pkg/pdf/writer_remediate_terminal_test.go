@@ -99,6 +99,10 @@ func refusedCalls(t *testing.T) []refusedCall {
 			_, err := w.AddMissingLinks(openSource(ctx, t))
 			return err
 		}},
+		{"SeparatePageResources", func(_ context.Context, _ *testing.T, w *Writer) error {
+			w.SeparatePageResources()
+			return nil
+		}},
 		{"AddAttachment", func(_ context.Context, _ *testing.T, w *Writer) error {
 			w.AddAttachment("late.txt", []byte("late"), "text/plain")
 			return nil
