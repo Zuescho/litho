@@ -825,7 +825,7 @@ func (c *Conversion) run(ctx context.Context, dst io.Writer, env convertEnv) (_ 
 	ctx, mem, endBudget := limits.WithBudget(ctx, budget)
 	defer endBudget()
 	if o.strictLimits {
-		mem.HoldPictures()
+		mem.SetStrict()
 	}
 	if o.budgetHook != nil {
 		o.budgetHook(mem)

@@ -76,7 +76,7 @@ func PictureFormat(data []byte) string {
 // size, and note says so for the caller's warning; note is "" otherwise.
 // A picture past the pixel cap that cannot be read reduced fails with
 // [ErrUnsupportedPicture], the error saying why. Under strict limits
-// ([limits.Budget.HoldPictures]) a picture past the pixel cap fails with
+// ([limits.Budget.SetStrict]) a picture past the pixel cap fails with
 // the budget's error, which stops the conversion, and one the budget
 // cannot hold is decoded whole, so the budget refuses it.
 func DecodePicture(ctx context.Context, data []byte, fonts *text.Fonts, name string) (pic *layout.Picture, note string, err error) {

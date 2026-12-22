@@ -55,7 +55,7 @@ var (
 
 	// ErrPictureLimit is returned, wrapped in an error naming the picture's
 	// size and the limit, for a picture past a limit of a conversion whose
-	// [Budget.HoldPictures] forbids reading it reduced. It wraps
+	// [Budget.SetStrict] forbids reading it reduced. It wraps
 	// [ErrInputTooLarge], so it stops the conversion ([Stops]).
 	ErrPictureLimit = fmt.Errorf("%w: picture past a limit", ErrInputTooLarge)
 )

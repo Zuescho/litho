@@ -164,13 +164,13 @@ func (r Reduction) Note(ctx context.Context, pastCap bool) string {
 // bytes that do not read, IDAT data that could not inflate to the rows the
 // header states ([maxDeflateRatio]), or a JPEG frame that declares more
 // blocks than its data codes; the budget's refusal; and ctx's error.
-// Under [limits.Budget.HoldPictures] it reads nothing and fails with the
+// Under [limits.Budget.SetStrict] it reads nothing and fails with the
 // budget's refusal, or an error wrapping [limits.ErrPictureLimit].
 func ReadReduced(ctx context.Context, data []byte) (image.Image, Reduction, int64, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, Reduction{}, 0, err
 	}
-	if mem := limits.BudgetFrom(ctx); mem.HoldsPictures() {
+	if mem := limits.BudgetFrom(ctx); mem.Strict() {
 		if err := mem.Err(); err != nil {
 			return nil, Reduction{}, 0, err
 		}
