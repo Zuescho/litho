@@ -34,7 +34,7 @@ When KoSIT publishes a newer XRechnung release:
 # the release pipeline merges PEPPOL-EN16931-* rules into the
 # XRechnung schematron before publishing, and the master branch
 # sources drop them entirely.
-TAG=v2.5.0
+TAG=v2.6.0
 ZIP=$(curl -sfSL "https://api.github.com/repos/itplr-kosit/xrechnung-schematron/releases/tags/${TAG}" \
   | python3 -c 'import json,sys; print([a["browser_download_url"] for a in json.load(sys.stdin)["assets"] if a["name"].endswith(".zip")][0])')
 TMP=$(mktemp -d)

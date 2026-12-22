@@ -362,6 +362,8 @@ func canonicalImportable(id string, covered map[string]struct{}) bool {
 		strings.HasPrefix(id, "BR-AE-"),
 		strings.HasPrefix(id, "BR-AF-"),
 		strings.HasPrefix(id, "BR-AG-"),
+		strings.HasPrefix(id, "BR-IP-"),
+		strings.HasPrefix(id, "BR-IG-"),
 		strings.HasPrefix(id, "BR-G-"),
 		strings.HasPrefix(id, "BR-I-"),
 		strings.HasPrefix(id, "BR-O-"),
