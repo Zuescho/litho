@@ -152,3 +152,24 @@ func TestGlyphToRuneFull_TeXMathNames(t *testing.T) {
 		}
 	}
 }
+
+// TestMacRomanEncoding_CurrencySign pins code 0xDB: the currency sign in the
+// PDF encoding MacRomanEncoding (ISO 32000-2, Annex D.2), the euro sign in the
+// Mac OS encoding a (1,0) cmap subtable is read in (Table 113). No other code
+// differs.
+func TestMacRomanEncoding_CurrencySign(t *testing.T) {
+	if got := MacRomanEncoding[0xDB]; got != '¤' {
+		t.Errorf("MacRomanEncoding[0xDB] = %q, want ¤", got)
+	}
+	if got := MacOSRomanEncoding[0xDB]; got != '€' {
+		t.Errorf("MacOSRomanEncoding[0xDB] = %q, want €", got)
+	}
+	if len(MacOSRomanEncoding) != len(MacRomanEncoding) {
+		t.Errorf("MacOSRomanEncoding has %d codes, want %d", len(MacOSRomanEncoding), len(MacRomanEncoding))
+	}
+	for code, r := range MacRomanEncoding {
+		if code != 0xDB && MacOSRomanEncoding[code] != r {
+			t.Errorf("MacOSRomanEncoding[%#x] = %q, want %q", code, MacOSRomanEncoding[code], r)
+		}
+	}
+}

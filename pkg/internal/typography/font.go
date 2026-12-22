@@ -3198,8 +3198,8 @@ func trueTypeTakesStandardEncoding(ctx context.Context, doc *document.Document, 
 	return ok && intconv.Clamp(flags)&nonsymbolicBit != 0
 }
 
-// applyTrueTypeBuiltinEncoding switches font.Encoding to MacRomanEncoding
-// when the embedded TrueType program ships a Mac Roman cmap subtable
+// applyTrueTypeBuiltinEncoding switches font.Encoding to the Mac OS standard
+// Roman encoding when the embedded TrueType program ships a Mac Roman cmap subtable
 // (platform 1, encoding 0). ISO 32000-1 §9.6.6.4 says non-symbolic
 // TrueType fonts that omit /Encoding inherit their cmap-derived
 // encoding. The Mac Roman subtable is treated as authoritative whenever
@@ -3241,7 +3241,7 @@ func applyTrueTypeBuiltinEncoding(ctx context.Context, doc *document.Document, f
 	if !hasMacRoman || (symbolic && macSubtableCopiesUnicode(ctx, doc, fontData)) {
 		return
 	}
-	font.Encoding = copyEncoding(encodings.MacRomanEncoding)
+	font.Encoding = copyEncoding(encodings.MacOSRomanEncoding)
 	if symbolic && !hasSymbolCmapSubtable(fontData) {
 		recordMacRomanGlyphNames(ctx, doc, fontData, font)
 	}
@@ -3293,7 +3293,7 @@ func recordMacRomanGlyphNames(ctx context.Context, doc *document.Document, fontD
 		if code > 0xFF || gid == 0 {
 			continue
 		}
-		macRune, defined := encodings.MacRomanEncoding[byte(code)]
+		macRune, defined := encodings.MacOSRomanEncoding[byte(code)]
 		if !defined {
 			continue
 		}

@@ -55,6 +55,9 @@ var predefinedNames = sync.OnceValue(func() map[string]*nameTable {
 
 // macRomanCodes maps a glyph name to its code in the Mac OS standard roman
 // encoding, the step ISO 32000-1, 9.6.6.4 takes before a (1,0) cmap lookup.
+// That encoding has the euro sign where MacRomanEncoding has the currency sign
+// (Table 115). Both names lead to the code: a program that kept the currency
+// sign there has it in no other place.
 var macRomanCodes = sync.OnceValue(func() map[string]byte {
 	out := make(map[string]byte, 256)
 	t := predefinedNames()[encMacRoman]
@@ -63,6 +66,7 @@ var macRomanCodes = sync.OnceValue(func() map[string]byte {
 			out[name] = byte(code) //nolint:gosec // code indexes a 256-entry table.
 		}
 	}
+	out["Euro"] = out["currency"]
 	return out
 })
 
