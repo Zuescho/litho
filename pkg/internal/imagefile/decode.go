@@ -19,7 +19,8 @@ import (
 
 // DecodeConfig returns the colour model and size of the picture data and
 // its format's name, as image.DecodeConfig does for the PNG, JPEG, GIF,
-// BMP, TIFF and WebP decoders it registers.
+// BMP, TIFF and WebP decoders it registers. A BMP those refuse is read by
+// [bmpConfig], and fails with its error.
 //
 // A PNG header whose size image/png refuses as a dimension overflow where
 // int is 32 bits returns the size it states and an NRGBA colour model
@@ -31,6 +32,10 @@ func DecodeConfig(data []byte) (image.Config, string, error) {
 		if c, pastInt, _ := pngConfig(data); pastInt { // its error is image.DecodeConfig's, returned below
 			return c, "png", nil
 		}
+	}
+	if err != nil && Sniff(data) == BMP {
+		cfg, _, err = bmpConfig(data)
+		return cfg, "bmp", err
 	}
 	return cfg, format, err
 }
@@ -70,7 +75,7 @@ func Decode(ctx context.Context, data []byte) (image.Image, error) {
 		mem.Release(charged)
 		return nil, err
 	}
-	img, err := decode(mem, data, cfg.Width, cfg.Height)
+	img, err := decode(ctx, data, cfg.Width, cfg.Height)
 	mem.Release(scratch)
 	if err != nil {
 		mem.Release(charged)
@@ -93,11 +98,12 @@ func Decode(ctx context.Context, data []byte) (image.Image, error) {
 	return img, nil
 }
 
-// decode is [Decode] without the picture's charge: mem is charged only
+// decode is [Decode] without the picture's charge: ctx's budget is charged only
 // for the blocks a TIFF file's decoder holds while it decodes
 // ([blockBuffer]) and the screen a GIF's first frame is composed on. w and h
 // are the size its header states.
-func decode(mem *limits.Budget, data []byte, w, h int) (image.Image, error) {
+func decode(ctx context.Context, data []byte, w, h int) (image.Image, error) {
+	mem := limits.BudgetFrom(ctx)
 	switch Sniff(data) {
 	case TIFF:
 	case GIF:
@@ -105,7 +111,11 @@ func decode(mem *limits.Budget, data []byte, w, h int) (image.Image, error) {
 		mem.Release(screen)
 		return img, err
 	case BMP:
-		return bmpImage(data)
+		_, b, err := bmpConfig(data)
+		if err != nil {
+			return nil, err
+		}
+		return bmpImage(ctx, data, b)
 	case WebP:
 		return webpImage(data)
 	case Unknown, PNG, JPEG, SVG, JPEG2000, ICO:

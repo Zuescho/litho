@@ -8,16 +8,9 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
-	"image"
 	"image/color"
-	_ "image/gif"  // registers GIF with image.Decode
-	_ "image/jpeg" // registers JPEG with image.Decode
-	_ "image/png"  // registers PNG with image.Decode
 	"math"
 	"strings"
-
-	_ "golang.org/x/image/bmp"  // registers BMP with image.Decode
-	_ "golang.org/x/image/tiff" // registers TIFF with image.Decode
 
 	"github.com/gotenberg/litho/pkg/internal/chart"
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
@@ -188,7 +181,7 @@ func (b *builder) decodePicture(href string, bin *odf.Element) *layout.Picture {
 		b.warn("picture-"+strings.ToLower(name), warn.PictureFormatUnsupported, warn.Omitted, fmt.Sprintf("%s pictures are not drawn", name))
 		return nil
 	}
-	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
+	cfg, format, err := imagefile.DecodeConfig(data)
 	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 {
 		b.warn("picture-format", warn.PictureFormatUnsupported, warn.Omitted, "a picture in an unknown format is not drawn")
 		return nil

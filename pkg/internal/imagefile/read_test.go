@@ -11,6 +11,7 @@ import (
 	"image/color"
 	"image/gif"
 	"image/png"
+	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/internal/imagetest"
@@ -345,6 +346,7 @@ func seeds() map[string][]byte {
 	pal := image.NewPaletted(pic.Bounds(), color.Palette{color.Black, color.White})
 	_ = gif.Encode(&g, pal, nil) // as above
 	return map[string][]byte{
+		"rle":  lowDepthBMP(),
 		"png":  p.Bytes(),
 		"jpeg": imagetest.JPEG(pic, imagetest.JPEGOptions{Components: 3, Progressive: true}),
 		"gif":  g.Bytes(),
@@ -353,6 +355,74 @@ func seeds() map[string][]byte {
 		"tiff": imagetest.TIFF([]imagetest.TIFFPage{{Image: pic, Compression: imagetest.TIFFLZW}}, nil),
 		"jp2":  imagetest.JPX(pic, imagetest.JPXOptions{}),
 		"ico":  imagetest.ICO(imagetest.ICOImage{Width: 20, Height: 12, Bits: 32, Data: imagetest.DIB(pic, 32)}),
+	}
+}
+
+// lowDepthBMP returns a BMP file of 4 by 2 pixels of 4 bits, run-length
+// encoded, under the header of OS/2 2.x, at 100 pixels a metre.
+func lowDepthBMP() []byte {
+	hdr := make([]byte, 64+64)
+	hdr[0], hdr[4], hdr[8], hdr[12], hdr[14], hdr[16] = 64, 4, 2, 1, 4, 2
+	hdr[24], hdr[28] = 100, 100
+	hdr[64+4], hdr[64+4*2+2] = 0xFF, 0xFF // colour 1 blue, colour 2 red
+	runs := []byte{4, 0x12, 0, 0, 0, 3, 0x21, 0x10, 1, 0x20, 0, 1}
+	file := append([]byte("BM"), make([]byte, 12)...)
+	file[10] = byte(14 + len(hdr))
+	return append(append(file, hdr...), runs...)
+}
+
+// TestRead_ABMPOfFewBits checks that a BMP golang.org/x/image/bmp refuses is
+// read whole, by the file route and by the one that places a picture, and
+// written indexed.
+func TestRead_ABMPOfFewBits(t *testing.T) {
+	t.Parallel()
+	data := lowDepthBMP()
+	p := readOne(t, data, Options{})
+	if p.Width != 4 || p.Height != 2 || p.XDPI < 2.5 || p.XDPI > 2.6 {
+		t.Errorf("%d by %d at %g pixels an inch", p.Width, p.Height, p.XDPI)
+	}
+	if l := p.Source.Layout; l == nil || l.Palette == nil {
+		t.Errorf("layout %+v, want an indexed one", l)
+	}
+	cfg, format, err := DecodeConfig(data)
+	if err != nil || format != "bmp" || cfg.Width != 4 || cfg.Height != 2 {
+		t.Fatalf("DecodeConfig: %+v, %q, %v", cfg, format, err)
+	}
+	img, err := Decode(t.Context(), data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	red, blue := color.NRGBA{R: 255, A: 255}, color.NRGBA{B: 255, A: 255}
+	for i, want := range []color.NRGBA{red, blue, blue, red, blue, red, blue, red} {
+		if got := img.At(i%4, i/4); got != want {
+			t.Errorf("pixel %d is %v, want %v", i, got, want)
+		}
+	}
+	data[14+16] = 3 // the Huffman coding of OS/2
+	if _, _, err := readAll(t, data, Options{}); !errors.Is(err, ErrUnsupported) || !strings.Contains(err.Error(), "compression 3 of OS/2") {
+		t.Errorf("a Huffman-coded bitmap: %v", err)
+	}
+}
+
+// TestRead_AnIconOfFewBits checks that an icon's bitmap of 4 bits a pixel
+// is read with its colours and its AND mask.
+func TestRead_AnIconOfFewBits(t *testing.T) {
+	t.Parallel()
+	dib := make([]byte, 40+64)
+	dib[0], dib[4], dib[8], dib[12], dib[14] = 40, 2, 4, 1, 4
+	dib[40+4], dib[40+4*2+2] = 0xFF, 0xFF // colour 1 blue, colour 2 red
+	dib = append(dib, 0x12, 0, 0, 0, 0x21, 0, 0, 0, 0x40, 0, 0, 0, 0, 0, 0, 0)
+	data := imagetest.ICO(imagetest.ICOImage{Width: 2, Height: 2, Bits: 4, Data: dib})
+	p := readOne(t, data, Options{})
+	if p.Width != 2 || p.Height != 2 || p.Source.Layout == nil || p.Source.Layout.AlphaBits == 0 {
+		t.Errorf("%d by %d, layout %+v, want an alpha", p.Width, p.Height, p.Source.Layout)
+	}
+	dib[16] = 2
+	if _, _, err := readAll(t, data, Options{}); err != nil {
+		t.Fatal(err) // the file holds its own copy of the bitmap
+	}
+	if _, _, err := readAll(t, imagetest.ICO(imagetest.ICOImage{Width: 2, Height: 2, Bits: 4, Data: dib}), Options{}); !errors.Is(err, ErrUnsupported) {
+		t.Errorf("a run-length encoded icon: %v", err)
 	}
 }
 

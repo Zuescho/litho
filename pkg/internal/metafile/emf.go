@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image"
 
+	"github.com/gotenberg/litho/pkg/internal/dib"
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
@@ -815,8 +816,8 @@ func (p *player) blit(a blitArgs) {
 	if !src.Empty() {
 		sr = &src
 		if a.bottomUp {
-			if d, err := parseDIB(bmi, bits, usage); err == nil && d.h > 0 && !d.topDown {
-				s := image.Rect(src.Min.X, d.h-src.Max.Y, src.Max.X, d.h-src.Min.Y)
+			if d, err := dib.Parse(bmi, bits, usage); err == nil && !d.TopDown {
+				s := image.Rect(src.Min.X, d.Height-src.Max.Y, src.Max.X, d.Height-src.Min.Y)
 				sr = &s
 			}
 		}

@@ -4,15 +4,8 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"image"
 	imgcolor "image/color"
-	_ "image/gif"  // registers GIF with image.Decode
-	_ "image/jpeg" // registers JPEG with image.Decode
-	_ "image/png"  // registers PNG with image.Decode
 	"strings"
-
-	_ "golang.org/x/image/bmp"  // registers BMP with image.Decode
-	_ "golang.org/x/image/tiff" // registers TIFF with image.Decode
 
 	"github.com/gotenberg/litho/pkg/internal/chart"
 	"github.com/gotenberg/litho/pkg/internal/convert/sheet"
@@ -587,7 +580,7 @@ func (r *reader) decodePicture(img *odf.Element) *layout.Picture {
 		r.warn("picture-"+strings.ToLower(name), warn.PictureFormatUnsupported, warn.Omitted, fmt.Sprintf("%s pictures are not drawn", name))
 		return nil
 	}
-	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
+	cfg, format, err := imagefile.DecodeConfig(data)
 	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 {
 		r.warn("picture-format", warn.PictureFormatUnsupported, warn.Omitted, "a picture in an unknown format is not drawn")
 		return nil

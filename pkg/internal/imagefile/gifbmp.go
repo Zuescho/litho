@@ -13,6 +13,7 @@ import (
 
 	"golang.org/x/image/bmp"
 
+	"github.com/gotenberg/litho/pkg/internal/dib"
 	"github.com/gotenberg/litho/pkg/internal/limits"
 )
 
@@ -121,19 +122,16 @@ func gifClear(palette color.Palette) int {
 // header.
 const bmpInfoOffset = 14
 
-// readBMPFile reads the picture of a BMP file through golang.org/x/image/bmp,
-// which reads a BITMAPINFOHEADER, BITMAPV4HEADER or BITMAPV5HEADER of 8,
-// 24 or 32 bits a pixel, uncompressed: any other depth, a compressed
-// bitmap and an OS/2 header fail with [ErrUnsupported]. Its resolution is
-// biXPelsPerMeter and biYPelsPerMeter. Its colours are read as sRGB,
-// written as DeviceRGB; a profile a BITMAPV5HEADER links or embeds is not
-// read.
+// readBMPFile reads the picture of a BMP file ([bmpConfig]). Its resolution
+// is biXPelsPerMeter and biYPelsPerMeter, which the 12-byte header of OS/2
+// 1.x does not hold. Its colours are read as sRGB, written as DeviceRGB; a
+// profile a BITMAPV5HEADER links or embeds is not read.
 func readBMPFile(ctx context.Context, data []byte, fn func(*Picture) error) error {
 	pic, err := readBMP(ctx, data, nil)
 	if err != nil {
 		return err
 	}
-	if len(data) >= bmpInfoOffset+32 {
+	if len(data) >= bmpInfoOffset+dibHeaderBytes && binary.LittleEndian.Uint32(data[bmpInfoOffset:]) >= dibHeaderBytes {
 		ppm := func(off int) float64 {
 			return float64(int32(binary.LittleEndian.Uint32(data[off:]))) //nolint:gosec // G115: the field is a signed 32-bit LONG
 		}
@@ -146,15 +144,60 @@ func readBMPFile(ctx context.Context, data []byte, fn func(*Picture) error) erro
 // bV4AlphaMask, past the file header.
 const bmpAlphaMask = bmpInfoOffset + 52
 
-// bmpImage decodes the BMP data. golang.org/x/image/bmp reads the fourth byte
-// of a 32-bit pixel as its alpha under any BITMAPV4HEADER or
-// BITMAPV5HEADER; where the header's alpha mask is 0 the byte is not used,
-// writers leave it 0, and browsers draw the picture opaque, as bmpImage
-// returns it.
-func bmpImage(data []byte) (image.Image, error) {
+// bmpConfig returns the size of the BMP data and the colour model it
+// decodes to. golang.org/x/image/bmp reads an uncompressed bitmap of 8, 24
+// or 32 bits a pixel under a BITMAPINFOHEADER, BITMAPV4HEADER or
+// BITMAPV5HEADER whose pixels follow its header; the bitmap is then nil.
+// [dib.Parse] reads any other: 1, 4 and 16 bits a pixel, run-length
+// encoding, channel masks, and the headers of OS/2.
+func bmpConfig(data []byte) (image.Config, *dib.Bitmap, error) {
+	if cfg, err := bmp.DecodeConfig(bytes.NewReader(data)); err == nil {
+		return cfg, nil, nil
+	}
+	if len(data) < bmpInfoOffset+4 {
+		return image.Config{}, nil, malformed("BMP header", errors.New("the file ends inside it"))
+	}
+	var bits []byte
+	header := int64(binary.LittleEndian.Uint32(data[bmpInfoOffset:]))
+	if at := int64(binary.LittleEndian.Uint32(data[bmpPixelOffset:])); at >= bmpInfoOffset+header && at <= int64(len(data)) {
+		bits = data[at:]
+	}
+	b, err := dib.Parse(data[bmpInfoOffset:], bits, 0)
+	if err != nil {
+		return image.Config{}, nil, bmpError(err)
+	}
+	return image.Config{ColorModel: b.Model(), Width: b.Width, Height: b.Height}, b, nil
+}
+
+// bmpPixelOffset is where a BMP's file header holds bfOffBits, the offset
+// of its pixels.
+const bmpPixelOffset = 10
+
+// bmpError wraps err, a [dib.Bitmap]'s, in the error [Read] documents for
+// it.
+func bmpError(err error) error {
+	if errors.Is(err, dib.ErrUnsupported) {
+		return fmt.Errorf("%w: BMP: %w", ErrUnsupported, err)
+	}
+	return malformed("BMP", err)
+}
+
+// bmpImage decodes the BMP data, whose header [bmpConfig] read as b.
+// golang.org/x/image/bmp reads the fourth byte of a 32-bit pixel as its
+// alpha under any BITMAPV4HEADER or BITMAPV5HEADER; where the header's
+// alpha mask is 0 the byte is not used, writers leave it 0, and browsers
+// draw the picture opaque, as bmpImage returns it.
+func bmpImage(ctx context.Context, data []byte, b *dib.Bitmap) (image.Image, error) {
+	if b != nil {
+		img, err := b.DecodeIndexed(ctx)
+		if err != nil {
+			return nil, bmpError(err)
+		}
+		return img, nil
+	}
 	img, err := bmp.Decode(bytes.NewReader(data))
 	if err != nil {
-		return nil, err
+		return nil, malformed("BMP", err)
 	}
 	p, ok := img.(*image.NRGBA)
 	if ok && len(data) >= bmpAlphaMask+4 && binary.LittleEndian.Uint32(data[bmpAlphaMask:]) == 0 {
@@ -168,23 +211,20 @@ func bmpImage(data []byte) (image.Image, error) {
 // readBMP decodes the BMP data, its alpha, when mask is set, taken from
 // mask as an icon's AND mask gives it.
 func readBMP(ctx context.Context, data []byte, mask func(image.Image) image.Image) (*Picture, error) {
-	cfg, err := bmp.DecodeConfig(bytes.NewReader(data))
-	if errors.Is(err, bmp.ErrUnsupported) {
-		return nil, fmt.Errorf("%w: a BMP of a depth or a compression litho does not read: %w", ErrUnsupported, err)
-	}
+	cfg, b, err := bmpConfig(data)
 	if err != nil {
-		return nil, malformed("BMP header", err)
+		return nil, err
 	}
 	if err := checkSize(ctx, cfg.Width, cfg.Height); err != nil {
 		return nil, err
 	}
 	src, err := decoded(ctx, cfg.Width, cfg.Height, cfg.ColorModel, func() (image.Image, error) {
-		if mask == nil {
-			img, err := bmpImage(data)
-			if err != nil {
-				return nil, malformed("BMP", err)
+		if mask == nil || b != nil {
+			img, err := bmpImage(ctx, data, b)
+			if err != nil || mask == nil {
+				return img, err
 			}
-			return img, nil
+			return mask(img), nil
 		}
 		img, err := bmp.Decode(bytes.NewReader(data))
 		if err != nil {

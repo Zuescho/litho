@@ -701,9 +701,9 @@ func presentationConfig(opts []PresentationOption) convertConfig {
 //
 // HEIF, AVIF, JPEG XL, BigTIFF, cursors and gzip-compressed SVG fail with
 // [ErrConvertMalformed], their message naming the format. So do a BMP of
-// 1, 2, 4 or 16 bits a pixel or compressed; a JPEG-compressed, CMYK,
-// YCbCr or CIE L*a*b* TIFF page; and a JPEG 2000 file of a CMYK, sYCC or
-// CIE L*a*b* colour space.
+// 2 bits a pixel, or of the Huffman or 24-bit run-length encoding of OS/2;
+// a JPEG-compressed, CMYK, YCbCr or CIE L*a*b* TIFF page; and a JPEG 2000
+// file of a CMYK, sYCC or CIE L*a*b* colour space.
 //
 // # Errors
 //

@@ -102,11 +102,14 @@ func readDIB(ctx context.Context, dib []byte) (*Picture, error) {
 	if err := checkSize(ctx, int(width), int(height)); err != nil { // fits int: positive 32-bit values
 		return nil, err
 	}
-	if bits == 8 && colors == 0 {
-		colors = 256
+	if compression := binary.LittleEndian.Uint32(dib[16:]); compression != 0 {
+		return nil, fmt.Errorf("%w: an icon bitmap of compression %d", ErrUnsupported, compression)
 	}
-	if bits != 8 {
+	switch {
+	case bits > 8:
 		colors = 0
+	case colors == 0:
+		colors = 1 << bits
 	}
 	if colors > 256 {
 		return nil, malformed("icon bitmap", fmt.Errorf("a palette of %d colours", colors))
