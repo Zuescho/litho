@@ -48,6 +48,8 @@ type Handler struct {
 	strMethod string
 	effMethod string
 	filters   map[ast.PdfName]string
+	// openWithoutKey is [Handler.OpensWithoutPassword].
+	openWithoutKey bool
 	// dict is the encryption dictionary as read, its entries resolved, kept
 	// to be written back by [KeepEncryptor].
 	dict ast.PdfDict
@@ -113,6 +115,31 @@ func cryptMethods(encryptDict ast.PdfDict, v int) (stm, str, eff string, filters
 	str = methodOf("StrF", methodIdentity)
 	eff = methodOf("EFF", stm)
 	return stm, str, eff, filters
+}
+
+// opensWithoutPassword reports whether an encryption dictionary of version v,
+// whose strings and streams are under the methods stm and str, asks for no
+// password when the document is opened: both leave the data as it is, and
+// every crypt filter of /CF that enciphers has /AuthEvent /EFOpen,
+// authorization "when accessing embedded files" (ISO 32000-1, 7.6.5, Table
+// 25; ISO 32000-2, 7.6.6, Table 25). Such a document enciphers its embedded
+// files alone (7.6.5, EXAMPLE 1). /AuthEvent defaults to DocOpen, which asks
+// for the password at the opening.
+func opensWithoutPassword(encryptDict ast.PdfDict, v int, stm, str string, filters map[ast.PdfName]string) bool {
+	if v < 4 || stm != methodIdentity || str != methodIdentity {
+		return false
+	}
+	cf, _ := encryptDict["CF"].(ast.PdfDict)
+	for name, method := range filters {
+		if method == methodIdentity {
+			continue
+		}
+		filter, _ := cf[name].(ast.PdfDict)
+		if event, _ := filter["AuthEvent"].(ast.PdfName); event != "EFOpen" {
+			return false
+		}
+	}
+	return true
 }
 
 func dictInt(dict ast.PdfDict, key ast.PdfName, defaultVal int) int {
@@ -244,6 +271,8 @@ func NewHandler(encryptDict ast.PdfDict, trailer ast.PdfDict) (*Handler, error) 
 		effMethod: eff,
 		filters:   filters,
 		dict:      encryptDict,
+
+		openWithoutKey: opensWithoutPassword(encryptDict, v, stm, str, filters),
 	}
 
 	// Attempt to authenticate with a blank password. Error is intentionally
@@ -560,6 +589,14 @@ func (h *Handler) authenticateV5(password string) error {
 	return ErrInvalidPassword
 }
 
+// OpensWithoutPassword reports whether the document reads without a password,
+// its embedded files apart: a handler that is not authenticated then leaves
+// strings and streams as they are, and what a stream it would have to decrypt
+// yields is [ErrInvalidPassword] (see [opensWithoutPassword]).
+func (h *Handler) OpensWithoutPassword() bool {
+	return h.openWithoutKey
+}
+
 // DocumentID returns the first /ID string the handler derives its key from,
 // nil when the trailer had none.
 func (h *Handler) DocumentID() []byte {
@@ -664,9 +701,15 @@ func (h *Handler) DecryptFunc(objNum, genNum int) func([]byte) ([]byte, error) {
 
 // StreamDecryptFunc returns a closure that decrypts the data of a stream of
 // a specific object whose dictionary is dict, or nil when that stream is
-// stored in the clear (see [Handler.StreamMethod]).
+// stored in the clear (see [Handler.StreamMethod]). In a document opened
+// without the password its embedded files need, the closure returns
+// [ErrInvalidPassword], never the ciphertext.
 func (h *Handler) StreamDecryptFunc(objNum, genNum int, dict ast.PdfDict) func([]byte) ([]byte, error) {
-	return h.decryptFunc(h.StreamMethod(dict), objNum, genNum)
+	fn := h.decryptFunc(h.StreamMethod(dict), objNum, genNum)
+	if fn != nil && !h.Authenticated && h.openWithoutKey {
+		return func([]byte) ([]byte, error) { return nil, ErrInvalidPassword }
+	}
+	return fn
 }
 
 // AppliesCryptFilter reports whether the handler deciphers a stream whose

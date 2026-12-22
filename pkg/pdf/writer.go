@@ -3867,6 +3867,9 @@ func (w *Writer) remediate(
 	if err := w.refuseAfterRemediation(target.method); err != nil {
 		return nil, err
 	}
+	if err := refuseWithoutKey(append([]*document.Document{w.reader.doc}, w.pageSources()...)...); err != nil {
+		return nil, err
+	}
 	if w.defaults.pageSizeErr != nil {
 		return nil, w.defaults.pageSizeErr
 	}
@@ -5311,10 +5314,12 @@ func (w *Writer) writeToInternal(ctx context.Context, dst io.Writer, step *signi
 	// of its rewrite, and rejects the unsafe sign combinations.
 	hasEdits := len(w.mutations) > 0 || w.trailerDirty || len(w.rewriteOverrides) > 0 ||
 		w.encryptCfg != nil || w.decrypt
-	if hasEdits && step == nil {
-		if w.reader.doc.IsEncrypted && !w.reader.doc.Authenticated {
-			return ErrEncryptedNotAuthenticated
+	if hasEdits || step != nil || cfg.fullRewrite || w.forceRewrite {
+		if err := refuseWithoutKey(append([]*document.Document{w.reader.doc}, w.pageSources()...)...); err != nil {
+			return err
 		}
+	}
+	if hasEdits && step == nil {
 		if w.reader.doc.Rebuilt || w.reader.doc.HeaderOffset > 0 || (w.reader.doc.IsEncrypted && keep != w.reader.doc.Crypto) {
 			cfg.fullRewrite = true
 		}
@@ -5648,6 +5653,9 @@ func Split(ctx context.Context, src *Reader, pages []int, dst io.Writer, opts ..
 	// whatever the copy caches, stays out of src, which other goroutines may be
 	// reading. Swapping the logger on src itself raced every one of them.
 	src = src.fork()
+	if err := refuseWithoutKey(src.doc); err != nil {
+		return err
+	}
 	if cfg.logger != nil {
 		src.doc.Logger = cfg.logger
 	}
@@ -5757,6 +5765,9 @@ func Merge(ctx context.Context, sources []*Reader, dst io.Writer, opts ...WriteO
 	forks := make([]*Reader, len(sources))
 	for i, src := range sources {
 		forks[i] = src.fork()
+		if err := refuseWithoutKey(src.doc); err != nil {
+			return fmt.Errorf("source %d: %w", i, err)
+		}
 	}
 	sources = forks
 	if err := cfg.refuseDroppingEncryption("Merge", sources); err != nil {

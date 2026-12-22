@@ -150,6 +150,9 @@ func Compose(ctx context.Context, width, height float64, placements []Placement,
 			srcIdx = len(forks)
 			index[pl.Source] = srcIdx
 			forks = append(forks, pl.Source.fork())
+			if err := refuseWithoutKey(pl.Source.doc); err != nil {
+				return fmt.Errorf("source %d: %w", srcIdx, err)
+			}
 		}
 		internal[i] = mutations.ComposePlacement{
 			Source:     srcIdx,

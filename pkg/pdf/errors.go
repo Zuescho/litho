@@ -27,8 +27,10 @@ import (
 // Exported errors for granular error handling by consumers.
 var (
 	// ErrInvalidPassword is returned when the provided password does not
-	// unlock the encrypted document.
-	ErrInvalidPassword = errors.New("invalid PDF password")
+	// unlock the encrypted document. A document whose embedded files alone
+	// are encrypted opens without it, and reading one of those files returns
+	// it (see [WithPassword]).
+	ErrInvalidPassword = crypto.ErrInvalidPassword
 
 	// ErrNotAPDF is returned when the file does not start with a valid
 	// %PDF- header.
@@ -458,10 +460,12 @@ var (
 	// does not decrypt it.
 	ErrSignerPKCS12Password = errors.New("incorrect PKCS #12 password")
 
-	// ErrEncryptedNotAuthenticated is returned by [Writer.WriteTo] when the
-	// source document is encrypted but was never authenticated, so its
-	// strings and streams cannot be decrypted for re-serialization. Reopen
-	// the document with [WithPassword] before writing.
+	// ErrEncryptedNotAuthenticated is returned by [Writer.WriteTo], the
+	// remediations, [Split], [Merge] and [Compose] when a source document opened without the password
+	// its embedded files are encrypted under (see [WithPassword]): they can
+	// neither be decrypted nor encrypted again, and litho does not leave them
+	// out. A write with nothing to change copies the file as it is. Reopen the
+	// document with [WithPassword] before writing.
 	ErrEncryptedNotAuthenticated = errors.New("source document is encrypted and not authenticated; reopen with WithPassword before writing")
 
 	// ErrPasswordRejected is returned by [Writer.WriteTo] when an

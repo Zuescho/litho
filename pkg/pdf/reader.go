@@ -91,6 +91,12 @@ func WithLogger(logger *slog.Logger) OpenOption {
 // WithPassword supplies the password for an encrypted PDF document.
 // If the document is not encrypted, the password is ignored.
 //
+// A document may encrypt its embedded files alone and ask for the password
+// when one is read (ISO 32000-2, 7.6.6, Table 25, /AuthEvent /EFOpen). It
+// opens whatever the password: without the right one, reading an embedded file
+// returns [ErrInvalidPassword], and writing the document changed returns
+// [ErrEncryptedNotAuthenticated].
+//
 // An AES-256 document is tried with the password prepared by SASLprep (RFC
 // 4013), as ISO 32000-2, 7.6.4.3.3 requires, then with its UTF-8 bytes as
 // given, which is what producers that skip SASLprep hashed.
@@ -727,16 +733,19 @@ func Open(ctx context.Context, r io.ReaderAt, size int64, opts ...OpenOption) (_
 	if doc.IsEncrypted {
 		if !doc.Authenticated && !doc.AdoptSecurityHandler(o.handler) {
 			err = doc.Authenticate(o.password)
-			if err != nil {
-				if errors.Is(err, crypto.ErrInvalidPassword) {
+			switch {
+			case err == nil:
+				doc.Logger.Debug("password authentication succeeded")
+			case errors.Is(err, crypto.ErrInvalidPassword):
+				if !doc.Crypto.OpensWithoutPassword() {
 					return nil, ErrInvalidPassword
 				}
-				if errors.Is(err, crypto.ErrUnsupportedEncryption) {
-					return nil, fmt.Errorf("%w: %v", ErrUnsupportedEncryption, err)
-				}
+				doc.Logger.Debug("the document opens without the password of its embedded files")
+			case errors.Is(err, crypto.ErrUnsupportedEncryption):
+				return nil, fmt.Errorf("%w: %v", ErrUnsupportedEncryption, err)
+			default:
 				return nil, fmt.Errorf("authentication failed: %w", err)
 			}
-			doc.Logger.Debug("password authentication succeeded")
 		}
 	}
 
@@ -903,6 +912,20 @@ func (r *Reader) Version() string {
 // IsEncrypted reports whether the document uses password-based encryption.
 func (r *Reader) IsEncrypted() bool {
 	return r.doc.IsEncrypted
+}
+
+// refuseWithoutKey returns [ErrEncryptedNotAuthenticated] when a document of
+// docs is encrypted and was opened without its key, which only a document
+// whose embedded files alone are encrypted is (see [WithPassword]). What is
+// written from it would have to hold those files encrypted under a key litho
+// does not have, or go without them.
+func refuseWithoutKey(docs ...*document.Document) error {
+	for _, doc := range docs {
+		if doc.IsEncrypted && !doc.Authenticated {
+			return ErrEncryptedNotAuthenticated
+		}
+	}
+	return nil
 }
 
 // derivesFromEncrypted reports whether r's document is encrypted, or is one a
