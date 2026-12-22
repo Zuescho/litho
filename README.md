@@ -1,6 +1,6 @@
 # litho
 
-Pure-Go PDF Conforming Processor for ISO 32000 (PDF 1.4 through 2.0). It extracts text and structured content, validates against PDF/A, PDF/UA, WTPDF, Factur-X and ZUGFeRD, repairs non-conformant files, edits, renders, encrypts and signs them, and converts text, web and office documents to PDF, with no C dependencies.
+Pure-Go PDF library. It converts HTML, Markdown, Office documents, text and images to PDF, with no browser and no office suite. It also reads, validates, repairs, edits, renders, encrypts and signs PDF files, as a Conforming Processor for ISO 32000 (PDF 1.4 through 2.0). No C dependencies.
 
 > [!NOTE]
 > litho powers the PDF operations of [Gotenberg](https://github.com/gotenberg/gotenberg) 9. Its API is pre-1.0 and may change between releases.
@@ -15,17 +15,7 @@ Go 1.27.3+. No CGO.
 
 ## Quick start
 
-```go
-r, err := pdf.OpenFile(ctx, "input.pdf")
-if err != nil {
-	log.Fatal(err)
-}
-defer r.Close()
-
-violations, err := r.ValidatePDFAReport(ctx, models.PDFA2b)
-```
-
-Convert a document, here a DOCX file, with the fonts of a directory:
+Convert a document, here a DOCX file:
 
 ```go
 in, err := os.Open("report.docx")
@@ -39,7 +29,7 @@ if err != nil {
 }
 defer out.Close()
 
-report, err := pdf.FromDOCX(in, pdf.WithConvertFontDirs("/usr/share/fonts")).WriteTo(ctx, out)
+report, err := pdf.FromDOCX(in).WriteTo(ctx, out)
 if err != nil {
 	log.Fatal(err)
 }
@@ -47,14 +37,42 @@ if err != nil {
 // report.MissingFonts the families no installed face drew.
 ```
 
+Validate a PDF:
+
+```go
+r, err := pdf.OpenFile(ctx, "input.pdf")
+if err != nil {
+	log.Fatal(err)
+}
+defer r.Close()
+
+violations, err := r.ValidatePDFAReport(ctx, models.PDFA2b)
+```
+
+## Conversions
+
+| Source                               | Constructors                       | Follows the print of |
+| ------------------------------------ | ---------------------------------- | -------------------- |
+| HTML with its CSS, Markdown          | `FromHTML`, `FromMarkdown`         | Chromium             |
+| Word, Excel, PowerPoint (OOXML)      | `FromDOCX`, `FromXLSX`, `FromPPTX` | Office for the web   |
+| Writer, Calc, Impress (OpenDocument) | `FromODT`, `FromODS`, `FromODP`    | LibreOffice          |
+| CSV                                  | `FromCSV`                          | LibreOffice          |
+| Plain text                           | `FromText`                         |                      |
+| Images and SVG                       | `FromImage`                        |                      |
+
+- The output is a tagged PDF. PDF/A and PDF/UA conformance comes from a remediation stage after the conversion.
+- Text is drawn in the fonts installed, or in those of the directories you name. Install the fonts your documents use.
+- No script runs in an HTML document.
+- The legacy `.doc`, `.xls` and `.ppt` formats and RTF are not read.
+
 ## Features
 
+- **Convert** text, web and office documents and images to tagged PDF: one constructor per format with the options of that format alone, as the first stage of a pipeline or several at once, merged. Every conversion reports what it left out or drew differently, and the font families it lacked.
 - **Extract** text with layout inference, positioned text, tables, images decoded to sRGB, annotations, form fields, bookmarks, attachments, and PDF 2.0 data (geospatial, measurements, 3D, formulas).
 - **Validate** PDF/A (every part and level), PDF/UA-1 and UA-2, WTPDF 1.0, Factur-X and ZUGFeRD, with the clause, test number and severity of each violation.
 - **Remediate** PDF/A, PDF/UA and WTPDF violations, to one profile or to a PDF/A and PDF/UA pair at once, embedding the fonts you supply, behind an integrity check that rolls back a fix that degrades the document.
 - **Edit** pages (rotate, delete, insert, split, merge), stamps and watermarks, metadata, form fields, bookmarks and attachments, auto-tagging, redaction, colour conversion and transparency flattening.
 - **Render** pages to images, on screen or for print, RGB or CMYK.
-- **Convert** plain text, Markdown, HTML with its CSS, DOCX, ODT, XLSX, ODS, CSV, PPTX, ODP and image files to tagged PDF, with no browser and no office suite: one constructor per format with the options of that format alone, as the first stage of a pipeline or several at once, merged. Each format follows the print of its application: Chromium for HTML, Office for the web for DOCX, XLSX and PPTX, LibreOffice for ODT, ODS, ODP and CSV. The output depends on the fonts installed; every conversion reports what it left out or drew differently, and the font families it lacked.
 - **Protect** with RC4, AES-128 or AES-256 encryption, and PKCS#7 or PAdES signatures up to B-LTA.
 - **Optimize** with object streams, stream deduplication, lossless image recompression and font subsetting.
 - **Stay safe** on hostile input: configurable resource limits, no panics, deterministic output.
