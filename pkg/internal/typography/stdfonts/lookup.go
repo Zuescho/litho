@@ -3,6 +3,9 @@ package stdfonts
 import (
 	"regexp"
 	"strings"
+
+	"github.com/gotenberg/litho/pkg/internal/typography/encodings"
+	"github.com/gotenberg/litho/pkg/internal/typography/truetype"
 )
 
 // arialBlackGIDToUnicode is the table PDF.js builds for a non-embedded Arial
@@ -10,9 +13,44 @@ import (
 // with [pdfjsArialBlackGlyphs].
 var arialBlackGIDToUnicode = overlayGlyphMaps(pdfjsStandardFontGlyphs, pdfjsArialBlackGlyphs)
 
-// arialBlackRE and calibriRE are the tests fallbackToSystemFont applies to
-// the font name to pick a supplement, in that order.
+// trebuchetGIDToUnicode is the table PDF.js builds for a non-embedded
+// Trebuchet MS (fonts.js, fallbackToSystemFont), whose glyph order is the
+// standard Macintosh one and not Arial's: [macOrderedGlyphs], overlaid with
+// [pdfjsTrebuchetMSGlyphs].
+//
+// # Corpus evidence
+//
+//   - pdfjs issue21523.pdf: its non-embedded TrebuchetMS sets the carons of
+//     Slovene at GIDs 229, 231 and 262. Read in the Arial order,
+//     "Okrožnem sodišču" is "Okroçnem sodižĆu".
+var trebuchetGIDToUnicode = overlayGlyphMaps(macOrderedGlyphs(), pdfjsTrebuchetMSGlyphs)
+
+// macOrderedGlyphs returns PDF.js's getGlyphMapForMacOrderedFonts: the glyph
+// ID to Unicode table of the standard Macintosh glyph order, the one a post
+// table of format 1.0 states, each glyph name read through the Adobe Glyph
+// List. Glyph 2, a carriage return, reads as a line feed.
+func macOrderedGlyphs() map[uint16]rune {
+	m := map[uint16]rune{2: '\n'}
+	for gid := uint16(3); ; gid++ {
+		name := truetype.StandardMacintoshGlyphName(gid)
+		if name == "" {
+			return m
+		}
+		r, ok := encodings.GlyphToRuneFull(name)
+		if !ok {
+			// The radical, approxequal and lozenge glyphs.
+			r, ok = encodings.SymbolGlyphsUnicode[name]
+		}
+		if ok {
+			m[gid] = r
+		}
+	}
+}
+
+// trebuchetRE, arialBlackRE and calibriRE are the tests fallbackToSystemFont
+// applies to the font name to pick a table, in that order.
 var (
+	trebuchetRE  = regexp.MustCompile(`(?i)Trebuchet`)
 	arialBlackRE = regexp.MustCompile(`(?i)Arial-?Black`)
 	calibriRE    = regexp.MustCompile(`(?i)Calibri`)
 )
@@ -24,7 +62,8 @@ var (
 // name is the name PDF.js identifies the font by ([PDFJSFontName]). PDF.js
 // builds the table only for a font that is standard, or mapped to a
 // standard one, once its name is normalised (fonts.js, fallbackToSystemFont:
-// isStandardFont, isMappedToStandardFont): its standard map, overlaid with
+// isStandardFont, isMappedToStandardFont): the Trebuchet MS table for a name
+// matching /Trebuchet/i, and its standard map for any other, overlaid with
 // the Arial Black supplement for a name matching /Arial-?Black/i, or else
 // the Calibri supplement for one matching /Calibri/i. A subset prefix is not
 // removed, so "ABCDEF+Arial" names no standard font. Every caller must treat
@@ -34,6 +73,8 @@ func IdentityGlyphMap(name string) map[uint16]rune {
 		return nil
 	}
 	switch {
+	case trebuchetRE.MatchString(name):
+		return trebuchetGIDToUnicode
 	case arialBlackRE.MatchString(name):
 		return arialBlackGIDToUnicode
 	case calibriRE.MatchString(name):

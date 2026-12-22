@@ -644,6 +644,87 @@ var pdfjsCalibriGlyphs = map[uint16]rune{
 	1086: 0x002D, // -
 }
 
+// pdfjsTrebuchetMSGlyphs is PDF.js's getSupplementalGlyphMapForTrebuchetMS:
+// the Trebuchet MS glyph IDs PDF.js maps on top of the standard Macintosh
+// glyph order ([macOrderedGlyphs]) for a non-embedded Trebuchet MS.
+var pdfjsTrebuchetMSGlyphs = map[uint16]rune{
+	151: 0x03BC, // μ
+	159: 0x03A9, // Ω
+	168: 0x0394, // Δ
+	189: 0x20AC, // €
+	195: 0x2219, // ∙
+	218: 0x02C9, // ˉ
+	236: 0x00DE, // Þ
+	237: 0x00FE, // þ
+	238: 0x2212, // −
+	239: 0x00B9, // ¹
+	240: 0x00B2, // ²
+	241: 0x00B3, // ³
+	242: 0x00BD, // ½
+	243: 0x00BC, // ¼
+	244: 0x00BE, // ¾
+	245: 0x00B5, // µ
+	246: 0x2126, // Ω
+	247: 0x2206, // ∆
+	248: 0x00FD, // ý
+	249: 0x00D7, // ×
+	250: 0x00AD, // U+00AD
+	253: 0x20A3, // ₣
+	254: 0x011E, // Ğ
+	255: 0x011F, // ğ
+	256: 0x0130, // İ
+	257: 0x015E, // Ş
+	258: 0x015F, // ş
+	259: 0x0106, // Ć
+	260: 0x0107, // ć
+	261: 0x010C, // Č
+	262: 0x010D, // č
+	263: 0x0111, // đ
+	264: 0x00AF, // ¯
+	266: 0x00B7, // ·
+	267: 0x0102, // Ă
+	268: 0x0103, // ă
+	269: 0x0104, // Ą
+	270: 0x0105, // ą
+	271: 0x010E, // Ď
+	272: 0x010F, // ď
+	273: 0x0110, // Đ
+	274: 0x0118, // Ę
+	275: 0x0119, // ę
+	276: 0x011A, // Ě
+	277: 0x011B, // ě
+	278: 0x0139, // Ĺ
+	279: 0x013A, // ĺ
+	280: 0x013D, // Ľ
+	281: 0x013E, // ľ
+	282: 0x013F, // Ŀ
+	283: 0x0140, // ŀ
+	284: 0x0143, // Ń
+	285: 0x0144, // ń
+	286: 0x0147, // Ň
+	287: 0x0148, // ň
+	288: 0x0150, // Ő
+	289: 0x0151, // ő
+	290: 0x0154, // Ŕ
+	291: 0x0155, // ŕ
+	292: 0x0158, // Ř
+	293: 0x0159, // ř
+	294: 0x015A, // Ś
+	295: 0x015B, // ś
+	296: 0x021A, // Ț
+	297: 0x021B, // ț
+	298: 0x0164, // Ť
+	299: 0x0165, // ť
+	300: 0x016E, // Ů
+	301: 0x016F, // ů
+	302: 0x0170, // Ű
+	303: 0x0171, // ű
+	304: 0x0179, // Ź
+	305: 0x017A, // ź
+	306: 0x017B, // Ż
+	307: 0x017C, // ż
+}
+
 // pdfjsStdFontMap is PDF.js's getStdFontMap: the standard 14 fonts and the
 // names PDF.js reads as one of them, keyed by the normalised font name.
 var pdfjsStdFontMap = map[string]string{

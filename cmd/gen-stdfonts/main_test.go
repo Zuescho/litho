@@ -34,6 +34,14 @@ const getSupplementalGlyphMapForCalibri = getLookupTableFactory(function (t) {
   t[1004] = 48;
 });
 
+const getSupplementalGlyphMapForTrebuchetMS = getLookupTableFactory(
+  function (t) {
+    t[151] = 956;
+
+    t[236] = 222;
+  }
+);
+
 const getStdFontMap = getLookupTableFactory(function (t) {
   // The standard 14 fonts:
   t["Times-Roman"] = "Times-Roman";

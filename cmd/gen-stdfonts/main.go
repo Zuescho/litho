@@ -80,6 +80,13 @@ var tables = []table{
 			"Calibri glyph IDs PDF.js maps on top of [pdfjsStandardFontGlyphs] for a " +
 			"non-embedded Calibri.",
 	},
+	{
+		JSName: "getSupplementalGlyphMapForTrebuchetMS",
+		GoName: "pdfjsTrebuchetMSGlyphs",
+		Doc: "pdfjsTrebuchetMSGlyphs is PDF.js's getSupplementalGlyphMapForTrebuchetMS: the " +
+			"Trebuchet MS glyph IDs PDF.js maps on top of the standard Macintosh glyph order " +
+			"([macOrderedGlyphs]) for a non-embedded Trebuchet MS.",
+	},
 }
 
 // nameTable names one PDF.js lookup table keyed by font name and the Go

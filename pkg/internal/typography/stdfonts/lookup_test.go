@@ -64,6 +64,28 @@ func TestIdentityGlyphMapPicksTheSupplement(t *testing.T) {
 	}
 }
 
+// TestIdentityGlyphMapReadsTrebuchetInItsOwnOrder pins the glyph order of
+// Trebuchet MS: the standard Macintosh one with PDF.js's supplement, where the
+// Arial order gives other letters.
+func TestIdentityGlyphMapReadsTrebuchetInItsOwnOrder(t *testing.T) {
+	t.Parallel()
+
+	for _, name := range []string{"TrebuchetMS", "TrebuchetMS-Bold", "TrebuchetMS,Italic"} {
+		m := IdentityGlyphMap(name)
+		for gid, want := range map[uint16]rune{
+			3: ' ', 36: 'A', 98: 'Ä', 172: '\u00a0', 165: '√', 185: '◊', 229: 'š', 231: 'ž', // the Macintosh order
+			151: 'μ', 189: '€', 262: 'č', 263: 'đ', 307: 'ż', // the supplement
+		} {
+			if m[gid] != want {
+				t.Errorf("%s GID %d = %q, want %q", name, gid, m[gid], want)
+			}
+		}
+	}
+	if got := IdentityGlyphMap("Arial")[229]; got != 'ž' {
+		t.Errorf("Arial GID 229 = %q, want ž", got)
+	}
+}
+
 // TestPDFJSFontName pins the /FontName and /BaseFont choice of
 // translateFont (evaluator.js).
 func TestPDFJSFontName(t *testing.T) {

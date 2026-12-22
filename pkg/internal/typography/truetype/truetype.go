@@ -613,6 +613,16 @@ var macGlyphNames = [258]string{
 	"ccaron", "dcroat",
 }
 
+// StandardMacintoshGlyphName returns the name of glyph gid in the standard
+// Macintosh glyph order, which a font whose post table has format 1.0
+// follows, and "" past its 258 glyphs.
+func StandardMacintoshGlyphName(gid uint16) string {
+	if int(gid) >= len(macGlyphNames) {
+		return ""
+	}
+	return macGlyphNames[gid]
+}
+
 // parsePost extracts glyph names from the post table.
 func parsePost(data []byte) (map[uint16]string, error) {
 	if len(data) < 32 {

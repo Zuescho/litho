@@ -7,7 +7,8 @@
 // [IdentityGlyphMap] answers for every font PDF.js treats as standard or maps
 // to a standard font, by the name [PDFJSFontName] picks: PDF.js's standard
 // map, which follows the Arial glyph order, with PDF.js's supplements for
-// Arial Black and Calibri. Every other name resolves to nil, and the caller
+// Arial Black and Calibri, and the standard Macintosh glyph order with a
+// supplement for Trebuchet MS. Every other name resolves to nil, and the caller
 // takes its usual fallback path.
 //
 // cmd/gen-stdfonts generates the tables, and the font name tables that decide
