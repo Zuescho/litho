@@ -263,6 +263,20 @@ func TestRead_NamesTheTIFFFeatureItLacks(t *testing.T) {
 	}
 }
 
+// TestRead_BoundsABigTIFF checks that the 8-byte offsets and counts of a
+// BigTIFF file are read within the file.
+func TestRead_BoundsABigTIFF(t *testing.T) {
+	t.Parallel()
+	header := []byte("II+\x00\x08\x00\x00\x00")
+	past := binary.LittleEndian.AppendUint64(slices.Clone(header), 1<<64-1)
+	many := binary.LittleEndian.AppendUint64(binary.LittleEndian.AppendUint64(slices.Clone(header), 16), 1<<64-1)
+	for name, data := range map[string][]byte{"cut": header, "an offset past the file": past, "more entries than bytes": many} {
+		if _, _, err := readAll(t, data, Options{}); !errors.Is(err, ErrMalformed) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
 // TestDecode_ChargesTheBlocksOfATIFFPage checks that the reader of a page's
 // blocks charges its buffers, gives them back, and refuses a page whose
 // buffers pass the budget.
@@ -299,6 +313,11 @@ func FuzzTIFFBlocks(f *testing.F) {
 	} {
 		f.Add(data)
 		f.Add(data[:len(data)/2])
+	}
+	for _, file := range imagetest.ForeignFiles() {
+		if Sniff(file.Data) == TIFF {
+			f.Add(file.Data)
+		}
 	}
 	f.Fuzz(func(t *testing.T, data []byte) {
 		ctx, _, end := limits.WithBudget(t.Context(), limits.WithDefaults(models.Limits{MaxImagePixels: 1 << 16, MaxConvertMemoryBytes: 64 << 20}))

@@ -34,7 +34,7 @@ const (
 // inflates a Deflate or LZW block to at most: eight, an RGBA64 pixel.
 const tiffBlockCost = 8
 
-// readTIFF reads every page of a TIFF file (TIFF 6.0): each IFD of its
+// readTIFF reads every page of a TIFF or BigTIFF file (TIFF 6.0): each IFD of its
 // chain whose NewSubfileType does not mark a reduced-resolution image
 // (section 8), in the chain's order, decoded as [tiffData.decoder] says.
 // Each page's resolution, orientation and ICC profile are its IFD's; the
@@ -206,13 +206,13 @@ func (d *tiffDecoder) lay() error {
 }
 
 // misread reports a page golang.org/x/image/tiff decodes to the wrong
-// picture, or opens and then fails on: planes read as pixels, T.4 rows
+// picture, or opens and then fails on, and one of a BigTIFF file: planes read as pixels, T.4 rows
 // coded in two dimensions, a JPEG block, and tiles past the page's right
 // edge, whose padding it reads as pixels unless they are of 8-bit RGB.
 func (t *tiffData) misread(entries []ifdEntry, w int) bool {
 	photometric := t.value(entries, tagPhotometric, photoBlackIsZero)
 	tile := t.value(entries, tagTileWidth, 0)
-	return t.value(entries, tagSamplesPerPixel, 1) > 1 && t.value(entries, tagPlanarConfiguration, 1) == 2 ||
+	return t.big || t.value(entries, tagSamplesPerPixel, 1) > 1 && t.value(entries, tagPlanarConfiguration, 1) == 2 ||
 		t.value(entries, tagCompression, tiffNone) == tiffFax3 && t.value(entries, tagT4Options, 0)&1 != 0 ||
 		t.value(entries, tagCompression, tiffNone) == tiffJPEG ||
 		tile > 0 && int64(w)%int64(tile) != 0 && (photometric != photoRGB || t.value(entries, tagBitsPerSample, 1) != 8)
@@ -397,15 +397,17 @@ func unpackedBits(raw []byte) int64 {
 	return n
 }
 
-// values returns the first count values of the BYTE, SHORT or LONG entry
-// of tag, as many as it holds.
+// values returns the first count values of the BYTE, SHORT, LONG or 8-byte
+// entry of tag, as many as it holds.
 func (t *tiffData) values(entries []ifdEntry, tag uint16, count int64) []int64 {
 	e, ok := find(entries, tag)
 	if !ok {
 		return nil
 	}
 	size := typeSize(e.typ)
-	if e.typ != typeByte && e.typ != typeShort && e.typ != typeLong {
+	switch e.typ {
+	case typeByte, typeShort, typeLong, typeLong8, typeIFD8:
+	default:
 		return nil
 	}
 	n := min(count, int64(len(e.values))/size)
@@ -417,6 +419,8 @@ func (t *tiffData) values(entries []ifdEntry, tag uint16, count int64) []int64 {
 			out[i] = int64(v[0])
 		case typeShort:
 			out[i] = int64(t.bo.Uint16(v))
+		case typeLong8, typeIFD8:
+			out[i] = offset8(t.bo.Uint64(v))
 		default:
 			out[i] = int64(t.bo.Uint32(v))
 		}

@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"unicode/utf8"
 )
@@ -54,6 +55,9 @@ const (
 	typeLong      = 4
 	typeRational  = 5
 	typeUndefined = 7
+	// typeLong8 and typeIFD8 are the 8-byte types of BigTIFF.
+	typeLong8 = 16
+	typeIFD8  = 18
 )
 
 // typeSize returns the bytes of one value of field type t, 0 for a type
@@ -66,7 +70,7 @@ func typeSize(t uint16) int64 {
 		return 2
 	case typeLong:
 		return 4
-	case typeRational:
+	case typeRational, typeLong8, typeIFD8:
 		return 8
 	}
 	return 0
@@ -77,12 +81,15 @@ func typeSize(t uint16) int64 {
 var errIFD = errors.New("malformed TIFF structure")
 
 // tiffData is a TIFF structure (TIFF 6.0, section 2): a TIFF file, or the
-// EXIF segment of another format (EXIF 2.32, 4.5.2).
+// EXIF segment of another format (EXIF 2.32, 4.5.2). A BigTIFF file (the
+// libtiff project's BigTIFF design), of version 43, is one whose offsets,
+// counts and entries hold 8 bytes where TIFF's hold 4.
 type tiffData struct {
 	data []byte
 	bo   binary.ByteOrder
 	// first is the offset of IFD0.
 	first int64
+	big   bool
 }
 
 // readTIFFHeader reads the header of the TIFF structure data.
@@ -96,11 +103,28 @@ func readTIFFHeader(data []byte) (*tiffData, error) {
 		bo = binary.LittleEndian
 	case "MM\x00*":
 		bo = binary.BigEndian
+	case "II+\x00":
+		return readBigTIFFHeader(data, binary.LittleEndian)
+	case "MM\x00+":
+		return readBigTIFFHeader(data, binary.BigEndian)
 	default:
 		return nil, errIFD
 	}
 	return &tiffData{data: data, bo: bo, first: int64(bo.Uint32(data[4:]))}, nil
 }
+
+// readBigTIFFHeader reads the header of the BigTIFF file data past its
+// signature: the size of its offsets, 8, a zero, and the offset of IFD0.
+func readBigTIFFHeader(data []byte, bo binary.ByteOrder) (*tiffData, error) {
+	if len(data) < 16 || bo.Uint16(data[4:]) != 8 || bo.Uint16(data[6:]) != 0 {
+		return nil, errIFD
+	}
+	return &tiffData{data: data, bo: bo, first: offset8(bo.Uint64(data[8:])), big: true}, nil
+}
+
+// offset8 returns the 8-byte offset or count v, one past any file's bytes,
+// whose double fits an int64, for one that large.
+func offset8(v uint64) int64 { return int64(min(v, 1<<61)) } //nolint:gosec // G115: at most 2^61
 
 // ifdEntry is one entry of an IFD, its values read where they lie.
 type ifdEntry struct {
@@ -117,29 +141,48 @@ type ifdEntry struct {
 // the structure fails with errIFD.
 func (t *tiffData) ifd(off int64) ([]ifdEntry, int64, error) {
 	n := int64(len(t.data))
-	if off < 8 || off+2 > n {
+	// head is the bytes of the count of entries, word those of an offset or
+	// a count, and size those of an entry: two shorts and two words.
+	head, word := int64(2), int64(4)
+	if t.big {
+		head, word = 8, 8
+	}
+	entry := 4 + 2*word
+	if off < 8 || off+head > n {
 		return nil, 0, fmt.Errorf("%w: IFD at %d of %d bytes", errIFD, off, n)
 	}
+	number := func(b []byte) int64 {
+		if t.big {
+			return offset8(t.bo.Uint64(b))
+		}
+		return int64(t.bo.Uint32(b))
+	}
 	count := int64(t.bo.Uint16(t.data[off:]))
-	end := off + 2 + 12*count
-	if end+4 > n {
+	if t.big {
+		count = min(number(t.data[off:]), n) // more than n entries do not lie in the structure
+	}
+	end := off + head + entry*count
+	if end+word > n {
 		return nil, 0, fmt.Errorf("%w: IFD of %d entries at %d of %d bytes", errIFD, count, off, n)
 	}
 	entries := make([]ifdEntry, 0, count)
 	for i := range count {
-		e := t.data[off+2+12*i:]
+		e := t.data[off+head+entry*i:]
 		typ := t.bo.Uint16(e[2:])
 		size := typeSize(typ)
 		if size == 0 {
 			continue
 		}
-		c := int64(t.bo.Uint32(e[4:]))
-		total := c * size // at most 2^32 * 8: no overflow on int64
+		c := number(e[4:])
+		if c > n {
+			continue
+		}
+		total := c * size // at most 8 times the structure's bytes: no overflow on int64
 		var values []byte
-		if total <= 4 {
-			values = e[8 : 8+total]
+		if total <= word {
+			values = e[4+word : 4+word+total]
 		} else {
-			vo := int64(t.bo.Uint32(e[8:]))
+			vo := number(e[4+word:])
 			if vo+total > n {
 				continue
 			}
@@ -147,7 +190,7 @@ func (t *tiffData) ifd(off int64) ([]ifdEntry, int64, error) {
 		}
 		entries = append(entries, ifdEntry{tag: t.bo.Uint16(e), typ: typ, count: c, values: values})
 	}
-	return entries, int64(t.bo.Uint32(t.data[end:])), nil
+	return entries, number(t.data[end:]), nil
 }
 
 // find returns the entry of tag in entries.
@@ -160,7 +203,8 @@ func find(entries []ifdEntry, tag uint16) (ifdEntry, bool) {
 	return ifdEntry{}, false
 }
 
-// uint returns the first value of a BYTE, SHORT or LONG entry.
+// uint returns the first value of a BYTE, SHORT, LONG or LONG8 entry, false
+// for one past 32 bits.
 func (t *tiffData) uint(e ifdEntry) (uint32, bool) {
 	if e.count < 1 {
 		return 0, false
@@ -172,6 +216,9 @@ func (t *tiffData) uint(e ifdEntry) (uint32, bool) {
 		return uint32(t.bo.Uint16(e.values)), true
 	case typeLong:
 		return t.bo.Uint32(e.values), true
+	case typeLong8:
+		v := t.bo.Uint64(e.values)
+		return uint32(v), v <= math.MaxUint32 //nolint:gosec // G115: read as absent past 32 bits
 	}
 	return 0, false
 }
@@ -292,7 +339,7 @@ func (t *tiffData) readIFD0(entries []ifdEntry) EXIF {
 // orientation's default, 1, and nothing else.
 func ReadEXIF(data []byte) EXIF {
 	t, err := readTIFFHeader(data)
-	if err != nil {
+	if err != nil || t.big {
 		return EXIF{Orientation: 1}
 	}
 	entries, _, err := t.ifd(t.first)

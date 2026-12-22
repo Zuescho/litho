@@ -630,7 +630,7 @@ func presentationConfig(opts []PresentationOption) convertConfig {
 // # Pages
 //
 // Each picture of the file is a page: the one picture of a PNG, a JPEG, a
-// BMP, a JPEG 2000 or an SVG file; every page of a TIFF file, its
+// BMP, a JPEG 2000 or an SVG file; every page of a TIFF or BigTIFF file, its
 // reduced-resolution images left out; the first frame of an animated GIF
 // or WebP file, composed on its canvas, the rest of it transparent; the
 // largest picture of an ICO file, as a viewer shows an icon.
@@ -702,7 +702,7 @@ func presentationConfig(opts []PresentationOption) convertConfig {
 //
 // # Not supported
 //
-// HEIF, AVIF, JPEG XL, BigTIFF, cursors and gzip-compressed SVG fail with
+// HEIF, AVIF, JPEG XL, cursors and gzip-compressed SVG fail with
 // [ErrConvertMalformed], their message naming the format. So do a BMP of
 // 2 bits a pixel, or of the Huffman or 24-bit run-length encoding of OS/2;
 // a TIFF page of CIE L*a*b* colours, of signed or floating-point samples,

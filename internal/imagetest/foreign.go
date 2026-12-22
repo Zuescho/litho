@@ -20,7 +20,7 @@ type ForeignFile struct {
 // in the studio range of ITU-R BT.601 (RFC 9649, 2.5), a CCITT T.6 page of
 // either photometric interpretation (TIFF 6.0, section 10), a bilevel page
 // of FillOrder 2 (section 8), a CCITT T.4 page coded in two dimensions, a
-// JPEG-compressed page whose tables lie apart (TIFF Technical Note 2), and a 32-bit BMP whose header has no alpha
+// JPEG-compressed page whose tables lie apart (TIFF Technical Note 2), a BigTIFF file, and a 32-bit BMP whose header has no alpha
 // mask and whose pixels leave the fourth byte 0.
 func ForeignFiles() []ForeignFile {
 	black, white := color.NRGBA{A: 255}, color.NRGBA{R: 255, G: 255, B: 255, A: 255}
@@ -105,6 +105,12 @@ func ForeignFiles() []ForeignFile {
 			"AwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRom" +
 			"JygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6" +
 			"wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9k="), halves, 2},
+		{"BigTIFF, most significant byte first", file("TU0AKwAIAAAAAAAAAAAAoIA3A8KIFBIHBYRB4VBoZCYbC4KFB4yIlFInFYxF40yIdHYhH4fIY8KIzFpNJZLI5VIJXIoHKI3MJNLZpLJt" +
+			"DJlOY3NZdPZ5OpPMYnPKJN4dQKBRZ9RpBSKFM6ZS6lI6dQahU6jSqrMqVXZvW6fXqxUrBVrFZ4XZZTWbZY7VO7baJDb6vcrFdIrdrjaa" +
+			"fVYCAAAAAAAAAAANAQAAAwAAAAAAAAABABgAAAAAAAABAQADAAAAAAAAAAEAEAAAAAAAAAECAAMAAAAAAAAAAwAIAAgACAAAAQMAAwAA" +
+			"AAAAAAABAAUAAAAAAAABBgADAAAAAAAAAAEAAgAAAAAAAAEKAAMAAAAAAAAAAQABAAAAAAAAAREAEAAAAAAAAAABAAAAAAAAABABEgAD" +
+			"AAAAAAAAAAEAAQAAAAAAAAEVAAMAAAAAAAAAAQADAAAAAAAAARYAAwAAAAAAAAABABAAAAAAAAABFwAQAAAAAAAAAAEAAAAAAAAAjwEc" +
+			"AAMAAAAAAAAAAQABAAAAAAAAAVMAAwAAAAAAAAADAAEAAQABAAAAAAAAAAAAAA=="), halves, 0},
 		{"32-bit BMP without an alpha mask", unmasked, shades, 0},
 	}
 }

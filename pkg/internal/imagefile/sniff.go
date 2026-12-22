@@ -78,7 +78,8 @@ var j2kSignature = []byte{0xFF, 0x4F, 0xFF, 0x51}
 // by the signature each format's specification puts first: PNG (ISO/IEC
 // 15948, 5.2), JPEG (ITU-T T.81, B.1.1.3: SOI then a marker), GIF
 // ("GIF87a" or "GIF89a"), WebP (a RIFF file of form WEBP, RFC 9649, 2.4),
-// BMP ("BM"), TIFF (TIFF 6.0, section 2: "II*\0" or "MM\0*"), JPEG 2000
+// BMP ("BM"), TIFF (TIFF 6.0, section 2: "II*\0" or "MM\0*"; BigTIFF:
+// "II+\0" or "MM\0+"), JPEG 2000
 // (the JP2 Signature box, ITU-T T.800, I.5.1, or a bare codestream's SOC
 // and SIZ markers, A.4.1), ICO (a reserved 0, type 1
 // and a count, the Windows icon directory) and SVG (an <svg root in the
@@ -95,7 +96,8 @@ func Sniff(data []byte) Format {
 		return WebP
 	case bytes.HasPrefix(data, []byte("BM")) && len(data) >= 14:
 		return BMP
-	case bytes.HasPrefix(data, []byte("II*\x00")), bytes.HasPrefix(data, []byte("MM\x00*")):
+	case bytes.HasPrefix(data, []byte("II*\x00")), bytes.HasPrefix(data, []byte("MM\x00*")),
+		bytes.HasPrefix(data, []byte("II+\x00")), bytes.HasPrefix(data, []byte("MM\x00+")):
 		return TIFF
 	case bytes.HasPrefix(data, jp2Signature), bytes.HasPrefix(data, j2kSignature):
 		return JPEG2000
@@ -227,9 +229,8 @@ func doctypeEnd(s []byte, i int) (int, bool, bool) {
 // a picture format litho does not read but can tell by its signature:
 // HEIF and AVIF (an ISO base media file whose ftyp box names a brand of
 // ISO/IEC 23008-12 or of AV1 Image File Format), JPEG XL (ISO/IEC 18181-2,
-// a bare codestream or the container), BigTIFF ("II+\0" or "MM\0+"), a
-// cursor (the icon directory of type 2) and a gzip-compressed SVG. ""
-// for anything else.
+// a bare codestream or the container), a cursor (the icon directory of
+// type 2) and a gzip-compressed SVG. "" for anything else.
 func Unsupported(data []byte) string {
 	switch {
 	case len(data) >= 12 && string(data[4:8]) == "ftyp":
@@ -242,8 +243,6 @@ func Unsupported(data []byte) string {
 	case bytes.HasPrefix(data, []byte{0xFF, 0x0A}),
 		bytes.HasPrefix(data, []byte{0, 0, 0, 0x0C, 'J', 'X', 'L', ' ', 0x0D, 0x0A, 0x87, 0x0A}):
 		return "JPEG XL"
-	case bytes.HasPrefix(data, []byte("II+\x00")), bytes.HasPrefix(data, []byte("MM\x00+")):
-		return "BigTIFF"
 	case len(data) >= 6 && data[0] == 0 && data[1] == 0 && data[2] == 2 && data[3] == 0:
 		return "a cursor"
 	case bytes.HasPrefix(data, []byte{0x1F, 0x8B}):
