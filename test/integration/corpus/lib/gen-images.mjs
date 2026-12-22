@@ -158,6 +158,18 @@ function signature(img) {
   return { grid: [gw, gh], sig };
 }
 
+// sameOrHalved reports whether img holds the whole width x height image: at
+// that size, or halved a number of times, as PDF.js decodes a large JPEG 2000
+// image at one of its lower resolutions. A cell's mean is the same at each.
+function sameOrHalved(img, width, height) {
+  for (let w = width, h = height; ;) {
+    if (img.width === w && img.height === h) return true;
+    if (w <= maxCells || h <= maxCells) return false;
+    w = Math.ceil(w / 2);
+    h = Math.ceil(h / 2);
+  }
+}
+
 // decodedImage waits for the image data PDF.js decoded under objId.
 function decodedImage(page, objId) {
   const store = objId.startsWith("g_") ? page.commonObjs : page.objs;
@@ -219,14 +231,14 @@ for (const name of pdfs) {
           if (!img.ref) continue;
           // PDF.js draws an image at the size of its /SMask or /Mask when that
           // is larger, so the samples no longer line up with the image's own.
-          if (img.width !== width || img.height !== height) continue;
+          if (!sameOrHalved(img, width, height)) continue;
           const sig = signature(img);
           // A buffer short of one complete cell row leaves nothing to
           // compare with.
           if (sig.sig.every((v) => v === null)) continue;
           images.push({
-            width: img.width,
-            height: img.height,
+            width,
+            height,
             ...sig,
           });
         } catch {

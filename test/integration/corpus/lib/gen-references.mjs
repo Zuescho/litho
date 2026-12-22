@@ -89,6 +89,14 @@ function round(val, decimals) {
   return Math.round(val * factor) / factor;
 }
 
+// plainInfo returns the document information as JSON can hold it: PDF.js
+// keeps the custom entries in a Map, which JSON.stringify writes as {}.
+function plainInfo(info) {
+  if (!info) return null;
+  if (!(info.Custom instanceof Map)) return info;
+  return { ...info, Custom: Object.fromEntries(info.Custom) };
+}
+
 const pdfs = fs
   .readdirSync(pdfsDir)
   .filter((name) => name.toLowerCase().endsWith(".pdf"))
@@ -122,7 +130,7 @@ for (const name of pdfs) {
     try {
       const meta = await doc.getMetadata();
       result.metadata = {
-        info: meta.info || null,
+        info: plainInfo(meta.info),
         contentDispositionFilename: meta.contentDispositionFilename || null,
       };
     } catch {
