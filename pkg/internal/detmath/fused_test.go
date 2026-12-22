@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -48,10 +49,15 @@ var fusedSite = regexp.MustCompile(`^fmahash triggered (.+) [01]+$`)
 // functions come from this package, not from math
 // ([TestPackages_TakeInexactFunctionsFromDetmath]).
 //
-// The test needs the go command, and skips without it or under -short.
+// The test needs the go command, and skips without it or under -short. What
+// it reports does not depend on the machine it runs on, and it takes minutes
+// without a build cache: of the CI jobs, the arm64 one alone runs it.
 func TestPackages_FuseNoMultiplyAdd(t *testing.T) {
 	if testing.Short() {
 		t.Skip("compiles the packages once a target")
+	}
+	if os.Getenv("CI") != "" && runtime.GOARCH != "arm64" {
+		t.Skip("the arm64 job runs it")
 	}
 	goTool, err := exec.LookPath("go")
 	if err != nil {
