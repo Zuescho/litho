@@ -44,7 +44,7 @@ func TestParseObject_ValuesPastTheLimitAreRefusedWhole(t *testing.T) {
 		"dictionary value":                "<< /Kids [" + kids + "] /T (p) >>",
 		"dictionary keys":                 "<< " + distinctKeys(2000) + ">>",
 		"nested arrays":                   strings.Repeat("[", 50) + strings.Repeat("1000 ", 2000) + strings.Repeat("]", 50),
-		"references":                      "[" + strings.Repeat("12 0 R ", 1000) + "]",
+		"references":                      "[" + strings.Repeat("12 0 R ", 2000) + "]",
 		"strings":                         "[" + strings.Repeat("(abcdefgh) ", 1000) + "]",
 		"indirect object":                 "1 0 obj\n[" + kids + "]\nendobj",
 		"array missing its closing token": "[" + kids,

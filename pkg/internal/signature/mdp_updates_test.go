@@ -17,9 +17,10 @@ import (
 // limits.MaxObjectBytes, under a 64 MiB stream budget.
 var boundLimits = models.Limits{MaxStreamBytes: 64 << 20}
 
-// pastTheBound is an object that parses to 19 MB, past the 16 MiB bound of
-// [boundLimits]: 600,000 reals of 32 bytes each.
-var pastTheBound = "[" + strings.Repeat("0.5 ", 600_000) + "]"
+// pastTheBound is an object that parses past the 16 MiB bound of
+// [boundLimits]: 1,200,000 reals, of 32 bytes each where a word has 64 bits
+// and of about half where it has 32.
+var pastTheBound = "[" + strings.Repeat("0.5 ", 1_200_000) + "]"
 
 // openLimited opens data under [boundLimits].
 func openLimited(t *testing.T, data []byte) *document.Document {
