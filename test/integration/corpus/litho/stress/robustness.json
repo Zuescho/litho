@@ -63,9 +63,11 @@
     "max_rss_mib": 512
   },
   "csv-1000k": {
-    "result": "ErrConvertInputTooLarge",
-    "max_seconds": 10,
-    "why": "1,000,000 cells, the cap: each cell is charged what the pages built from it cost when it is read, so the budget refuses the workbook while it is read, before any page is planned."
+    "result": "pdf",
+    "max_seconds": 60,
+    "max_rss_mib": 1024,
+    "require": ["273621"],
+    "why": "1,000,000 cells, the cap: the document needs more structure elements than a file is tagged with, so it is written without tags, which gives their charge back; the process peaks near 580 MiB."
   },
   "html-frames-self": {
     "result": "pdf",
