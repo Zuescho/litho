@@ -94,7 +94,11 @@ func Decode(ctx context.Context, data []byte) (image.Image, error) {
 // for the blocks a TIFF file's decoder holds while it decodes
 // ([tiffData.blockBuffer]).
 func decode(mem *limits.Budget, data []byte) (image.Image, error) {
-	if Sniff(data) != TIFF {
+	switch Sniff(data) {
+	case TIFF:
+	case WebP:
+		return webpImage(data)
+	default:
 		img, _, err := image.Decode(bytes.NewReader(data))
 		return img, err
 	}

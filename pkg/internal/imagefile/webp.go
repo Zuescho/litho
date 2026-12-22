@@ -9,6 +9,7 @@ import (
 	"image"
 	"image/color"
 	"image/draw"
+	"math"
 
 	"golang.org/x/image/webp"
 )
@@ -150,7 +151,7 @@ func readWebP(ctx context.Context, data []byte, o *Options, fn func(*Picture) er
 // decodeWebP decodes the still WebP file data of w by h pixels.
 func decodeWebP(ctx context.Context, data []byte, w, h int, icc *profile) (*Picture, error) {
 	src, err := decoded(ctx, w, h, color.NRGBAModel, func() (image.Image, error) {
-		img, err := webp.Decode(bytes.NewReader(data))
+		img, err := webpImage(data)
 		if err != nil {
 			return nil, malformed("WebP", err)
 		}
@@ -160,6 +161,50 @@ func decodeWebP(ctx context.Context, data []byte, w, h int, icc *profile) (*Pict
 		return nil, err
 	}
 	return &Picture{Source: src, Width: w, Height: h}, nil
+}
+
+// webpImage decodes the still WebP file data. golang.org/x/image/webp
+// hands on a lossy picture's planes as the bitstream holds them, in the
+// studio range of ITU-R BT.601, luma from 16 to 235 and chroma from 16 to
+// 240 (RFC 9649, 2.5; RFC 6386, 9.2), in an image type Go reads in JFIF's
+// full range, which draws black as dark gray and white as light gray:
+// webpImage widens them to it, each within half a level, and a sample
+// past its range to the end.
+func webpImage(data []byte) (image.Image, error) {
+	img, err := webp.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+	switch p := img.(type) {
+	case *image.YCbCr:
+		widenStudioRange(p)
+	case *image.NYCbCrA:
+		widenStudioRange(&p.YCbCr)
+	}
+	return img, nil
+}
+
+// studioLuma and studioChroma map the samples of the studio range to the
+// full one, those past its ends to the end.
+var studioLuma, studioChroma = func() (luma, chroma [256]uint8) {
+	for v := range 256 {
+		luma[v] = uint8(min(max(math.Round(float64(v-16)*255/219), 0), 255))
+		chroma[v] = uint8(min(max(math.Round(128+float64(v-128)*255/224), 0), 255))
+	}
+	return luma, chroma
+}()
+
+// widenStudioRange maps p's planes from the studio range to the full one.
+func widenStudioRange(p *image.YCbCr) {
+	for i, v := range p.Y {
+		p.Y[i] = studioLuma[v]
+	}
+	for i, v := range p.Cb {
+		p.Cb[i] = studioChroma[v]
+	}
+	for i, v := range p.Cr {
+		p.Cr[i] = studioChroma[v]
+	}
 }
 
 // readWebPFrame decodes the frame an ANMF chunk holds (RFC 9649, 2.7.1.2)
@@ -218,7 +263,7 @@ func readWebPFrame(ctx context.Context, body []byte, cw, ch int, icc *profile) (
 	writeChunk(&still, bits.fourCC, bits.body)
 	stillData := frameWithSize(still.Bytes())
 	src, err := decoded(ctx, cw, ch, color.NRGBAModel, func() (image.Image, error) {
-		img, err := webp.Decode(bytes.NewReader(stillData))
+		img, err := webpImage(stillData)
 		if err != nil {
 			return nil, malformed("WebP frame", err)
 		}

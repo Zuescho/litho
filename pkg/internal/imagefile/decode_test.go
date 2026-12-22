@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"testing"
 
+	"github.com/gotenberg/litho/internal/imagetest"
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/models"
@@ -275,5 +276,34 @@ func TestRead_ChargesAGIFByWhatItsFrameAndScreenHold(t *testing.T) {
 			t.Errorf("%s: peak of %d bytes charged, want from %d to %d", tc.name, peak, tc.min, tc.max)
 		}
 		done()
+	}
+}
+
+// TestDecode_ReadsWhatOtherWritersStore decodes the files of
+// [imagetest.ForeignFiles], as the picture of an HTML or an Office document
+// is decoded, to what each shows.
+func TestDecode_ReadsWhatOtherWritersStore(t *testing.T) {
+	t.Parallel()
+	for _, f := range imagetest.ForeignFiles() {
+		img, err := Decode(context.Background(), f.Data)
+		if err != nil {
+			t.Fatalf("%s: %v", f.Name, err)
+		}
+		b := img.Bounds()
+		if b != f.Want.Bounds() {
+			t.Fatalf("%s: %v, want %v", f.Name, b, f.Want.Bounds())
+		}
+		for y := range b.Dy() {
+			for x := range b.Dx() {
+				got, want := straight8(img, x, y), straight8(f.Want, x, y)
+				for _, d := range []int{int(got.R) - int(want.R), int(got.G) - int(want.G), int(got.B) - int(want.B), int(got.A) - int(want.A)} {
+					// The chroma of a lossy WebP is halved: a pixel by a
+					// change of colour mixes both sides.
+					if edge := f.Tolerance > 0 && (x/2 == 10 || x/2 == 21); !edge && (d < -f.Tolerance || d > f.Tolerance) {
+						t.Fatalf("%s: pixel %d,%d is %v, want %v", f.Name, x, y, got, want)
+					}
+				}
+			}
+		}
 	}
 }

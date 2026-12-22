@@ -64,7 +64,7 @@ func TestFromImage_DrawsEveryFormatsPixels(t *testing.T) {
 	}{
 		{"webp lossless", imagetest.RIFFWebP(imagetest.Chunk{FourCC: "VP8L", Body: imagetest.VP8L(pic)}), pic, 96, 1, ""},
 		{"webp alpha", imagetest.RIFFWebP(imagetest.Chunk{FourCC: "VP8L", Body: imagetest.VP8L(translucent)}), translucent, 96, 1, ""},
-		{"webp lossy", lossy, lossyDecoded, 96, 1, ""},
+		{"webp lossy", lossy, studioRange(t, lossyDecoded), 96, 2, ""},
 		{"webp animated", imagetest.AnimatedWebP(pic, gray), pic, 96, 1, ""},
 		{"bmp 32 bits", imagetest.BMP(translucent, 32, 96), translucent, 96, 1, ""},
 		{"ico", imagetest.ICO(imagetest.ICOImage{Width: 16, Height: 16, Bits: 32, Data: imagetest.DIB(testPicture(16, 16), 32)}, imagetest.ICOImage{Width: 32, Height: 32, Bits: 32, Data: imagetest.DIB(icon, 32)}), icon, 96, 1, ""},
@@ -86,6 +86,39 @@ func TestFromImage_DrawsEveryFormatsPixels(t *testing.T) {
 			samePixels(t, renderedPage(t, r, 1, tc.dpi), overWhite(tc.want), tc.tol)
 		})
 	}
+}
+
+// TestFromImage_DrawsWhatOtherWritersStore converts the files of
+// [imagetest.ForeignFiles] and compares each page with what its file shows.
+func TestFromImage_DrawsWhatOtherWritersStore(t *testing.T) {
+	t.Parallel()
+	for _, f := range imagetest.ForeignFiles() {
+		r, _, _ := convertImageFile(t, f.Data)
+		page := renderedPage(t, r, 1, 96)
+		samePixels(t, page, f.Want, f.Tolerance+1)
+	}
+}
+
+// studioRange returns the lossy WebP picture img, whose planes
+// golang.org/x/image/webp hands on in the studio range of ITU-R BT.601, in
+// the colours RFC 9649, 2.5 gives them, by the equations of BT.601.
+func studioRange(t *testing.T, img image.Image) image.Image {
+	t.Helper()
+	p, ok := img.(*image.YCbCr)
+	if !ok {
+		t.Fatalf("a lossy WebP decodes to %T", img)
+	}
+	out := image.NewNRGBA(p.Rect)
+	level := func(v float64) uint8 { return uint8(min(max(math.Round(v), 0), 255)) }
+	for y := range p.Rect.Dy() {
+		for x := range p.Rect.Dx() {
+			c := p.YCbCrAt(x, y)
+			// A sample past the studio range is read as its end.
+			l, cb, cr := 1.164384*(float64(min(max(c.Y, 16), 235))-16), float64(min(max(c.Cb, 16), 240))-128, float64(min(max(c.Cr, 16), 240))-128
+			out.SetNRGBA(x, y, color.NRGBA{R: level(l + 1.596027*cr), G: level(l - 0.391762*cb - 0.812968*cr), B: level(l + 2.017232*cb), A: 255})
+		}
+	}
+	return out
 }
 
 // TestFromImage_KeepsTheFileOrTheDepthTheVersionHolds checks what each
@@ -447,7 +480,7 @@ var imageSameBytes = []struct {
 	{"gif", func() []byte { return imagetest.AnimatedGIF() }, "b008937203c136397f9f65625178ee287bdc0747099efb69e6ebf317f690f8f5"},
 	{"webp", func() []byte {
 		return imagetest.RIFFWebP(imagetest.Chunk{FourCC: "VP8 ", Body: imagetest.VP8(testPicture(31, 17))})
-	}, "850360adce458fe5c1a14b1c5cd7c4c7a2b94d4b5f03f4d45330aee2cec08664"},
+	}, "fcec855e5197dfbc3d837825db0e4d13e5cee8eac99193fbba9bcd00e22fa544"},
 	{"bmp", func() []byte { return imagetest.BMP(testPicture(31, 17), 32, 300) }, "b252a92e6b79782323ffdc2e649e014884d943e45b44bc5563cb614c17b21333"},
 	{"tiff", func() []byte {
 		return imagetest.TIFF([]imagetest.TIFFPage{{Image: testPicture(31, 17), Compression: imagetest.TIFFLZW}, {Image: testPicture(9, 9), Compression: imagetest.TIFFDeflate}}, nil)
