@@ -11,6 +11,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/filter"
 	"github.com/gotenberg/litho/pkg/internal/limits"
+	"github.com/gotenberg/litho/pkg/internal/schematron"
 	"github.com/gotenberg/litho/pkg/models"
 )
 
@@ -75,11 +76,15 @@ func pageTreeUnchecked() string {
 }
 
 // noteInvoiceUnchecked records that the invoice XML was not checked against
-// what, when err, the error decoding it, says it passes the stream budget.
-// The CII spine checks report that stream as unreadable; the passes that
-// need the whole payload, the XML schema and the Schematron rules, do not run.
+// what, when err says that it passes the stream budget or nests elements past
+// [schematron.MaxPayloadDepth]. The CII spine checks report a stream past the
+// budget as unreadable; the passes that need the whole payload, the XML schema
+// and the Schematron rules, do not run.
 func noteInvoiceUnchecked(ctx context.Context, doc *document.Document, err error, what string) {
 	if errors.Is(err, filter.ErrDecompressionBomb) {
 		noteUnchecked(ctx, fmt.Sprintf("invoice XML past MaxStreamBytes (%d bytes) not checked against %s", limits.WithDefaults(doc.Limits()).MaxStreamBytes, what))
+	}
+	if errors.Is(err, schematron.ErrPayloadTooDeep) {
+		noteUnchecked(ctx, fmt.Sprintf("invoice XML nested deeper than %d elements not checked against %s", schematron.MaxPayloadDepth, what))
 	}
 }

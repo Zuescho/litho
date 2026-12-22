@@ -2,7 +2,7 @@ package schematron
 
 import "errors"
 
-// Sentinel errors returned by the loader. Wrap with [fmt.Errorf] and
+// Sentinel errors returned by the loader and by [Validate]. Wrap with [fmt.Errorf] and
 // %w when annotating with the offending file so callers can keep
 // using [errors.Is].
 var (
@@ -26,4 +26,8 @@ var (
 	// ErrIncludeLoop signals that sch:include references form a
 	// cycle. Loader rejects this rather than trying to break it.
 	ErrIncludeLoop = errors.New("schematron: include cycle")
+
+	// ErrPayloadTooDeep signals that [Validate] ran no rule because the
+	// payload nests elements past MaxPayloadDepth.
+	ErrPayloadTooDeep = errors.New("schematron: payload nested too deep")
 )

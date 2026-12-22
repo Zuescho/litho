@@ -25,6 +25,7 @@ import (
 //     non-ASCII character whose upper case is ASCII or stands in the
 //     expression (see [rewriteUpperCase]). lower-case() is native to
 //     antchfx.
+//   - PATH/substring(REL, ...) → substring(PATH/REL, ...).
 //   - The lossy transformations above are documented at the call
 //     site so callers know what to expect when comparing verdicts
 //     against Saxon.
@@ -46,6 +47,7 @@ func rewriteXPath2(expr string) string {
 	}
 	out = elideCastInStep(out, "number")
 	out = elideCastInStep(out, "string")
+	out = hoistStepSubstring(out)
 	// lower-case() is native to antchfx/xpath (strings.ToLower, the
 	// Unicode simple mapping); upper-case() is not, see
 	// rewriteUpperCase.
@@ -141,6 +143,195 @@ func elideCastInStep(expr, fnName string) string {
 		}
 		arg := expr[argStart:argEnd]
 		expr = expr[:idx+1] + arg + expr[argEnd+1:]
+	}
+}
+
+// hoistStepSubstring rewrites PATH/substring(REL, ...) into
+// substring(PATH/REL, ...). XPath 2.0 calls a function as a path step, once
+// for each node of PATH; XPath 1.0 has no such step, and substring() reads
+// the first node of its argument. The two agree when one node of PATH holds
+// REL, which is how the PEPPOL rules use it: the VAT registration of one
+// party. A second one makes the XPath 2.0 string functions around it raise
+// an error rather than give a verdict.
+func hoistStepSubstring(expr string) string {
+	const step = "/substring("
+	from := 0
+	for {
+		idx := strings.Index(expr[from:], step)
+		if idx < 0 {
+			return expr
+		}
+		idx += from
+		from = idx + 1
+		arg := idx + len(step)
+		start := pathStartBefore(expr, idx)
+		if start == idx || arg >= len(expr) || !isNameStart(expr[arg]) && expr[arg] != '@' {
+			continue
+		}
+		expr = expr[:start] + "substring(" + expr[start:idx] + "/" + expr[arg:]
+	}
+}
+
+// pathStartBefore returns the offset where the path that ends at end begins:
+// names, axes and separators, with the predicates between them. It returns
+// end when no path stands there, or when a predicate does not close.
+func pathStartBefore(expr string, end int) int {
+	i := end
+	for i > 0 {
+		c := expr[i-1]
+		if c == '/' || c == ':' || c == '@' || c == '*' || isXPathNameChar(c) {
+			i--
+			continue
+		}
+		if c != ']' {
+			break
+		}
+		depth := 0
+		for i > 0 {
+			i--
+			switch expr[i] {
+			case '\'', '"':
+				open := strings.LastIndexByte(expr[:i], expr[i])
+				if open < 0 {
+					return end
+				}
+				i = open
+			case ']':
+				depth++
+			case '[':
+				depth--
+			}
+			if depth == 0 {
+				break
+			}
+		}
+		if depth != 0 {
+			return end
+		}
+	}
+	return i
+}
+
+// splitConditional splits "if (C) then A else B" (XPath 2.0, 3.8) into its
+// three expressions. ok is false for any other expression.
+func splitConditional(expr string) (cond, then, otherwise string, ok bool) {
+	rest, found := strings.CutPrefix(trimParens(expr), "if")
+	rest = strings.TrimSpace(rest)
+	if !found || !strings.HasPrefix(rest, "(") {
+		return "", "", "", false
+	}
+	end := matchCloseParen(rest, 1)
+	if end < 0 {
+		return "", "", "", false
+	}
+	cond = rest[1:end]
+	rest = strings.TrimSpace(rest[end+1:])
+	if !keywordAt(rest, 0, "then") {
+		return "", "", "", false
+	}
+	rest = rest[len("then"):]
+	// Each "then" opened inside the branch owns the next "else".
+	depth, open := 0, 0
+	for i := 0; i < len(rest); i++ {
+		switch c := rest[i]; {
+		case c == '\'' || c == '"':
+			skip := strings.IndexByte(rest[i+1:], c)
+			if skip < 0 {
+				return "", "", "", false
+			}
+			i += skip + 1
+		case c == '(' || c == '[':
+			depth++
+		case c == ')' || c == ']':
+			depth--
+		case depth == 0 && keywordAt(rest, i, "then"):
+			open++
+		case depth == 0 && keywordAt(rest, i, "else"):
+			if open == 0 {
+				return cond, strings.TrimSpace(rest[:i]), strings.TrimSpace(rest[i+len("else"):]), true
+			}
+			open--
+		}
+	}
+	return "", "", "", false
+}
+
+// keywordAt reports whether the keyword word stands at s[i], neither part of a
+// longer name nor a step of a path.
+func keywordAt(s string, i int, word string) bool {
+	if !strings.HasPrefix(s[i:], word) {
+		return false
+	}
+	if i > 0 && (isXPathNameChar(s[i-1]) || strings.IndexByte("/:@$", s[i-1]) >= 0) {
+		return false
+	}
+	end := i + len(word)
+	return end == len(s) || !isXPathNameChar(s[end]) && s[end] != ':'
+}
+
+// codeListMembership rewrites a quantifier over a code list,
+//
+//	some $code in tokenize('AED AFN', '\s') satisfies VALUE = $code
+//
+// into one look-up of VALUE in the list, which XPath 1.0 has. A code list
+// holds up to two hundred codes and is checked for every amount of an
+// invoice, so testing the codes one by one is not an option.
+//
+// VALUE is an attribute or a function call, both a single string: a path
+// that selects several nodes would need each of them looked up. ok is false
+// for any other form.
+func codeListMembership(kind, name, list, body string) (expr string, ok bool) {
+	if kind != "some" {
+		return "", false
+	}
+	list = trimParens(list)
+	seq := rewriteTokenizeWhitespaceLiteral(list)
+	if seq == list || !strings.HasPrefix(list, "tokenize(") {
+		return "", false
+	}
+	value, found := strings.CutSuffix(strings.TrimSpace(body), "$"+name)
+	if !found {
+		return "", false
+	}
+	value, found = strings.CutSuffix(strings.TrimSpace(value), "=")
+	value = strings.TrimSpace(value)
+	if !found || !isSingleString(value) {
+		return "", false
+	}
+	var codes strings.Builder
+	codes.WriteByte(' ')
+	for _, item := range splitSequenceLiteral(trimParens(seq)) {
+		code := unquoteStringLiteral(strings.TrimSpace(item))
+		if strings.ContainsAny(code, `'"`) {
+			return "", false
+		}
+		codes.WriteString(code + " ")
+	}
+	return "contains('" + codes.String() + "', concat(' ', " + value + ", ' ')) and not(contains(" + value + ", ' '))", true
+}
+
+// isSingleString reports whether expr is one function call or a path that
+// ends at an attribute.
+func isSingleString(expr string) bool {
+	if open := strings.IndexByte(expr, '('); open > 0 && matchCloseParen(expr, open+1) == len(expr)-1 {
+		name := expr[:open]
+		return scanQName(name, 0) == len(name)
+	}
+	at := strings.LastIndexByte(expr, '@')
+	if at < 0 || at+1 == len(expr) || at > 0 && expr[at-1] != '/' {
+		return false
+	}
+	return scanQName(expr, at+1) == len(expr)
+}
+
+// trimParens removes the parentheses that enclose the whole of expr.
+func trimParens(expr string) string {
+	for {
+		expr = strings.TrimSpace(expr)
+		if !strings.HasPrefix(expr, "(") || matchCloseParen(expr, 1) != len(expr)-1 {
+			return expr
+		}
+		expr = expr[1 : len(expr)-1]
 	}
 }
 

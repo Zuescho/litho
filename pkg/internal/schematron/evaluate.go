@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -118,7 +119,8 @@ func WithRuleOverrides(overrides map[string]RuleOverride) EvalOption {
 //
 // payload must be well-formed XML. A parse error surfaces as the
 // third return value distinct from violations so callers can tell
-// "ran-but-failed-rules" apart from "could-not-run".
+// "ran-but-failed-rules" apart from "could-not-run". So does
+// [ErrPayloadTooDeep].
 func Validate(ctx context.Context, schema *Schema, payload []byte, opts ...EvalOption) ([]Violation, []SkippedRule, error) {
 	cfg := evalOpts{}
 	for _, o := range opts {
@@ -138,6 +140,9 @@ func Validate(ctx context.Context, schema *Schema, payload []byte, opts ...EvalO
 	}
 
 	ns := namespaceMap(schema)
+	if !adoptPrefixes(doc, ns) {
+		return nil, nil, ErrPayloadTooDeep
+	}
 	cache := newExprCache(ns)
 
 	// Schema-level lets resolve once and stay constant for every
@@ -151,21 +156,21 @@ func Validate(ctx context.Context, schema *Schema, payload []byte, opts ...EvalO
 	// per-pattern scoping would break that idiom, so the schema's
 	// pattern lets fold into the shared map up front, in source
 	// order so a later pattern can reference an earlier one.
-	schemaVars := resolveRootLets(schema.Lets, nil)
+	schemaVars := resolveRootLets(schema.Lets, nil, doc, cache)
 	// ISO/IEC 19757-3:2016, 5.4.6: a let declared in a phase binds for
 	// the patterns that phase activates. It folds in after the schema
 	// lets it may reference and before the pattern lets that may
 	// reference it. selectPatterns has already rejected an unknown
 	// phase, so the lookup only misses when no phase is selected.
 	if ph := schema.Phases[cfg.phase]; cfg.phase != "" && ph != nil {
-		schemaVars = resolveRootLets(ph.Lets, schemaVars)
+		schemaVars = resolveRootLets(ph.Lets, schemaVars, doc, cache)
 	}
 	for _, pid := range schema.PatternOrder {
 		pat := schema.Patterns[pid]
 		if pat == nil {
 			continue
 		}
-		schemaVars = resolveRootLets(pat.Lets, schemaVars)
+		schemaVars = resolveRootLets(pat.Lets, schemaVars, doc, cache)
 	}
 
 	var (
@@ -219,13 +224,42 @@ func resolveLevelLets(lets []Let, inherited map[string]string) map[string]string
 //
 // XRechnung's isCVD is such a let, and its rule contexts
 // /rsm:CrossIndustryInvoice[$isCVD]/... match nothing without this.
-func resolveRootLets(lets []Let, inherited map[string]string) map[string]string {
-	rooted := make([]Let, len(lets))
-	for i, lt := range lets {
-		rooted[i] = lt
-		rooted[i].Value = rewriteRelativePaths(lt.Value, "")
+//
+// Such a value is also the same for every node, so a conditional one is
+// reduced to the branch the document takes ([chooseBranch]): XPath 1.0 has no
+// conditional expression.
+func resolveRootLets(lets []Let, inherited map[string]string, doc *xmlquery.Node, cache *exprCache) map[string]string {
+	out := make(map[string]string, len(inherited)+len(lets))
+	maps.Copy(out, inherited)
+	for _, lt := range lets {
+		value := substituteLets(anchorPaths(lt.Value, ""), out)
+		out[lt.Name] = "(" + chooseBranch(value, doc, cache) + ")"
 	}
-	return resolveLevelLets(rooted, inherited)
+	return out
+}
+
+// chooseBranch returns the branch of a conditional expression that doc takes,
+// "if (C) then A else B" (XPath 2.0, 3.8), following a chain of "else if".
+// Any other expression comes back as it is, and so does one whose condition
+// cannot be evaluated: the rule that uses it then fails to compile and is
+// reported as skipped.
+func chooseBranch(expr string, doc *xmlquery.Node, cache *exprCache) string {
+	chosen := expr
+	for {
+		cond, then, otherwise, ok := splitConditional(chosen)
+		if !ok {
+			return chosen
+		}
+		holds, err := evalBoolean(cond, doc, cache)
+		if err != nil {
+			return expr
+		}
+		if holds {
+			chosen = then
+		} else {
+			chosen = otherwise
+		}
+	}
 }
 
 // selectPatterns returns the ordered pattern ids that the requested
@@ -257,7 +291,7 @@ func evaluatePattern(ctx context.Context, doc *xmlquery.Node, pat *Pattern, cach
 		out     []Violation
 		skipped []SkippedRule
 	)
-	patternVars := resolveRootLets(pat.Lets, schemaVars)
+	patternVars := resolveRootLets(pat.Lets, schemaVars, doc, cache)
 	for _, rule := range pat.Rules {
 		if err := ctx.Err(); err != nil {
 			return out, skipped
@@ -292,12 +326,15 @@ func evaluatePattern(ctx context.Context, doc *xmlquery.Node, pat *Pattern, cach
 			}
 			continue
 		}
+		// Rule lets stack on top of the inherited schema + pattern lets.
+		// They are text, the same for every node the rule matches.
+		vars := resolveLevelLets(rule.Lets, patternVars)
 		for _, n := range nodes {
 			if claimed[n] {
 				continue
 			}
 			claimed[n] = true
-			v, s := evaluateRule(ctx, rule, n, cache, patternVars, overrides)
+			v, s := evaluateRule(ctx, rule, n, cache, vars, overrides)
 			out = append(out, v...)
 			skipped = append(skipped, s...)
 		}
@@ -318,12 +355,7 @@ func evaluatePattern(ctx context.Context, doc *xmlquery.Node, pat *Pattern, cach
 // per-rule abort would leave most documents producing zero
 // violations, which is worse than no Schematron at all. The second
 // return lists the skipped rules so callers can audit coverage.
-func evaluateRule(ctx context.Context, rule *Rule, n *xmlquery.Node, cache *exprCache, inherited map[string]string, overrides map[string]RuleOverride) ([]Violation, []SkippedRule) {
-	// Rule lets stack on top of the inherited schema + pattern lets.
-	// The inherited map is copied (not mutated) so concurrent calls
-	// on different match nodes do not stomp each other.
-	vars := resolveLevelLets(rule.Lets, inherited)
-
+func evaluateRule(ctx context.Context, rule *Rule, n *xmlquery.Node, cache *exprCache, vars map[string]string, overrides map[string]RuleOverride) ([]Violation, []SkippedRule) {
 	out := make([]Violation, 0, len(rule.Asserts)+len(rule.Reports))
 	var skipped []SkippedRule
 	for _, a := range rule.Asserts {
@@ -366,6 +398,8 @@ func evaluateRule(ctx context.Context, rule *Rule, n *xmlquery.Node, cache *expr
 // Looping in Go and substituting the bound variable as a string
 // literal lets the body run in the original rule context.
 //
+// n is the root of the navigator the test runs on: see [anchorPaths].
+//
 // The boolean returned matches the test expression's verdict;
 // callers translate that into pass/fire per assertion kind.
 func runAssertion(ctx context.Context, a *Assertion, n *xmlquery.Node, vars map[string]string, cache *exprCache, overrides map[string]RuleOverride) (bool, error) {
@@ -374,26 +408,15 @@ func runAssertion(ctx context.Context, a *Assertion, n *xmlquery.Node, vars map[
 			return fn(ctx, n)
 		}
 	}
-	expr := substituteLets(a.Test, vars)
-	// Prefix every top-level relative path with the rule context's
-	// positional XPath, then evaluate against the document root.
-	// antchfx/xpath silently breaks "/abs" and "//abs" paths when the
-	// navigator's current node is not the document root, so the
-	// expression is rewritten and the navigator re-rooted at the
-	// document so both absolute and relative paths resolve correctly.
-	prefix := positionalXPath(n)
-	if prefix != "" {
-		expr = prefixRelativePaths(expr, prefix)
-		return evalBooleanWithQuantifier(expr, documentRoot(n), cache)
-	}
-	return evalBooleanWithQuantifier(expr, n, cache)
+	climb := climbToRoot(n)
+	return evalBooleanWithQuantifier(cache.anchored(a, vars, climb), n, climb, cache)
 }
 
 // evalBooleanWithQuantifier peels a top-level XPath 2.0 quantifier
 // off expr and evaluates its bindings in Go, then recurses on the
 // substituted body. When expr is not a quantifier it falls straight
 // through to [evalBoolean] against antchfx.
-func evalBooleanWithQuantifier(expr string, n *xmlquery.Node, cache *exprCache) (bool, error) {
+func evalBooleanWithQuantifier(expr string, n *xmlquery.Node, climb string, cache *exprCache) (bool, error) {
 	// XPath 2.0 "for $V in ... return ..." let-list expressions
 	// compile cleanly under antchfx but evaluate as garbled name
 	// references, silently producing false on perfectly valid
@@ -409,8 +432,10 @@ func evalBooleanWithQuantifier(expr string, n *xmlquery.Node, cache *exprCache) 
 	if !ok {
 		return evalBoolean(expr, n, cache)
 	}
-	root := documentRoot(n)
-	bindings, err := selectBindings(root, path, cache)
+	if member, ok := codeListMembership(kind, varName, path, body); ok {
+		return evalBoolean(member, n, cache)
+	}
+	bindings, err := selectBindings(n, path, climb, cache)
 	if err != nil {
 		return false, fmt.Errorf("quantifier path: %w", err)
 	}
@@ -422,14 +447,7 @@ func evalBooleanWithQuantifier(expr string, n *xmlquery.Node, cache *exprCache) 
 	}
 	for _, b := range bindings {
 		substituted := substituteBinding(body, varName, b)
-		// Evaluate against the document root, not the rule context:
-		// quantifier bodies overwhelmingly use absolute paths, and
-		// antchfx/xpath silently resolves "/foo" to an empty node-set
-		// when the context is not the document node. The bound
-		// variable has already been substituted to an absolute path or
-		// a string literal, so the body no longer references the rule
-		// context.
-		fired, err := evalBooleanWithQuantifier(substituted, root, cache)
+		fired, err := evalBooleanWithQuantifier(substituted, n, climb, cache)
 		if err != nil {
 			return false, err
 		}
@@ -455,11 +473,11 @@ type quantifierBinding struct {
 // reads the navigator rather than its node: on an attribute,
 // xmlquery's Current() returns the owner element, whose string value
 // is not the attribute's.
-func bindingOf(nav *xmlquery.NodeNavigator) quantifierBinding {
+func bindingOf(nav *xmlquery.NodeNavigator, climb string) quantifierBinding {
 	b := quantifierBinding{literal: opaqueStringLiteral(nav.Value())}
 	if nav.NodeType() == xpath.ElementNode {
 		if p := positionalXPath(nav.Current()); p != "" {
-			b.path = "(" + p + ")"
+			b.path = "(" + climb + p + ")"
 		}
 	}
 	return b
@@ -557,9 +575,9 @@ func opaqueStringLiteral(s string) string {
 	return "concat(" + strings.Join(parts, ",") + ")"
 }
 
-// selectBindings evaluates a quantifier's binding sequence against doc
+// selectBindings evaluates a quantifier's binding sequence against node n
 // and returns its items. Panic recovery mirrors [selectNodes].
-func selectBindings(doc *xmlquery.Node, expr string, cache *exprCache) (out []quantifierBinding, err error) {
+func selectBindings(n *xmlquery.Node, expr, climb string, cache *exprCache) (out []quantifierBinding, err error) {
 	compiled, err := cache.compile(expr)
 	if err != nil {
 		return nil, err
@@ -570,13 +588,13 @@ func selectBindings(doc *xmlquery.Node, expr string, cache *exprCache) (out []qu
 			out = nil
 		}
 	}()
-	iter := compiled.Select(xmlquery.CreateXPathNavigator(doc))
+	iter := compiled.Select(xmlquery.CreateXPathNavigator(n))
 	for iter.MoveNext() {
 		nav, ok := iter.Current().(*xmlquery.NodeNavigator)
 		if !ok {
 			continue
 		}
-		out = append(out, bindingOf(nav))
+		out = append(out, bindingOf(nav, climb))
 	}
 	return out, nil
 }
@@ -681,17 +699,6 @@ func anchorRuleContext(expr string) string {
 	return expr
 }
 
-// documentRoot returns the topmost ancestor of n. Used by
-// [evalBooleanWithQuantifier] so the quantifier's path expression
-// resolves against the document root rather than the rule context,
-// matching XPath 2.0 semantics.
-func documentRoot(n *xmlquery.Node) *xmlquery.Node {
-	for n != nil && n.Parent != nil {
-		n = n.Parent
-	}
-	return n
-}
-
 // positionalXPath builds a document-root-anchored XPath that
 // resolves uniquely to n. The path uses each ancestor's element
 // name plus a 1-based positional predicate among siblings sharing
@@ -700,10 +707,8 @@ func documentRoot(n *xmlquery.Node) *xmlquery.Node {
 // Returns the empty string when n is the document node or nil so
 // callers can skip the rewrite.
 //
-// Used by [runAssertion] so the test expression can be evaluated
-// against the document root with relative paths prefixed; antchfx's
-// absolute-path resolution from non-root contexts is broken, and
-// re-rooting the navigator is the cleanest workaround.
+// [bindingOf] uses it to name the element a quantifier binds, which
+// need not be under the node the rule matched.
 func positionalXPath(n *xmlquery.Node) string {
 	if n == nil || n.Parent == nil {
 		return ""
@@ -735,12 +740,22 @@ func positionalXPath(n *xmlquery.Node) string {
 	return "/" + strings.Join(parts, "/")
 }
 
-// prefixRelativePaths walks expr and prepends "prefix/" to every
-// top-level relative path-start. Absolute paths ("/abs", "//abs"),
-// variables ("$var"), string literals, numeric literals, function
-// calls, and paths inside a predicate "[...]" are left alone:
-// predicates resolve relative to the matched step, not the rule
-// context.
+// anchorPaths rewrites the paths of expr to start at the root of the
+// navigator that evaluates it, which is the context node: the relative path
+// a/b becomes /a/b, and /a/b becomes climb/a/b, climb being the path from the
+// context node to the document node ([climbToRoot]). With an empty climb the
+// context node is the document node.
+//
+// Two faults of antchfx/xpath make this necessary. An absolute path resolves
+// to nothing when the navigator is not on its root, and an operand of a
+// comparison moves the context a relative path of the next operand starts
+// from. A path from the root of the navigator meets neither, and its text is
+// the same for every node at one depth, so that it is compiled once.
+//
+// Variables ("$var"), string literals, numeric literals and function names
+// are left alone, and so are the relative paths of a predicate "[...]" or of
+// a function called as a step: they start at the step, not at the context
+// node.
 //
 // The rewriter recognises path-starts at:
 //
@@ -758,21 +773,12 @@ func positionalXPath(n *xmlquery.Node) string {
 //
 // XPath 1.0 is regular enough that a hand-rolled tokenizer is
 // reliable for the constructs Schematron rules use; a full parser is
-// not necessary for the bundled EN 16931 / XRechnung sets.
+// not necessary for the bundled rule sets.
 //
 // A function that reads the context node when it is given no argument
-// ([readsContextNode]) is given the prefix as its argument, for the
-// expression is evaluated from the document root.
-func prefixRelativePaths(expr, prefix string) string {
-	if prefix == "" {
-		return expr
-	}
-	return rewriteRelativePaths(expr, prefix)
-}
-
-// rewriteRelativePaths is [prefixRelativePaths] with an empty prefix standing
-// for the document root: the relative path a/b becomes /a/b.
-func rewriteRelativePaths(expr, prefix string) string {
+// ([readsContextNode]) is given that node, for antchfx/xpath reads none in
+// string-length() and number().
+func anchorPaths(expr, climb string) string {
 	var b strings.Builder
 	b.Grow(len(expr) + 32)
 
@@ -862,6 +868,15 @@ func rewriteRelativePaths(expr, prefix string) string {
 			i++
 			continue
 		}
+		if c == '/' {
+			b.WriteString(climb)
+			if climb == "" || i+1 < len(expr) && (isNameStart(expr[i+1]) || strings.IndexByte("/*@.", expr[i+1]) >= 0) {
+				b.WriteByte(c)
+			}
+			i++
+			pathStart = false
+			continue
+		}
 		if bracketDepth > 0 {
 			b.WriteByte(c)
 			i++
@@ -879,9 +894,6 @@ func rewriteRelativePaths(expr, prefix string) string {
 			continue
 		}
 		switch {
-		case c == '/':
-			b.WriteByte(c)
-			i++
 		case c == '$':
 			b.WriteByte(c)
 			i++
@@ -889,12 +901,10 @@ func rewriteRelativePaths(expr, prefix string) string {
 			b.WriteByte(c)
 			i++
 		case c == '.':
-			b.WriteString(prefix)
 			b.WriteByte('/')
 			b.WriteByte(c)
 			i++
 		case c == '@':
-			b.WriteString(prefix)
 			b.WriteByte('/')
 			b.WriteByte(c)
 			i++
@@ -913,8 +923,8 @@ func rewriteRelativePaths(expr, prefix string) string {
 				b.WriteString(name)
 				i = nameEnd
 				pathStart = false
-				if end := emptyArguments(expr, j); end > 0 && prefix != "" && readsContextNode(name) {
-					b.WriteString("(" + prefix + ")")
+				if end := emptyArguments(expr, j); end > 0 && readsContextNode(name) {
+					b.WriteString("(/.)")
 					i = end
 				}
 				continue
@@ -924,7 +934,6 @@ func rewriteRelativePaths(expr, prefix string) string {
 				i = nameEnd
 				continue
 			}
-			b.WriteString(prefix)
 			b.WriteByte('/')
 			b.WriteString(name)
 			i = nameEnd
@@ -1318,16 +1327,105 @@ func namespaceMap(s *Schema) map[string]string {
 	return out
 }
 
+// adoptPrefixes gives each element of doc the prefix the schema binds to its
+// namespace, ns mapping prefixes to URIs. A prefix is the author's choice
+// (Namespaces in XML 1.0, 3), and an invoice may write ns2:ID or declare a
+// default namespace where the schema writes ram:ID. The positional path of a
+// node ([positionalXPath]) is compiled with the prefixes of the schema, and
+// XRechnung compares name() with a prefixed name.
+//
+// An element of a namespace the schema does not bind keeps its own prefix.
+//
+// It reports whether doc nests at most MaxPayloadDepth elements.
+func adoptPrefixes(doc *xmlquery.Node, ns map[string]string) bool {
+	prefixes := make(map[string]string, len(ns))
+	for _, prefix := range slices.Sorted(maps.Keys(ns)) {
+		if _, taken := prefixes[ns[prefix]]; !taken {
+			prefixes[ns[prefix]] = prefix
+		}
+	}
+	depth := 0
+	for n := doc; n != nil; {
+		if n.Type == xmlquery.ElementNode {
+			if depth > MaxPayloadDepth {
+				return false
+			}
+			if prefix, ok := prefixes[n.NamespaceURI]; ok {
+				n.Prefix = prefix
+			}
+		}
+		var step int
+		n, step = nextNode(n, doc)
+		depth += step
+	}
+	return true
+}
+
+// MaxPayloadDepth caps how deep the elements of a payload nest. The path of a
+// node to the document node has one step per ancestor, and is compiled for each
+// depth and test, so the cost grows with the cube of the depth. Anti-DoS guard,
+// not spec-mandated: the CII D16B schema nests an invoice about ten deep.
+const MaxPayloadDepth = 64
+
+// nextNode returns the node after n in document order below root, or nil past
+// the last one, and how much deeper than n it is. It follows links rather than
+// recursing: the depth of the document is the author's choice.
+func nextNode(n, root *xmlquery.Node) (*xmlquery.Node, int) {
+	if n.FirstChild != nil {
+		return n.FirstChild, 1
+	}
+	step := 0
+	for n != root {
+		if n.NextSibling != nil {
+			return n.NextSibling, step
+		}
+		n = n.Parent
+		step--
+	}
+	return nil, 0
+}
+
 // exprCache memoises compiled XPath expressions across rules so a
 // pattern with N context-matching nodes pays the compile cost once
 // per unique expression rather than N times.
 type exprCache struct {
 	ns       map[string]string
 	compiled map[string]*xpath.Expr
+	tests    map[anchoredTest]string
+}
+
+// anchoredTest identifies the test of an assertion as [anchorPaths] rewrites
+// it for the nodes at one depth.
+type anchoredTest struct {
+	assertion *Assertion
+	climb     string
+}
+
+// anchored returns the test of a with the variables of vars, which are the
+// same for every node of its rule, and its paths anchored.
+func (c *exprCache) anchored(a *Assertion, vars map[string]string, climb string) string {
+	key := anchoredTest{a, climb}
+	expr, ok := c.tests[key]
+	if !ok {
+		expr = anchorPaths(substituteLets(a.Test, vars), climb)
+		c.tests[key] = expr
+	}
+	return expr
+}
+
+// climbToRoot returns the path from n to the document node, "/.." for each of
+// its ancestors. It is what an absolute path starts with when n is the root
+// of the navigator.
+func climbToRoot(n *xmlquery.Node) string {
+	depth := 0
+	for p := n.Parent; p != nil; p = p.Parent {
+		depth++
+	}
+	return strings.Repeat("/..", depth)
 }
 
 func newExprCache(ns map[string]string) *exprCache {
-	return &exprCache{ns: ns, compiled: make(map[string]*xpath.Expr)}
+	return &exprCache{ns: ns, compiled: make(map[string]*xpath.Expr), tests: make(map[anchoredTest]string)}
 }
 
 func (c *exprCache) compile(expr string) (*xpath.Expr, error) {
