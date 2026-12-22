@@ -60,6 +60,8 @@ func FuzzDecode(f *testing.F) {
 	// 2 (arithmetic) whole.
 	f.Add(concat(raw[0], raw[1], raw[2], raw[3], raw[4], raw[5], raw[6], raw[7]), []byte(nil))
 	f.Add(concat(raw[0], raw[8], raw[9], raw[10], raw[11], raw[12], raw[13], raw[14]), []byte(nil))
+	// The Annex H.1 datastream as the standalone file it is.
+	f.Add(b, []byte(nil))
 	f.Add([]byte{}, []byte{})
 	// An 8x8 page, then an extension segment flagged necessary, which Decode
 	// and Check refuse.

@@ -112,21 +112,92 @@ func (c *cursor) u32() uint32 {
 	return 0
 }
 
-// parseSegments splits data into segments in the sequential or embedded
+// fileID opens the header of a standalone JBIG2 file (T.88, D.4.1).
+var fileID = []byte{0x97, 'J', 'B', '2', 0x0D, 0x0A, 0x1A, 0x0A}
+
+// The bits of a file header's flags byte (T.88, D.4.2): the segments are in
+// the sequential organisation, not the random-access one, and the header
+// leaves out the number of pages.
+const (
+	fileSequential   = 1 << 0
+	fileUnknownPages = 1 << 1
+)
+
+// parseSegments splits data into segments: those of the embedded
 // organisation of T.88, Annex D, where each segment header is immediately
-// followed by its data part.
+// followed by its data part, or those of a standalone file.
 //
-// The loop is bounded by len(data): every header is at least 11 bytes and each
-// iteration consumes one.
+// Deliberate leniency: ISO 32000-1, 7.4.7 has a JBIG2Decode stream hold the
+// embedded organisation, with no file header and no end-of-page or
+// end-of-file segment, but producers put a whole .jb2 file in the stream, and
+// PDF.js reads one. The header's first byte would make the number of a first
+// segment above 2.5 billion, so no embedded stream is taken for a file.
+//
+// The loops are bounded by len(data): every header is at least 11 bytes and
+// each iteration consumes one.
+//
+// # Corpus evidence
+//
+//   - pdfjs jbig2_file_header.pdf: a page of 128 x 96 pixels as a sequential
+//     file. Poppler does not draw it.
 func parseSegments(data []byte) ([]segment, error) {
+	base, file, random := 0, false, false
+	if bytes.HasPrefix(data, fileID) {
+		c := &cursor{b: data, off: len(fileID)}
+		flags := c.u8()
+		if flags&fileUnknownPages == 0 {
+			c.u32() // the number of pages, which the segments show
+		}
+		if c.err != nil {
+			return nil, fmt.Errorf("file header: %w", c.err)
+		}
+		base, file, random = c.off, true, flags&fileSequential == 0
+	}
+	if random {
+		return parseRandomAccess(data, base)
+	}
 	var segs []segment
-	for off := 0; off < len(data); {
+	for off := base; off < len(data); {
 		seg, n, err := parseSegment(data[off:])
 		if err != nil {
 			return nil, fmt.Errorf("segment at offset %d: %w", off, err)
 		}
 		segs = append(segs, seg)
 		off += n
+		if file && seg.kind == typeEndOfFile {
+			break
+		}
+	}
+	return segs, nil
+}
+
+// parseRandomAccess splits a file in the random-access organisation (T.88,
+// D.2) into segments: every segment header from off on, the end-of-file
+// segment's last, then their data parts in the same order.
+func parseRandomAccess(data []byte, off int) ([]segment, error) {
+	type header struct {
+		seg    segment
+		length uint32
+		at     int
+	}
+	var headers []header
+	for ended := false; !ended; {
+		seg, length, n, err := parseHeader(data[off:])
+		if err != nil {
+			return nil, fmt.Errorf("segment at offset %d: %w", off, err)
+		}
+		headers = append(headers, header{seg: seg, length: length, at: off})
+		off += n
+		ended = seg.kind == typeEndOfFile
+	}
+	segs := make([]segment, 0, len(headers))
+	for _, h := range headers {
+		seg, n, err := parseData(h.seg, h.length, data, off)
+		if err != nil {
+			return nil, fmt.Errorf("segment at offset %d: %w", h.at, err)
+		}
+		segs = append(segs, seg)
+		off = n
 	}
 	return segs, nil
 }
@@ -134,6 +205,16 @@ func parseSegments(data []byte) ([]segment, error) {
 // parseSegment reads one segment header and its data part from b and returns
 // the segment and the number of bytes it occupies.
 func parseSegment(b []byte) (segment, int, error) {
+	seg, length, n, err := parseHeader(b)
+	if err != nil {
+		return segment{}, 0, err
+	}
+	return parseData(seg, length, b, n)
+}
+
+// parseHeader reads one segment header from b and returns the segment, its
+// data length field and the number of bytes the header occupies.
+func parseHeader(b []byte) (segment, uint32, int, error) {
 	c := &cursor{b: b}
 	seg := segment{rows: -1}
 	seg.number = c.u32()
@@ -152,7 +233,7 @@ func parseSegment(b []byte) (segment, int, error) {
 	} else {
 		count = uint32(c.u8() >> 5)
 		if count > 4 {
-			return segment{}, 0, fmt.Errorf("%w: referred-to segment count field holds the reserved value %d", ErrMalformed, count)
+			return segment{}, 0, 0, fmt.Errorf("%w: referred-to segment count field holds the reserved value %d", ErrMalformed, count)
 		}
 	}
 
@@ -166,7 +247,7 @@ func parseSegment(b []byte) (segment, int, error) {
 		refSize = 2
 	}
 	if c.err == nil && int64(count)*int64(refSize) > int64(len(b)-c.off) {
-		return segment{}, 0, fmt.Errorf("%w: segment %d refers to %d segments, more than its %d remaining bytes can hold",
+		return segment{}, 0, 0, fmt.Errorf("%w: segment %d refers to %d segments, more than its %d remaining bytes can hold",
 			ErrMalformed, seg.number, count, len(b)-c.off)
 	}
 	if count > 0 && c.err == nil {
@@ -190,18 +271,24 @@ func parseSegment(b []byte) (segment, int, error) {
 	}
 	length := c.u32()
 	if c.err != nil {
-		return segment{}, 0, c.err
+		return segment{}, 0, 0, c.err
 	}
 
+	return seg, length, c.off, nil
+}
+
+// parseData gives seg its data part, length bytes of b at start, and returns
+// it with the offset the data part ends at.
+func parseData(seg segment, length uint32, b []byte, start int) (segment, int, error) {
 	if length == unknownDataLength {
-		return parseUnknownLength(seg, b, c.off)
+		return parseUnknownLength(seg, b, start)
 	}
-	if int64(length) > int64(len(b)-c.off) {
+	if int64(length) > int64(len(b)-start) {
 		return segment{}, 0, fmt.Errorf("%w: segment %d declares %d data bytes, %d remain",
-			ErrMalformed, seg.number, length, len(b)-c.off)
+			ErrMalformed, seg.number, length, len(b)-start)
 	}
-	seg.data = b[c.off : c.off+int(length)] // fits int: at most len(b)-c.off, checked above
-	return seg, c.off + int(length), nil    // fits int: at most len(b)-c.off, checked above
+	seg.data = b[start : start+int(length)] // fits int: at most len(b)-start, checked above
+	return seg, start + int(length), nil    // fits int: at most len(b)-start, checked above
 }
 
 // parseUnknownLength finds the end of an immediate generic region whose data

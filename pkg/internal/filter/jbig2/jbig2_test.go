@@ -415,3 +415,54 @@ func TestBitmapCap_CountsPaddedBytes(t *testing.T) {
 		t.Errorf("one-pixel-wide bitmap of 100 rows counted %d pixels, want 100", b.used)
 	}
 }
+
+// TestDecode_StandaloneFile reads a page out of a standalone JBIG2 file
+// (T.88, D.4), which ISO 32000-1, 7.4.7 leaves out of a PDF, in both
+// organisations, with and without the number of pages: each draws what its
+// segments alone draw.
+func TestDecode_StandaloneFile(t *testing.T) {
+	t.Parallel()
+	raw := annexH1(t)
+	end := segmentBytes(20, typeEndOfFile, 0, nil)
+	segs := [][]byte{raw[1], raw[4], end}
+	id := []byte{0x97, 0x4A, 0x42, 0x32, 0x0D, 0x0A, 0x1A, 0x0A}
+	var headers, parts []byte
+	for _, b := range segs {
+		_, _, n, err := parseHeader(b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		headers, parts = append(headers, b[:n]...), append(parts, b[n:]...)
+	}
+	sequential := concat(segs...)
+	for _, tc := range []struct {
+		name string
+		data []byte
+	}{
+		{"sequential", concat(id, []byte{1, 0, 0, 0, 1}, sequential)},
+		{"sequential, bytes after its end", concat(id, []byte{1, 0, 0, 0, 1}, sequential, []byte("\r\n"))},
+		{"sequential, unknown number of pages", concat(id, []byte{3}, sequential)},
+		{"random access", concat(id, []byte{0, 0, 0, 0, 1}, headers, parts)},
+	} {
+		bm, err := Decode(context.Background(), tc.data, nil, DefaultMaxBitmapBytes)
+		if err != nil {
+			t.Errorf("%s: %v", tc.name, err)
+			continue
+		}
+		if n := differingBytes(bm.Data, annexH1Golden(t)); n != 0 {
+			t.Errorf("%s: %d bytes differ from the page", tc.name, n)
+		}
+		if err := Check(context.Background(), tc.data, nil); err != nil {
+			t.Errorf("%s: Check: %v", tc.name, err)
+		}
+	}
+	for name, data := range map[string][]byte{
+		"cut in its header":                        concat(id, []byte{1, 0, 0}),
+		"random access without an end of file":     concat(id, []byte{0, 0, 0, 0, 1}, headers[:len(headers)-11]),
+		"random access, data past the end of file": concat(id, []byte{0, 0, 0, 0, 1}, headers, parts[:len(parts)-1]),
+	} {
+		if _, err := Decode(context.Background(), data, nil, DefaultMaxBitmapBytes); !errors.Is(err, ErrMalformed) {
+			t.Errorf("%s: %v, want ErrMalformed", name, err)
+		}
+	}
+}
