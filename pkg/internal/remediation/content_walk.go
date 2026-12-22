@@ -141,6 +141,10 @@ type contentStreamWalk struct {
 	// content that draws it (ISO 32000-1, 8.10.1), where a page, a pattern
 	// cell and an annotation appearance start in the initial one.
 	form bool
+	// knockout reports that the stream being repaired paints elements of a
+	// knockout group: a form that is one, or a form with no group of its own
+	// under one ([contentStreamWalk.knocksOut]).
+	knockout bool
 }
 
 // pageRepair is what the walk's repair made of one page content: the bytes
@@ -363,14 +367,19 @@ func (w *contentStreamWalk) resources(ctx context.Context, obj ast.PdfObject, de
 	if res == nil {
 		return
 	}
+	inKnockout := w.knockout
 	for _, entry := range w.entries(ctx, res["XObject"]) {
-		w.form = true
+		w.form, w.knockout = true, w.knocksOut(ctx, entry, inKnockout)
 		dict, ok := w.stream(ctx, entry, isFormXObject, resourceOwner{})
 		w.form = false
 		if ok {
 			w.resources(ctx, dict["Resources"], depth+1)
 		}
 	}
+	// A pattern cell and a glyph description start a group stack of their own
+	// (ISO 32000-1, 11.6.7).
+	w.knockout = false
+	defer func() { w.knockout = inKnockout }()
 	for _, entry := range w.entries(ctx, res["Pattern"]) {
 		if dict, ok := w.stream(ctx, entry, isTilingPattern, resourceOwner{}); ok {
 			w.resources(ctx, dict["Resources"], depth+1)
@@ -379,6 +388,27 @@ func (w *contentStreamWalk) resources(ctx context.Context, obj ast.PdfObject, de
 	for _, entry := range w.entries(ctx, res["Font"]) {
 		w.type3Font(ctx, entry, depth+1)
 	}
+}
+
+// knocksOut reports whether what form entry paints are elements of a knockout
+// group (ISO 32000-1, 11.4.6): its own transparency group says so with /K
+// (11.6.6, Table 147), and a form with none paints into the group of the
+// content that draws it, a knockout one when parent is set.
+func (w *contentStreamWalk) knocksOut(ctx context.Context, entry ast.PdfObject, parent bool) bool {
+	ref, ok := entry.(ast.PdfIndirectRef)
+	if !ok {
+		return parent
+	}
+	stream, ok := liveStream(ctx, w.alloc, w.doc, ref)
+	if !ok {
+		return parent
+	}
+	group := liveDictValue(ctx, w.alloc, w.doc, stream.Dict["Group"])
+	if group == nil {
+		return parent
+	}
+	k, err := document.ResolveBool(ctx, w.doc, group["K"])
+	return err == nil && bool(k)
 }
 
 // entries returns the values of one resource category dictionary in sorted
@@ -466,9 +496,11 @@ func (w *contentStreamWalk) annotations(ctx context.Context, pageDict ast.PdfDic
 // appearance repairs one appearance stream, a form XObject (ISO 32000-1,
 // 12.5.5), and walks its resources one level below the page.
 func (w *contentStreamWalk) appearance(ctx context.Context, entry ast.PdfObject) {
+	w.knockout = w.knocksOut(ctx, entry, false)
 	if dict, ok := w.stream(ctx, entry, nil, resourceOwner{}); ok {
 		w.resources(ctx, dict["Resources"], 1)
 	}
+	w.knockout = false
 }
 
 // stream repairs the content stream entry names, when it is one the walk has

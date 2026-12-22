@@ -2,6 +2,7 @@ package remediation
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -142,5 +143,41 @@ func TestInvisibleFilterLeavesOutHiddenOptionalContent(t *testing.T) {
 				t.Errorf("removed %d, left %d; want %d, %d", f.removed, f.left, tc.removed, tc.left)
 			}
 		})
+	}
+}
+
+// TestDropInvisiblePaintKeepsKnockoutElements pins that paint under a constant
+// alpha of 0 stays in a knockout group (ISO 32000-1, 11.4.6), and in a form
+// with no group that one draws, where it takes away what was painted before
+// it, and goes from a group that is not knockout.
+func TestDropInvisiblePaintKeepsKnockoutElements(t *testing.T) {
+	t.Parallel()
+	form := func(dict, data string) string {
+		return fmt.Sprintf("<< /Type /XObject /Subtype /Form /BBox [0 0 9 9] /Resources << /ExtGState << /Z << /ca 0 >> >> "+
+			"/XObject << /In %s >> >> %s /Length %d >>\nstream\n%s\nendstream", "7 0 R", dict, len(data), data)
+	}
+	const paint = "/Z gs 0 0 9 9 re f"
+	doc := userUnitDoc(t, []string{
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R /Resources << /XObject << /K 5 0 R /N 6 0 R >> >> >>",
+		"<< /Length 11 >>\nstream\n/K Do /N Do\nendstream",
+		form("/Group << /S /Transparency /K true >>", paint+" /In Do"),
+		form("/Group << /S /Transparency >>", paint),
+		form("", paint),
+	})
+	ctx := context.Background()
+	alloc := writer.NewDocumentAllocator(ctx, doc)
+	n, err := DropInvisiblePaint(ctx, alloc, doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Errorf("%d operations left out, want the one of the group that is not knockout", n)
+	}
+	for num, want := range map[int]bool{5: false, 6: true, 7: false} {
+		if _, rewritten := alloc.Pending()[num]; rewritten != want {
+			t.Errorf("form %d rewritten = %v, want %v", num, rewritten, want)
+		}
 	}
 }

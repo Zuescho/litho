@@ -47,6 +47,8 @@ import (
 //   - Every BDC tagged /OC, and its EMC, is removed, what it showed staying
 //     (see [invisibleFilter.hiddenOps]).
 //
+// The paint of a knockout group is left as it is ([invisibleFilter.knockout]).
+//
 // What is left as it is, and counted as left: a form XObject drawn under a
 // constant alpha of 0, whose content may set its own alpha, and, in a form
 // before it sets its rendering mode, which it inherits from what draws it,
@@ -60,6 +62,11 @@ type invisibleFilter struct {
 	doc   *document.Document
 	alpha bool
 	oc    bool
+	// knockout reports that the stream filtered paints elements of a
+	// knockout group. The filter leaves their alphas alone: an element under
+	// a constant alpha of 0 there takes away what the group painted before it
+	// (ISO 32000-1, 11.4.6), and dropping it would show that again.
+	knockout bool
 	// removed counts the operations left out or replaced, and left those
 	// that paint nothing and could not be.
 	removed, left int
@@ -171,7 +178,7 @@ func (f *invisibleFilter) filter(data []byte, res ast.PdfDict, form bool) ([]byt
 				}
 			}
 		}
-		if !f.alpha || (!st.fill0 && !st.stroke0) {
+		if !f.alpha || f.knockout || (!st.fill0 && !st.stroke0) {
 			continue
 		}
 		e, ok, left := f.alphaEdit(res, op, st)
@@ -515,6 +522,7 @@ func StripHiddenOptionalContent(ctx context.Context, alloc *writer.ObjAllocator,
 func filterInvisible(f *invisibleFilter, fixer string) (int, error) {
 	w := &contentStreamWalk{alloc: f.alloc, doc: f.doc, fixer: fixer, visited: make(map[int]bool)}
 	w.resRepair = func(_ context.Context, data []byte, res *resourceEdit) ([]byte, func()) {
+		f.knockout = w.knockout
 		out, changed := f.filter(data, res.resources(f.ctx), w.form)
 		if !changed {
 			return nil, nil
