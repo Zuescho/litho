@@ -99,8 +99,8 @@ const (
 //     half matches.
 //   - govdocs/pdf, all 1091 files (scope file): 34 flatten, all match, and
 //     1057 have no transparency.
-//   - pdfjs, all 1538 files: 332 of the 347 flattened match, 1175 have no
-//     transparency, 11 do not open without a password, and 4 do not read
+//   - pdfjs, all 1538 files: 332 of the 347 flattened match, 1176 have no
+//     transparency, 10 do not open without a password, and 4 do not read
 //     far enough (REDHAT-1531897-0.pdf, whose catalog does not resolve;
 //     bug1020226.pdf and issue15590.pdf, whose page tree does not;
 //     issue21436.pdf, whose page is no indirect object).
