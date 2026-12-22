@@ -97,7 +97,7 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, o Options) (
 	switch format := imagefile.Sniff(data); format {
 	case imagefile.Unknown:
 		if name := imagefile.Unsupported(data); name != "" {
-			return nil, fmt.Errorf("%w: the source is %s, which litho does not convert", office.ErrMalformed, name)
+			return nil, convertError(fmt.Errorf("%w: the source is %s, which litho does not convert", imagefile.ErrUnsupported, name))
 		}
 		return nil, fmt.Errorf("%w: the source is not an image of a format litho converts", office.ErrMalformed)
 	case imagefile.SVG:
