@@ -48,7 +48,7 @@ func (r *renderer) resolvePattern(id string) *patternSource {
 			if _, done := ps.attrs[k]; done {
 				continue
 			}
-			if v, ok := attrOK(cur, k); ok {
+			if v, ok := attrOK(cur, k); ok && (k != "patternTransform" || statesTransform(v)) {
 				ps.attrs[k] = v
 			}
 		}

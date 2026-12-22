@@ -152,6 +152,38 @@ func TestDraw_Painting(t *testing.T) {
 			[]probe{{10, 10, white}, {30, 10, black}},
 		},
 		{
+			"dash-path-length", `<svg width="100" height="100"><path d="M0 10h100" stroke="black" stroke-width="10" pathLength="10" stroke-dasharray="2" stroke-dashoffset="1"/></svg>`,
+			[]probe{{5, 10, black}, {20, 10, white}, {40, 10, black}, {60, 10, white}},
+		},
+		{
+			"dash-path-length-circle", `<svg width="100" height="100"><circle cx="50" cy="50" r="40" fill="none" stroke="red" stroke-width="10" pathLength="100" stroke-dasharray="25 75"/></svg>`,
+			[]probe{{78, 78, red}, {22, 78, white}, {22, 22, white}, {78, 22, white}},
+		},
+		{
+			"dash-path-length-subpaths", `<svg width="100" height="100"><path d="M0 10h50M0 40h50" stroke="black" stroke-width="10" pathLength="4" stroke-dasharray="1"/></svg>`,
+			[]probe{{12, 10, black}, {37, 10, white}, {12, 40, black}, {37, 40, white}},
+		},
+		{
+			"dash-path-length-zero", `<svg width="100" height="100"><path d="M0 10h100" stroke="black" stroke-width="10" pathLength="0" stroke-dasharray="20"/></svg>`,
+			[]probe{{10, 10, black}, {30, 10, black}},
+		},
+		{
+			"dash-path-length-negative", `<svg width="100" height="100"><path d="M0 10h100" stroke="black" stroke-width="10" pathLength="-1" stroke-dasharray="20"/></svg>`,
+			[]probe{{10, 10, black}, {30, 10, white}, {50, 10, black}},
+		},
+		{
+			"dash-path-length-group", `<svg width="100" height="100"><g pathLength="1"><path d="M0 10h100" stroke="black" stroke-width="10" stroke-dasharray="20"/></g></svg>`,
+			[]probe{{10, 10, black}, {30, 10, white}, {50, 10, black}},
+		},
+		{
+			"gradient-href-transform-in-error", `<svg width="100" height="100"><linearGradient id="a" gradientTransform="rotate(90 .5 .5)"><stop stop-color="red"/><stop offset="1" stop-color="blue"/></linearGradient><linearGradient id="b" href="#a" gradientTransform="invalid"/><rect width="100" height="100" fill="url(#b)"/></svg>`,
+			[]probe{{50, 2, red}, {50, 97, blue}},
+		},
+		{
+			"pattern-href-transform-empty", `<svg width="100" height="100"><pattern id="a" width="100" height="100" patternUnits="userSpaceOnUse" patternTransform="rotate(90 50 50)"><rect width="100" height="50" fill="red"/></pattern><pattern id="b" href="#a" patternTransform=""/><rect width="100" height="100" fill="url(#b)"/></svg>`,
+			[]probe{{75, 25, red}, {75, 75, red}, {25, 25, white}},
+		},
+		{
 			"use-symbol", `<svg width="100" height="100"><symbol id="s" viewBox="0 0 10 10"><rect width="10" height="10" fill="red"/></symbol><use href="#s" x="50" y="50" width="50" height="50"/></svg>`,
 			[]probe{{75, 75, red}, {25, 25, white}},
 		},

@@ -174,7 +174,7 @@ func (r *renderer) resolveGradient(id string) (*gradient, bool) {
 				if geom && (cur.Data == "radialGradient") != g.radial {
 					continue
 				}
-				if v, ok := attrOK(cur, k); ok {
+				if v, ok := attrOK(cur, k); ok && (k != "gradientTransform" || statesTransform(v)) {
 					g.attrs[k] = v
 				}
 			}

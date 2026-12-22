@@ -17,7 +17,8 @@
 //     to Bézier curves (F.6); image with a raster picture (5.7).
 //   - Painting: fill and stroke with colours, none, currentColor and
 //     url() references with a fallback (11.2), their opacities and fill
-//     rules, stroke width, caps, joins, miter limit and dashes (11.4),
+//     rules, stroke width, caps, joins, miter limit and dashes (11.4), the
+//     dashes scaled by pathLength (SVG 2, 9.6.1),
 //     the order of fill and stroke paint-order sets (SVG 2, 13.8), a
 //     shape's non-scaling stroke drawn in the CSS pixels of the drawing's
 //     viewport (SVG 2, 13.6; the other vector effects are invalid, as

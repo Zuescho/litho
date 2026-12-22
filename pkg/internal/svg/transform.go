@@ -2,6 +2,7 @@ package svg
 
 import (
 	"math"
+	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/detmath"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
@@ -103,4 +104,19 @@ func transformFunc(name string, a []float64) (typeset.Matrix, bool) {
 		}
 	}
 	return identity, false
+}
+
+// statesTransform reports whether v, the gradientTransform or
+// patternTransform of a paint server, states one. An empty list or one in
+// error states none, and the server its href names gives the transform.
+//
+// # Corpus evidence
+//
+//   - resvg paint-servers/linearGradient/invalid-gradientTransform-via-href:
+//     the gradient turns as its template does.
+//   - probe, html: Chromium 156 turns a pattern of patternTransform
+//     "invalid", and one of "", as its template does.
+func statesTransform(v string) bool {
+	_, ok := parseTransform(v)
+	return ok && strings.TrimSpace(v) != ""
 }

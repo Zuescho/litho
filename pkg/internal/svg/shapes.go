@@ -200,6 +200,7 @@ func (r *renderer) shape(n *html.Node, st *style, s sink, depth int) {
 		fill = r.fillOf(st, box)
 	}
 	stroke, strokeSh := r.strokeOf(st, box)
+	scaleDashes(n, stroke, ops)
 	marked := n.Data != "rect" && n.Data != "circle" && n.Data != "ellipse" &&
 		(st.markerStart != "" || st.markerMid != "" || st.markerEnd != "")
 	if fill == nil && stroke == nil && !marked && st.filter == "" {
@@ -399,6 +400,47 @@ func withAlpha(f *typeset.Fill, a float64) *typeset.Fill {
 	}
 	c.Shading = &sh
 	return &c
+}
+
+// scaleDashes scales the dashes of s, the stroke of the shape n whose path
+// is ops, by the path's length over the one pathLength states (SVG 2,
+// 9.6.1): the author's length for the whole path, every subpath counted. A
+// zero or unreadable pathLength leaves the line solid, and a negative one
+// changes nothing. The length is the path's in user space, which a
+// non-scaling stroke measures its dashes by too.
+//
+// # Corpus evidence
+//
+//   - resvg painting/stroke-dasharray/path-length-on-rect.
+//   - probe, html: Chromium 156 scales a dash array, percentages included,
+//     and its offset; draws a line of pathLength "0" or "6px" solid; reads
+//     "-3", and a pathLength on a group, as none; and dashes a non-scaling
+//     stroke 30 user units long, doubled by a viewBox, at pathLength 3 and
+//     dash 1, every 10 CSS pixels.
+func scaleDashes(n *html.Node, s *typeset.Stroke, ops []typeset.PathOp) {
+	if s == nil || len(s.Dash) == 0 {
+		return
+	}
+	v, ok := attrOK(n, "pathLength")
+	if !ok {
+		return
+	}
+	k := 0.0
+	if l, good := parseNumberList(v, 1); good && len(l) == 1 {
+		if l[0] < 0 {
+			return
+		}
+		k = pathLength(ops) / l[0]
+	}
+	sum := 0.0
+	for i := range s.Dash {
+		s.Dash[i] *= k
+		sum += s.Dash[i]
+	}
+	s.DashPhase *= k
+	if !numeric.PositiveFinite(sum) || !numeric.Finite(s.DashPhase) {
+		s.Dash, s.DashPhase = nil, 0
+	}
 }
 
 // strokeAlpha returns s with its colour's alpha multiplied by a, nil when

@@ -86,18 +86,31 @@ func (r *renderer) resolveTextPath(n *html.Node, st *style) *textPath {
 	return tp
 }
 
-// flatten turns ops into straight segments, a cubic into at most 32 by
-// its control polygon's length, until [maxTextPathPoints].
+// flatten turns ops into straight segments, until [maxTextPathPoints].
 func (tp *textPath) flatten(ops []typeset.PathOp) {
-	var cur, start typeset.Point
-	add := func(b typeset.Point) {
-		if len(tp.segs) >= maxTextPathPoints {
-			return
-		}
-		l := detmath.Hypot(b.X-cur.X, b.Y-cur.Y)
-		if l > 0 {
-			tp.segs = append(tp.segs, pathSegment{a: cur, b: b, at: tp.length, len: l})
+	straighten(ops, func(a, b typeset.Point, l float64) {
+		if len(tp.segs) < maxTextPathPoints {
+			tp.segs = append(tp.segs, pathSegment{a: a, b: b, at: tp.length, len: l})
 			tp.length += l
+		}
+	})
+}
+
+// pathLength returns the length of ops, its subpaths' together.
+func pathLength(ops []typeset.PathOp) float64 {
+	sum := 0.0
+	straighten(ops, func(_, _ typeset.Point, l float64) { sum += l })
+	return sum
+}
+
+// straighten calls add with each straight segment of ops and its length,
+// zero ones left out: a cubic makes at most 32, by its control polygon's
+// length.
+func straighten(ops []typeset.PathOp, add func(a, b typeset.Point, l float64)) {
+	var cur, start typeset.Point
+	to := func(b typeset.Point) {
+		if l := detmath.Hypot(b.X-cur.X, b.Y-cur.Y); l > 0 {
+			add(cur, b, l)
 		}
 		cur = b
 	}
@@ -106,7 +119,7 @@ func (tp *textPath) flatten(ops []typeset.PathOp) {
 		case typeset.MoveTo:
 			cur, start = op.P[0], op.P[0]
 		case typeset.LineTo:
-			add(op.P[0])
+			to(op.P[0])
 		case typeset.CurveTo:
 			p0 := cur
 			poly := detmath.Hypot(op.P[0].X-p0.X, op.P[0].Y-p0.Y) + detmath.Hypot(op.P[1].X-op.P[0].X, op.P[1].Y-op.P[0].Y) + detmath.Hypot(op.P[2].X-op.P[1].X, op.P[2].Y-op.P[1].Y)
@@ -115,13 +128,13 @@ func (tp *textPath) flatten(ops []typeset.PathOp) {
 				t := float64(i) / float64(n)
 				u := 1 - t
 				b0, b1, b2, b3 := float64(u*u)*u, 3*float64(u*u)*t, 3*float64(u*t)*t, float64(t*t)*t
-				add(typeset.Point{
+				to(typeset.Point{
 					X: float64(b0*p0.X) + float64(b1*op.P[0].X) + float64(b2*op.P[1].X) + float64(b3*op.P[2].X),
 					Y: float64(b0*p0.Y) + float64(b1*op.P[0].Y) + float64(b2*op.P[1].Y) + float64(b3*op.P[2].Y),
 				})
 			}
 		case typeset.ClosePath:
-			add(start)
+			to(start)
 		}
 	}
 }
