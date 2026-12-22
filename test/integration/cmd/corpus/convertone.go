@@ -163,12 +163,13 @@ func convertOne(ctx context.Context, src string, fonts []string, checks textChec
 	return res
 }
 
-// maxTextPages caps the pages whose text is checked.
+// maxTextPages caps the pages whose text is checked from the first on. The
+// last page is checked too: it tells a whole document from one cut short.
 const maxTextPages = 50
 
 // checkText returns the page count of the PDF in f, the forbidden strings
-// the text of its first [maxTextPages] pages holds and the required ones
-// it lacks.
+// the text of its first [maxTextPages] pages and of its last holds and the
+// required ones it lacks.
 func checkText(ctx context.Context, f *os.File, checks textChecks) (int, []string, []string, error) {
 	info, err := f.Stat()
 	if err != nil {
@@ -184,7 +185,10 @@ func checkText(ctx context.Context, f *os.File, checks textChecks) (int, []strin
 		return n, nil, nil, err
 	}
 	var text strings.Builder
-	for p := 1; p <= min(n, maxTextPages); p++ {
+	for p := 1; p <= n; p++ {
+		if p > maxTextPages {
+			p = n
+		}
 		t, err := r.ExtractText(ctx, p, pdf.WithArtifacts())
 		if err != nil && !errors.Is(err, pdf.ErrRequiresOCR) {
 			return n, nil, nil, err
