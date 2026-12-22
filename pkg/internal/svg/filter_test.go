@@ -61,14 +61,16 @@ func TestFilter_NamingNothingHidesTheElement(t *testing.T) {
 	}
 }
 
-func TestFilter_FloodsTheRegionOfAnEmptyGroup(t *testing.T) {
-	img := draw(t, `<svg width="20" height="20"><filter id="f" filterUnits="userSpaceOnUse" x="5" y="5" width="10" height="10">
-		<feFlood flood-color="lime"/></filter><g filter="url(#f)"/></svg>`, 20, 20)
-	if c := at(img, 10, 10); c != [3]uint8{0, 255, 0} {
-		t.Errorf("inside the region %v, want lime", c)
-	}
-	if c := at(img, 2, 2); c != [3]uint8{255, 255, 255} {
-		t.Errorf("outside the region %v, want white", c)
+func TestFilter_FloodsTheRegionOfAnElementThatPaintsNothing(t *testing.T) {
+	for _, element := range []string{`<g filter="url(#f)"/>`, `<rect width="9" height="9" fill="none" filter="url(#f)"/>`} {
+		img := draw(t, `<svg width="20" height="20"><filter id="f" filterUnits="userSpaceOnUse" x="5" y="5" width="10" height="10">
+		<feFlood flood-color="lime"/></filter>`+element+`</svg>`, 20, 20)
+		if c := at(img, 10, 10); c != [3]uint8{0, 255, 0} {
+			t.Errorf("%s: inside the region %v, want lime", element, c)
+		}
+		if c := at(img, 2, 2); c != [3]uint8{255, 255, 255} {
+			t.Errorf("%s: outside the region %v, want white", element, c)
+		}
 	}
 }
 

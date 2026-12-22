@@ -177,7 +177,14 @@ func roundRect(x, y, w, h, rx, ry float64) []typeset.PathOp {
 // only one of the two and no marker folds into its colour, which is
 // exact; otherwise it opens a group, which the markers are drawn in too.
 // A gradient stroke fills the stroke's outline with the gradient, as the
-// typeset model strokes in one colour.
+// typeset model strokes in one colour. A shape that paints nothing itself
+// still shows what its filter generates, a flood or a tile (Filter Effects
+// 1, 6), as resvg and Chromium draw it.
+//
+// # Corpus evidence
+//
+//   - resvg filters/filter/with-region-and-skew-on-intermediate-result: a
+//     rectangle of fill none whose filter floods green.
 func (r *renderer) shape(n *html.Node, st *style, s sink, depth int) {
 	if !st.visible {
 		return
@@ -195,7 +202,7 @@ func (r *renderer) shape(n *html.Node, st *style, s sink, depth int) {
 	stroke, strokeSh := r.strokeOf(st, box)
 	marked := n.Data != "rect" && n.Data != "circle" && n.Data != "ellipse" &&
 		(st.markerStart != "" || st.markerMid != "" || st.markerEnd != "")
-	if fill == nil && stroke == nil && !marked {
+	if fill == nil && stroke == nil && !marked && st.filter == "" {
 		return
 	}
 	if fill != nil && stroke != nil || marked || st.clipPath != "" || st.grouped() {
