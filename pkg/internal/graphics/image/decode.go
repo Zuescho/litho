@@ -394,6 +394,19 @@ func imageComponents(colorSpace string) int {
 	return 0
 }
 
+// sampleComponents returns the samples a pixel of a direct image holds in the
+// colour space of its dictionary, which [resolveColorSpace] names space, or 0
+// when the decoder does not read that space.
+func sampleComponents(ctx context.Context, doc *document.Document, dict ast.PdfDict, space string) int {
+	if _, _, colorants, ok := tintedColorSpace(ctx, doc, dict); ok {
+		return colorants
+	}
+	if space == "Lab" {
+		return 3
+	}
+	return imageComponents(space)
+}
+
 // resolveDecodeArray reads the image /Decode array as 2*components
 // numbers, or returns nil when it is absent or too short. Per ISO
 // 32000-1, 8.9.5.2 the /Decode array remaps each sample from the raw
@@ -1805,6 +1818,18 @@ func decodeImageInto(ctx context.Context, doc *document.Document, name ast.PdfNa
 			}
 		}
 		bitsPerComp = 8
+	}
+
+	if filterName == "JPXDecode" && !bool(isMask) {
+		comps := 1
+		if !isIndexed {
+			comps = sampleComponents(ctx, doc, stream.Dict, colorSpace)
+		}
+		// The components a DeviceN space may name are held to the cap on the
+		// decoded samples of every other image before room is made for them.
+		if int64(width)*int64(height)*int64(comps) <= maxImageBytes {
+			decodedData = FitJPXSamples(decodedData, width*height, comps) // fits int: w*h <= MaxImagePixels
+		}
 	}
 
 	// A Separation or DeviceN image holds ink tints per pixel, not colours, so

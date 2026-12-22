@@ -1,7 +1,6 @@
 package image
 
 import (
-	"errors"
 	"fmt"
 	stdimage "image"
 	"os"
@@ -158,7 +157,7 @@ func palettedJ10Bytes(t *testing.T) []byte {
 // /ColorSpace whose data names no colour space litho supports in the device
 // space of its colour channel count, as ISO 32000-1, 7.4.9 says to: CIEJab
 // over three channels as DeviceRGB, and sRGB over one as DeviceGray. Two
-// channels have no device space and are refused.
+// channels have no device space, and the first reads as DeviceGray.
 func TestDecodeImage_JPXUnsupportedColour(t *testing.T) {
 	t.Parallel()
 
@@ -189,8 +188,52 @@ func TestDecodeImage_JPXUnsupportedColour(t *testing.T) {
 
 	data := j10JP2(t, enumeratedColr(jpx.ColourSRGB, 0, 0), jp2Box("pclr", two), jp2Box("cmap", []byte{0, 0, 1, 0, 0, 0, 1, 1}))
 	ctx, doc, page := imagePDF(t, jpxPDF(1, 9, "", data))
-	if _, err := DecodeImage(ctx, doc, page, ast.PdfName("Im0")); !errors.Is(err, jpx.ErrUnsupported) {
-		t.Errorf("two channels: DecodeImage = %v, want %v", err, jpx.ErrUnsupported)
+	img, err := DecodeImage(ctx, doc, page, ast.PdfName("Im0"))
+	if err != nil {
+		t.Fatalf("two channels: DecodeImage: %v", err)
+	}
+	for y, v := range []uint32{101, 103, 104, 105, 96, 97, 96, 102, 109} {
+		if got := greyAt(img, 0, y); got != v {
+			t.Errorf("two channels: row %d grey %d, want %d", y, got, v)
+		}
+	}
+}
+
+// TestDecodeImage_JPXChannelsPerPixel reads JPXDecode images whose data
+// holds another number of colour channels than their colour space has
+// components (ISO 32000-1, 7.4.9): each pixel keeps its own, a channel past
+// the space's is dropped and a component the data lacks is zero.
+func TestDecodeImage_JPXChannelsPerPixel(t *testing.T) {
+	t.Parallel()
+
+	// tint maps four colorants to (first, second, 1 - third).
+	const tint = "<< /FunctionType 4 /Domain [0 1 0 1 0 1 0 1] /Range [0 1 0 1 0 1] /Length 18 >>\nstream\n{ pop 1 exch sub }\nendstream"
+	rgb, grey := readTestJPX(t, "testdata/rgba.jp2"), readTestJPX(t, "testdata/annex_j10.j2k")
+	for _, tc := range []struct {
+		scenario      string
+		width, height int
+		entries       string
+		data          []byte
+		x, y          int
+		want          [3]uint32
+	}{
+		{"three channels in DeviceGray", 9, 7, "/ColorSpace /DeviceGray", rgb, 5, 3, [3]uint32{140, 140, 140}},
+		{"one channel in DeviceRGB", 1, 9, "/ColorSpace /DeviceRGB", grey, 0, 4, [3]uint32{96, 0, 0}},
+		{"one channel over four colorants", 1, 9, "/ColorSpace [/DeviceN [/A /B /C /D] /DeviceRGB 5 0 R]", grey, 0, 4, [3]uint32{96, 0, 255}},
+	} {
+		t.Run(tc.scenario, func(t *testing.T) {
+			t.Parallel()
+
+			ctx, doc, page := imagePDF(t, jpxPDF(tc.width, tc.height, tc.entries, tc.data, tint))
+			img, err := DecodeImage(ctx, doc, page, ast.PdfName("Im0"))
+			if err != nil {
+				t.Fatalf("DecodeImage: %v", err)
+			}
+			r, g, b, _ := img.At(tc.x, tc.y).RGBA()
+			if got := [3]uint32{r >> 8, g >> 8, b >> 8}; got != tc.want {
+				t.Errorf("pixel (%d,%d) = %v, want %v", tc.x, tc.y, got, tc.want)
+			}
+		})
 	}
 }
 

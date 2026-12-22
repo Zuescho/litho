@@ -11,6 +11,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/detmath"
 	"github.com/gotenberg/litho/pkg/internal/filter/jpx"
 	"github.com/gotenberg/litho/pkg/internal/graphics/icc"
+	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/limits"
 )
 
@@ -57,6 +58,16 @@ type jpxColour struct {
 // JPEG 2000 text does not restate, so litho has no grounded reading of their
 // codes. Each falls to the next specification, as any other space litho
 // lacks, and to the device space of its channel count when none is left.
+//
+// Deliberate leniency: no device space has two components. A codestream of
+// two channels it does not label is grey with a second channel nothing
+// describes, read as DeviceGray from the first, as PDF.js and poppler 26.09.0
+// read it; refusing it lost the picture. [FitJPXSamples] drops the second.
+//
+// # Corpus evidence
+//
+//   - pdfjs jpx_numcomps.pdf: image B is a bare codestream of two components
+//     with no /ColorSpace.
 func jpxColorSpace(ctx context.Context, doc *document.Document, stream ast.PdfStream, intent icc.Intent) (jpxColour, error) {
 	data, _, err := doc.DecodeStreamUpTo(ctx, stream, "JPXDecode")
 	if err != nil {
@@ -77,6 +88,9 @@ func jpxColorSpace(ctx context.Context, doc *document.Document, stream ast.PdfSt
 		}
 	}
 	n := len(colour)
+	if n == 2 {
+		n, colour = 1, colour[:1]
+	}
 	space := map[int]string{1: "DeviceGray", 3: "DeviceRGB", 4: "DeviceCMYK"}[n]
 	if space == "" {
 		return jpxColour{}, fmt.Errorf("%w: %d colour channels, which no device colour space has", jpx.ErrUnsupported, n)
@@ -109,6 +123,45 @@ func jpxColorSpace(ctx context.Context, doc *document.Document, stream ast.PdfSt
 		}
 	}
 	return jpxColour{space: space}, nil
+}
+
+// FitJPXSamples returns the samples the JPXDecode filter handed on for an
+// image of pixels pixels, one byte per colour channel, with comps bytes a
+// pixel, the components of the colour space they are read in. It may reuse
+// the memory of samples.
+//
+// ISO 32000-1, 7.4.9 wants the JPEG 2000 data to hold one colour channel per
+// component. Where it does not, reading the channels end to end takes one
+// pixel's for the next one's, so each pixel keeps its own: a channel past the
+// space's components is dropped, as an opacity the data does not label is,
+// and a component the data lacks is zero, as [padShortSamples] reads any
+// sample. PDF.js reads both so. Data that is no whole number of channels a
+// pixel is returned as it is.
+//
+// # Corpus evidence
+//
+//   - pdfjs jpx_numcomps.pdf: bare codestreams of two components read in
+//     DeviceGray (F) and in a DeviceN space of four colorants (C).
+func FitJPXSamples(samples []byte, pixels, comps int) []byte {
+	if pixels < 1 || comps < 1 || len(samples)%pixels != 0 {
+		return samples
+	}
+	have := len(samples) / pixels
+	size, ok := intconv.Mul(pixels, comps)
+	if have == 0 || have == comps || !ok {
+		return samples
+	}
+	if have > comps {
+		for i := range pixels {
+			copy(samples[i*comps:(i+1)*comps], samples[i*have:])
+		}
+		return samples[:size]
+	}
+	out := make([]byte, size)
+	for i := range pixels {
+		copy(out[i*comps:(i+1)*comps], samples[i*have:(i+1)*have])
+	}
+	return out
 }
 
 // chromaNeutral returns the byte the JPXDecode filter gives a zero Cb and Cr

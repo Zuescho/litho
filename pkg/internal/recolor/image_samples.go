@@ -9,6 +9,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/filter"
+	pdfimage "github.com/gotenberg/litho/pkg/internal/graphics/image"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
 )
 
@@ -76,12 +77,22 @@ func readRawSamples(ctx context.Context, doc *document.Document, stream ast.PdfS
 	// A JPEG's component count comes from its codestream (see
 	// [measureDCT]), so up to four components a pixel are read for it.
 	limit := max(want, int64(width)*int64(height)*4)
+	// So does a JPEG 2000 image's, of which each pixel keeps the components
+	// of its space ([pdfimage.FitJPXSamples]). The filter holds all of them
+	// already, within the image budget.
+	isJPX := lastFilter(ctx, doc, stream.Dict) == "JPXDecode"
+	if isJPX {
+		limit = max(limit, doc.Limits().MaxStreamBytes)
+	}
 	data, err := io.ReadAll(io.LimitReader(rc, limit))
 	if closeErr := rc.Close(); closeErr != nil {
 		doc.Logger.Debug("recolor: closing image samples", slog.Any("err", closeErr))
 	}
 	if err != nil {
 		return rawSamples{}, fmt.Errorf("reading the samples: %w", err)
+	}
+	if isJPX {
+		data = pdfimage.FitJPXSamples(data, width*height, comps) // fits int: checked with four components above
 	}
 	r.data = data
 	r.rows = min(height, len(data)/max(r.rowBytes(), 1))
