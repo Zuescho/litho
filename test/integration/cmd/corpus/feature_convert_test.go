@@ -174,6 +174,10 @@ func TestComparePageSets_CountsAndPages(t *testing.T) {
 	}
 }
 
+// ahemDir holds a font of the repository, for a test that converts with litho
+// on a machine that may have none installed.
+const ahemDir = "../../../../pkg/internal/layout/testdata"
+
 // newTestReftest returns a reftest feature over a temporary WPT tree holding
 // files, with tests as reftests.json would list them.
 func newTestReftest(t *testing.T, conv htmlConverter, files map[string]string, tests ...*reftestEntry) (*reftestFeature, string) {
@@ -255,7 +259,7 @@ func TestReftestFeature_ScreenPagesAreNotShrunk(t *testing.T) {
 	var mu sync.Mutex
 	shrunk := map[bool]bool{}
 	record := func(ctx context.Context, src []byte, s htmlSettings) ([]byte, error) {
-		opts := append([]pdf.HTMLOption{pdf.WithPaper(models.Paper{Width: 600, Height: 450}), pdf.WithMargins(0, 0, 0, 0)}, s.Print...)
+		opts := append([]pdf.HTMLOption{pdf.WithConvertFontDirs(ahemDir), pdf.WithPaper(models.Paper{Width: 600, Height: 450}), pdf.WithMargins(0, 0, 0, 0)}, s.Print...)
 		var out bytes.Buffer
 		if _, err := pdf.FromHTML(bytes.NewReader(src), opts...).WriteTo(ctx, &out); err != nil {
 			return nil, err
@@ -314,7 +318,11 @@ func TestReftestFeature_ScreenDrawsTheViewport(t *testing.T) {
 		return &reftestEntry{ID: id, Refs: []reftestRef{{Rel: "match", Path: ref}}}
 	}
 	entries := []*reftestEntry{match("a/avoid.html", "a/avoid-ref.html"), match("a/page.html", "a/page-ref.html"), match("a/vh.html", "a/vh-ref.html")}
-	f, root := newTestReftest(t, convertHTML, files, entries...)
+	convert := func(ctx context.Context, src []byte, s htmlSettings) ([]byte, error) {
+		s.FontDirs = []string{ahemDir}
+		return convertHTML(ctx, src, s)
+	}
+	f, root := newTestReftest(t, convert, files, entries...)
 	for _, e := range entries {
 		t.Run(e.ID, func(t *testing.T) {
 			t.Parallel()
