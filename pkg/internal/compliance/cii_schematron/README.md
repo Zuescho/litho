@@ -60,7 +60,7 @@ curl -fsSL "https://raw.githubusercontent.com/ZUGFeRD/mustangproject/master/vali
 When OpenPEPPOL publishes a newer BIS 3.0 release:
 
 ```sh
-TAG=v3.0.20
+TAG=3.1.0
 curl -fsSL "https://raw.githubusercontent.com/OpenPEPPOL/peppol-bis-invoice-3/${TAG}/rules/sch/PEPPOL-EN16931-CII.sch" \
   -o pkg/internal/compliance/cii_schematron/peppol/PEPPOL-EN16931-CII.sch
 ```
