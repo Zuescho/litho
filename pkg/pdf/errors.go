@@ -461,11 +461,11 @@ var (
 	ErrSignerPKCS12Password = errors.New("incorrect PKCS #12 password")
 
 	// ErrEncryptedNotAuthenticated is returned by [Writer.WriteTo], the
-	// remediations, [Split], [Merge] and [Compose] when a source document opened without the password
-	// its embedded files are encrypted under (see [WithPassword]): they can
-	// neither be decrypted nor encrypted again, and litho does not leave them
-	// out. A write with nothing to change copies the file as it is. Reopen the
-	// document with [WithPassword] before writing.
+	// remediations, [Split], [Merge] and [Compose] when a source document was
+	// opened without the password its embedded files are encrypted under (see
+	// [WithPassword]): they can neither be decrypted nor encrypted again, and
+	// litho does not leave them out. A write with nothing to change copies the
+	// file as it is. Reopen the document with [WithPassword] before writing.
 	ErrEncryptedNotAuthenticated = errors.New("source document is encrypted and not authenticated; reopen with WithPassword before writing")
 
 	// ErrPasswordRejected is returned by [Writer.WriteTo] when an
