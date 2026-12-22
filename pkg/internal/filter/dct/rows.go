@@ -38,8 +38,10 @@ func NewRowDecoder(ctx context.Context, data []byte, colorTransform, statedHeigh
 	if !d.sawScan {
 		return nil, fmt.Errorf("%w: no scan", ErrMalformed)
 	}
-	return &RowDecoder{Components: len(d.comps), Width: d.width, Height: d.height, colorTransform: colorTransform,
-		d: &decoder{data: data, statedHeight: statedHeight}}, nil
+	return &RowDecoder{
+		Components: len(d.comps), Width: d.width, Height: d.height, colorTransform: colorTransform,
+		d: &decoder{data: data, statedHeight: statedHeight},
+	}, nil
 }
 
 // Decode calls emit for each row of the image from the top, y its index and

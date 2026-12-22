@@ -108,7 +108,7 @@ func decode(mem *limits.Budget, data []byte, w, h int) (image.Image, error) {
 		return bmpImage(data)
 	case WebP:
 		return webpImage(data)
-	default:
+	case Unknown, PNG, JPEG, SVG, JPEG2000, ICO:
 		img, _, err := image.Decode(bytes.NewReader(data))
 		return img, err
 	}
