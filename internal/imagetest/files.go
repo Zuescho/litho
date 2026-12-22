@@ -193,6 +193,14 @@ func BMP(img image.Image, bits, dpi int) []byte {
 	binary.LittleEndian.PutUint32(hdr[24:], uint32((dpi*10000+127)/254)) //nolint:gosec // G115: a test resolution
 	binary.LittleEndian.PutUint32(hdr[28:], uint32((dpi*10000+127)/254)) //nolint:gosec // G115: as above
 	binary.LittleEndian.PutUint32(hdr[32:], uint32(len(palette)/4))      //nolint:gosec // G115: at most 256
+	if bits == 32 {
+		// BI_BITFIELDS, with the masks of blue, green, red and alpha bytes: a
+		// reader takes the fourth byte as the alpha where its mask says so.
+		binary.LittleEndian.PutUint32(hdr[16:], 3)
+		for i, mask := range []uint32{0xFF0000, 0xFF00, 0xFF, 0xFF000000} {
+			binary.LittleEndian.PutUint32(hdr[40+4*i:], mask)
+		}
+	}
 	out = append(append(out, hdr...), palette...)
 	line := make([]byte, row)
 	for y := h - 1; y >= 0; y-- {

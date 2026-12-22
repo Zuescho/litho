@@ -18,8 +18,9 @@ type ForeignFile struct {
 // ForeignFiles returns files libwebp and libtiff wrote, which hold what
 // this package's own encoders do not write: the planes of a lossy WebP file
 // in the studio range of ITU-R BT.601 (RFC 9649, 2.5), a CCITT T.6 page of
-// either photometric interpretation (TIFF 6.0, section 10), and a
-// bilevel page of FillOrder 2 (section 8).
+// either photometric interpretation (TIFF 6.0, section 10), a bilevel page
+// of FillOrder 2 (section 8), and a 32-bit BMP whose header has no alpha
+// mask and whose pixels leave the fourth byte 0.
 func ForeignFiles() []ForeignFile {
 	black, white := color.NRGBA{A: 255}, color.NRGBA{R: 255, G: 255, B: 255, A: 255}
 	thirds := image.NewNRGBA(image.Rect(0, 0, 64, 64))
@@ -45,6 +46,20 @@ func ForeignFiles() []ForeignFile {
 			bilevel.SetNRGBA(x, y, c)
 		}
 	}
+	shades := image.NewNRGBA(image.Rect(0, 0, 9, 7))
+	clear := image.NewNRGBA(shades.Rect)
+	for y := range 7 {
+		for x := range 9 {
+			c := color.NRGBA{R: uint8(x * 28), G: uint8(y * 36), B: 90, A: 255} //nolint:gosec // G115: below 256
+			shades.SetNRGBA(x, y, c)
+			c.A = 0
+			clear.SetNRGBA(x, y, c)
+		}
+	}
+	unmasked := BMP(clear, 32, 96)
+	// BI_RGB, whose header gives no mask.
+	copy(unmasked[14+16:], make([]byte, 4))
+	copy(unmasked[14+40:], make([]byte, 16))
 	file := func(s string) []byte {
 		b, err := base64.StdEncoding.DecodeString(s)
 		if err != nil {
@@ -64,5 +79,6 @@ func ForeignFiles() []ForeignFile {
 		{"FillOrder 2", file("SUkqABAAAAAA/wD/AP8A8AsAAAEEAAEAAAAQAAAAAQEEAAEAAAAEAAAAAgEDAAEAAAABAAAAAwEDAAEAAAABAAAABgEDAAEAAAAB" +
 			"AAAACgEDAAEAAAACAAAAEQEEAAEAAAAIAAAAFQEDAAEAAAABAAAAFgEEAAEAAAAEAAAAFwEEAAEAAAAIAAAAHAEDAAEAAAABAAAA" +
 			"AAAAAA=="), bilevel, 0},
+		{"32-bit BMP without an alpha mask", unmasked, shades, 0},
 	}
 }

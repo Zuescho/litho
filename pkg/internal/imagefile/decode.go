@@ -96,6 +96,8 @@ func Decode(ctx context.Context, data []byte) (image.Image, error) {
 func decode(mem *limits.Budget, data []byte) (image.Image, error) {
 	switch Sniff(data) {
 	case TIFF:
+	case BMP:
+		return bmpImage(data)
 	case WebP:
 		return webpImage(data)
 	default:
