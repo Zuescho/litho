@@ -503,8 +503,8 @@ func (g *filterGraph) primitive(
 		switch op := attrOf(p, "operator"); op {
 		case "arithmetic":
 			return dst, union, effect.Arithmetic(ctx, dst, s, num("k1"), num("k2"), num("k3"), num("k4"))
-		case "in", "out", "atop", "xor":
-			ops := map[string]effect.Operator{"in": effect.In, "out": effect.Out, "atop": effect.Atop, "xor": effect.Xor}
+		case "in", "out", "atop", "xor", "lighter":
+			ops := map[string]effect.Operator{"in": effect.In, "out": effect.Out, "atop": effect.Atop, "xor": effect.Xor, "lighter": effect.Lighter}
 			return dst, union, effect.Composite(ctx, dst, s, ops[op])
 		}
 		return dst, union, effect.Composite(ctx, dst, s, effect.Over)

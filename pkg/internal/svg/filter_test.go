@@ -89,6 +89,17 @@ func TestFilter_ColorInterpolation(t *testing.T) {
 	}
 }
 
+// TestFilter_CompositeLighterAdds adds a half-transparent green to a
+// half-transparent red (Filter Effects 1, 9.8): opaque, half of each.
+func TestFilter_CompositeLighterAdds(t *testing.T) {
+	img := draw(t, `<svg width="20" height="20"><filter id="f" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB">
+		<feFlood flood-color="#f00" flood-opacity="0.5" result="r"/><feFlood flood-color="#0f0" flood-opacity="0.5"/>
+		<feComposite in2="r" operator="lighter"/></filter><rect width="20" height="20" filter="url(#f)"/></svg>`, 20, 20)
+	if c := at(img, 10, 10); !near(c, [3]uint8{128, 128, 0}, 1) {
+		t.Errorf("the sum is %v, want half red and half green", c)
+	}
+}
+
 func TestFilter_DropShadowOfAnyNameCase(t *testing.T) {
 	// The HTML parser lowercases feDropShadow, an SVG 2 element its table
 	// does not list.

@@ -24,11 +24,14 @@ const (
 	Atop
 	// Xor is A where B is not, and B where A is not.
 	Xor
+	// Lighter is the sum of A and B.
+	Lighter
 )
 
 // Composite puts src on dst by op, pixel by pixel, in place into dst,
 // both premultiplied: each channel A times Fa plus B times Fb, Fa and Fb
-// the operator's fractions of the two alphas (Compositing 1, 9.1). The
+// the operator's fractions of the two alphas (Compositing 1, 9.1), the sum
+// clamped to 1. The
 // surfaces share format and size; on coverage surfaces the one channel
 // is the alpha.
 func Composite(ctx context.Context, dst, src *Surface, op Operator) error {
@@ -56,6 +59,8 @@ func Composite(ctx context.Context, dst, src *Surface, op Operator) error {
 			fa, fb = ab, 255-aa
 		case Xor:
 			fa, fb = 255-ab, 255-aa
+		case Lighter:
+			fa, fb = 255, 255
 		}
 		for c := range ch {
 			b[c] = uint8(min(div255(uint32(a[c])*fa+uint32(b[c])*fb), 255)) //nolint:gosec // clamped to a byte

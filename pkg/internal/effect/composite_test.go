@@ -40,7 +40,7 @@ func surfaceOf(t *testing.T, f Format, pix []uint8) *Surface {
 func TestComposite_Formula(t *testing.T) {
 	const n = 2000
 	a, b := pixels(n), pixels(2 * n)[4*n:]
-	for _, op := range []Operator{Over, In, Out, Atop, Xor} {
+	for _, op := range []Operator{Over, In, Out, Atop, Xor, Lighter} {
 		dst := surfaceOf(t, RGBA, b)
 		if err := Composite(context.Background(), dst, surfaceOf(t, RGBA, a), op); err != nil {
 			t.Fatal(err)
@@ -48,12 +48,12 @@ func TestComposite_Formula(t *testing.T) {
 		for i := 0; i < len(a); i += 4 {
 			aa, ab := float64(a[i+3])/255, float64(b[i+3])/255
 			fa, fb := map[Operator][2]float64{
-				Over: {1, 1 - aa}, In: {ab, 0}, Out: {1 - ab, 0}, Atop: {ab, 1 - aa}, Xor: {1 - ab, 1 - aa},
+				Over: {1, 1 - aa}, In: {ab, 0}, Out: {1 - ab, 0}, Atop: {ab, 1 - aa}, Xor: {1 - ab, 1 - aa}, Lighter: {1, 1},
 			}[op][0], map[Operator][2]float64{
-				Over: {1, 1 - aa}, In: {ab, 0}, Out: {1 - ab, 0}, Atop: {ab, 1 - aa}, Xor: {1 - ab, 1 - aa},
+				Over: {1, 1 - aa}, In: {ab, 0}, Out: {1 - ab, 0}, Atop: {ab, 1 - aa}, Xor: {1 - ab, 1 - aa}, Lighter: {1, 1},
 			}[op][1]
 			for c := range 4 {
-				want := float64(a[i+c])*fa + float64(b[i+c])*fb
+				want := min(float64(a[i+c])*fa+float64(b[i+c])*fb, 255)
 				if d := math.Abs(float64(dst.Pix[i+c]) - want); d > 0.5 {
 					t.Fatalf("op %d pixel %d channel %d = %d, want %.2f", op, i/4, c, dst.Pix[i+c], want)
 				}

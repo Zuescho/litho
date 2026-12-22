@@ -99,8 +99,7 @@
 // feDiffuseLighting, feSpecularLighting or feImage, and a filter of CSS
 // filter functions, are not drawn, with a warning: the content is drawn
 // unfiltered. BackgroundImage, BackgroundAlpha, FillPaint and StrokePaint
-// read as transparent black. The lighter operator of feComposite
-// composites as over. A mask that names no mask element is not applied.
+// read as transparent black. A mask that names no mask element is not applied.
 // A gradient spreadMethod of reflect or repeat is drawn as pad, and a
 // gradient text fill in the gradient's middle colour, each with a
 // warning. textLength, rotate, the method, spacing, side and path of
