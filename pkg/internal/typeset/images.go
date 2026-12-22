@@ -181,7 +181,7 @@ func (s *ImageSource) Decode(ctx context.Context) (image.Image, error) {
 	if err := checkPixels(s.Width, s.Height); err != nil {
 		return nil, err
 	}
-	if l := s.Layout; l != nil && !s.predicted && !l.indexed() {
+	if l := s.Layout; l != nil && !s.predicted && !l.indexed() && !l.cmyk() {
 		return nil, fmt.Errorf("%w: a source with a layout is written, not decoded", ErrInvalidImage)
 	}
 	if s.page != nil {
@@ -259,7 +259,9 @@ func (s *ImageSource) decode(ctx context.Context) (image.Image, error) {
 		return img, nil
 	}
 	img := image.NewNRGBA(rect)
-	if l := s.Layout; l != nil {
+	if l := s.Layout; l != nil && l.cmyk() {
+		return img, decodeCMYK(s, img)
+	} else if l != nil {
 		return img, decodeIndexed(s, l, img)
 	}
 	// The samples are read a row at a time into the picture, which is
@@ -359,6 +361,24 @@ func decodeIndexed(s *ImageSource, l *ImageLayout, img *image.NRGBA) error {
 		pix := img.Pix[y*img.Stride:] // fits int: y < Height: < 4*W*H <= 4*maxImagePixels, checkPixels
 		for x, a := range row {
 			pix[4*x+3] = a
+		}
+		return nil
+	})
+}
+
+// cmyk reports whether l lays out opaque 8-bit CMYK samples, which
+// [ImageSource.Decode] converts as image/color does those of a JPEG.
+func (l *ImageLayout) cmyk() bool {
+	return l.Components == 4 && l.BitsPerComponent == 8 && !l.Invert && !l.JPX && l.AlphaBits == 0
+}
+
+// decodeCMYK decodes the CMYK samples of s ([ImageLayout.cmyk]) into img.
+func decodeCMYK(s *ImageSource, img *image.NRGBA) error {
+	return inflateRows(s.samplesReader(), s.Height, int(s.Layout.rowBytes(s.Width)), func(y int, row []byte) error { // fits int: at most 4*maxImagePixels, checkPixels
+		pix := img.Pix[y*img.Stride:] // fits int: y < Height: < 4*W*H <= 4*maxImagePixels, checkPixels
+		for x := 0; x < len(row); x += 4 {
+			pix[x], pix[x+1], pix[x+2] = color.CMYKToRGB(row[x], row[x+1], row[x+2], row[x+3])
+			pix[x+3] = 0xFF
 		}
 		return nil
 	})

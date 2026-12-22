@@ -171,7 +171,7 @@ func DecodePicture(ctx context.Context, data []byte, fonts *text.Fonts, name str
 		}
 		return nil, "", fmt.Errorf("decoding the %s picture: %w", format, err)
 	}
-	src, err := typeset.EncodeImage(ctx, img)
+	src, err := imagefile.EncodeDecoded(ctx, img)
 	if err != nil {
 		return nil, "", fmt.Errorf("encoding the %s picture: %w", format, err)
 	}

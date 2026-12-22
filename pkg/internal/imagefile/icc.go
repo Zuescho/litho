@@ -66,10 +66,11 @@ func (p *profile) forSpace(n int) []byte {
 	return p.data
 }
 
-// Profile returns the ICC profile the PNG or JPEG file data embeds, as
-// the file stores it once inflated or joined: a PNG's iCCP chunk (PNG 3rd
-// edition, 11.3.2.3), a JPEG's ICC_PROFILE APP2 segments (ICC.1:2022,
-// Annex B.4); nil for none and for another format. Its size is bounded as
+// Profile returns the ICC profile the PNG, JPEG or TIFF file data embeds,
+// as the file stores it once inflated or joined: a PNG's iCCP chunk (PNG
+// 3rd edition, 11.3.2.3), a JPEG's ICC_PROFILE APP2 segments (ICC.1:2022,
+// Annex B.4), the InterColorProfile tag of a TIFF's first page (Annex
+// B.5); nil for none and for another format. Its size is bounded as
 // [Read] bounds it.
 func Profile(data []byte, f Format) []byte {
 	switch f { //nolint:exhaustive // the other formats carry no profile this package reads
@@ -77,6 +78,16 @@ func Profile(data []byte, f Format) []byte {
 		return readPNGMeta(data).icc
 	case JPEG:
 		return readJPEGMeta(data, len(data)).icc
+	case TIFF:
+		t, err := readTIFFHeader(data)
+		if err != nil {
+			return nil
+		}
+		entries, _, err := t.ifd(t.first)
+		if err != nil {
+			return nil
+		}
+		return iccEntry(entries)
 	}
 	return nil
 }
@@ -92,4 +103,24 @@ func EncodeProfiled(ctx context.Context, img image.Image, icc []byte, pdf14 bool
 	p, reason := readProfile(icc, pdf14)
 	src, err := encode(ctx, img, encodeOptions{no16: pdf14, icc: p})
 	return src, reason, err
+}
+
+// iccEntry returns the InterColorProfile of an IFD's entries, nil for none.
+func iccEntry(entries []ifdEntry) []byte {
+	if e, ok := find(entries, tagICCProfile); ok && (e.typ == typeUndefined || e.typ == typeByte) {
+		return e.values
+	}
+	return nil
+}
+
+// EncodeDecoded writes img, a picture [Decode] returned, as
+// typeset.EncodeImage writes it and releases it, but for a CMYK one, whose
+// samples stay CMYK, as those of a CMYK JPEG do, in place of the colours
+// image/color converts them to.
+func EncodeDecoded(ctx context.Context, img image.Image) (*typeset.ImageSource, error) {
+	if _, ok := img.(*image.CMYK); !ok {
+		return typeset.EncodeImage(ctx, img)
+	}
+	defer typeset.ReleaseImage(ctx, img)
+	return encode(ctx, img, encodeOptions{})
 }

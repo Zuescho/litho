@@ -94,6 +94,30 @@ const oneInchWMF = "\xd7\xcd\xc6\x9a\x00\x00\x00\x00\x00\x00\xa0\x05\xa0\x05\xa0
 // largest image at 96 pixels an inch, that one past the pixel cap is an
 // unsupported picture, and that a JPEG 2000 picture, which LibreOffice
 // does not draw either, is one named as such.
+// TestDecodePicture_KeepsACMYKTIFF checks that a CMYK TIFF is written in
+// DeviceCMYK, as a CMYK JPEG is, and still decodes for a recolouring.
+func TestDecodePicture_KeepsACMYKTIFF(t *testing.T) {
+	t.Parallel()
+	img := image.NewCMYK(image.Rect(0, 0, 2, 1))
+	copy(img.Pix, []byte{0, 0xFF, 0xFF, 0, 0, 0, 0, 0x80})
+	pic, _, err := DecodePicture(t.Context(), imagetest.TIFF([]imagetest.TIFFPage{{Image: img, Compression: imagetest.TIFFLZW}}, nil), nil, "p")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := pic.Source.Layout; l == nil || l.Components != 4 || l.ICC != nil {
+		t.Errorf("layout %+v, want DeviceCMYK samples", l)
+	}
+	got, err := pic.Source.Decode(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for x, want := range []color.NRGBA{{R: 255, A: 255}, {R: 127, G: 127, B: 127, A: 255}} {
+		if c := got.At(x, 0); c != want {
+			t.Errorf("pixel %d decodes to %v, want %v", x, c, want)
+		}
+	}
+}
+
 func TestDecodePicture_IconAndJPEG2000(t *testing.T) {
 	t.Parallel()
 	ico := imagetest.ICO(imagetest.ICOImage{Width: 16, Height: 16, Bits: 32, Data: pngBytes(t, 16, 16)}, imagetest.ICOImage{Width: 48, Height: 48, Bits: 32, Data: pngBytes(t, 48, 48)})

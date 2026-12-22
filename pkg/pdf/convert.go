@@ -666,6 +666,9 @@ func presentationConfig(opts []PresentationOption) convertConfig {
 //     picture indexed, a gray one at the fewest bits that hold its levels,
 //     16-bit samples at 16 bits, at 8 under PDF 1.4, which has no 16-bit
 //     component.
+//   - A CMYK TIFF page stays CMYK, at 8 bits a sample; its samples past
+//     the four inks, as those of any TIFF page past its colours and its
+//     alpha, are left out with a warning.
 //   - An alpha channel is a soft mask, which a PDF/A-1 remediation
 //     flattens, as it flattens any transparency.
 //   - The EXIF orientation of a JPEG, a PNG or a WebP file, and the TIFF
@@ -702,8 +705,10 @@ func presentationConfig(opts []PresentationOption) convertConfig {
 // HEIF, AVIF, JPEG XL, BigTIFF, cursors and gzip-compressed SVG fail with
 // [ErrConvertMalformed], their message naming the format. So do a BMP of
 // 2 bits a pixel, or of the Huffman or 24-bit run-length encoding of OS/2;
-// a JPEG-compressed, CMYK, YCbCr or CIE L*a*b* TIFF page; and a JPEG 2000
-// file of a CMYK, sYCC or CIE L*a*b* colour space.
+// a TIFF page of CIE L*a*b* colours, of signed or floating-point samples,
+// of 12, 24 or 32 bits a sample, or compressed otherwise than by CCITT,
+// LZW, Deflate, PackBits or JPEG; and a JPEG 2000 file of a CMYK, sYCC or
+// CIE L*a*b* colour space.
 //
 // # Errors
 //

@@ -20,7 +20,7 @@ import (
 // DecodeConfig returns the colour model and size of the picture data and
 // its format's name, as image.DecodeConfig does for the PNG, JPEG, GIF,
 // BMP, TIFF and WebP decoders it registers. A BMP those refuse is read by
-// [bmpConfig], and fails with its error.
+// [bmpConfig] and a TIFF by [tiffData.layout], and fails with its error.
 //
 // A PNG header whose size image/png refuses as a dimension overflow where
 // int is 32 bits returns the size it states and an NRGBA colour model
@@ -36,6 +36,13 @@ func DecodeConfig(data []byte) (image.Config, string, error) {
 	if err != nil && Sniff(data) == BMP {
 		cfg, _, err = bmpConfig(data)
 		return cfg, "bmp", err
+	}
+	if err != nil && Sniff(data) == TIFF {
+		d, err := firstPage(data)
+		if err != nil {
+			return image.Config{}, "tiff", err
+		}
+		return image.Config{ColorModel: d.model, Width: d.w, Height: d.h}, "tiff", nil
 	}
 	return cfg, format, err
 }
@@ -122,6 +129,15 @@ func decode(ctx context.Context, data []byte, w, h int) (image.Image, error) {
 		img, _, err := image.Decode(bytes.NewReader(data))
 		return img, err
 	}
+	d, err := firstPage(data)
+	if err != nil {
+		return nil, err
+	}
+	return d.decode(ctx)
+}
+
+// firstPage returns the decoder of the first page of the TIFF file data.
+func firstPage(data []byte) (*tiffDecoder, error) {
 	t, err := readTIFFHeader(data)
 	if err != nil {
 		return nil, malformed("TIFF header", err)
@@ -130,17 +146,9 @@ func decode(ctx context.Context, data []byte, w, h int) (image.Image, error) {
 	if err != nil {
 		return nil, malformed("TIFF", err)
 	}
-	w, h = int(t.value(entries, tagImageWidth, 0)), int(t.value(entries, tagImageLength, 0)) // fits int: 32-bit values, checked positive next
+	w, h := int(t.value(entries, tagImageWidth, 0)), int(t.value(entries, tagImageLength, 0)) // fits int: 32-bit values, checked positive next
 	if w <= 0 || h <= 0 {
 		return nil, malformed("TIFF", fmt.Errorf("a page of %d by %d pixels", w, h))
 	}
-	view, held, err := t.blockView(t.first, entries, w, h)
-	if err != nil {
-		return nil, err
-	}
-	if err := mem.Charge(held, "TIFF blocks"); err != nil {
-		return nil, err
-	}
-	defer mem.Release(held)
-	return t.image(view, entries)
+	return t.decoder(t.first, entries, w, h)
 }

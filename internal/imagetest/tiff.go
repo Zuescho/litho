@@ -22,8 +22,8 @@ const (
 type TIFFPage struct {
 	// Image is the page: a [*image.Gray] (8 bits, or 1 when Bilevel), a
 	// [*image.Gray16], a [*image.Paletted] (8 bits), an [*image.NRGBA]
-	// (RGB, with its alpha unassociated when Alpha) or an
-	// [*image.NRGBA64] (16-bit RGB).
+	// (RGB, with its alpha unassociated when Alpha), an
+	// [*image.NRGBA64] (16-bit RGB) or an [*image.CMYK].
 	Image   image.Image
 	Bilevel bool
 	Alpha   bool
@@ -101,6 +101,8 @@ func TIFF(pages []TIFFPage, next func(ifds []int) int) []byte {
 			palette = short(append(append(r, g...), bl...)...)
 		case *image.NRGBA64:
 			bps, spp, photometric = 16, 3, 2
+		case *image.CMYK:
+			spp, photometric = 4, 5
 		default:
 			spp, photometric = 3, 2
 			if p.Alpha {
@@ -247,6 +249,8 @@ func tiffRow(p TIFFPage, y int) []byte {
 			row = binary.LittleEndian.AppendUint16(row, img.Gray16At(b.Min.X+x, y).Y)
 		}
 	case *image.Paletted:
+		return slices.Clone(img.Pix[img.PixOffset(b.Min.X, y):img.PixOffset(b.Max.X, y)])
+	case *image.CMYK:
 		return slices.Clone(img.Pix[img.PixOffset(b.Min.X, y):img.PixOffset(b.Max.X, y)])
 	case *image.NRGBA64:
 		for x := range b.Dx() {

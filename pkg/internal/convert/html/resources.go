@@ -476,6 +476,10 @@ func (r *resources) decodePicture(ctx context.Context, u string) (*layout.Pictur
 		icc = imagefile.Profile(data, imagefile.JPEG)
 	case "png":
 		icc = imagefile.Profile(data, imagefile.PNG)
+	case "tiff":
+		if cfg.ColorModel == color.CMYKModel {
+			icc = imagefile.Profile(data, imagefile.TIFF)
+		}
 	}
 	var img image.Image
 	note := ""
@@ -585,14 +589,18 @@ func (r *resources) encodePicture(ctx context.Context, pic *layout.Picture, img 
 	}
 	var src *typeset.ImageSource
 	var err error
-	if icc != nil {
+	switch {
+	case icc != nil:
 		// A picture that embeds a colour profile keeps it as the stream of
 		// an ICCBased colour space (ISO 32000-1, 8.6.5.5; PNG 3rd edition,
 		// 11.3.2.3), bounded and checked as the image file import keeps
 		// it: a profile it refuses leaves the colours as sRGB.
 		src, _, err = imagefile.EncodeProfiled(ctx, oriented, icc, r.pdf14)
 		typeset.ReleaseImage(ctx, oriented)
-	} else {
+	case format == "tiff":
+		// CMYK samples stay CMYK, as a CMYK JPEG's do.
+		src, err = imagefile.EncodeDecoded(ctx, oriented)
+	default:
 		src, err = typeset.EncodeImage(ctx, oriented)
 	}
 	if err != nil {

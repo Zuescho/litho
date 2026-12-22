@@ -240,7 +240,7 @@ func (b *builder) decodePicture(href string, bin *odf.Element) *layout.Picture {
 		b.warn("picture-decode", warn.PictureUnreadable, warn.Omitted, fmt.Sprintf("a %s picture does not decode", format))
 		return nil
 	}
-	src, err := typeset.EncodeImage(b.ctx, img)
+	src, err := imagefile.EncodeDecoded(b.ctx, img)
 	if err != nil {
 		if b.stop(err) {
 			return nil

@@ -30,31 +30,17 @@ const (
 	tagSubfileType    = 255
 )
 
-// The compressions golang.org/x/image/tiff decodes (TIFF 6.0, section 3,
-// 10, 11, 9; TIFF Technical Note 2 for Deflate).
-var tiffCompressions = map[uint32]string{
-	1:     "none",
-	3:     "CCITT T.4",
-	4:     "CCITT T.6",
-	5:     "LZW",
-	8:     "Deflate",
-	32773: "PackBits",
-	32946: "Deflate",
-}
-
 // tiffBlockCost is the bytes a pixel of one strip or tile golang.org/x/image/tiff
 // inflates a Deflate or LZW block to at most: eight, an RGBA64 pixel.
 const tiffBlockCost = 8
 
 // readTIFF reads every page of a TIFF file (TIFF 6.0): each IFD of its
 // chain whose NewSubfileType does not mark a reduced-resolution image
-// (section 8), in the chain's order, decoded through golang.org/x/image/tiff,
-// which reads bilevel, gray, palette and RGB images of 1, 8 and 16 bits a
-// sample, with or without an alpha, stripped or tiled, uncompressed, LZW,
-// Deflate, PackBits or CCITT T.4 and T.6. A JPEG-compressed, CMYK, YCbCr
-// or CIE L*a*b* page fails with [ErrUnsupported]. Each page's resolution,
-// orientation and ICC profile are its IFD's; the title is the first
-// page's ImageDescription. A chain that loops ends at the IFD it meets
+// (section 8), in the chain's order, decoded as [tiffData.decoder] says.
+// Each page's resolution, orientation and ICC profile are its IFD's; the
+// title is the first page's ImageDescription. A page of a layout that is
+// not read fails with [ErrUnsupported]. A chain that loops ends at the IFD
+// it meets
 // again.
 func readTIFF(ctx context.Context, data []byte, o *Options, fn func(*Picture) error) (Info, error) {
 	t, err := readTIFFHeader(data)
@@ -149,68 +135,108 @@ func (t *tiffData) page(ctx context.Context, off int64, entries []ifdEntry, o *O
 	if err := checkSize(ctx, w, h); err != nil {
 		return nil, err
 	}
-	compression := t.value(entries, tagCompression, 1)
-	if _, ok := tiffCompressions[compression]; !ok {
-		return nil, fmt.Errorf("%w: a TIFF page of compression %d", ErrUnsupported, compression)
-	}
-	switch p := t.value(entries, tagPhotometric, 1); p {
-	case 0, 1, 2, 3:
-	case 5:
-		return nil, fmt.Errorf("%w: a separated (CMYK) TIFF page", ErrUnsupported)
-	case 6:
-		return nil, fmt.Errorf("%w: a YCbCr TIFF page", ErrUnsupported)
-	default:
-		return nil, fmt.Errorf("%w: a TIFF page of photometric interpretation %d", ErrUnsupported, p)
-	}
-	view, block, err := t.blockView(off, entries, w, h)
+	d, err := t.decoder(off, entries, w, h)
 	if err != nil {
 		return nil, err
-	}
-	mem := limits.BudgetFrom(ctx)
-	if err := mem.Charge(block, "TIFF blocks"); err != nil {
-		return nil, err
-	}
-	defer mem.Release(block)
-	cfg, err := tiff.DecodeConfig(view)
-	if err != nil {
-		var unsupported tiff.UnsupportedError
-		if errors.As(err, &unsupported) {
-			return nil, fmt.Errorf("%w: %w", ErrUnsupported, err)
-		}
-		return nil, malformed("TIFF", err)
-	}
-	if cfg.Width != w || cfg.Height != h {
-		return nil, malformed("TIFF", fmt.Errorf("a page of %d by %d pixels read as %d by %d", w, h, cfg.Width, cfg.Height))
 	}
 	var icc *profile
-	if e, ok := find(entries, tagICCProfile); ok && (e.typ == typeUndefined || e.typ == typeByte) {
+	if data := iccEntry(entries); data != nil {
 		var reason string
-		icc, reason = readProfile(e.values, o.PDF14)
+		icc, reason = readProfile(data, o.PDF14)
 		o.warn(reason)
 	}
-	model := cfg.ColorModel
-	if model == nil {
-		model = color.NRGBAModel
+	if d.layout != nil && d.layout.dropped {
+		o.omit("a TIFF page's samples past its colours and its alpha are left out")
 	}
-	src, err := decoded(ctx, w, h, model, func() (image.Image, error) {
-		if _, err := view.Seek(0, io.SeekStart); err != nil {
-			return nil, err
-		}
-		img, err := t.image(view, entries)
-		if err != nil {
-			var unsupported tiff.UnsupportedError
-			if errors.As(err, &unsupported) {
-				return nil, fmt.Errorf("%w: %w", ErrUnsupported, err)
-			}
-			return nil, malformed("TIFF", err)
-		}
-		return img, nil
-	}, encodeOptions{no16: o.PDF14, icc: icc})
+	src, err := decoded(ctx, w, h, d.model, func() (image.Image, error) { return d.decode(ctx) }, encodeOptions{no16: o.PDF14, icc: icc})
 	if err != nil {
 		return nil, err
 	}
 	x := t.readIFD0(entries)
 	return &Picture{Source: src, Width: w, Height: h, XDPI: x.XDPI, YDPI: x.YDPI, Orientation: x.Orientation}, nil
+}
+
+// tiffDecoder decodes one page of a TIFF file, by golang.org/x/image/tiff
+// or by [tiffData.blocks].
+type tiffDecoder struct {
+	t       *tiffData
+	entries []ifdEntry
+	model   color.Model
+	// view is the page as golang.org/x/image/tiff reads it, held the bytes
+	// its decoder holds at most ([tiffData.blockView]); nil for a page it
+	// does not read.
+	view *io.SectionReader
+	held int64
+	// layout is the page's for [tiffData.blocks], nil while view is tried.
+	layout *tiffLayout
+	w, h   int
+}
+
+// decoder returns the decoder of the page of w by h pixels whose IFD lies
+// at off. golang.org/x/image/tiff reads bilevel, gray, palette and RGB
+// samples of 1, 8 and 16 bits, an RGB one with an alpha or not, in strips
+// or tiles, uncompressed, LZW, Deflate, PackBits or CCITT T.4 in one
+// dimension and T.6. [tiffData.layout] reads what it refuses or misreads.
+func (t *tiffData) decoder(off int64, entries []ifdEntry, w, h int) (*tiffDecoder, error) {
+	d := &tiffDecoder{t: t, entries: entries, w: w, h: h}
+	if !t.misread(entries) {
+		view, held, err := t.blockView(off, entries, w, h)
+		if err == nil {
+			cfg, cerr := tiff.DecodeConfig(view)
+			if cerr == nil && cfg.Width == w && cfg.Height == h {
+				d.view, d.held, d.model = view, held, cfg.ColorModel
+				if d.model == nil {
+					d.model = color.NRGBAModel
+				}
+				return d, nil
+			}
+		}
+	}
+	return d, d.lay()
+}
+
+// lay has [tiffData.blocks] decode the page.
+func (d *tiffDecoder) lay() error {
+	l, err := d.t.layout(d.entries, d.w, d.h)
+	if err != nil {
+		return err
+	}
+	d.view, d.layout, d.model = nil, l, l.model()
+	return nil
+}
+
+// misread reports a page golang.org/x/image/tiff decodes to the wrong
+// picture, or opens and then fails on: planes read as pixels, T.4 rows
+// coded in two dimensions, and a JPEG block.
+func (t *tiffData) misread(entries []ifdEntry) bool {
+	return t.value(entries, tagSamplesPerPixel, 1) > 1 && t.value(entries, tagPlanarConfiguration, 1) == 2 ||
+		t.value(entries, tagCompression, tiffNone) == tiffFax3 && t.value(entries, tagT4Options, 0)&1 != 0 ||
+		t.value(entries, tagCompression, tiffNone) == tiffJPEG
+}
+
+// decode decodes the page, whose picture the caller has charged to ctx's
+// budget. A page golang.org/x/image/tiff fails on is read by
+// [tiffData.blocks], whose error is then the page's.
+func (d *tiffDecoder) decode(ctx context.Context) (image.Image, error) {
+	if d.view != nil {
+		mem := limits.BudgetFrom(ctx)
+		if err := mem.Charge(d.held, "TIFF blocks"); err != nil {
+			return nil, err
+		}
+		_, err := d.view.Seek(0, io.SeekStart)
+		var img image.Image
+		if err == nil {
+			img, err = d.t.image(d.view, d.entries)
+		}
+		mem.Release(d.held)
+		if err == nil {
+			return img, nil
+		}
+		if err := d.lay(); err != nil {
+			return nil, err
+		}
+	}
+	return d.t.blocks(ctx, d.layout)
 }
 
 // image decodes the page view shows ([tiffData.view]), whose IFD holds

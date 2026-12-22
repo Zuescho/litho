@@ -635,7 +635,7 @@ func (r *reader) decodePicture(img *odf.Element) *layout.Picture {
 		r.warn("picture-decode", warn.PictureUnreadable, warn.Omitted, fmt.Sprintf("a %s picture does not decode", format))
 		return nil
 	}
-	src, err := typeset.EncodeImage(r.ctx, im)
+	src, err := imagefile.EncodeDecoded(r.ctx, im)
 	if err != nil {
 		if r.stop(err) {
 			return nil

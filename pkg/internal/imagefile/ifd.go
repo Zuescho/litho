@@ -11,27 +11,39 @@ import (
 // The TIFF tags this package reads (TIFF 6.0, section 8 and Appendix A;
 // EXIF 2.32, 4.6.4, Table 4, which reuses them in IFD0).
 const (
-	tagImageWidth       = 256
-	tagImageLength      = 257
-	tagBitsPerSample    = 258
-	tagCompression      = 259
-	tagPhotometric      = 262
-	tagFillOrder        = 266
-	tagImageDescription = 270
-	tagStripOffsets     = 273
-	tagOrientation      = 274
-	tagSamplesPerPixel  = 277
-	tagRowsPerStrip     = 278
-	tagStripByteCounts  = 279
-	tagXResolution      = 282
-	tagYResolution      = 283
-	tagResolutionUnit   = 296
-	tagTileWidth        = 322
-	tagTileLength       = 323
-	tagTileOffsets      = 324
-	tagTileByteCounts   = 325
-	tagInkSet           = 332
-	tagICCProfile       = 34675
+	tagImageWidth            = 256
+	tagImageLength           = 257
+	tagBitsPerSample         = 258
+	tagCompression           = 259
+	tagPhotometric           = 262
+	tagFillOrder             = 266
+	tagImageDescription      = 270
+	tagStripOffsets          = 273
+	tagOrientation           = 274
+	tagSamplesPerPixel       = 277
+	tagRowsPerStrip          = 278
+	tagStripByteCounts       = 279
+	tagXResolution           = 282
+	tagYResolution           = 283
+	tagPlanarConfiguration   = 284
+	tagT4Options             = 292
+	tagResolutionUnit        = 296
+	tagPredictor             = 317
+	tagColorMap              = 320
+	tagTileWidth             = 322
+	tagTileLength            = 323
+	tagTileOffsets           = 324
+	tagTileByteCounts        = 325
+	tagInkSet                = 332
+	tagExtraSamples          = 338
+	tagSampleFormat          = 339
+	tagJPEGTables            = 347
+	tagJPEGInterchangeFormat = 513
+	tagJPEGInterchangeLength = 514
+	tagYCbCrCoefficients     = 529
+	tagYCbCrSubSampling      = 530
+	tagReferenceBlackWhite   = 532
+	tagICCProfile            = 34675
 )
 
 // The field types of an IFD entry (TIFF 6.0, section 2) and their sizes.
