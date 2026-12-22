@@ -528,7 +528,10 @@ func (d *document) boxTextColor(style *ooxml.Element) *css.Color {
 // wrap its text take the width of its lines ([fitLineWidth]).
 func (d *document) shape(s *story, sp *ooxml.Element, st *css.Style, w, h float64, alt string, fitLine bool, depth int) *layout.Node {
 	if alt == "" {
-		alt, _ = ooxml.Describe(sp.Child(ooxml.NSWPS, "cNvPr"))
+		var decorative bool
+		if alt, decorative = ooxml.Describe(sp.Child(ooxml.NSWPS, "cNvPr")); decorative {
+			alt = ""
+		}
 	}
 	spPr := sp.Child(ooxml.NSWPS, "spPr")
 	ss := ooxml.ParseShapeStyle(spPr, sp.Child(ooxml.NSWPS, "style"), d.theme)
@@ -614,11 +617,21 @@ func (d *document) shape(s *story, sp *ooxml.Element, st *css.Style, w, h float6
 		n := d.solidShape(st, g, ss, sc, spPr, w, h, rot, fh, fv)
 		n.Picture = d.withEffects(n.Picture, fx)
 		setSceneTransform(n.Style, sc, w, h, rot, fh, fv)
-		return n
+		return describeShape(n, alt)
 	}
 	n := d.vectorShape(st, g, ss, w, h)
 	n.Picture = d.withEffects(n.Picture, fx)
 	setTransform(n.Style, rot, fh, fv)
+	return describeShape(n, alt)
+}
+
+// describeShape makes n, a shape that shows no text, the Figure its
+// author's description alt says it is (ISO 32000-1, 14.8.4.5; ISO 14289-1,
+// 7.3), and returns it; "" leaves it to the element that encloses it.
+func describeShape(n *layout.Node, alt string) *layout.Node {
+	if alt != "" {
+		n.Role, n.Alt = "Figure", alt
+	}
 	return n
 }
 

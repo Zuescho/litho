@@ -1247,3 +1247,27 @@ func TestPicture_BlipTones(t *testing.T) {
 		}
 	}
 }
+
+// TestShape_Described holds that a drawn shape its author describes is a
+// Figure of that description, and one marked decorative or left undescribed
+// is none (ISO 14289-1, 7.1 and 7.3).
+func TestShape_Described(t *testing.T) {
+	t.Parallel()
+	const dec = `<a:extLst><a:ext uri="{C183D7F6-B498-43B3-948B-1728B52AA6E4}"><adec:decorative xmlns:adec="http://schemas.microsoft.com/office/drawing/2017/decorative" val="1"/></a:ext></a:extLst>`
+	for _, tc := range []struct{ name, attrs, ext, want string }{
+		{"described", `descr="told"`, "", "told"},
+		{"title alone", `title="told"`, "", "told"},
+		{"undescribed", "", "", ""},
+		{"decorative", `descr="told"`, dec, ""},
+	} {
+		body := `<w:p><w:r><w:drawing><wp:inline><wp:extent cx="635000" cy="635000"/><wp:docPr id="1" name="o" ` + tc.attrs + `>` + tc.ext + `</wp:docPr><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">` +
+			`<wps:wsp><wps:spPr><a:prstGeom prst="ellipse"/><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></wps:spPr><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`
+		got := ""
+		for _, n := range role(build(t, body, nil).root, "Figure") {
+			got += n.Alt
+		}
+		if got != tc.want {
+			t.Errorf("%s: described as %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
