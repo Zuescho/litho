@@ -548,3 +548,34 @@ func TestValidate_SequenceWithPredicate(t *testing.T) {
 		})
 	}
 }
+
+// TestValidate_NodeTypeTestIsAStep evaluates node type tests that start
+// a path below the document element: each reads the rule's own node.
+func TestValidate_NodeTypeTestIsAStep(t *testing.T) {
+	t.Parallel()
+	for _, test := range []string{
+		`text() = '20260102'`,
+		`normalize-space(text()) = '20260102'`,
+		`matches(normalize-space(text()), '^\d{8}$')`,
+		`child::text() = '20260102'`,
+		`count(node()) = 1`,
+		`self::node()/@format = '102'`,
+		`not(comment())`,
+	} {
+		schema := loadInline(t, `<schema xmlns="http://purl.oclc.org/dsdl/schematron" queryBinding="xslt2">
+  <pattern id="p"><rule context="date"><assert id="R" test="`+test+`">m</assert></rule></pattern>
+</schema>`)
+		for payload, want := range map[string]int{
+			`<x><!-- c --><y/><date format="102">20260102</date></x>`:   0,
+			`<x><date format="203">2026<!-- c -->-01-02<y/></date></x>`: 1,
+		} {
+			violations, skipped, err := Validate(context.Background(), schema, []byte(payload))
+			if err != nil || len(skipped) != 0 {
+				t.Fatalf("%s: skipped %v, err %v", test, skipped, err)
+			}
+			if len(violations) != want {
+				t.Errorf("%s on %s: %d violations, want %d", test, payload, len(violations), want)
+			}
+		}
+	}
+}

@@ -731,7 +731,8 @@ func positionalXPath(n *xmlquery.Node) string {
 // At a path-start, a name-character or "." or "@" introduces a
 // relative path step. A name immediately followed by "(" is a
 // function call; the rewriter looks inside the function arguments
-// for its own path-starts but leaves the function name alone.
+// for its own path-starts but leaves the function name alone. The node
+// type tests, such as text(), share that shape but are path steps.
 //
 // XPath 1.0 is regular enough that a hand-rolled tokenizer is
 // reliable for the constructs Schematron rules use; a full parser is
@@ -872,7 +873,7 @@ func prefixRelativePaths(expr, prefix string) string {
 			for j < len(expr) && (expr[j] == ' ' || expr[j] == '\t' || expr[j] == '\n') {
 				j++
 			}
-			if j < len(expr) && expr[j] == '(' {
+			if j < len(expr) && expr[j] == '(' && !isNodeTypeTest(name) {
 				// Function call at path-start: write the name
 				// without prefixing it. The "(" branch below
 				// handles the stack push uniformly when the byte
@@ -898,6 +899,20 @@ func prefixRelativePaths(expr, prefix string) string {
 		pathStart = false
 	}
 	return b.String()
+}
+
+// isNodeTypeTest reports whether name, followed by "(", is one of the
+// node type tests of XPath 1.0, 2.3 and 3.7, with or without an axis:
+// a path step, never a function call.
+func isNodeTypeTest(name string) bool {
+	if i := strings.LastIndex(name, "::"); i >= 0 {
+		name = name[i+2:]
+	}
+	switch name {
+	case "text", "node", "comment", "processing-instruction":
+		return true
+	}
+	return false
 }
 
 // isFollowingPathStepFuncCall reports whether the "(" about to be
