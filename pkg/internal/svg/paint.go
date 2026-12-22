@@ -192,12 +192,17 @@ func (r *renderer) resolveGradient(id string) (*gradient, bool) {
 		}
 		ref, ok := strings.CutPrefix(strings.TrimSpace(href(cur)), "#")
 		if !ok {
+			r.hrefOutside(cur, warn.Approximated, templateOutside)
 			break
 		}
 		cur = r.d.ids[ref]
 	}
 	return g, true
 }
+
+// templateOutside is the warning of a gradient or a pattern whose href
+// names another document.
+const templateOutside = "the paint server a gradient or a pattern of an SVG drawing takes over from is outside the drawing and is not loaded: what the element states itself is painted"
 
 // focalInside is the fraction of the end circle's radius that a focal
 // point outside the circle moves to: just inside it, where the cone the
@@ -482,6 +487,7 @@ func (r *renderer) clipPath(n *html.Node, id string, box *bbox, seen []*html.Nod
 	if len(regions) == 0 {
 		return nil, true
 	}
+	r.clipOutside(cs)
 	if cs.clipPath != "" {
 		sub, empty := r.clipPath(n, cs.clipPath, box, seen)
 		if empty {
@@ -513,6 +519,7 @@ func (r *renderer) clipChild(c *html.Node, m typeset.Matrix) (clipMember, bool) 
 	local := identity
 	if el.Data == "use" {
 		ref, ok := strings.CutPrefix(strings.TrimSpace(href(el)), "#")
+		r.hrefOutside(el, warn.Omitted, useOutside)
 		t := r.d.ids[ref]
 		if !ok || t == nil || !shapes[t.Data] && t.Data != "text" {
 			return clipMember{}, false
@@ -552,6 +559,7 @@ func (r *renderer) clipChild(c *html.Node, m typeset.Matrix) (clipMember, bool) 
 		return clipMember{}, false
 	}
 	cm := mul(m, local)
+	r.clipOutside(es)
 	return clipMember{ops: transformOps(g, cm), rule: rule, clip: es.clipPath, el: el, m: cm, box: opsBBox(g)}, true
 }
 

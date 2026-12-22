@@ -10,6 +10,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/detmath"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
 // maxTextPathPoints caps the points the path of one textPath is flattened
@@ -46,6 +47,7 @@ type pathSegment struct {
 func (r *renderer) resolveTextPath(n *html.Node, st *style) *textPath {
 	id, ok := strings.CutPrefix(strings.TrimSpace(href(n)), "#")
 	if !ok {
+		r.hrefOutside(n, warn.Omitted, "a textPath element was left out: the document it references is not loaded")
 		return nil
 	}
 	el := r.d.ids[id]

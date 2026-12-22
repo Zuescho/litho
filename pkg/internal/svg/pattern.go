@@ -57,6 +57,7 @@ func (r *renderer) resolvePattern(id string) *patternSource {
 		}
 		ref, ok := strings.CutPrefix(strings.TrimSpace(href(cur)), "#")
 		if !ok {
+			r.hrefOutside(cur, warn.Approximated, templateOutside)
 			break
 		}
 		cur = r.d.ids[ref]

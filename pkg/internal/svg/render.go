@@ -260,9 +260,11 @@ func (r *renderer) element(n *html.Node, parent *style, s sink, depth int) {
 }
 
 // unsupportedProps warns of the properties of st the renderer does not
-// draw: masks that name no mask element, plus-lighter and filters that
-// name no filter element (SVG 1.1, 14.4 and 15).
+// draw: clip paths outside the drawing, masks that name no mask element,
+// plus-lighter and filters that name no filter element (SVG 1.1, 14.3 to
+// 15).
 func (r *renderer) unsupportedProps(st *style) {
+	r.clipOutside(st)
 	if st.maskBad {
 		r.d.warn(warn.ContentUnsupported, warn.Approximated, "a mask that is not a reference to a mask element of the drawing is not drawn; the content is drawn unmasked")
 	}
@@ -272,6 +274,21 @@ func (r *renderer) unsupportedProps(st *style) {
 	}
 	if st.filterBad {
 		r.d.warn(warn.ContentUnsupported, warn.Approximated, "a filter that is not a reference to a filter element is not drawn; the content is drawn unfiltered")
+	}
+}
+
+// clipOutside warns of a clip-path of st that names another document.
+func (r *renderer) clipOutside(st *style) {
+	if st.clipBad {
+		r.d.warn(warn.ContentUnsupported, warn.Approximated, "a clip-path outside the SVG drawing is not loaded; the content is drawn unclipped")
+	}
+}
+
+// hrefOutside warns with msg and the effect of its loss when the href of
+// n names something outside the drawing.
+func (r *renderer) hrefOutside(n *html.Node, effect warn.Effect, msg string) {
+	if namesOutside(href(n)) {
+		r.d.warn(warn.ContentUnsupported, effect, msg)
 	}
 }
 
@@ -680,17 +697,17 @@ func (r *renderer) openClip(s sink, n *html.Node, st *style, clip *typeset.Path)
 	return inner, func() { d2(); done() }
 }
 
+// useOutside is the warning of a use element that names another document.
+const useOutside = "a use element was left out: the document it references is not loaded"
+
 // use draws the element a use references (SVG 1.1, 5.6), translated by x
 // and y and styled as the use's child. A symbol, or an svg, becomes a
 // viewport of the use's width and height, 100% by default. A reference
 // that does not resolve, or that leads back to itself, draws nothing.
 func (r *renderer) use(n *html.Node, st *style, s sink, depth int) {
-	ref := strings.TrimSpace(href(n))
-	id, ok := strings.CutPrefix(ref, "#")
+	id, ok := strings.CutPrefix(strings.TrimSpace(href(n)), "#")
 	if !ok {
-		if ref != "" {
-			r.d.warn(warn.ContentUnsupported, warn.Omitted, "a use element was left out: the document it references is not loaded")
-		}
+		r.hrefOutside(n, warn.Omitted, useOutside)
 		return
 	}
 	target := r.d.ids[id]

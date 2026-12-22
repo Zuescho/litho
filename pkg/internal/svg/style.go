@@ -55,11 +55,14 @@ type style struct {
 	dashArray     []length
 	dashOffset    length
 
-	opacity    float64
-	visible    bool
-	displayed  bool
-	color      typeset.Color
-	clipPath   string
+	opacity   float64
+	visible   bool
+	displayed bool
+	color     typeset.Color
+	clipPath  string
+	// clipBad reports a clip-path that names another document, as
+	// markerBad does of marker-start, marker-mid and marker-end.
+	clipBad    bool
 	clipRule   typeset.FillRule
 	stopColor  paint
 	stopAlpha  float64
@@ -107,6 +110,7 @@ type style struct {
 	// elements drawn at the vertices of a path, a line, a polyline or a
 	// polygon, "" for none; all three are inherited (SVG 2, 13.7.3).
 	markerStart, markerMid, markerEnd string
+	markerBad                         [3]bool
 	// strokeFirst records a paint-order that paints the stroke before the
 	// fill, markersAt the place, 0 to 2, of the markers in the order
 	// (SVG 2, 13.8); both inherited.
@@ -161,7 +165,7 @@ func (p *style) inherit() *style {
 	st := *p
 	st.opacity = 1
 	st.displayed = true
-	st.clipPath = ""
+	st.clipPath, st.clipBad = "", false
 	st.stopColor = paint{kind: paintColor, color: typeset.Black}
 	st.stopAlpha = 1
 	st.overflowOK = false
@@ -320,14 +324,15 @@ func (st *style) apply(d declaration, parent *style) bool {
 		return true
 	case "clip-path":
 		if strings.EqualFold(v, "none") {
-			st.clipPath = ""
+			st.clipPath, st.clipBad = "", false
 			return true
 		}
 		id, ok := parseURLRef(v)
-		if ok {
-			st.clipPath = id
+		if outside := namesOutside(urlTarget(v)); ok || outside {
+			st.clipPath, st.clipBad = id, outside
+			return true
 		}
-		return ok
+		return false
 	case "mask":
 		st.mask, st.maskBad = "", false
 		if strings.EqualFold(v, "none") {
@@ -438,22 +443,24 @@ func (st *style) apply(d declaration, parent *style) bool {
 		// none or a reference to a marker element (SVG 2, 13.7.3); the
 		// shorthand sets the three longhands. A reference into another
 		// document draws nothing.
-		id := ""
+		id, bad := "", false
 		if t := strings.TrimSpace(v); !strings.EqualFold(t, "none") {
 			if len(t) < 4 || !strings.EqualFold(t[:4], "url(") {
 				return false
 			}
 			id, _ = parseURLRef(t)
+			bad = namesOutside(urlTarget(t))
 		}
 		switch d.prop {
 		case "marker-start":
-			st.markerStart = id
+			st.markerStart, st.markerBad[0] = id, bad
 		case "marker-mid":
-			st.markerMid = id
+			st.markerMid, st.markerBad[1] = id, bad
 		case "marker-end":
-			st.markerEnd = id
+			st.markerEnd, st.markerBad[2] = id, bad
 		default:
 			st.markerStart, st.markerMid, st.markerEnd = id, id, id
+			st.markerBad = [3]bool{bad, bad, bad}
 		}
 		return true
 	case "overflow":
@@ -552,7 +559,7 @@ func (st *style) copyFrom(prop string, parent *style) {
 	case "color":
 		st.color = parent.color
 	case "clip-path":
-		st.clipPath = parent.clipPath
+		st.clipPath, st.clipBad = parent.clipPath, parent.clipBad
 	case "mask":
 		st.mask, st.maskBad = parent.mask, parent.maskBad
 	case "mask-type":
@@ -577,12 +584,13 @@ func (st *style) copyFrom(prop string, parent *style) {
 		st.strokeFirst, st.markersAt = parent.strokeFirst, parent.markersAt
 	case "marker":
 		st.markerStart, st.markerMid, st.markerEnd = parent.markerStart, parent.markerMid, parent.markerEnd
+		st.markerBad = parent.markerBad
 	case "marker-start":
-		st.markerStart = parent.markerStart
+		st.markerStart, st.markerBad[0] = parent.markerStart, parent.markerBad[0]
 	case "marker-mid":
-		st.markerMid = parent.markerMid
+		st.markerMid, st.markerBad[1] = parent.markerMid, parent.markerBad[1]
 	case "marker-end":
-		st.markerEnd = parent.markerEnd
+		st.markerEnd, st.markerBad[2] = parent.markerEnd, parent.markerBad[2]
 	case "vector-effect":
 		st.nonScalingStroke = parent.nonScalingStroke
 	}
@@ -701,16 +709,30 @@ func parsePaint(v string) (paint, bool) {
 // same-document reference resolves: litho reads no external resource
 // from an SVG paint or clip.
 func parseURLRef(v string) (string, bool) {
+	id, ok := strings.CutPrefix(urlTarget(v), "#")
+	return id, ok && id != ""
+}
+
+// namesOutside reports whether ref, a URL reference, names something
+// outside the drawing: it is neither empty nor a fragment alone (SVG 2,
+// 16.1.2).
+func namesOutside(ref string) bool {
+	ref = strings.TrimSpace(ref)
+	return ref != "" && ref[0] != '#'
+}
+
+// urlTarget returns the reference of url(ref), quoted or not, "" for
+// anything else.
+func urlTarget(v string) string {
 	v = strings.TrimSpace(v)
 	if len(v) < 5 || !strings.EqualFold(v[:4], "url(") || v[len(v)-1] != ')' {
-		return "", false
+		return ""
 	}
 	inner := strings.TrimSpace(v[4 : len(v)-1])
 	if len(inner) >= 2 && (inner[0] == '"' || inner[0] == '\'') && inner[len(inner)-1] == inner[0] {
 		inner = inner[1 : len(inner)-1]
 	}
-	id, ok := strings.CutPrefix(strings.TrimSpace(inner), "#")
-	return id, ok && id != ""
+	return strings.TrimSpace(inner)
 }
 
 // parseAlpha parses an <alpha-value>: a number or a percentage, clamped

@@ -249,6 +249,9 @@ func (r *renderer) shapeVertices(n *html.Node, ops []typeset.PathOp) []vertex {
 // (SVG 2, 13.7): marker-start at the first, marker-end at the last,
 // marker-mid at every other, in that order.
 func (r *renderer) markers(n *html.Node, st *style, s sink, ops []typeset.PathOp, depth int) {
+	if st.markerBad != ([3]bool{}) {
+		r.d.warn(warn.ContentUnsupported, warn.Omitted, "a marker outside the SVG drawing was left out: the document it references is not loaded")
+	}
 	if st.markerStart == "" && st.markerMid == "" && st.markerEnd == "" {
 		return
 	}

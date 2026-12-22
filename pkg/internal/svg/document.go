@@ -190,8 +190,26 @@ func Parse(ctx context.Context, data []byte, opts Options) (*Document, error) {
 	if root == nil {
 		return nil, ErrNotSVG
 	}
-	return newDocument(ctx, root, opts, true)
+	d, err := newDocument(ctx, root, opts, true)
+	if err != nil {
+		return nil, err
+	}
+	for c := doc.FirstChild; c != nil; c = c.NextSibling {
+		// The HTML parser reads a processing instruction as a comment
+		// (HTML Standard, 13.2.5.6).
+		if c.Type == html.CommentNode && strings.HasPrefix(c.Data, "?xml-stylesheet") {
+			if m := pseudoHref.FindStringSubmatch(c.Data); m != nil && namesOutside(m[1]+m[2]) {
+				d.warn(warn.ContentUnsupported, warn.Omitted, "an xml-stylesheet instruction of an SVG drawing was left out: the style sheet it names is not loaded")
+			}
+		}
+	}
+	return d, nil
 }
+
+// pseudoHref matches the href pseudo-attribute of an xml-stylesheet
+// processing instruction (Associating Style Sheets with XML documents
+// 1.0, 3).
+var pseudoHref = regexp.MustCompile(`\shref\s*=\s*(?:"([^"]*)"|'([^']*)')`)
 
 // decodeXML returns data in UTF-8: as it is, unless its XML declaration
 // names another encoding the WHATWG Encoding Standard knows (XML 1.0,

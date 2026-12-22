@@ -234,6 +234,15 @@ func TestDraw_Warnings(t *testing.T) {
 		{`<svg><rect width="1" height="1" fill="url(other.svg#g) red"/></svg>`, warn.ContentUnsupported},
 		{`<svg><rect width="1" height="1" fill="none" stroke="url(a.svg#g)"/></svg>`, warn.ContentUnsupported},
 		{`<svg><style>@import url(other.css)</style></svg>`, warn.ContentUnsupported},
+		{`<?xml version="1.0"?><?xml-stylesheet type="text/css" href="other.css"?><!DOCTYPE svg><svg/>`, warn.ContentUnsupported},
+		{`<svg><rect width="1" height="1" clip-path="url(other.svg#c)"/></svg>`, warn.ContentUnsupported},
+		{`<svg><clipPath id="c" clip-path="url(other.svg#c)"><rect width="1" height="1"/></clipPath><rect width="1" height="1" clip-path="url(#c)"/></svg>`, warn.ContentUnsupported},
+		{`<svg><clipPath id="c"><use href="other.svg#c"/></clipPath><rect width="1" height="1" clip-path="url(#c)"/></svg>`, warn.ContentUnsupported},
+		{`<svg><path d="M0 0L1 1" marker-end="url('other.svg#m')"/></svg>`, warn.ContentUnsupported},
+		{`<svg><g style="marker:url(other.svg#m)"><path d="M0 0L1 1"/></g></svg>`, warn.ContentUnsupported},
+		{`<svg><linearGradient id="g" href="other.svg#g"/><rect width="1" height="1" fill="url(#g)"/></svg>`, warn.ContentUnsupported},
+		{`<svg><pattern id="p" width="1" height="1" href="other.svg#p"/><rect width="1" height="1" fill="url(#p)"/></svg>`, warn.ContentUnsupported},
+		{`<svg><text><textPath href="other.svg#p">a</textPath></text></svg>`, warn.ContentUnsupported},
 		{`<svg><style>rect{fill:red}@Font-Face{font-family:a;src:url(a.woff2)}</style></svg>`, warn.ContentUnsupported},
 	}
 	for _, tt := range tests {
@@ -251,8 +260,9 @@ func TestDraw_Warnings(t *testing.T) {
 // TestDraw_NoWarningWithinTheDrawing checks that references a drawing
 // resolves, or that name nothing, and other at-rules give no warning.
 func TestDraw_NoWarningWithinTheDrawing(t *testing.T) {
-	src := `<svg><style>@media print{rect{fill:red}}</style><linearGradient id="g"><stop/><stop offset="1"/></linearGradient>
-		<rect id="a" width="1" height="1" fill="url(#g)"/><rect width="1" height="1" fill="url(#none) red"/><use href="#a"/><use href=""/></svg>`
+	src := `<?xml-stylesheet href="#s"?><svg><style id="s">@media print{rect{fill:red}}</style><linearGradient id="g"><stop/><stop offset="1"/></linearGradient>
+		<rect id="a" width="1" height="1" fill="url(#g)"/><rect width="1" height="1" fill="url(#none) red"/><use href="#a"/><use href=""/>
+		<path d="M0 0L1 1" clip-path="url(#none)" marker="url(#none)"/><path d="M0 0L1 1" clip-path="none" marker="none"/></svg>`
 	if ws := parse(t, src).Warnings(); len(ws) > 0 {
 		t.Errorf("warnings %v, want none", ws)
 	}
