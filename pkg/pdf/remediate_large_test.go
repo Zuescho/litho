@@ -48,6 +48,7 @@ func TestRemediatePDFA_OutputIntentPastAHundredThousandObjects(t *testing.T) {
 		}
 		defer r.Close()
 		w := NewWriter(r)
+		defer w.Close()
 		rep, err := w.RemediatePDFA(ctx, models.PDFA2b)
 		if err != nil {
 			t.Fatalf("RemediatePDFA: %v", err)
