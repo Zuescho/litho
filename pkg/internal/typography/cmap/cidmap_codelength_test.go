@@ -6,8 +6,8 @@ import (
 )
 
 // TestCIDMap_CodeLength pins that CodeLength splits a code as Decode does,
-// re-aligning one byte past a two-byte code the mixed-width CMap leaves
-// unmapped, and reporting a byte no codespace range holds.
+// keeping the two bytes of a code the mixed-width CMap leaves unmapped (ISO
+// 32000-1, 9.7.6.3), and reporting a byte no codespace range holds.
 func TestCIDMap_CodeLength(t *testing.T) {
 	t.Parallel()
 
@@ -32,7 +32,7 @@ endcmap`))
 		{data: ""},
 		{data: "A", n: 1},
 		{data: "\xC3\xA9", n: 2},
-		{data: "\xC2\x80", n: 1},
+		{data: "\xC2\x80", n: 2},
 		{data: "\xFF", n: 1, undefined: true},
 	}
 	for _, tt := range tests {

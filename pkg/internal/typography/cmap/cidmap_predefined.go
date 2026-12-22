@@ -86,16 +86,10 @@ func LoadPredefinedCIDMap(name string) *CIDMap {
 // reference to the .notdef glyph.
 func (m *CIDMap) Decode(data []byte) []CIDCode {
 	lengths := m.cs.codeLengths()
-	hasShort := false
-	for _, n := range lengths {
-		if n == 1 {
-			hasShort = true
-		}
-	}
 
 	var out []CIDCode
 	for off := 0; off < len(data); {
-		consumed, cid, mapped, undefined := m.next(data[off:], lengths, hasShort)
+		consumed, cid, mapped, undefined := m.next(data[off:], lengths)
 		out = append(out, CIDCode{CID: cid, Mapped: mapped, Undefined: undefined})
 		off += consumed
 	}
@@ -107,11 +101,10 @@ func (m *CIDMap) Decode(data []byte) []CIDCode {
 // by (ISO 32000-1, 9.10.3).
 func (m *CIDMap) Codes(data []byte) []uint32 {
 	lengths := m.cs.codeLengths()
-	hasShort := slices.Contains(lengths, 1)
 
 	var out []uint32
 	for off := 0; off < len(data); {
-		consumed, _, _, _ := m.next(data[off:], lengths, hasShort)
+		consumed, _, _, _ := m.next(data[off:], lengths)
 		var code uint32
 		for _, b := range data[off : off+consumed] {
 			code = code<<8 | uint32(b)
@@ -133,7 +126,7 @@ func (m *CIDMap) CodeLength(data []byte) (n int, undefined bool) {
 		return 0, false
 	}
 	lengths := m.cs.codeLengths()
-	consumed, _, _, undefined := m.next(data, lengths, slices.Contains(lengths, 1))
+	consumed, _, _, undefined := m.next(data, lengths)
 	return consumed, undefined
 }
 
@@ -176,10 +169,10 @@ func (m *CIDMap) CodeSpaceRanges() []CodeSpaceRange {
 
 // next decodes one character code from the front of data, mirroring the
 // codespace handling in [CMap.mapWithCodeSpaces]: it prefers the longest
-// codespace width that fits, falls back to a shorter mapped prefix, and for a
-// mixed-width CMap advances a single byte past an unmapped multi-byte code so a
-// following narrower code can re-align. consumed is always >= 1.
-func (m *CIDMap) next(data []byte, lengths []int, hasShort bool) (consumed, cid int, mapped, undefined bool) {
+// codespace width that fits and falls back to a shorter mapped prefix. A code no
+// mapping covers takes the whole of its codespace width, so the codes after it
+// stay in step. consumed is always >= 1.
+func (m *CIDMap) next(data []byte, lengths []int) (consumed, cid int, mapped, undefined bool) {
 	for _, n := range slices.Backward(lengths) {
 		if n == 0 || n > len(data) {
 			continue
@@ -204,11 +197,8 @@ func (m *CIDMap) next(data []byte, lengths []int, hasShort bool) (consumed, cid 
 				return shorter, c, true, false
 			}
 		}
-		// Still unmapped: in a mixed-width CMap, advance one byte so a narrower
-		// following code can re-align; otherwise consume the full width.
-		if n > 1 && hasShort {
-			return 1, 0, false, false
-		}
+		// Unmapped, the code keeps its width: it is valid, and selects the
+		// .notdef character (ISO 32000-1, 9.7.6.3).
 		return n, 0, false, false
 	}
 	// No codespace matched: an undefined byte. Advance one to re-align.

@@ -73,6 +73,11 @@ type Font struct {
 	// Identity-V, whose codes are two bytes each (ISO 32000-1, 9.7.5.2,
 	// Table 118). See [Font.codeAligned] and [decodeNextCode].
 	identityEncoding bool
+	// collectionToUnicode reports a Type 0 font whose ToUnicode litho composed
+	// from its predefined /Encoding CMap and its character collection's UCS2
+	// CMap (ISO 32000-1, 9.10.2), not read from the file. See
+	// [decodeNextCode].
+	collectionToUnicode bool
 	// gbkCodes reports a simple font read through GBK-EUC-H rather than one
 	// byte a code, whose producer wrote two-byte GBK codes under a Latin
 	// encoding. See [isChineseFaceName] and [decodeNextCode].
@@ -694,6 +699,7 @@ func ResolveFont(ctx context.Context, doc *document.Document, fontDict ast.PdfDi
 		if encName := encodingCMapName(ctx, doc, fontDict); encName != "" && encName != "Identity-H" && encName != "Identity-V" {
 			if cm := cmap.LoadPredefinedCMap(encName); cm != nil {
 				font.ToUnicode = cm
+				font.collectionToUnicode = true
 			} else if !hasEmbeddedFontFile(ctx, doc, fontDict) && (!font.encodingCIDKeyed() || !adobeKnownCollection(ctx, doc, fontDict)) {
 				// A name outside Table 118, or a collection without a UCS2
 				// table, leaves 9.10.2 no route to Unicode, and no font

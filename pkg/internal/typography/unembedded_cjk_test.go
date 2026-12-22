@@ -55,6 +55,9 @@ func TestResolveFont_UnembeddedPredefinedCMap(t *testing.T) {
 		{name: "predefined EUC-H", encoding: "EUC-H", registry: "Adobe", ordering: "Japan1", code: []byte{0xA4, 0xA2}, want: "あ"},
 		// Under Identity-H the code is the CID: Adobe-Japan1 CID 843 is U+3042.
 		{name: "Identity-H Adobe-Japan1", encoding: "Identity-H", registry: "Adobe", ordering: "Japan1", code: []byte{0x03, 0x4B}, want: "あ"},
+		// GBK-EUC-H mixes one-byte and two-byte codes and maps no CID to
+		// 0xD7FD: the code is .notdef, one code that names no character.
+		{name: "unmapped two-byte code of a mixed-width CMap", encoding: "GBK-EUC-H", registry: "Adobe", ordering: "GB1", code: []byte{0xD7, 0xFD}, want: ""},
 		// A name outside Table 118 leaves 9.10.2 no route to Unicode.
 		{name: "unknown CMap name", encoding: "Bogus-H", registry: "Adobe", ordering: "Japan1", code: []byte{0xA4, 0xA2}, suppress: true},
 	}

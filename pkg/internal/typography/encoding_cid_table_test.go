@@ -12,8 +12,8 @@ import (
 // reading the CID-keyed fallback tables share with the metrics: the encoding
 // CMap's codespaces split the code (ISO 32000-1, 9.7.6.2), its cidrange gives
 // the CID, and a code nothing maps keeps its value, as [Font.metricCID] reads
-// it. An unmapped two-byte code of the mixed-width CMap re-aligns one byte on,
-// as [cmap.CIDMap.Decode] splits it.
+// it. An unmapped two-byte code of the mixed-width CMap keeps its two bytes, as
+// [cmap.CIDMap.Decode] splits it.
 func TestNextEncodingCode_SplitsByCodespaceAndReadsTheCID(t *testing.T) {
 	t.Parallel()
 
@@ -26,7 +26,7 @@ func TestNextEncodingCode_SplitsByCodespaceAndReadsTheCID(t *testing.T) {
 		{data: "A\xD0\x9F", n: 1, value: 0x41, cid: 0x41},
 		{data: "\xD0\x9FA", n: 2, value: 0xD09F, cid: 1055},
 		{data: "\xE0\xA0\x85", n: 3, value: 0xE0A085, cid: 2053},
-		{data: "\xC2\x80", n: 1, value: 0xC2, cid: 0xC2},
+		{data: "\xC2\x80", n: 2, value: 0xC280, cid: 0xC280},
 	}
 	for _, tt := range tests {
 		code, ok := font.nextEncodingCode([]byte(tt.data))

@@ -461,6 +461,19 @@ func decodeNextCode(font *Font, data []byte) (char string, n int, skip, standIn 
 		}
 	}
 
+	if font.collectionToUnicode && n <= 1 {
+		// A predefined CMap that mixes one-byte and two-byte codes, as
+		// GBK-EUC-H does, splits the string by its codespace ranges (ISO
+		// 32000-1, 9.7.6.2) whether or not the collection names the
+		// character. [cmap.CMap.Map] takes one byte of such a code when it
+		// has no character for it, and the two halves would read as Latin-1
+		// letters the page does not show: pdfjs perf_text_cjk_nonembedded.pdf
+		// shows <D7FD>, which GBK-EUC-H does not map.
+		if code, ok := font.nextEncodingCode(data); ok && code.n > 1 {
+			return encodingCIDTableChar(font, code)
+		}
+	}
+
 	if n > 1 && font.Subtype != "Type0" {
 		// Only a font read through GBK-EUC-H gets here. A two-byte code
 		// that reading leaves unmapped takes the single-byte paths below,
