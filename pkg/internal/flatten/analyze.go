@@ -128,6 +128,9 @@ type position struct {
 	insertable bool
 	// marked is the marked-content nesting depth (14.6).
 	marked int
+	// transfer reports that a graphics state set a transfer function (10.5)
+	// other than the identity and the device's own.
+	transfer bool
 }
 
 // Analysis is what [Analyze] reads from a content stream.
@@ -300,7 +303,21 @@ func (w *walker) position() position {
 		boxed:      w.frames[len(w.frames)-1].boxed,
 		insertable: !w.inText && w.pathOps == 0,
 		marked:     len(w.m.MarkedContent),
+		transfer:   transfers(st.Transfer),
 	}
+}
+
+// transfers reports whether obj, a /TR or /TR2 value, is a transfer function
+// (ISO 32000-1, 8.4.5, Table 58): anything but the names Identity and
+// Default, and an array of four that names nothing else.
+func transfers(obj ast.PdfObject) bool {
+	switch v := obj.(type) {
+	case nil, ast.PdfNull, ast.PdfName:
+		return false
+	case ast.PdfArray:
+		return slices.ContainsFunc(v, transfers)
+	}
+	return true
 }
 
 // visible returns r cut to the clipping region's box and the crop box, and

@@ -229,6 +229,21 @@ type flattener struct {
 	// that an image was.
 	opaque     ast.PdfName
 	opaqueUsed bool
+	// untransferred names the graphics state [untransferredState] in the
+	// resources of the page being flattened, once an image was drawn under
+	// it, and pageStates is their /ExtGState, nil in a run that draws under
+	// opaque.
+	untransferred ast.PdfName
+	pageStates    ast.PdfDict
+}
+
+// untransferredState returns a graphics state that applies the device's own
+// transfer function alone (ISO 32000-2, 10.5, Table 57: /TR2 /Default, the
+// value ISO 19005-1, 6.2.8 allows). A composite holds colours that went
+// through the transfer functions its content painted under, so an image
+// drawn where one is in force would go through it twice.
+func untransferredState() ast.PdfDict {
+	return ast.PdfDict{"Type": ast.PdfName("ExtGState"), "TR2": ast.PdfName("Default")}
 }
 
 // opaqueState returns a graphics state that paints as an opaque image
@@ -250,10 +265,20 @@ func opaqueState() ast.PdfDict {
 	}
 }
 
-// setOpaque writes, when the run draws under [flattener.opaque], the gs
-// operator that sets it.
-func (f *flattener) setOpaque(b *strings.Builder) {
-	if f == nil || f.opaque == "" {
+// setOpaque writes the gs operator that has an image drawn at pos paint its
+// samples as they are: [flattener.opaque] when the run draws under it, else
+// [untransferredState] where a transfer function is in force.
+func (f *flattener) setOpaque(b *strings.Builder, pos position) {
+	if f == nil {
+		return
+	}
+	if f.opaque == "" {
+		if pos.transfer && f.pageStates != nil {
+			if f.untransferred == "" {
+				f.untransferred = f.newName(f.pageStates, "FlatGS")
+			}
+			b.WriteString("/" + string(f.untransferred) + " gs\n")
+		}
 		return
 	}
 	f.opaqueUsed = true
@@ -360,6 +385,10 @@ func (f *flattener) page(ctx context.Context, pg *document.Page) (PageReport, bo
 	}
 	xobjects, err := f.xobjects(ctx, resources)
 	if err != nil {
+		return pr, false, err
+	}
+	f.untransferred = ""
+	if f.pageStates, err = f.extGStates(ctx, resources); err != nil {
 		return pr, false, err
 	}
 	edits := make(map[int]*opEdit)
@@ -482,6 +511,14 @@ func (f *flattener) page(ctx context.Context, pg *document.Page) (PageReport, bo
 	statesChanged, err := f.neutralStates(ctx, resources)
 	if err != nil {
 		return pr, false, err
+	}
+	if f.untransferred != "" {
+		states, err := f.extGStates(ctx, resources)
+		if err != nil {
+			return pr, false, err
+		}
+		states[f.untransferred] = f.alloc.Alloc(untransferredState())
+		resources["ExtGState"] = states
 	}
 	patternsChanged, err := f.neutralPatterns(ctx, resources, a.TextPatterns)
 	if err != nil {
@@ -1110,7 +1147,7 @@ func (f *flattener) drawImage(pos position, box Rect, holes []Rect, tiles []tile
 		inv, _ := pos.ctm.Invert()
 		b.WriteString(matrixOperands(inv) + " cm\n")
 	}
-	f.setOpaque(&b)
+	f.setOpaque(&b, pos)
 	rect := func(r Rect) {
 		for _, v := range []float64{r.MinX, r.MinY, r.MaxX - r.MinX, r.MaxY - r.MinY} {
 			b.WriteString(number(v) + " ")
