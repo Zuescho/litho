@@ -273,10 +273,10 @@ type Limits struct {
 	// default holds a text source at the default MaxConvertInputBytes, and
 	// refuses an HTML source of more than about 8 MiB of paragraphs of one
 	// line, or 14 MiB of paragraphs of several. It holds a workbook with
-	// its tags up to about 700,000 cells read from ODS or 810,000 from XLSX,
-	// and without them up to the million cells a workbook may have: a
-	// spreadsheet whose tags do not fit is written without them, with a
-	// [WarningLimitReached], unless
+	// its tags up to about 510,000 cells read from ODS or 810,000 from XLSX,
+	// and without them up to about 670,000 from ODS, more where the file
+	// repeats cells, and 950,000 from XLSX: a spreadsheet whose tags do not
+	// fit is written without them, with a [WarningLimitReached], unless
 	// [github.com/gotenberg/litho/pkg/pdf.WithStrictLimits] is given.
 	// [github.com/gotenberg/litho/pkg/pdf.WithConvertLogger] logs the peak
 	// of the account of each conversion at Debug, which measures a caller's

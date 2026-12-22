@@ -425,7 +425,7 @@ func configBool(settings *odf.Element, name string, def bool) bool {
 		return def
 	}
 	stack := []*odf.Element{odf.Section(settings, "settings")}
-	for steps := 0; len(stack) > 0 && steps < odf.MaxElements; steps++ {
+	for steps := 0; len(stack) > 0 && steps < odf.MaxNodes; steps++ {
 		cur := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
 		if cur == nil {

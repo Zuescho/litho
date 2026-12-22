@@ -515,20 +515,20 @@ func wordProcessingConfig(opts []WordProcessingOption) convertConfig {
 // A workbook holds at most 1,000,000 cells. An XLSX workbook that lists
 // more fails with [ErrConvertInputTooLarge]; an OpenDocument spreadsheet
 // prints its first 1,000,000 and reports the rest with a
-// [models.WarningLimitReached]. Each part of the file holds at most
-// 2,000,000 XML elements, which fails first, with the same error, for an
-// XLSX sheet of more than about 950,000 numbers in ten columns; an
-// OpenDocument part counts 2,000,000 tags and texts, about 380,000 cells
-// that each hold a value of their own, and more where the file repeats
-// cells or rows.
+// [models.WarningLimitReached]. An XLSX file, and each part of an
+// OpenDocument one, holds at most 2,000,000 XML elements, which fails first,
+// with the same error, for an XLSX sheet of more than about 950,000 numbers
+// in ten columns.
 //
 // Each cell is charged to [models.Limits.MaxConvertMemoryBytes] as it is
 // read, and so are its tags. Under the default budget an XLSX workbook of
-// more than about 810,000 short numbers in ten columns, or an OpenDocument
-// one of more than about 700,000, is written without tags (see
-// [Conversion]). A workbook the budget does not hold without them either
-// fails with [ErrConvertMemoryBudget]. A sheet prints, as Excel and Calc do,
-// at most 1,048,576 rows of 16,384 columns.
+// more than about 810,000 short numbers in ten columns is written without
+// tags (see [Conversion]), and an OpenDocument one, whose XML is held while
+// its cells are read, of more than about 510,000. A workbook the budget does
+// not hold without them either fails with [ErrConvertMemoryBudget]: an
+// OpenDocument one of more than about 670,000 cells, unless the file repeats
+// cells or rows, which cost no XML. A sheet prints, as Excel and Calc do, at
+// most 1,048,576 rows of 16,384 columns.
 //
 // The notes of a sheet's cells print where its page setup asks, as its
 // application prints them, and nowhere when it asks for none, the

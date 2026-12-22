@@ -205,7 +205,7 @@ func mastersReadBody(ms *odf.Element) bool {
 		return false
 	}
 	stack := []*odf.Element{ms}
-	for steps := 0; len(stack) > 0 && steps < odf.MaxElements; steps++ {
+	for steps := 0; len(stack) > 0 && steps < odf.MaxNodes; steps++ {
 		cur := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
 		if cur.IsText() {

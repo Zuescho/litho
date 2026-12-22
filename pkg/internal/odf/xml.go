@@ -60,10 +60,17 @@ func qname(n xml.Name) string {
 
 // The caps of one parsed XML document.
 const (
-	// MaxElements bounds the elements and text nodes of one XML document:
-	// 2,000,000. Anti-DoS guard, not spec-mandated: a 500-page report
-	// holds some 200,000 elements, and each costs about a hundred bytes.
+	// MaxElements bounds the elements of one XML document: 2,000,000, the
+	// cap the ooxml package sets. Anti-DoS guard on the time a parse takes,
+	// not spec-mandated: a 500-page report holds some 200,000 elements, and
+	// a sheet two a cell. What the tree holds is charged to the memory
+	// budget, [limits.XMLElementCost] for each start tag, end tag and piece
+	// of text, which refuses most large documents first.
 	MaxElements = 2_000_000
+	// MaxNodes bounds the nodes of a parsed document, its elements and its
+	// text nodes, for the walks that visit them all: a text node follows a
+	// tag, and an element has two.
+	MaxNodes = 3 * MaxElements
 	// MaxDepth bounds the element nesting of one XML document: 256.
 	// Anti-DoS guard, not spec-mandated: nested lists, tables and frames
 	// of real documents stay under 40 levels, and the converters walk the
@@ -162,7 +169,7 @@ func (e *Element) TextContent() string {
 	return b.String()
 }
 
-// xmlChargeEvery is how many nodes the parser reads between two charges
+// xmlChargeEvery is how many tokens the parser reads between two charges
 // to the memory budget and two checks of its context.
 const xmlChargeEvery = 4096
 
@@ -190,7 +197,8 @@ func parseXML(ctx context.Context, in *office.TokenReader) (*Element, *office.Tr
 	var (
 		stack []*Element
 		root  *Element
-		count int
+		// count counts the tokens, each charged; elements the elements.
+		count, elements int
 		// A text node's character data is its first token's string, and
 		// once a second token comes, comments or processing instructions
 		// between them, gathered in more until an element starts or ends,
@@ -219,9 +227,6 @@ func parseXML(ctx context.Context, in *office.TokenReader) (*Element, *office.Tr
 		in.Mark()
 		count++
 		strs.Element()
-		if count > MaxElements {
-			return nil, nil, fmt.Errorf("%w: more than %d XML nodes", limits.ErrInputTooLarge, MaxElements)
-		}
 		if count%xmlChargeEvery == 0 {
 			if err := mem.ChargeUnits(xmlChargeEvery, limits.XMLElementCost, "XML trees"); err != nil {
 				return nil, nil, err
@@ -233,6 +238,9 @@ func parseXML(ctx context.Context, in *office.TokenReader) (*Element, *office.Tr
 		switch t := tok.(type) {
 		case xml.StartElement:
 			gather()
+			if elements++; elements > MaxElements {
+				return nil, nil, fmt.Errorf("%w: more than %d XML elements", limits.ErrInputTooLarge, MaxElements)
+			}
 			if len(stack) >= MaxDepth {
 				return nil, nil, fmt.Errorf("%w: %w past %d levels", limits.ErrInputTooLarge, errTooDeep, MaxDepth)
 			}
@@ -278,7 +286,7 @@ func parseXML(ctx context.Context, in *office.TokenReader) (*Element, *office.Tr
 	if root == nil {
 		return nil, nil, fmt.Errorf("%w: parsing XML: no root element", office.ErrMalformed)
 	}
-	// The nodes read since the last charge, fewer than xmlChargeEvery,
+	// The tokens read since the last charge, fewer than xmlChargeEvery,
 	// are the whole tree of a small part.
 	if err := mem.ChargeUnits(int64(count%xmlChargeEvery), limits.XMLElementCost, "XML trees"); err != nil {
 		return nil, nil, err

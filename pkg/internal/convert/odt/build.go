@@ -655,7 +655,7 @@ func (b *builder) indexMarks() map[string]bool {
 	}
 	b.marks = map[string]bool{}
 	stack := []*odf.Element{odf.Section(b.pkg.Content, "body")}
-	for steps := 0; len(stack) > 0 && steps < odf.MaxElements; steps++ {
+	for steps := 0; len(stack) > 0 && steps < odf.MaxNodes; steps++ {
 		cur := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
 		if cur == nil || cur.IsText() {
