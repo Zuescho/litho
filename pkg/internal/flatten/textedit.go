@@ -2,11 +2,15 @@ package flatten
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
+	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/graphics"
+	"github.com/gotenberg/litho/pkg/internal/graphics/content"
 	"github.com/gotenberg/litho/pkg/internal/graphics/icc"
 	pdfimage "github.com/gotenberg/litho/pkg/internal/graphics/image"
 )
@@ -44,7 +48,14 @@ type textOutcome struct {
 //     white (11.3.5, Table 134), and 11.3.7.2 makes the result the alpha's
 //     share of it and the rest the paper's;
 //   - anything else, a soft mask, another blend mode, a pattern, is drawn
-//     opaque in the text's own colour, an approximation.
+//     opaque in the text's own colour, an approximation, and so are the
+//     glyphs of a Type 3 font that set their own colours
+//     ([scanner.colouredGlyphs]), which the text's colour does not reach.
+//
+// # Corpus evidence
+//
+//   - pdfjs type3_d0_alpha.pdf: a glyph that paints itself red under a
+//     constant alpha of 0.5 draws red, not pink, and is counted.
 func (s *scanner) textOutcome(ctx context.Context, st *graphics.State, resources ast.PdfDict) textOutcome {
 	var out textOutcome
 	mode := st.Text.Tmode
@@ -97,7 +108,7 @@ func (s *scanner) textOutcome(ctx context.Context, st *graphics.State, resources
 			colorSuffix = append([]string{components(c.color.Components) + " " + op}, colorSuffix...)
 		}
 		if ok {
-			out.blended = true
+			out.blended, out.approx = true, s.colouredGlyphs(ctx, st, resources)
 			prefix = append(prefix, colorPrefix...)
 			suffix = append(colorSuffix, suffix...)
 		} else {
@@ -109,6 +120,59 @@ func (s *scanner) textOutcome(ctx context.Context, st *graphics.State, resources
 		out.edit = TextEdit{Prefix: strings.Join(prefix, " "), Suffix: strings.Join(suffix, " ")}
 	}
 	return out
+}
+
+// colouredGlyphs reports whether the text font of st is a Type 3 font with a
+// glyph description that sets its own colours, opening with d0 rather than d1
+// (ISO 32000-1, 9.6.5, Table 113).
+func (s *scanner) colouredGlyphs(ctx context.Context, st *graphics.State, resources ast.PdfDict) bool {
+	obj := st.Text.GStateFont
+	if obj == nil {
+		obj = s.lookup(ctx, resources, "Font", ast.PdfName(st.Text.Tf))
+	}
+	ref, isRef := obj.(ast.PdfIndirectRef)
+	if v, ok := s.coloured[ref.ObjectNum]; ok && isRef {
+		return v
+	}
+	v := s.colouredFont(ctx, obj)
+	if isRef {
+		s.coloured[ref.ObjectNum] = v
+	}
+	return v
+}
+
+// colouredFont is [scanner.colouredGlyphs] for the font obj. A font or a
+// glyph description that does not read sets no colour: it paints nothing.
+func (s *scanner) colouredFont(ctx context.Context, obj ast.PdfObject) bool {
+	font, err := document.ResolveDict(ctx, s.doc, obj)
+	if err != nil {
+		return false
+	}
+	if subtype, err := document.ResolveName(ctx, s.doc, font["Subtype"]); err != nil || subtype != "Type3" {
+		return false
+	}
+	procs, err := document.ResolveDict(ctx, s.doc, font["CharProcs"])
+	if err != nil {
+		return false
+	}
+	for _, name := range slices.Sorted(maps.Keys(procs)) {
+		if ctx.Err() != nil {
+			return false
+		}
+		stream, err := document.ResolveStream(ctx, s.doc, procs[name])
+		if err != nil {
+			continue
+		}
+		data, err := s.doc.DecodeStream(ctx, stream)
+		if err != nil {
+			continue
+		}
+		ops, err := content.ParseStreamData(ctx, data)
+		if err == nil && len(ops) > 0 && ops[0].Operator == "d0" {
+			return true
+		}
+	}
+	return false
 }
 
 // paperBlendMode reports whether a blend mode gives the source colour over

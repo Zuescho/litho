@@ -225,6 +225,9 @@ type scanner struct {
 	pageResources ast.PdfDict
 	forms         map[int]contentInfo
 	patterns      map[int]bool
+	// coloured holds what [scanner.colouredGlyphs] found, by the object
+	// number of the font.
+	coloured map[int]bool
 	// maxDepth is the document's form-depth budget: a form nested deeper is
 	// skipped by the renderer, so it paints nothing here either.
 	maxDepth int
@@ -236,6 +239,7 @@ func newScanner(doc *document.Document, pageResources ast.PdfDict) *scanner {
 		pageResources: pageResources,
 		forms:         make(map[int]contentInfo),
 		patterns:      make(map[int]bool),
+		coloured:      make(map[int]bool),
 		maxDepth:      limits.WithDefaults(doc.Limits()).MaxFormDepth,
 	}
 }

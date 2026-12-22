@@ -67,6 +67,28 @@ func TestFlattenKeepsCoveredTextHidden(t *testing.T) {
 	}
 }
 
+func TestFlattenCountsTransparentGlyphsOfTheirOwnColour(t *testing.T) {
+	t.Parallel()
+	// ISO 32000-1, 9.6.5, Table 113: a Type 3 glyph opening with d0 sets its
+	// own colours, so the text's colour composited over the paper leaves it
+	// opaque, where one opening with d1 takes that colour and draws exactly.
+	for op, want := range map[string]int{"1000 0 d0 1 0 0 rg": 1, "1000 0 0 0 1000 1000 d1": 0} {
+		in := fixture{
+			objs: []string{
+				"<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1000 1000] /FontMatrix [0.001 0 0 0.001 0 0] /FirstChar 65 /LastChar 65 " +
+					"/Widths [1000] /Encoding << /Differences [65 /a] >> /Resources << >> /CharProcs << /a 8 0 R >> >>",
+				stream("", op+" 0 0 1000 1000 re f"),
+			},
+			resources: "/Font << /T3 7 0 R >>",
+			content:   "/GS1 gs 1 0 0 rg BT /T3 40 Tf 20 50 Td (A) Tj ET",
+		}.bytes()
+		_, report := flattenBytes(t, in, Options{})
+		if len(report.Pages) != 1 || report.Pages[0].TransparentText != want {
+			t.Errorf("%s: report %+v, want %d text objects counted transparent", op, report, want)
+		}
+	}
+}
+
 func TestFlattenKeepsTextItsGroupHidesHidden(t *testing.T) {
 	t.Parallel()
 	// A luminosity mask whose group paints black hides a group that shows
