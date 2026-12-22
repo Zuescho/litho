@@ -76,7 +76,7 @@ func changesOf(t *testing.T, data []byte) ([][]int, *resourceGraph) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	change, err := changeOpaque(context.Background(), doc, len(pages))
+	change, err := changeOpaque(context.Background(), doc, len(pages), 1<<20, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -225,7 +225,7 @@ func TestOpaqueEntriesReachesInheritedResources(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	change, err := changeOpaque(ctx, doc, len(pages))
+	change, err := changeOpaque(ctx, doc, len(pages), 1<<20, nil)
 	if err != nil || len(change.sets) != 1 {
 		t.Fatalf("sets %v, err %v", change.sets, err)
 	}

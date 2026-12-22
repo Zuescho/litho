@@ -69,6 +69,9 @@ func flattenedAny(lines []string) bool {
 // is never rasterised and keeps its marked content (ISO 32000-2, 14.6), so a
 // tagged PDF/A-1a page keeps its structure and its searchable text.
 //
+// The soft masks of the images Type 3 glyphs draw become explicit masks where
+// [fixTransparency] can write one of the same shape.
+//
 // What flattening leaves, [fixTransparency] sets opaque: the appearances of
 // annotations, which it does not reach, the transparency a Type 3 glyph's
 // description paints with, which stays text, and every page it refuses or

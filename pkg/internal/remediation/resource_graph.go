@@ -2,7 +2,9 @@ package remediation
 
 import (
 	"context"
+	"maps"
 	"reflect"
+	"slices"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
@@ -363,6 +365,34 @@ func (g *resourceGraph) sets(replaced map[int]ast.PdfObject) [][]int {
 		sets[k] = append(sets[k], i)
 	}
 	return sets
+}
+
+// underFonts returns the numbers of the objects the Type 3 fonts reach through
+// their resources and their glyph procedures, in ascending order.
+func (g *resourceGraph) underFonts() []int {
+	g.walks++
+	var todo []*resourceNode
+	for _, n := range g.nodes {
+		if n.kind == fontNode {
+			todo = append(todo, n)
+		}
+	}
+	nums := make(map[int]bool)
+	for len(todo) > 0 {
+		n := todo[len(todo)-1]
+		todo = todo[:len(todo)-1]
+		for _, next := range n.next {
+			if next.walk == g.walks {
+				continue
+			}
+			next.walk = g.walks
+			todo = append(todo, next)
+			if next.num > 0 {
+				nums[next.num] = true
+			}
+		}
+	}
+	return slices.Sorted(maps.Keys(nums))
 }
 
 // changing returns the numbers of the objects marked by [resourceGraph.sets].

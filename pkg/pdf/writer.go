@@ -2786,6 +2786,11 @@ func (w *Writer) remediateConfig(opts []RemediateOption) (remediateOpts, remedia
 // resolution, as [models.Limits.MaxRenderPixels] says.
 // [models.RemediationReport.Fixed] names a resolution below 300 dpi.
 //
+// A colour emoji, an image with a soft mask that a Type 3 glyph draws, stays
+// text and takes an explicit mask of the same shape, finer than the image so
+// that its edge stays smooth. One whose soft mask is no silhouette, a glass or
+// a shadow, is composited over white where the rule below sets it opaque.
+//
 // What flattening leaves (annotation appearances, Type 3 glyphs that paint
 // with transparency, a page it refuses) is set opaque only where litho's
 // renderer draws every page it reaches, at 72 dpi, within 8 levels of the page

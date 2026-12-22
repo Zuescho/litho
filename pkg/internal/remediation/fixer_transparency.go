@@ -29,6 +29,13 @@ func matchTransparency(v compliance.Violation) bool {
 // appearances, Type 3 glyph descriptions, resources no content draws, and the
 // pages flattening refuses.
 //
+// An image a Type 3 glyph draws, a colour emoji, first takes an explicit mask
+// for its soft mask when that is a silhouette
+// ([glyphImages.maskSilhouettes]), in both modes: it draws alike over any
+// background. Setting another one opaque composites it over white
+// ([glyphImages.overPaper]), where dropping its soft mask would show the
+// colours that hides, a black box as a rule.
+//
 // It removes a transparency /Group in both modes, and in aggressive mode sets
 // every /CA or /ca under 1, blend mode other than Normal or Compatible, soft
 // mask and image /SMask opaque. A run that keeps what a page shows
@@ -55,24 +62,42 @@ func fixTransparency(ctx context.Context, alloc *writer.ObjAllocator, doc *docum
 		return nil, fmt.Errorf("getting pages: %w", err)
 	}
 	entries := pageTreeEntries(ctx, alloc, doc, pages)
-	if !opts.PreserveContent {
-		n, err := opaqueEntries(ctx, alloc, doc, entries, &opaqueWalk{})
-		if err != nil || n == 0 {
-			return nil, err
-		}
-		return []string{normalizedLine(n)}, nil
+	glyphs, err := newGlyphImages(ctx, alloc, doc)
+	if err != nil {
+		return nil, err
 	}
 	var lines []string
-	groups, err := opaqueEntries(ctx, alloc, doc, entries, &opaqueWalk{groupsOnly: true})
+	masked, err := glyphs.maskSilhouettes(ctx, alloc)
 	if err != nil {
 		return nil, err
 	}
-	if groups > 0 {
-		lines = append(lines, fmt.Sprintf("removed %d transparency group(s)", groups))
+	if masked > 0 {
+		lines = append(lines, fmt.Sprintf("replaced the soft mask of %d image(s) of Type 3 glyphs by an explicit mask of the same shape", masked))
 	}
-	n, err := opaqueWhereUnseen(ctx, alloc, doc, entries)
-	if err != nil {
+	var n, composited int
+	if opts.PreserveContent {
+		groups, err := opaqueEntries(ctx, alloc, doc, entries, &opaqueWalk{groupsOnly: true})
+		if err != nil {
+			return nil, err
+		}
+		if groups > 0 {
+			lines = append(lines, fmt.Sprintf("removed %d transparency group(s)", groups))
+		}
+		if n, composited, err = opaqueWhereUnseen(ctx, alloc, doc, entries, glyphs); err != nil {
+			return nil, err
+		}
+	} else {
+		walk := &opaqueWalk{glyphs: glyphs}
+		if n, err = opaqueEntries(ctx, alloc, doc, entries, walk); err != nil {
+			return nil, err
+		}
+		composited = walk.composited
+	}
+	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	if composited > 0 {
+		lines = append(lines, fmt.Sprintf("composited %d translucent image(s) of Type 3 glyphs over white", composited))
 	}
 	if n > 0 {
 		lines = append(lines, normalizedLine(n))
@@ -176,6 +201,11 @@ type opaqueWalk struct {
 	// dicts holds the least depth the walk reached each resource dictionary
 	// at: pages share one that names every form of a file.
 	dicts map[resourceKey]int
+	// glyphs, when not nil, composites the images Type 3 glyphs draw over
+	// white where the walk would drop their soft mask, and composited counts
+	// them.
+	glyphs     *glyphImages
+	composited int
 }
 
 // skip reports whether the walk has nothing to do at the object num, which it
@@ -795,9 +825,16 @@ func fixXObjectTransparency(ctx context.Context, doc *document.Document, alloc *
 		switch string(subtype) {
 		case "Image":
 			if _, ok := stream.Dict["SMask"]; ok && !walk.groupsOnly && walk.states == nil {
-				delete(newDict, "SMask")
+				if m, ok := walk.glyphs.overPaper(ctx, xoRef.ObjectNum); ok {
+					stream = m.image
+					newDict = maps.Clone(stream.Dict)
+					newDict["Mask"] = alloc.Alloc(m.mask)
+					walk.composited++
+				} else {
+					delete(newDict, "SMask")
+					fixed++
+				}
 				modified = true
-				fixed++
 			}
 		case "Form":
 			if groupObj, ok := stream.Dict["Group"]; ok {

@@ -34,7 +34,8 @@ const unseenSharedPixels = 1 << 20
 
 // opaqueWhereUnseen sets opaque the transparency of the pages of entries, as
 // the aggressive [opaqueEntries] does, where doing so alters nothing a reader
-// sees, and returns how many properties it changed.
+// sees, and returns how many properties it changed, and how many images of
+// glyphs it composited over white ([glyphImages.overPaper]).
 //
 // A graphics state no content applies is set opaque at once. Every page the
 // rest would change is drawn by litho's renderer at [unseenDPI] under the
@@ -44,11 +45,11 @@ const unseenSharedPixels = 1 << 20
 // when every pixel of every one of them lies within [unseenLevels] on every
 // channel, they are changed, and otherwise left as they are. A page that
 // does not render whole within the limits is left as it is ([drawsAlike]).
-func opaqueWhereUnseen(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, entries []annotPageEntry) (int, error) {
+func opaqueWhereUnseen(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, entries []annotPageEntry, glyphs *glyphImages) (int, int, error) {
 	before := doc.ForkStaged(alloc.Pending())
-	change, err := changeOpaque(ctx, before, len(entries))
+	change, err := changeOpaque(ctx, before, len(entries), alloc.NextObjNum(), glyphs)
 	if err != nil || len(change.sets) == 0 {
-		return 0, err
+		return 0, 0, err
 	}
 	total := 0
 	only := change.graph.changing()
@@ -56,23 +57,23 @@ func opaqueWhereUnseen(ctx context.Context, alloc *writer.ObjAllocator, doc *doc
 		walk := &opaqueWalk{states: change.graph.applied(ctx, set), only: only}
 		n, err := opaqueEntries(ctx, alloc, doc, entriesAt(entries, set), walk)
 		if err != nil {
-			return 0, err
+			return 0, 0, err
 		}
 		total += n
 	}
 	if total > 0 {
 		before = doc.ForkStaged(alloc.Pending())
 	}
-	if change, err = changeOpaque(ctx, before, len(entries)); err != nil || len(change.sets) == 0 {
-		return total, err
+	if change, err = changeOpaque(ctx, before, len(entries), alloc.NextObjNum(), glyphs); err != nil || len(change.sets) == 0 {
+		return total, 0, err
 	}
 	after := before.ForkStaged(change.objects)
 	opaque, err := pagesOf(ctx, after)
 	if err != nil {
-		return total, unreadBack(ctx, doc, err)
+		return total, 0, unreadBack(ctx, doc, err)
 	}
 	if len(opaque) != len(change.pages) {
-		return total, unreadBack(ctx, doc, fmt.Errorf("%d pages, %d once opaque", len(change.pages), len(opaque)))
+		return total, 0, unreadBack(ctx, doc, fmt.Errorf("%d pages, %d once opaque", len(change.pages), len(opaque)))
 	}
 	shared := page.NewShared(unseenSharedPixels)
 	var unseen []int
@@ -80,7 +81,7 @@ func opaqueWhereUnseen(ctx context.Context, alloc *writer.ObjAllocator, doc *doc
 		alike := true
 		for _, i := range set {
 			if alike, err = drawsAlike(ctx, before, change.pages[i], after, opaque[i], shared); err != nil {
-				return 0, err
+				return 0, 0, err
 			}
 			if !alike {
 				doc.Logger.Debug("remediation: transparency left, the page draws otherwise once opaque or does not render", slog.Int("page", i+1))
@@ -91,11 +92,12 @@ func opaqueWhereUnseen(ctx context.Context, alloc *writer.ObjAllocator, doc *doc
 			unseen = append(unseen, set...)
 		}
 	}
-	n, err := opaqueEntries(ctx, alloc, doc, entriesAt(entries, unseen), &opaqueWalk{})
+	walk := &opaqueWalk{glyphs: glyphs}
+	n, err := opaqueEntries(ctx, alloc, doc, entriesAt(entries, unseen), walk)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
-	return total + n, nil
+	return total + n, walk.composited, nil
 }
 
 // opaqueChange is what setting the transparency of every page of a document
@@ -112,8 +114,9 @@ type opaqueChange struct {
 }
 
 // changeOpaque returns the [opaqueChange] of doc, with no sets when nothing
-// changes or doc does not hold count pages.
-func changeOpaque(ctx context.Context, doc *document.Document, count int) (opaqueChange, error) {
+// changes or doc does not hold count pages. The objects it adds are numbered
+// from next.
+func changeOpaque(ctx context.Context, doc *document.Document, count, next int, glyphs *glyphImages) (opaqueChange, error) {
 	pages, err := pagesOf(ctx, doc)
 	if err != nil {
 		return opaqueChange{}, unreadBack(ctx, doc, err)
@@ -121,9 +124,9 @@ func changeOpaque(ctx context.Context, doc *document.Document, count int) (opaqu
 	if len(pages) != count {
 		return opaqueChange{}, unreadBack(ctx, doc, fmt.Errorf("%d pages, %d as written", count, len(pages)))
 	}
-	alloc := writer.NewObjAllocator(0)
+	alloc := writer.NewObjAllocator(next - 1)
 	entries := pageTreeEntries(ctx, alloc, doc, pages)
-	if _, err := opaqueEntries(ctx, alloc, doc, entries, &opaqueWalk{}); err != nil || len(alloc.Pending()) == 0 {
+	if _, err := opaqueEntries(ctx, alloc, doc, entries, &opaqueWalk{glyphs: glyphs}); err != nil || len(alloc.Pending()) == 0 {
 		return opaqueChange{}, err
 	}
 	graph, err := newResourceGraph(ctx, doc, pages, entries)
