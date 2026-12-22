@@ -158,7 +158,9 @@ func (b *pageBuilder) build() ([]typeset.Fragment, []typeset.Link, *typeset.Stru
 		frags = append(frags, res.Pages[0].Content...)
 		links = res.Pages[0].Links
 	}
-	b.tagTable(table, res.Structure, frags, links)
+	if !b.untagged {
+		b.tagTable(table, res.Structure, frags, links)
+	}
 	frags = append(frags, b.gridPaths...)
 	frags = append(frags, b.circles...)
 	drawn, figs, drawnLinks := b.drawings(regs)

@@ -112,6 +112,14 @@ func (k convertKind) name() string {
 // with no content, an empty text, HTML or Markdown file, writes one blank
 // page.
 //
+// A document that needs more than 1,000,000 structure elements, such as a
+// CSV file of 950,000 fields, is written without tags. Its pages, links and
+// bookmarks are the same, and the first of [models.ConvertReport.Warnings]
+// is a [models.WarningLimitReached] that says so. A remediation to a profile
+// that requires tags infers them from the pages, as it does for any untagged
+// file: it knows nothing of the source's own structure. Under
+// [WithStrictLimits] the conversion fails instead.
+//
 // Identical source bytes, options and font files write identical bytes, on
 // every machine and architecture (amd64, arm64, 386, arm), whatever its
 // clock, time zone, locale and the conversions running beside it: a
@@ -506,10 +514,11 @@ func wordProcessingConfig(opts []WordProcessingOption) convertConfig {
 // prints its first 1,000,000 and reports the rest with a
 // [models.WarningLimitReached]. Each cell is charged to
 // [models.Limits.MaxConvertMemoryBytes] as it is read, so under the
-// default budget a workbook of more than about 600,000 cells fails first
-// with [ErrConvertMemoryBudget]: the cap binds under a budget of about 1.5
-// GiB and more. A sheet prints, as Excel and Calc do, at most 1,048,576
-// rows of 16,384 columns.
+// default budget an XLSX workbook of more than about 800,000 cells of one
+// number, or an OpenDocument one of more than about 700,000, fails first
+// with [ErrConvertMemoryBudget]: the cap binds under a larger budget. A
+// sheet prints, as Excel and Calc do, at most 1,048,576 rows of 16,384
+// columns.
 //
 // The notes of a sheet's cells print where its page setup asks, as its
 // application prints them, and nowhere when it asks for none, the
@@ -566,11 +575,10 @@ func spreadsheetConfig(opts []SpreadsheetOption) convertConfig {
 // break is dropped. The sheet holds at most 1,048,576 rows of 16,384 fields,
 // Calc's sheet size, and a field at most 65,536 bytes: what lies past them
 // is left out with a [models.WarningLimitReached], and so are the fields
-// that hold something past the first 1,000,000, a cap that binds under a
-// memory budget of about 1.5 GiB and more: under the default one a file of
-// more than about 600,000 such fields fails first with
-// [ErrConvertMemoryBudget] (see [FromXLSX]). An empty file fails with
-// [ErrConvertMalformed]; any other bytes convert.
+// that hold something past the first 1,000,000. The default memory budget
+// holds that many short numbers, written without tags (see [Conversion]);
+// a file of longer fields may fail first with [ErrConvertMemoryBudget]. An
+// empty file fails with [ErrConvertMalformed]; any other bytes convert.
 func FromCSV(src io.Reader, opts ...CSVOption) *Conversion {
 	var cfg convertConfig
 	for _, o := range opts {
@@ -859,7 +867,7 @@ func (c *Conversion) run(ctx context.Context, dst io.Writer, env convertEnv) (_ 
 
 	// Every converter tags its output, so the stream marks content as it
 	// writes each page.
-	stream, err := typeset.NewStream(ctx, typeset.Options{Logger: o.logger, Version: version, TempDir: o.tempDir, Spool: o.spool}, true)
+	stream, err := typeset.NewStream(ctx, typeset.Options{Logger: o.logger, Version: version, TempDir: o.tempDir, Spool: o.spool, MaxStructElems: o.structElems}, true)
 	if err != nil {
 		return nil, fmt.Errorf("converting %s: %w", name, err)
 	}
@@ -905,7 +913,17 @@ func (c *Conversion) run(ctx context.Context, dst io.Writer, env convertEnv) (_ 
 		selectWrittenPages(stream, &o, doc.Pages)
 	}
 	// A converter that does not hand its pages over as it makes them
-	// returns them: they go to the stream now.
+	// returns them: they go to the stream now, without tags when the tree,
+	// whole by then, is past what a file is tagged with.
+	if len(doc.Pages) > 0 {
+		tagged, err := stream.Elements(ctx, typeset.CountElems(doc.Structure))
+		if err != nil {
+			return nil, fmt.Errorf("converting %s: writing the PDF: %w", name, err)
+		}
+		if !tagged {
+			doc.Structure = nil
+		}
+	}
 	for _, p := range doc.Pages {
 		if err := stream.Page(ctx, p); err != nil {
 			return nil, fmt.Errorf("converting %s: writing the PDF: %w", name, err)

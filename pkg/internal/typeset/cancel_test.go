@@ -38,7 +38,7 @@ func TestValidate_StopsOnCancel(t *testing.T) {
 	for range 2 * validateCheck {
 		root.Kids = append(root.Kids, &StructElem{Role: "P"})
 	}
-	if _, err := structElems(ctx, root); !errors.Is(err, context.Canceled) {
+	if _, err := structElems(ctx, root, MaxStructElems); !errors.Is(err, context.Canceled) {
 		t.Errorf("structElems on a cancelled context = %v, want context.Canceled", err)
 	}
 	entries := 0

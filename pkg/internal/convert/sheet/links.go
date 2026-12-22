@@ -223,6 +223,12 @@ func (sl *sheetLinker) table(t *typeset.StructElem) {
 	delete(sl.waiting, page)
 }
 
+// untag forgets the elements of the pages laid out so far, which a
+// document written without tags does not name.
+func (sl *sheetLinker) untag() {
+	clear(sl.tables)
+}
+
 // resolve resolves the links of pg, the last page laid out.
 func (sl *sheetLinker) resolve(pg *typeset.Page) {
 	links := pg.Links[:0]

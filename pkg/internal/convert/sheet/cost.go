@@ -2,7 +2,6 @@ package sheet
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"strings"
 
@@ -69,24 +68,29 @@ const cellModelCost = 256
 //     its fonts and page dictionaries included.
 const structElemCost = 512
 
-// elemAccount charges the structure elements the pages of a workbook
-// build past the one a cell's charge stands for ([CellCost]): a row cut
-// across pages has a TR on each, a run of empty cells a spanning TD, and
-// text overflowing into the pages to its right a TR and a TD on every one
-// of them, so a sheet of few cells may build many elements. Each is
-// charged [structElemCost] as its page is built, and held until the
-// document is written.
+// elemAccount follows the structure tree of a workbook: whether the
+// document still carries one, and what it costs. It charges the structure
+// elements the pages build past the one a cell's charge stands for
+// ([CellCost]): a row cut across pages has a TR on each, a run of empty
+// cells a spanning TD, and text overflowing into the pages to its right a
+// TR and a TD on every one of them, so a sheet of few cells may build many
+// elements. Each is charged [structElemCost] as its page is built, and held
+// until the document is written.
 type elemAccount struct {
 	mem *limits.Budget
 	// credit is the elements the cells' charge stands for, one a cell
 	// read; built is the elements the pages have built.
 	credit, built int64
+	// sink takes the pages, nil for none; untagged is set once it writes
+	// the document without tags.
+	sink     typeset.PageSink
+	untagged bool
 }
 
 // newElemAccount returns the account of the structure elements of doc's
-// pages, charging mem, which may be nil.
-func newElemAccount(mem *limits.Budget, doc *Document) *elemAccount {
-	a := &elemAccount{mem: mem}
+// pages, which sink takes, charging mem. Both may be nil.
+func newElemAccount(mem *limits.Budget, doc *Document, sink typeset.PageSink) *elemAccount {
+	a := &elemAccount{mem: mem, sink: sink}
 	for _, sh := range doc.Sheets {
 		for i := range sh.Rows {
 			a.credit += int64(len(sh.Rows[i].Cells))
@@ -95,44 +99,54 @@ func newElemAccount(mem *limits.Budget, doc *Document) *elemAccount {
 	return a
 }
 
-// add counts the elements of the trees kids, a page's, and charges those
-// past the credit. It fails with the budget's refusal.
-func (a *elemAccount) add(kids []*typeset.StructElem) error {
-	n := int64(0)
-	stack := slices.Clone(kids)
-	for len(stack) > 0 {
-		e := stack[len(stack)-1]
-		stack = stack[:len(stack)-1]
-		if e == nil {
-			continue
-		}
-		n++
-		stack = append(stack, e.Kids...)
+// expect tells the sink that the document holds at least n elements. When
+// it writes the document without tags for it, the charge of the elements,
+// built and to come, is given back: a page's leave memory with it.
+func (a *elemAccount) expect(ctx context.Context, n int64) error {
+	if a.sink == nil || a.untagged {
+		return nil
 	}
-	charged := max(a.built-a.credit, 0)
-	a.built += n
-	return a.mem.ChargeUnits(max(a.built-a.credit, 0)-charged, structElemCost, "structure elements")
+	tagged, err := a.sink.Elements(ctx, n)
+	if err != nil || tagged {
+		return err
+	}
+	a.untagged = true
+	a.mem.Release(max(a.built, a.credit) * structElemCost)
+	return nil
 }
 
-// checkStructFloor fails when the pages planned, before any is laid out,
-// are sure to build more than [typeset.MaxStructElems] structure
-// elements, the cap the written document is held to: a workbook past it
-// is refused with the cap's error at once, not once its pages are laid
-// out, which takes seconds and gigabytes for a million cells. It counts
-// what every page builds at the least ([pageStructFloor]) and the
-// Document element over them. ctx's error stops it.
-func checkStructFloor(ctx context.Context, pages []*pagePlan) error {
+// add counts the elements of the trees kids, a page's, and charges those
+// past the credit. It fails with the budget's refusal, or the sink's past
+// the cap on a document's elements.
+func (a *elemAccount) add(ctx context.Context, kids []*typeset.StructElem) error {
+	if a.untagged {
+		return nil
+	}
+	charged := max(a.built-a.credit, 0)
+	a.built += typeset.CountElems(kids...)
+	if err := a.mem.ChargeUnits(max(a.built-a.credit, 0)-charged, structElemCost, "structure elements"); err != nil {
+		return err
+	}
+	// The Document element stands over the pages'.
+	return a.expect(ctx, a.built+1)
+}
+
+// structFloor returns the fewest structure elements the pages planned,
+// before any is laid out, are sure to build: what every page builds at the
+// least ([pageStructFloor]) and the Document element over them. A workbook
+// past the cap on a document's elements ([typeset.MaxStructElems]) is
+// written without tags from its first page on, or refused under strict
+// limits before it takes the seconds and gigabytes a million cells take to
+// lay out. ctx's error stops it.
+func structFloor(ctx context.Context, pages []*pagePlan) (int64, error) {
 	n := int64(1)
 	for _, p := range pages {
 		if err := ctx.Err(); err != nil {
-			return err
+			return 0, err
 		}
 		n += pageStructFloor(p)
-		if n > typeset.MaxStructElems {
-			return fmt.Errorf("%w: more than %d structure elements", typeset.ErrLimitExceeded, typeset.MaxStructElems)
-		}
 	}
-	return nil
+	return n, nil
 }
 
 // pageStructFloor returns the fewest structure elements the page p

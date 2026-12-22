@@ -20,6 +20,8 @@ type pageSink struct{ pages int }
 
 func (*pageSink) Expect(int) {}
 
+func (*pageSink) Elements(context.Context, int64) (bool, error) { return true, nil }
+
 func (s *pageSink) Page(context.Context, *typeset.Page) error { s.pages++; return nil }
 
 // TestConvert_ShapeTextHeldByThePagesItShows locks that the glyph runs of

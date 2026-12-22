@@ -516,6 +516,8 @@ type countSink struct{ expect, pages int }
 
 func (s *countSink) Expect(n int) { s.expect = n }
 
+func (*countSink) Elements(context.Context, int64) (bool, error) { return true, nil }
+
 func (s *countSink) Page(context.Context, *typeset.Page) error {
 	s.pages++
 	return nil

@@ -34,6 +34,11 @@ type Options struct {
 	// a spool file in TempDir until the file is written. 0 is 4 MiB, a
 	// negative value never spools. The output is the same either way.
 	Spool int64
+	// MaxStructElems is the most elements of the structure tree a [Stream]
+	// tags its file with, [MaxStructElems] when zero: past it the file is
+	// written without tags. [Write] refuses a tree past [MaxStructElems]
+	// whatever it says.
+	MaxStructElems int
 }
 
 // defaultSpool is [Options.Spool] when zero: 4 MiB. Memory guard, not
@@ -147,7 +152,7 @@ func Write(ctx context.Context, doc *Document, dst io.Writer, opts Options) erro
 	if doc == nil {
 		return fmt.Errorf("%w: nil document", ErrNoPages)
 	}
-	if err := doc.validate(ctx, opts.Version); err != nil {
+	if err := doc.validate(ctx, opts.Version, MaxStructElems, false); err != nil {
 		return err
 	}
 	s, err := newStream(ctx, opts, doc.Structure != nil, true)
@@ -214,8 +219,10 @@ type docWriter struct {
 	profiles map[string]ast.PdfIndirectRef
 	// shadings maps a [shadingKey] to the objects written for it.
 	shadings map[string]shadingRefs
-	// st is nil for an untagged document.
-	st *structState
+	// st is nil for an untagged document; untagged is set for one that
+	// lost its tags as it was written ([docWriter.untag]).
+	st       *structState
+	untagged bool
 	// form gathers the interactive form of the pages written.
 	form formState
 	// id hashes what the file /ID is derived from.
@@ -446,6 +453,8 @@ func (w *docWriter) finish(ctx context.Context, tail *Document, producer string,
 		// ISO 32000-1, 14.7.1, Table 321: /Marked true declares a tagged
 		// PDF.
 		catalog["MarkInfo"] = ast.PdfDict{"Marked": ast.PdfBool(true)}
+	}
+	if w.st != nil || w.untagged {
 		// ISO 14289-1, 7.1: a tagged document's viewer shows its title,
 		// not its file name.
 		catalog["ViewerPreferences"] = ast.PdfDict{"DisplayDocTitle": ast.PdfBool(true)}
@@ -703,6 +712,9 @@ func (w *docWriter) page(ctx context.Context, page *Page, links []Link) error {
 		annots := make(ast.PdfArray, len(links), len(links)+len(notes)+len(widgets))
 		for j, link := range links {
 			ref := w.alloc.Alloc(ast.PdfNull{})
+			if w.untagged {
+				link = untaggedLink(link)
+			}
 			pl := pendingLink{page: i, link: link, ref: ref, annot: -1}
 			if w.st != nil && link.Parent != nil {
 				var to *StructElem

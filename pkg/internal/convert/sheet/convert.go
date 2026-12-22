@@ -54,6 +54,9 @@ type builder struct {
 	// fieldCount counts the form fields of the book's pages, against
 	// typeset.MaxFields.
 	fieldCount int
+	// untagged is set once the pages are written without tags: no page
+	// keeps its structure.
+	untagged bool
 	// base is the bottom baseline without a standard row and ascent the
 	// Default font's ascent, once baseSet ([builder.bottomBaseline]).
 	base, ascent float64
@@ -189,7 +192,7 @@ func Convert(ctx context.Context, doc *Document, fonts *text.Fonts, opts office.
 		return nil, fmt.Errorf("laying the spreadsheet out: %w", text.ErrNoFonts)
 	}
 	b := newBuilder(ctx, doc, fonts, opts)
-	elems := newElemAccount(limits.BudgetFrom(ctx), doc)
+	elems := newElemAccount(limits.BudgetFrom(ctx), doc, opts.Sink)
 	doc, err := b.applyFormulas(doc)
 	if err != nil {
 		return nil, err
@@ -244,9 +247,6 @@ func Convert(ctx context.Context, doc *Document, fonts *text.Fonts, opts office.
 			return nil, fmt.Errorf("%w: more than %d", limits.ErrTooManyPages, limit)
 		}
 	}
-	if err := checkStructFloor(ctx, pages); err != nil {
-		return nil, err
-	}
 	if sparse {
 		b.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("the book prints %d pages by Excel's rule, more than %d; the %d that hold nothing are left out", full, limit, full-held))
 	}
@@ -269,9 +269,16 @@ func Convert(ctx context.Context, doc *Document, fonts *text.Fonts, opts office.
 	out.Metadata.Lang = b.lang
 	if opts.Sink != nil {
 		opts.Sink.Expect(max(len(pages), 1))
+		floor, err := structFloor(ctx, pages)
+		if err != nil {
+			return nil, err
+		}
+		if err := elems.expect(ctx, floor); err != nil {
+			return nil, err
+		}
 	}
 	links := &sheetLinker{doc: doc, pages: pages, waiting: map[int][]*typeset.Dest{}}
-	b.links = links
+	b.links, b.untagged = links, elems.untagged
 	for k, p := range pages {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -280,11 +287,22 @@ func Convert(ctx context.Context, doc *Document, fonts *text.Fonts, opts office.
 		if err != nil {
 			return nil, err
 		}
-		links.table(tableOf(st))
 		if st != nil {
-			if err := elems.add(st.Kids); err != nil {
+			if err := elems.add(ctx, st.Kids); err != nil {
 				return nil, err
 			}
+			if elems.untagged && !b.untagged {
+				// The pages laid out so far leave memory with their elements.
+				b.untagged = true
+				out.Structure.Kids = nil
+				links.untag()
+			}
+		}
+		if b.untagged {
+			st = nil
+		}
+		links.table(tableOf(st))
+		if st != nil {
 			out.Structure.Kids = append(out.Structure.Kids, st.Kids...)
 		}
 		links.resolve(pg)
@@ -325,7 +343,7 @@ func Convert(ctx context.Context, doc *Document, fonts *text.Fonts, opts office.
 			}
 			tbl := tableOf(st)
 			if tbl != nil {
-				if err := elems.add(st.Kids); err != nil {
+				if err := elems.add(ctx, st.Kids); err != nil {
 					return nil, err
 				}
 				out.Structure.Kids = append(out.Structure.Kids, st.Kids...)

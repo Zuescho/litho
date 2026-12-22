@@ -91,6 +91,9 @@ type convertConfig struct {
 	// typeset.PictureStore: zero in every public use, set by tests to
 	// force the spool files on or off.
 	spool int64
+	// structElems is typeset.Options.MaxStructElems, 0 in every public use;
+	// tests lower it.
+	structElems int
 	// budgetHook, nil in every public use, is given the conversion's
 	// budget before anything is charged: tests trace the account with it.
 	budgetHook func(*limits.Budget)
@@ -503,18 +506,22 @@ func WithConvertLimits(l models.Limits) ConvertOption {
 }
 
 // WithStrictLimits makes the conversion fail rather than trade a picture's
-// content for a limit. Without it, a PNG or JPEG past
+// content or the document's tags for a limit. Without it, a PNG or JPEG past
 // [models.Limits.MaxImagePixels], or whose decoded pixels alone pass
 // [models.Limits.MaxConvertMemoryBytes], is drawn reduced, and a picture
 // past the pixel cap that cannot be read reduced is left out, each with a
-// warning of code [models.WarningLimitReached].
+// warning of code [models.WarningLimitReached]; and a document that needs
+// more than 1,000,000 structure elements is written without tags, with the
+// same warning (see [Conversion]).
 //
 // Under it, a picture past MaxImagePixels fails the conversion with an
 // error wrapping [ErrConvertInputTooLarge] that names the picture's size and
 // the limit, and a picture whose decoded pixels pass
 // MaxConvertMemoryBytes is decoded whole, so the budget refuses it with
-// [ErrConvertMemoryBudget]. Nothing is written. A source whose pictures fit
-// the limits converts to the same bytes with or without it.
+// [ErrConvertMemoryBudget]. A document past the structure elements fails
+// with an error wrapping [ErrConvertInputTooLarge], a spreadsheet mostly
+// before it is laid out. Nothing is written. A source within the limits
+// converts to the same bytes with or without it.
 //
 // The fixed anti-abuse caps that also warn limit-reached, such as the
 // segments of an SVG path, the records of a metafile or the depth of a

@@ -55,46 +55,97 @@ func TestConvert_ChargesTheStructureElementsPastTheCells(t *testing.T) {
 	}
 }
 
-// expectSink records whether Expect was called and cancels the
-// conversion there: a conversion that reaches it is past its planning.
-type expectSink struct {
-	cancel   context.CancelFunc
-	expected bool
+// untagSink takes pages and tags no document of more than limit elements.
+// It records the first count that passed it, and the pages it had by then.
+type untagSink struct {
+	pageSink
+	limit, count int64
+	at           int
+	err          error
 }
 
-func (s *expectSink) Expect(int) { s.expected = true; s.cancel() }
+func (s *untagSink) Elements(_ context.Context, n int64) (bool, error) {
+	if s.count == 0 && n > s.limit {
+		s.count, s.at = n, s.pages
+	}
+	if s.count > 0 {
+		return false, s.err
+	}
+	return true, nil
+}
 
-func (*expectSink) Page(context.Context, *typeset.Page) error { return nil }
+// numberSheet returns a sheet of rows by cols numbers.
+func numberSheet(rows, cols int) *Sheet {
+	sh := &Sheet{Name: "S", Rows: make([]Row, rows)}
+	for r := range rows {
+		row := make([]Cell, cols)
+		for c := range row {
+			row[c] = numCell(c, float64(r+c+1), nil)
+		}
+		sh.Rows[r] = Row{Index: r, Cells: row}
+	}
+	return sh
+}
 
-// TestConvert_RefusesPastTheElementCapBeforeLayout locks that a workbook
-// whose pages are sure to build more structure elements than
-// typeset.MaxStructElems is refused with the cap's error once its pages
-// are planned, before the first is laid out: 920,000 numbers on 92,000
-// rows, under MaxCells, build a TD each and a TR a row.
-func TestConvert_RefusesPastTheElementCapBeforeLayout(t *testing.T) {
+// TestConvert_KeepsNoElementPastTheCap locks that a sheet keeps no
+// structure element once the sink writes the document without tags, and
+// gives their charge back: from before the first page for a sheet whose
+// cells are sure to pass the cap, from the page that passes it for one
+// whose conditional formats leave its cells uncounted. The sink's refusal
+// ends the conversion where it falls.
+func TestConvert_KeepsNoElementPastTheCap(t *testing.T) {
 	fonts, err := text.NewFonts(context.Background(), nil, []string{filepath.Join("..", "..", "layout", "testdata")})
 	if err != nil || fonts.Len() == 0 {
 		t.Fatalf("the layout test font: %v", err)
 	}
-	const rows, cols = 92_000, 10
-	sh := &Sheet{Name: "S", Rows: make([]Row, rows)}
-	cells := make([]Cell, rows*cols) // fits int: constants
-	for r := range rows {
-		row := cells[r*cols : (r+1)*cols : (r+1)*cols]
-		for c := range row {
-			row[c] = numCell(c, float64(r*cols+c+1), nil)
+	const rows, cols = 400, 10
+	uncounted := numberSheet(rows, cols)
+	for i := range uncounted.Rows {
+		for j := range uncounted.Rows[i].Cells {
+			uncounted.Rows[i].Cells[j].Style = &Style{Format: "0.00"}
 		}
-		sh.Rows[r] = Row{Index: r, Cells: row}
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	sink := &expectSink{cancel: cancel}
-	_, err = Convert(ctx, newDoc(sh), fonts, office.Options{Sink: sink})
-	if !errors.Is(err, typeset.ErrLimitExceeded) {
-		t.Fatalf("err = %v, want typeset.ErrLimitExceeded", err)
-	}
-	if sink.expected {
-		t.Error("the pages were announced to the sink: the refusal came after the planning")
+	for name, tc := range map[string]struct {
+		sh    *Sheet
+		first bool
+	}{
+		"counted before layout": {numberSheet(rows, cols), true},
+		"counted by page":       {uncounted, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, mem, done := limits.WithBudget(context.Background(), models.Limits{})
+			defer done()
+			// What the reader charges the cells' elements.
+			if err := mem.ChargeUnits(rows*cols, structElemCost, "cells"); err != nil {
+				t.Fatal(err)
+			}
+			sink := &untagSink{limit: 1000}
+			doc := excelDoc(tc.sh)
+			out, err := Convert(ctx, doc, fonts, office.Options{Sink: sink})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if sink.count <= 1000 || (sink.at == 0) != tc.first || sink.pages < 3 {
+				t.Fatalf("%d elements told at page %d of %d", sink.count, sink.at, sink.pages)
+			}
+			if n := len(out.Structure.Kids); n > 0 {
+				t.Errorf("the document keeps %d elements", n)
+			}
+			if len(out.Outline) != 1 || out.Outline[0].Dest.Page != 1 || out.Outline[0].Dest.Elem != nil {
+				t.Errorf("outline %+v, want one entry to page 1 naming no element", out.Outline)
+			}
+			if mem.Held() != 0 {
+				t.Errorf("%d bytes held for elements the document does not have", mem.Held())
+			}
+
+			refusing := &untagSink{limit: 1000, err: typeset.ErrLimitExceeded}
+			if _, err := Convert(ctx, doc, fonts, office.Options{Sink: refusing}); !errors.Is(err, typeset.ErrLimitExceeded) {
+				t.Errorf("err = %v, want the sink's refusal", err)
+			}
+			if refusing.pages != sink.at {
+				t.Errorf("refused after %d pages, want %d", refusing.pages, sink.at)
+			}
+		})
 	}
 }
 

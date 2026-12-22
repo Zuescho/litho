@@ -26,22 +26,27 @@ import (
 // per page and every [validateCheck] fragments, elements or outline
 // entries.
 func (d *Document) Validate(ctx context.Context) error {
-	return d.validate(ctx, "")
+	return d.validate(ctx, "", MaxStructElems, false)
 }
 
-// validate is [Document.Validate] for a file of version, "" for 1.7.
-func (d *Document) validate(ctx context.Context, version Version) error {
+// validate is [Document.Validate] for a file of version, "" for 1.7, whose
+// structure tree holds at most maxElems elements, or that is written
+// without its tree when untagged.
+func (d *Document) validate(ctx context.Context, version Version, maxElems int, untagged bool) error {
 	if len(d.Pages) == 0 {
 		return ErrNoPages
 	}
 	if len(d.Pages) > maxPages {
 		return fmt.Errorf("%w: %d pages, at most %d", ErrLimitExceeded, len(d.Pages), maxPages)
 	}
-	elems, err := structElems(ctx, d.Structure)
-	if err != nil {
-		return err
+	var elems map[*StructElem]bool
+	if !untagged {
+		var err error
+		if elems, err = structElems(ctx, d.Structure, maxElems); err != nil {
+			return err
+		}
 	}
-	v := validator{version: version, pages: len(d.Pages), elems: elems, images: make(map[*ImageSource]bool)}
+	v := validator{version: version, pages: len(d.Pages), elems: elems, untagged: untagged, images: make(map[*ImageSource]bool)}
 	for i, page := range d.Pages {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -76,6 +81,9 @@ type validator struct {
 	// order lists the elements of parents in the order met, so the end
 	// reports the first fault in a fixed order.
 	order []*StructElem
+	// untagged is set for a file written without its structure tree: the
+	// elements named are not checked and elems and parents are nil.
+	untagged bool
 	// images is every source already checked, so a shared source is
 	// decoded once.
 	images map[*ImageSource]bool
@@ -634,6 +642,9 @@ func (v *validator) parent(e *StructElem) error {
 		// neither is content of the structure tree.
 		return fmt.Errorf("%w: mask or pattern content hangs from a %q element", ErrInvalidGroup, e.Role)
 	}
+	if v.untagged {
+		return nil
+	}
 	if e != nil && v.elems == nil {
 		if !v.parents[e] {
 			v.parents[e] = true
@@ -649,10 +660,10 @@ func (v *validator) parent(e *StructElem) error {
 
 // structElems returns every element root reaches, or an error when the
 // tree reaches an element twice, holds a nil or roleless element, or passes
-// [MaxStructElems] or [maxTreeDepth]. ISO 32000-1, 14.7.2 makes the
-// structure hierarchy a tree: each element has one parent (/P). ctx's
-// error stops it.
-func structElems(ctx context.Context, root *StructElem) (map[*StructElem]bool, error) {
+// limit elements ([structElemsError]) or [maxTreeDepth]. ISO 32000-1,
+// 14.7.2 makes the structure hierarchy a tree: each element has one parent
+// (/P). ctx's error stops it.
+func structElems(ctx context.Context, root *StructElem, limit int) (map[*StructElem]bool, error) {
 	seen := make(map[*StructElem]bool)
 	if root == nil {
 		return seen, nil
@@ -685,8 +696,8 @@ func structElems(ctx context.Context, root *StructElem) (map[*StructElem]bool, e
 				return nil, err
 			}
 		}
-		if len(seen) > MaxStructElems {
-			return nil, fmt.Errorf("%w: more than %d structure elements", ErrLimitExceeded, MaxStructElems)
+		if len(seen) > limit {
+			return nil, structElemsError(limit)
 		}
 		if it.depth > maxTreeDepth {
 			return nil, fmt.Errorf("%w: structure tree deeper than %d", ErrLimitExceeded, maxTreeDepth)

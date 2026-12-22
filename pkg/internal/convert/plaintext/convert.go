@@ -109,6 +109,7 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts Options
 		width:      o.PageWidth - o.MarginLeft - o.MarginRight,
 		bottom:     o.PageHeight - o.MarginBottom,
 		root:       &typeset.StructElem{Role: "Document"},
+		elems:      1,
 		seen:       make(map[rune]bool),
 		mem:        limits.BudgetFrom(ctx),
 	}
@@ -223,6 +224,11 @@ type layouter struct {
 	breaks int
 
 	root *typeset.StructElem
+	// elems counts the elements of root's tree and elemsCost what they and
+	// their marked runs cost mem; untagged is set once the sink writes the
+	// document without tags, and no line has an element from then on.
+	elems, elemsCost int64
+	untagged         bool
 	// para is the P element of the source line being laid out, nil until it
 	// places a run.
 	para *typeset.StructElem
@@ -400,14 +406,7 @@ func (l *layouter) place(ctx context.Context, runs []*typeset.Text) error {
 			return err
 		}
 	}
-	if len(runs) > 0 && l.para == nil {
-		if err := l.mem.ChargeUnits(1, paragraphCost, "the structure tree"); err != nil {
-			return err
-		}
-		l.para = &typeset.StructElem{Role: "P"}
-		l.root.Kids = append(l.root.Kids, l.para)
-	}
-	if err := l.mem.ChargeUnits(int64(len(runs)), markedRunCost, "the structure tree"); err != nil {
+	if err := l.tag(ctx, len(runs)); err != nil {
 		return err
 	}
 	for _, run := range runs {
@@ -418,6 +417,36 @@ func (l *layouter) place(ctx context.Context, runs []*typeset.Text) error {
 	l.next += l.lineHeight
 	l.onPage++
 	return nil
+}
+
+// tag charges the marked content of a line of n runs, and gives the source
+// line being laid out its element when it has none and n is not 0. A
+// document of more elements than the sink tags has none.
+func (l *layouter) tag(ctx context.Context, n int) error {
+	if l.untagged || n == 0 {
+		return nil
+	}
+	cost := int64(n) * markedRunCost
+	if l.para == nil {
+		if l.opts.Sink != nil {
+			tagged, err := l.opts.Sink.Elements(ctx, l.elems+1)
+			if err != nil {
+				return err
+			}
+			if !tagged {
+				l.untagged = true
+				l.root.Kids = nil
+				l.mem.Release(l.elemsCost)
+				return nil
+			}
+		}
+		cost += paragraphCost
+		l.elems++
+		l.para = &typeset.StructElem{Role: "P"}
+		l.root.Kids = append(l.root.Kids, l.para)
+	}
+	l.elemsCost += cost
+	return l.mem.Charge(cost, "the structure tree")
 }
 
 // newPage hands the page being filled over, starts a blank page and moves

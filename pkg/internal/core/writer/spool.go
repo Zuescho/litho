@@ -70,6 +70,26 @@ func (s *Spool) Put(data []byte) (Blob, error) {
 	return Blob{f: f, off: off, n: int64(len(data))}, nil
 }
 
+// Rewrite writes data in place of what old, a stream [Spool.Stream]
+// returned, holds, and returns the stream with old's dictionary that reads
+// it back: old must not be read after. It takes old's room in the file when
+// data fits it, so a file of rewritten streams does not grow.
+func (s *Spool) Rewrite(old ast.PdfStream, data []byte) (ast.PdfStream, error) {
+	r, _ := old.Reader()
+	if sec, ok := r.(*io.SectionReader); ok && int64(len(data)) <= sec.Size() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if at, off, _ := sec.Outer(); s.f != nil && at == io.ReaderAt(s.f) {
+			if _, err := s.f.WriteAt(data, off); err != nil {
+				return ast.PdfStream{}, fmt.Errorf("writing the spool file: %w", err)
+			}
+			b := Blob{f: s.f, off: off, n: int64(len(data))}
+			return ast.NewLazyStreamReader(old.Dict, b.n, b.Bytes, b.Reader), nil
+		}
+	}
+	return s.Stream(old.Dict, data)
+}
+
 // Blob is bytes a [Spool] holds in its file. It keeps no byte in memory:
 // every read goes to the file, and fails once the spool is closed. The
 // zero Blob is empty.

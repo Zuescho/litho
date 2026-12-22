@@ -385,6 +385,14 @@ func (d *document) assemble(res *layout.Result) (*typeset.Document, error) {
 	sink := d.opts.Sink
 	if sink != nil {
 		sink.Expect(len(res.Pages))
+		// Without tags, the elements leave memory with the pages.
+		tagged, err := sink.Elements(d.ctx, typeset.CountElems(res.Structure))
+		if err != nil {
+			return nil, err
+		}
+		if !tagged {
+			doc.Structure, res.Structure = nil, nil
+		}
 	}
 	for k, pg := range res.Pages {
 		d.symbols.Restore(pg)

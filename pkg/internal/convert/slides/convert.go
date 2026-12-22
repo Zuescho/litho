@@ -330,9 +330,31 @@ func Convert(ctx context.Context, doc *Document, fonts *text.Fonts, opts office.
 	// slide is.
 	sects := make(map[*Slide]*typeset.StructElem, len(shown))
 	waiting := map[*Slide][]*typeset.Dest{}
+	// elems counts the structure elements of the pages laid out, the
+	// Document element over them included; untagged is set once the sink
+	// writes the document without tags, and no slide keeps its Sect.
+	elems, untagged := int64(1), false
 	add := func(pg *typeset.Page, held []*Slide, kids []*typeset.StructElem) error {
+		if opts.Sink != nil && !untagged {
+			elems += typeset.CountElems(kids...)
+			tagged, err := opts.Sink.Elements(ctx, elems)
+			if err != nil {
+				return err
+			}
+			if !tagged {
+				untagged = true
+				out.Structure.Kids = nil
+				for s := range sects {
+					sects[s] = nil
+				}
+			}
+		}
 		for i, sect := range kids {
-			out.Structure.Kids = append(out.Structure.Kids, sect)
+			if untagged {
+				sect = nil
+			} else {
+				out.Structure.Kids = append(out.Structure.Kids, sect)
+			}
 			s := held[i]
 			if _, ok := sects[s]; !ok {
 				sects[s] = sect

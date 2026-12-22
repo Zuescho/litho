@@ -19,6 +19,8 @@ type discard struct{}
 
 func (discard) Expect(int) {}
 
+func (discard) Elements(context.Context, int64) (bool, error) { return true, nil }
+
 func (discard) Page(context.Context, *typeset.Page) error { return nil }
 
 // TestConvert_ChargesTheStructureTree pins what a line that draws text

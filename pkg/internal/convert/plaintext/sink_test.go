@@ -15,6 +15,8 @@ type collectSink struct{ pages []*typeset.Page }
 
 func (c *collectSink) Expect(int) {}
 
+func (*collectSink) Elements(context.Context, int64) (bool, error) { return true, nil }
+
 func (c *collectSink) Page(_ context.Context, p *typeset.Page) error {
 	c.pages = append(c.pages, p)
 	return nil

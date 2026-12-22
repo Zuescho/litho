@@ -46,9 +46,12 @@ const maxGroupDepth = limits.MaxGroupDepth
 // half page holds a few thousand entries.
 const maxOutlineEntries = 100_000
 
-// MaxStructElems caps the elements of the structure tree: [Document.Validate]
-// refuses a tree with more. Anti-DoS guard, not spec-mandated. A 2000-page report tagged to the span holds a few
-// hundred thousand elements at most.
+// MaxStructElems caps the elements of the structure tree:
+// [Document.Validate] refuses a tree with more, and a [Stream] writes its
+// document without tags. Cost guard, not spec-mandated: each element is a
+// dictionary of the file and some 512 bytes held until it is written. A
+// 2000-page report tagged to the span holds a few hundred thousand elements
+// at most.
 const MaxStructElems = 1_000_000
 
 // maxTreeDepth caps the depth of the outline and the structure tree, whose

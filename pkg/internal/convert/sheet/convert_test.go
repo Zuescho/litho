@@ -89,6 +89,8 @@ type cancelSink struct{ cancel context.CancelFunc }
 
 func (s cancelSink) Expect(int) { s.cancel() }
 
+func (cancelSink) Elements(context.Context, int64) (bool, error) { return true, nil }
+
 func (cancelSink) Page(context.Context, *typeset.Page) error { return nil }
 
 // TestConvert_BlankBookFails checks that the page a book without a printed

@@ -272,9 +272,9 @@ type Limits struct {
 	// default holds a text source at the default MaxConvertInputBytes, and
 	// refuses an HTML source of more than about 8 MiB of paragraphs of one
 	// line, or 14 MiB of paragraphs of several, and a workbook of more
-	// than about 700,000 cells read from ODS; one read from XLSX or CSV
-	// passes the million structure elements its file may hold first, at
-	// about 800,000 to 900,000 cells.
+	// than about 700,000 cells read from ODS or 800,000 from XLSX; it holds
+	// a CSV file of a million short numbers, which passes the million
+	// structure elements a file is tagged with and is written without tags.
 	// [github.com/gotenberg/litho/pkg/pdf.WithConvertLogger] logs the peak
 	// of the account of each conversion at Debug, which measures a caller's
 	// own documents. The Go heap a
