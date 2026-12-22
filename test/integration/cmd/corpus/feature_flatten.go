@@ -99,25 +99,30 @@ const (
 //     half matches.
 //   - govdocs/pdf, all 1091 files (scope file): 34 flatten, all match, and
 //     1057 have no transparency.
-//   - pdfjs, all 1202 files but the 1 the manifest skips: 267 of 276
-//     flattened match, 915 have no transparency, 4 are refused
-//     (issue14982.pdf past the render pixel budget; REDHAT-1531897-0.pdf,
-//     bug1020226.pdf and issue15590.pdf, whose page tree does not resolve)
-//     and 7 do not open without a password. issue18765.pdf, issue19281.pdf
-//     and issue19319.pdf, once left out for cost, flatten and match.
-//   - pdfjs: 8 of the 9 mismatches are what flattening approximates by
+//   - pdfjs, all 1538 files: 332 of the 347 flattened match, 1175 have no
+//     transparency, 11 do not open without a password, and 4 do not read
+//     far enough (REDHAT-1531897-0.pdf, whose catalog does not resolve;
+//     bug1020226.pdf and issue15590.pdf, whose page tree does not;
+//     issue21436.pdf, whose page is no indirect object).
+//   - pdfjs: 14 of the 15 mismatches are what flattening approximates by
 //     design. A watermark a transparent black box tinted is now drawn above
 //     it untinted (issue18466.pdf: litho_mismatch, poppler_mismatch). A
 //     watermark composited over the paper is drawn over a drawing
 //     (issue12810.pdf: poppler_mismatch). Hairlines and pixel-snapped edges
 //     the 300 dpi composite draws thinner or softer at 72 dpi
-//     (issue17779.pdf: poppler_mismatch; issue18529.pdf, issue20914.pdf:
-//     litho_mismatch, poppler_mismatch). Type 3 glyphs that paint with
-//     transparency stay text (issue16127.pdf, issue19971.pdf:
-//     transparency_left). issue18973.pdf changes its text on page 45, the
-//     page whose content does not read, which the rewrite writing the
-//     output gives its signed signature widget's appearance, as every
-//     rewrite does (text_changed).
+//     (issue17779.pdf, issue4387.pdf: poppler_mismatch; issue18529.pdf,
+//     issue20914.pdf: litho_mismatch, poppler_mismatch;
+//     knockout_groups_test.pdf: litho_mismatch, poppler drawing its groups
+//     as if they were not knockout), and the edges of issue14982.pdf, a page
+//     of 5,424 points composited at 244 dpi (poppler_mismatch). Type 3
+//     glyphs that paint with transparency stay text (issue16127.pdf,
+//     issue19971.pdf, issue21430.pdf: transparency_left), and one that sets
+//     its own colour draws it opaque, counted in transparentText
+//     (type3_d0_alpha.pdf: litho_mismatch, poppler_mismatch). issue18973.pdf
+//     changes its text on page 45, the page whose content does not read, and
+//     issue20433.pdf on page 2: the rewrite writing the output gives the
+//     page its signed signature widget's appearance, as every rewrite does
+//     (text_changed).
 //   - pdfjs issue7821.pdf: its Stamp fills a pattern in a transparency group
 //     that litho's renderer draws apart from poppler 26.09.0 and PDFium on
 //     the source page too (1,046 pixels apart from PDFium at 72 dpi); the

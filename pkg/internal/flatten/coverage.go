@@ -63,9 +63,9 @@ const maxCoverRects = 4096
 //     flattening took; reading the pixels of the text units alone takes
 //     about 3 s.
 //   - pdfjs perf_transparency_group_stacks.pdf: labels inside groups drawn
-//     under a soft mask that hides them came back opaque, 6,917 pixels of
-//     484,704 apart from the source at 72 dpi; 2,132 with the text drawn
-//     alone as the output draws it.
+//     under a soft mask that hides them came back opaque, 6,075 pixels of
+//     484,704 apart from the source at 72 dpi, while the text drawn alone
+//     carried its groups' transparency.
 //   - pdfjs issue19319.pdf: drawing the page whole at the glyph pixels alone
 //     took its flattening from 43 s to 38 s of CPU, and reading each area
 //     the text units share once, from 38 s to 37 s.
