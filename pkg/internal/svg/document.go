@@ -328,11 +328,17 @@ func newDocument(ctx context.Context, root *html.Node, opts Options, image bool)
 	}
 	d.eachOuter(func(rs []rule) { d.outer += len(rs) })
 	room := maxStyleRules - d.outer
+	var dropped func(name string)
+	if image {
+		// The at-rules of inline SVG are the HTML document's, which reads
+		// them.
+		dropped = d.droppedRule
+	}
 	for _, s := range sheets {
 		if room <= 0 {
 			break
 		}
-		rs := parseSheet(s, room)
+		rs := parseSheet(s, room, dropped)
 		d.rules = append(d.rules, rs...)
 		room -= len(rs)
 	}
@@ -529,6 +535,17 @@ func (d *Document) render(ctx context.Context, w, h float64) (rendering, error) 
 	}
 	d.mu.Unlock()
 	return rd, nil
+}
+
+// droppedRule warns of the at-rule name of the drawing's style sheets when
+// it names a resource: a drawing loads none.
+func (d *Document) droppedRule(name string) {
+	switch name {
+	case "@import":
+		d.warn(warn.ContentUnsupported, warn.Omitted, "an @import rule of an SVG drawing was left out: the style sheet it names is not loaded")
+	case "@font-face":
+		d.warn(warn.ContentUnsupported, warn.Approximated, "an @font-face rule of an SVG drawing was left out: the font it names is not loaded")
+	}
 }
 
 // warn records a warning once per effect and message.

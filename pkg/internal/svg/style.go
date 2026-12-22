@@ -673,7 +673,10 @@ func parsePaint(v string) (paint, bool) {
 		// A reference into another document names no paint server of
 		// this one, which loads no other document: it paints the
 		// fallback, as Chromium paints it (SVG 2, 13.2).
-		id, _ := parseURLRef(v[:end+1])
+		id, ok := parseURLRef(v[:end+1])
+		if !ok {
+			id = ""
+		}
 		p := paint{kind: paintURL, url: id}
 		if rest := strings.TrimSpace(v[end+1:]); rest != "" {
 			fb, ok := parsePaint(rest)

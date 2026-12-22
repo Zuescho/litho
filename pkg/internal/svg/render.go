@@ -685,8 +685,12 @@ func (r *renderer) openClip(s sink, n *html.Node, st *style, clip *typeset.Path)
 // viewport of the use's width and height, 100% by default. A reference
 // that does not resolve, or that leads back to itself, draws nothing.
 func (r *renderer) use(n *html.Node, st *style, s sink, depth int) {
-	id, ok := strings.CutPrefix(strings.TrimSpace(href(n)), "#")
+	ref := strings.TrimSpace(href(n))
+	id, ok := strings.CutPrefix(ref, "#")
 	if !ok {
+		if ref != "" {
+			r.d.warn(warn.ContentUnsupported, warn.Omitted, "a use element was left out: the document it references is not loaded")
+		}
 		return
 	}
 	target := r.d.ids[id]

@@ -229,6 +229,12 @@ func TestDraw_Warnings(t *testing.T) {
 		{`<svg><rect width="1" height="1" mask="url(other.svg#m)"/></svg>`, warn.ContentUnsupported},
 		{`<svg><linearGradient id="g" spreadMethod="repeat"><stop/><stop offset="1"/></linearGradient><rect width="1" height="1" fill="url(#g)"/></svg>`, warn.ContentUnsupported},
 		{`<svg><foreignObject/></svg>`, warn.ContentUnsupported},
+		{`<svg><use href="other.svg#a"/></svg>`, warn.ContentUnsupported},
+		{`<svg><use href="data:image/svg+xml,%3Csvg/%3E#a"/></svg>`, warn.ContentUnsupported},
+		{`<svg><rect width="1" height="1" fill="url(other.svg#g) red"/></svg>`, warn.ContentUnsupported},
+		{`<svg><rect width="1" height="1" fill="none" stroke="url(a.svg#g)"/></svg>`, warn.ContentUnsupported},
+		{`<svg><style>@import url(other.css)</style></svg>`, warn.ContentUnsupported},
+		{`<svg><style>rect{fill:red}@Font-Face{font-family:a;src:url(a.woff2)}</style></svg>`, warn.ContentUnsupported},
 	}
 	for _, tt := range tests {
 		ws := parse(t, tt.src).Warnings()
@@ -239,6 +245,16 @@ func TestDraw_Warnings(t *testing.T) {
 		if !found {
 			t.Errorf("%s: warnings %v, want one %s", tt.src, ws, tt.code)
 		}
+	}
+}
+
+// TestDraw_NoWarningWithinTheDrawing checks that references a drawing
+// resolves, or that name nothing, and other at-rules give no warning.
+func TestDraw_NoWarningWithinTheDrawing(t *testing.T) {
+	src := `<svg><style>@media print{rect{fill:red}}</style><linearGradient id="g"><stop/><stop offset="1"/></linearGradient>
+		<rect id="a" width="1" height="1" fill="url(#g)"/><rect width="1" height="1" fill="url(#none) red"/><use href="#a"/><use href=""/></svg>`
+	if ws := parse(t, src).Warnings(); len(ws) > 0 {
+		t.Errorf("warnings %v, want none", ws)
 	}
 }
 

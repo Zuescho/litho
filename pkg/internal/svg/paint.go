@@ -211,6 +211,9 @@ const focalInside = 0.999
 func (r *renderer) shading(p paint, st *style, box bbox) (*typeset.Shading, *paint, bool) {
 	g, ok := r.resolveGradient(p.url)
 	if !ok {
+		if p.url == "" {
+			r.d.warn(warn.ContentUnsupported, warn.Approximated, "a paint server outside the SVG drawing is not loaded: its fallback is painted, if it has one")
+		}
 		return nil, p.fallback, false
 	}
 	stops := r.stops(g)

@@ -35,7 +35,7 @@ type StyleSheet struct {
 // ParseStyleSheet parses the style sheet src of the style element from,
 // at most the rules one drawing keeps.
 func ParseStyleSheet(src string, from *html.Node) *StyleSheet {
-	return &StyleSheet{rules: parseSheet(src, maxStyleRules), from: from}
+	return &StyleSheet{rules: parseSheet(src, maxStyleRules, nil), from: from}
 }
 
 // Len returns the number of rules of the sheet.
@@ -44,9 +44,11 @@ func (s *StyleSheet) Len() int { return len(s.rules) }
 // parseSheet splits a style sheet into its style rules (CSS Syntax 3,
 // 5.3.3), at most limit of them. At-rules are dropped with their blocks:
 // @media, @import and @font-face style nothing an SVG drawing needs here.
+// dropped, unless nil, is called with the lower-case name of each, @
+// included.
 // A rule whose selector the selector engine refuses is dropped (CSS Syntax
 // 3, 9).
-func parseSheet(src string, limit int) []rule {
+func parseSheet(src string, limit int, dropped func(name string)) []rule {
 	src = stripComments(src)
 	var out []rule
 	i := 0
@@ -68,6 +70,13 @@ func parseSheet(src string, limit int) []rule {
 			continue
 		}
 		at := src[i] == '@'
+		if at && dropped != nil {
+			end := i + 1
+			for end < len(src) && (src[end] == '-' || 'a' <= src[end]|0x20 && src[end]|0x20 <= 'z') {
+				end++
+			}
+			dropped(strings.ToLower(src[i:end]))
+		}
 		open := scanTo(src, i, '{', ';')
 		if open >= len(src) {
 			break
