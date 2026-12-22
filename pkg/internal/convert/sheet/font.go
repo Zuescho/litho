@@ -832,6 +832,34 @@ func (m *measurer) lineHeight(f font) float64 {
 	return h
 }
 
+// digit returns the advance of the widest digit of f, in font sizes, half
+// one for a face without digits.
+func (m *measurer) digit(f font) float64 {
+	// The share is the same at any scale.
+	f.zoom = 0
+	k := lineKey{'w', m.key(f)}
+	if w, ok := m.lineCache[k]; ok {
+		return w
+	}
+	w := 0.0
+	if fc := m.fonts.Match(f.textStyle(m.lang, m.fallback)); fc != nil {
+		if gf := fc.GlyphFace(); gf != nil && gf.Upem() > 0 {
+			for r := '0'; r <= '9'; r++ {
+				if gid, ok := gf.NominalGlyph(r); ok {
+					w = max(w, float64(gf.HorizontalAdvance(gid))/float64(gf.Upem()))
+				}
+			}
+		}
+	}
+	if !numeric.Positive(w) {
+		w = 0.5
+	}
+	if len(m.lineCache) < maxMeasureCache {
+		m.lineCache[k] = w
+	}
+	return w
+}
+
 // descent returns the descent of a line of f, the part of
 // [measurer.lineHeight] below the baseline.
 func (m *measurer) descent(f font) float64 {

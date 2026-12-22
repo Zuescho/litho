@@ -220,10 +220,17 @@ func (b *pageBuilder) display(u *unit) (display, bool) {
 	}
 	d.value = c.Value.Kind == Number || c.Value.Kind == Bool || c.Value.Kind == Error
 	avail := u.w - d.padding[css.Left] - d.padding[css.Right] - st.Align.Indent
-	// Under Excel's rules a value fits right of its icon.
 	room := avail
-	if b.doc.ExcelRules && d.value {
-		room -= b.iconRoom(u, d.padding[css.Left])
+	if b.doc.ExcelRules {
+		var margin float64
+		d.padding[css.Left], d.padding[css.Right], margin = b.excelInsets(d.font)
+		avail = u.w - d.padding[css.Left] - d.padding[css.Right] - st.Align.Indent
+		// A value fits between the insets before they round to pixels.
+		room = u.w - excelGridLine/b.g.printZoom() - 2*margin - st.Align.Indent
+		if d.value {
+			// Under Excel's rules a value fits right of its icon.
+			room -= b.iconRoom(u, d.padding[css.Left])
+		}
 	}
 	if len(c.Runs) > 0 && c.Value.Kind != Number {
 		d.runs = c.Runs
@@ -457,6 +464,41 @@ func (b *pageBuilder) padding(st *Style) [4]float64 {
 	return p
 }
 
+// excelInsets returns the insets Excel keeps left and right of a cell's
+// text in the font f, in sheet points: on either side a quarter of the
+// font's widest digit as the printer sets it at the print scale, rounded
+// up to a printer pixel, and on the left the 8 pixels of a grid line, whole
+// at any scale. A script counts at the size it prints at. ECMA-376 Part 1,
+// 18.3.1.81 baseColWidth counts the same margins in a column's width.
+// margin is the quarter of the digit unrounded, which a value has to fit
+// between.
+//
+// # Corpus evidence
+//
+//   - The Excel references of litho/xlsx: left-aligned Calibri 11 starts
+//     20 printer pixels past its column's left edge at 100%, 19 at 87 to
+//     95%, 18 at 81%, 17 at 74 to 77%, 16 at 63 to 70%, 15 at 56 to 60%,
+//     14 at 49 and 51%, 13 at 37 and 39% and 10 at 10 and 12%; numbers
+//     end 8 pixels closer to the right edge.
+//   - litho/xlsx: fonts starts Calibri 6, 14, 24 and 36 points 15, 23, 34
+//     and 46 pixels past the edge, a superscript of Calibri 11 16;
+//     scale_percent its Calibri 14 title 16 at 50% and 38 at 200%.
+//   - poi/xlsx: NumberFormatApproxTests.xlsx fills a column of 782 pixels
+//     with eleven "#" of Verdana 10, 747.2 pixels, and 48962.xlsx one of
+//     583 with four of Verdana 16, 108.8 pixels each: the unrounded margins
+//     leave 747.6 and 532, the rounded ones 746 and 531.
+func (b *builder) excelInsets(f font) (left, right, margin float64) {
+	z := f.zoom
+	if !numeric.Positive(z) {
+		z = 1
+	}
+	scale, _ := f.scriptShape()
+	em := math.Round(float64(f.size*scale*z) / excelPixel)
+	digit := float64(b.m.digit(f) * em)
+	right = math.Ceil(math.Round(digit)/4) * excelPixel / z
+	return right + excelGridLine/z, right, digit / 4 * excelPixel / z
+}
+
 // stylePadding returns st's padding, def's when st states none: a padding
 // of zero on every side that [Style.PaddingStated] does not keep.
 //
@@ -609,6 +651,22 @@ func (b *pageBuilder) textNode(rg *region, u *unit) (*layout.Node, float64, floa
 	}
 	if d.wrap {
 		boxX = u.x + left
+		if b.doc.ExcelRules {
+			// Excel breaks the lines in the room the cell has at 100%, and
+			// the insets it keeps at the print scale move them.
+			whole := d.font
+			whole.zoom = 1
+			l, r, _ := b.excelInsets(whole)
+			grown := pad[css.Left] + pad[css.Right] - l - r
+			boxW += grown
+			switch d.hAlign {
+			case HRight:
+				boxX -= grown
+			case HCenter, HCenterContinuous:
+				boxX -= float64(grown / 2)
+			case HGeneral, HLeft, HFill, HJustify, HDistributed:
+			}
+		}
 		boxW *= d.font.wrapScale()
 	}
 	if !b.doc.ExcelRules && !d.wrap && !d.value && len(d.runs) == 0 && !strings.Contains(d.text, "\n") && d.textW > 0 {

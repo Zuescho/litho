@@ -184,7 +184,7 @@ func TestEmit_ContentPages(t *testing.T) {
 	sh.Page.RepeatRows = &Range{FirstRow: 0, LastRow: 0}
 	sh.Rows = []Row{
 		{Index: 0, Cells: []Cell{textCell(0, "first", nil)}},
-		{Index: 69, Cells: []Cell{textCell(9, "a text that overflows two columns", nil)}},
+		{Index: 69, Cells: []Cell{textCell(9, "text that overflows two columns", nil)}},
 	}
 	sh.Drawings = []Drawing{{From: Anchor{Row: 139, Column: 10}, To: &Anchor{Row: 141, Column: 11}, Name: "box"}}
 	doc := newDoc(sh)

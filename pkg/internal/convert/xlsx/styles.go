@@ -40,8 +40,10 @@ const (
 // The insets of a cell's text Excel prints, in printer pixels
 // ([printerPixel]): a pixel of the screen's grid line (8 printer pixels)
 // at the cell's left and top, then 12 pixels to the text on either side,
-// and one pixel at the bottom. The sheet builder sets bottom-aligned
-// text's baseline from the bottom edge by a rule of its own.
+// and one pixel at the bottom. The sides are those of Calibri 11 at 100%:
+// the sheet builder takes them from the cell's font and the print scale,
+// and sets bottom-aligned text's baseline from the bottom edge by a rule
+// of its own.
 //
 // # Corpus evidence
 //

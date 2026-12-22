@@ -77,6 +77,22 @@ func TestConvert_ExcelPrintedSize(t *testing.T) {
 	}
 }
 
+// TestExcelInsets locks the room Excel keeps beside a cell's text, in
+// printer pixels: a quarter of the widest digit of the cell's font at the
+// print scale, rounded up, and 8 more on the left at any scale.
+func TestExcelInsets(t *testing.T) {
+	b := newBuilder(context.Background(), excelDoc(&Sheet{Name: "S"}), pinnedFonts(t), office.Options{})
+	for _, tc := range []struct{ size, zoom, right float64 }{
+		{11, 1, 12}, {11, 0.87, 11}, {11, 0.6, 7}, {11, 0.39, 5}, {11, 0.12, 2},
+		{6, 1, 7}, {14, 1, 15}, {24, 1, 26}, {36, 1, 38}, {14, 2, 30},
+	} {
+		l, r, _ := b.excelInsets(font{families: []string{"Carlito"}, size: tc.size, excel: true, zoom: tc.zoom})
+		if k := tc.zoom / excelPixel; !near(r*k, tc.right, 1e-6) || !near(l*k, tc.right+8, 1e-6) {
+			t.Errorf("%v points at %v: insets %.3f and %.3f pixels, want %v and %v", tc.size, tc.zoom, l*k, r*k, tc.right+8, tc.right)
+		}
+	}
+}
+
 // TestConvert_ExcelWrapsAtStatedSize locks where Excel breaks a wrapped
 // cell's text set at the printer's size: where the text at its stated size
 // breaks, so a line that fits at 11 points stays whole at 11.04.
