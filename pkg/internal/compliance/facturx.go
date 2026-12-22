@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	cii_schematron "github.com/gotenberg/litho/pkg/internal/compliance/cii_schematron"
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/schematron"
@@ -186,16 +187,14 @@ func WithZUGFeRD1Schematron(s *schematron.Schema) FacturXValidateOption {
 	}
 }
 
-// WithPeppolSchematron registers the PEPPOL BIS 3.0 EN 16931 CII
-// schematron so [ValidateFacturX] runs it alongside the matching
-// per-profile rules. Documents whose CII profile is plain
-// "urn:cen.eu:en16931:2017" without a CIUS suffix get the PEPPOL
-// rules applied as an overlay, matching the PEPPOL BIS 3.0
-// publication's scope.
+// WithPeppolSchematron registers the PEPPOL BIS Billing 3.0 schematron,
+// which [ValidateFacturX] runs over an invoice whose specification
+// identifier (BT-24) claims it. PEPPOL publishes its rules as an
+// addition to those of EN 16931, so such an invoice also runs the
+// EN 16931 baseline, in place of a Factur-X profile rule set: those
+// admit their own identifier alone.
 //
-// Pass nil (or omit the option) to skip the PEPPOL overlay; the
-// validator then only runs the configured baseline / profile
-// schematron.
+// Pass nil (or omit the option) to check such an invoice as any other.
 func WithPeppolSchematron(s *schematron.Schema) FacturXValidateOption {
 	return func(o *facturXValidateOpts) {
 		o.schematronBundlePeppol = s
@@ -420,13 +419,10 @@ func validateHybridInvoice(ctx context.Context, doc *document.Document, v hybrid
 		hybrid = append(hybrid, schViolations...)
 		schAdvisories = advisories
 	}
-	// PEPPOL BIS 3.0 overlays the EN 16931 baseline when the CII
-	// profile is the plain "urn:cen.eu:en16931:2017" identifier with
-	// no CIUS suffix. Factur-X / XRechnung / other CIUS-tagged
-	// documents skip this pass because their per-profile schematron
-	// already embeds the relevant PEPPOL extensions.
-	if cfg.schematronBundlePeppol != nil && invoiceClaimsPlainEN16931(ctx, doc, invoice, v) {
-		peppolViolations, peppolAdvisories := checkInvoiceSchematron(ctx, doc, invoice, v, cfg.schematronBundlePeppol, "", false, cfg.schematronOverrides)
+	// A fatal rule stays fatal: the invoice itself claims PEPPOL, and the
+	// network turns down an invoice that breaks one.
+	if cfg.schematronBundlePeppol != nil && invoiceClaimsPeppolBilling(ctx, doc, invoice, v) {
+		peppolViolations, peppolAdvisories := checkInvoiceSchematron(ctx, doc, invoice, v, cfg.schematronBundlePeppol, "", false, cii_schematron.PeppolRuleOverrides())
 		hybrid = append(hybrid, peppolViolations...)
 		schAdvisories = append(schAdvisories, peppolAdvisories...)
 	}

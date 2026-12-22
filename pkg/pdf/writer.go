@@ -3025,9 +3025,9 @@ func (w *Writer) RemediateWTPDF(ctx context.Context, profile models.WTPDFProfile
 // invoice XML that is not a Cross-Industry Invoice, and
 // [ErrFacturXLevelMismatch] when the XML declares another level than
 // [models.FacturXConfig.Level] (Factur-X 1.0.07, 4.3). An XRechnung invoice is
-// accepted at BASIC, EN 16931 and EXTENDED, where it validates. Another file
-// name, a legacy ZUGFeRD layout, is judged against the PDF/A-3 profile alone
-// and its XML is not checked.
+// accepted at BASIC, EN 16931 and EXTENDED, where it validates, and a PEPPOL
+// BIS Billing invoice at EN 16931. Another file name, a legacy ZUGFeRD layout,
+// is judged against the PDF/A-3 profile alone and its XML is not checked.
 func (w *Writer) RemediateFacturX(ctx context.Context, cfg models.FacturXConfig, opts ...RemediateOption) (_ *models.RemediationReport, err error) {
 	defer recoverToError(w.logger(), "Writer.RemediateFacturX", &err)
 	if len(cfg.InvoiceXML) == 0 {

@@ -12,9 +12,9 @@
 
 `zugferd1p0/ZUGFeRD_1p0.sch` is the legacy ZUGFeRD 1.0 rule set published by the ZUGFeRD project (FeRD-AWV), keyed off the `urn:ferd:CrossIndustryDocument:invoice:1p0` namespace. The v100-family EN 16931 / XRechnung / Factur-X profile rules do not match v1's element structure, so v1 documents route through this dedicated pass.
 
-`peppol/PEPPOL-EN16931-CII.sch` is OpenPEPPOL's PEPPOL BIS 3.0 rule set for CII (<https://github.com/OpenPEPPOL/peppol-bis-invoice-3>). It ships **opt-in** because R001 / R010 / R020 require a PEPPOL business-process identifier that Factur-X / ZUGFeRD documents legitimately omit; the validator does not auto-overlay it. Callers that want PEPPOL coverage thread `compliance.WithPeppolSchematron(s)` after `cii_schematron.LoadPeppol(ctx)`.
+`peppol/PEPPOL-EN16931-CII.sch` is OpenPEPPOL's PEPPOL BIS 3.0 rule set for CII (<https://github.com/OpenPEPPOL/peppol-bis-invoice-3>). It runs beside `en16931/` on an invoice whose specification identifier (BT-24) claims PEPPOL BIS Billing, and on no other: its rules require identifiers that Factur-X / ZUGFeRD documents legitimately omit. The rules that call an XSLT function of the rule set are ported to Go in `PeppolRuleOverrides`: compare the `<function>` elements when bumping.
 
-EN 16931 covers the cross-EU baseline (BR-\* and BR-CO-\* business rules: totals consistency, mandatory cardinalities, code-list cross-checks). XRechnung adds the German-specific BR-DE-\* rules on top. The validator auto-routes XRECHNUNG-level documents to the XRechnung schema, a document whose `fx:ConformanceLevel` matches a `facturx_profiles/` rule set to that profile, and everything else to EN 16931. ZUGFeRD 1.0 documents take the dedicated `zugferd1p0/` pass.
+EN 16931 covers the cross-EU baseline (BR-\* and BR-CO-\* business rules: totals consistency, mandatory cardinalities, code-list cross-checks). XRechnung adds the German-specific BR-DE-\* rules on top. The validator auto-routes XRECHNUNG-level documents to the XRechnung schema, one that claims PEPPOL BIS Billing to EN 16931 and PEPPOL, a document whose `fx:ConformanceLevel` matches a `facturx_profiles/` rule set to that profile, and everything else to EN 16931. ZUGFeRD 1.0 documents take the dedicated `zugferd1p0/` pass.
 
 ## How to bump
 

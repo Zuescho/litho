@@ -482,6 +482,11 @@ func (r *Reader) ValidateWTPDFReport(ctx context.Context, profile models.WTPDFPr
 // [ErrSchematronRuleSkipped]; use [errors.Is] to filter them out or
 // [Reader.ValidateFacturXReport] for a pre-partitioned view.
 //
+// The specification identifier of the invoice (BT-24) selects the business
+// rules. One that claims XRechnung runs the XRechnung rules. One that claims
+// PEPPOL BIS Billing 3.0 runs those of EN 16931 and of PEPPOL, whose fatal
+// rules are fatal here too. Any other runs the rules of its Factur-X profile.
+//
 // Use [Reader.ValidateZUGFeRD] when the producer claims an earlier
 // ZUGFeRD generation (1.0 or 2.0) since those use different filenames
 // and XMP namespaces.
@@ -644,13 +649,11 @@ func (r *Reader) facturXValidateOpts(ctx context.Context) []compliance.FacturXVa
 		} else if err != nil {
 			r.doc.Logger.Debug("schematron: bundled ZUGFeRD 1.0 rules unavailable", "err", err)
 		}
-		// PEPPOL BIS 3.0 stays opt-in via
-		// compliance.WithPeppolSchematron: the rule set is scoped
-		// to documents declaring a PEPPOL business process
-		// (R001 "Business process MUST be provided", R010/R020
-		// electronic address checks), so wiring it as a default
-		// overlay would over-fire on the many Factur-X-style
-		// invoices that legitimately omit those fields.
+		if s, err := cii_schematron.LoadPeppol(ctx); err == nil {
+			opts = append(opts, compliance.WithPeppolSchematron(s))
+		} else {
+			r.doc.Logger.Debug("schematron: bundled PEPPOL rules unavailable", "err", err)
+		}
 	}
 	// Always wire the bundled Go rule overrides so rules that the
 	// XPath engine cannot handle (BR-DE-19's IBAN checksum is the

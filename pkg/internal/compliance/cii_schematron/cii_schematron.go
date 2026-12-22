@@ -41,9 +41,8 @@ const (
 
 	// PeppolRoot names the bundled root of the PEPPOL BIS 3.0
 	// EN 16931 CII schematron sourced from OpenPEPPOL's
-	// peppol-bis-invoice-3 repository. The rule set fires on
-	// documents whose CII profile is plain
-	// "urn:cen.eu:en16931:2017" with no CIUS suffix.
+	// peppol-bis-invoice-3 repository. The rule set is for invoices
+	// whose specification identifier (BT-24) claims PEPPOL BIS Billing.
 	PeppolRoot = "peppol/PEPPOL-EN16931-CII.sch"
 )
 
@@ -123,11 +122,9 @@ func LoadZUGFeRD1p0(ctx context.Context) (*schematron.Schema, error) {
 // LoadPeppol returns the bundled PEPPOL BIS 3.0 EN 16931 CII
 // Schematron. Same lazy-load semantics as [LoadDefault].
 //
-// Callers route documents to this rule set when the CII
-// GuidelineSpecifiedDocumentContextParameter/ID names the plain
-// EN 16931 profile (urn:cen.eu:en16931:2017) with no CIUS suffix;
-// Factur-X and XRechnung documents have their own per-profile
-// rules and skip this pass.
+// The rules add to those of EN 16931 ([LoadDefault]) and are for an
+// invoice whose GuidelineSpecifiedDocumentContextParameter/ID claims
+// PEPPOL BIS Billing. They need [PeppolRuleOverrides].
 func LoadPeppol(ctx context.Context) (*schematron.Schema, error) {
 	peppolOnce.Do(func() {
 		s, err := schematron.Load(ctx, bundledFS, PeppolRoot)

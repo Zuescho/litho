@@ -443,6 +443,9 @@ func formatXSDContext(v hybridInvoiceVariant, xv xsd.Violation) string {
 //     that documents whose XMP claims plain EN 16931 still emit)
 //     route to the XRechnung CIUS so the EN 16931 profile
 //     schematron's FX-SCH-A-000026 does not reject the extended ID.
+//     Documents that claim PEPPOL BIS Billing there route to the
+//     EN 16931 baseline for the same reason, when the PEPPOL rules
+//     run beside it (see [WithPeppolSchematron]).
 //   - fx:ConformanceLevel from the XMP packet, used as the final
 //     tie-breaker. XRECHNUNG levels route to the XRechnung CIUS,
 //     anything matching a Factur-X profile bundle entry routes to
@@ -484,6 +487,9 @@ func pickSchematron(ctx context.Context, doc *document.Document, catalog ast.Pdf
 	if level == "XRECHNUNG" && cfg.schematronBundleXRechnung != nil {
 		return cfg.schematronBundleXRechnung, "", false
 	}
+	if cfg.schematronBundlePeppol != nil && cfg.schematronBundleEN16931 != nil && invoiceClaimsPeppolBilling(ctx, doc, invoice, v) {
+		return cfg.schematronBundleEN16931, "", false
+	}
 	if s, ok := cfg.schematronBundleFacturXProfiles[level]; ok && s != nil {
 		return s, "", false
 	}
@@ -517,23 +523,28 @@ func pickXSD(ctx context.Context, doc *document.Document, catalog ast.PdfDict, v
 	return cfg.xsdSchema
 }
 
-// invoiceClaimsPlainEN16931 reports whether the embedded CII payload
-// declares the plain EN 16931 profile identifier
-// ("urn:cen.eu:en16931:2017") with no CIUS suffix in its
-// GuidelineSpecifiedDocumentContextParameter/ID. Used by the PEPPOL
-// overlay so its rules fire only on the documents the PEPPOL BIS
-// spec targets: Factur-X / XRechnung / other CIUS profiles rely on
-// their own per-profile bundle.
-func invoiceClaimsPlainEN16931(ctx context.Context, doc *document.Document, invoice invoiceFileSpec, v hybridInvoiceVariant) bool {
+// peppolBillingID is the part of a specification identifier (BT-24) that names
+// PEPPOL BIS Billing. The version that follows is left to the rule that checks
+// the whole identifier, PEPPOL-EN16931-R004. Self-billing has an identifier
+// and a rule set of its own.
+const peppolBillingID = "#urn:fdc:peppol.eu:2017:poacc:billing:"
+
+// invoiceClaimsPeppolBilling reports whether the embedded CII payload claims
+// PEPPOL BIS Billing in its GuidelineSpecifiedDocumentContextParameter/ID.
+//
+// The business process (BT-23) does not count: XRechnung asks for one too, and
+// its invoices give the PEPPOL one.
+func invoiceClaimsPeppolBilling(ctx context.Context, doc *document.Document, invoice invoiceFileSpec, v hybridInvoiceVariant) bool {
 	if !variantHasCIIv100Payload(v) {
 		return false
 	}
-	data := invoicePayload(ctx, doc, invoice)
-	if len(data) == 0 {
-		return false
-	}
-	id := scanCIIProfileID(data)
-	return strings.TrimSpace(id) == "urn:cen.eu:en16931:2017"
+	return ClaimsPeppolBilling(scanCIIProfileID(invoicePayload(ctx, doc, invoice)))
+}
+
+// ClaimsPeppolBilling reports whether the specification identifier of an
+// invoice (BT-24) names PEPPOL BIS Billing.
+func ClaimsPeppolBilling(guideline string) bool {
+	return strings.Contains(strings.ToLower(guideline), peppolBillingID)
 }
 
 // invoiceClaimsXRechnungCIUS reports whether the embedded CII payload
@@ -651,6 +662,7 @@ func checkInvoiceSchematron(ctx context.Context, doc *document.Document, invoice
 	if err != nil {
 		// Parse failure on the CII payload surfaces via the CII spine
 		// checks in checkInvoiceCII; do not double-report it here.
+		noteInvoiceUnchecked(ctx, doc, err, "the Schematron rules")
 		return nil, nil
 	}
 	out := make([]Violation, 0, len(violations))

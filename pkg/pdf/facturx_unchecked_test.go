@@ -5,8 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 
+	"github.com/gotenberg/litho/pkg/internal/schematron"
 	"github.com/gotenberg/litho/pkg/models"
 )
 
@@ -88,6 +90,25 @@ func TestWithUncheckedReport_FacturXInvoicePastTheStreamBudget(t *testing.T) {
 	for name, unchecked := range facturXUnchecked(t, data, models.Limits{}) {
 		if unchecked == nil || len(unchecked) != 0 {
 			t.Errorf("%s within every limit: unchecked %#v, want an empty list", name, unchecked)
+		}
+	}
+}
+
+// TestWithUncheckedReport_FacturXInvoiceNestedTooDeep pins that a Factur-X
+// validation reports an invoice whose elements nest past
+// [schematron.MaxPayloadDepth] as not checked against the Schematron rules.
+func TestWithUncheckedReport_FacturXInvoiceNestedTooDeep(t *testing.T) {
+	t.Parallel()
+	const tag = "ram:IncludedNote"
+	deep := strings.Replace(string(compliantInvoiceXML(t)), "</rsm:ExchangedDocument>",
+		strings.Repeat("<"+tag+">", schematron.MaxPayloadDepth)+strings.Repeat("</"+tag+">", schematron.MaxPayloadDepth)+"</rsm:ExchangedDocument>", 1)
+	_, data := remediateFacturXBytes(t, writerTestPDF(), &models.FacturXConfig{InvoiceXML: []byte(deep), Level: models.FacturXEN16931})
+
+	want := fmt.Sprintf("invoice XML nested deeper than %d elements not checked against the Schematron rules", schematron.MaxPayloadDepth)
+	for name, unchecked := range facturXUnchecked(t, data, models.Limits{}) {
+		if len(unchecked) != 1 || unchecked[0].What != want {
+			got, _ := json.Marshal(unchecked)
+			t.Errorf("%s: unchecked %s, want %q", name, got, want)
 		}
 	}
 }

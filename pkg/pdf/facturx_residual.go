@@ -20,6 +20,10 @@ import (
 // CIUS of EN 16931, and the validator applies its rules to such an invoice as
 // advisories, so it conforms at those levels. At MINIMUM and BASIC WL, whose
 // invoices carry less than EN 16931 requires, it is refused.
+//
+// A PEPPOL BIS Billing invoice passes at EN 16931 for the same reason. The
+// validator applies the PEPPOL rules to it, so its residual holds the fatal
+// ones it breaks.
 func checkInvoiceLevel(invoiceXML []byte, level models.FacturXLevel) error {
 	declared, guideline, err := compliance.InvoiceLevel(invoiceXML)
 	if err != nil {
@@ -29,6 +33,9 @@ func checkInvoiceLevel(invoiceXML []byte, level models.FacturXLevel) error {
 		return nil
 	}
 	if declared == models.FacturXXRechnung && (level == models.FacturXBasic || level == models.FacturXEN16931 || level == models.FacturXExtended) {
+		return nil
+	}
+	if level == models.FacturXEN16931 && compliance.ClaimsPeppolBilling(guideline) {
 		return nil
 	}
 	if declared == "" {
