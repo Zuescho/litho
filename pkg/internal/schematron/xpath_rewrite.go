@@ -1,6 +1,10 @@
 package schematron
 
-import "strings"
+import (
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
 
 // rewriteXPath2 transforms a subset of XPath 2.0 expressions into
 // XPath 1.0 equivalents that antchfx/xpath can compile. The
@@ -18,8 +22,9 @@ import "strings"
 //     string(x). Date comparisons fall back to lexicographic string
 //     comparison; CCYY-MM-DD ordering happens to coincide with that.
 //   - upper-case(x) → translate() over ASCII plus one replace() per
-//     non-ASCII character whose upper case is ASCII (see
-//     [rewriteUpperCase]). lower-case() is native to antchfx.
+//     non-ASCII character whose upper case is ASCII or stands in the
+//     expression (see [rewriteUpperCase]). lower-case() is native to
+//     antchfx.
 //   - The lossy transformations above are documented at the call
 //     site so callers know what to expect when comparing verdicts
 //     against Saxon.
@@ -1640,16 +1645,17 @@ var upperCaseToASCII = []struct{ from, to string }{
 // antchfx/xpath v1.3.6 does not implement, into
 // translate(replace(...replace(EXPR, c, C)...), a-z, A-Z).
 //
-// The result is exact whenever it is compared with an ASCII string,
-// which is how every bundled rule uses upper-case() (code lists,
-// country and VAT prefixes, IBANs). translate() maps ASCII letters,
-// and one replace() per [upperCaseToASCII] entry maps each non-ASCII
-// character whose upper case is ASCII, the sharp s and its multi-letter
-// expansion included. Every other non-ASCII character keeps its case:
-// antchfx's translate() reads its replacement string by byte offset
-// (func.go translateFunc), so it cannot map one non-ASCII character to
-// another, and such a character can never equal an ASCII string in
-// either case.
+// The result is exact whenever it is compared with a string the
+// expression spells out, which is how every bundled rule uses
+// upper-case() (code lists, country and VAT prefixes, IBANs, the
+// Swedish GODKÄND FÖR F-SKATT). translate() maps ASCII letters, and one
+// replace() per [upperCaseToASCII] entry maps each non-ASCII character
+// whose upper case is ASCII, the sharp s and its multi-letter expansion
+// included. antchfx's translate() reads its replacement string by byte
+// offset (func.go translateFunc), so it cannot map one non-ASCII
+// character to another: one more replace() does it for each non-ASCII
+// capital the expression holds. Any other non-ASCII character keeps its
+// case, and can equal nothing the expression spells out in either case.
 func rewriteUpperCase(expr string) string {
 	if !strings.Contains(expr, "upper-case(") {
 		return expr
@@ -1658,6 +1664,16 @@ func rewriteUpperCase(expr string) string {
 	for _, m := range upperCaseToASCII {
 		open.WriteString("replace(")
 		closeArgs.WriteString(",'" + m.from + "','" + m.to + "')")
+	}
+	seen := map[rune]bool{}
+	for _, c := range expr {
+		lower := unicode.ToLower(c)
+		if c < utf8.RuneSelf || lower == c || unicode.ToUpper(lower) != c || seen[c] {
+			continue
+		}
+		seen[c] = true
+		open.WriteString("replace(")
+		closeArgs.WriteString(",'" + string(lower) + "','" + string(c) + "')")
 	}
 	return rewriteCaseFunction(expr, "upper-case", open.String(), closeArgs.String(), upperCaseLo, upperCaseUp)
 }

@@ -151,21 +151,21 @@ func Validate(ctx context.Context, schema *Schema, payload []byte, opts ...EvalO
 	// per-pattern scoping would break that idiom, so the schema's
 	// pattern lets fold into the shared map up front, in source
 	// order so a later pattern can reference an earlier one.
-	schemaVars := resolveLevelLets(schema.Lets, nil)
+	schemaVars := resolveRootLets(schema.Lets, nil)
 	// ISO/IEC 19757-3:2016, 5.4.6: a let declared in a phase binds for
 	// the patterns that phase activates. It folds in after the schema
 	// lets it may reference and before the pattern lets that may
 	// reference it. selectPatterns has already rejected an unknown
 	// phase, so the lookup only misses when no phase is selected.
 	if ph := schema.Phases[cfg.phase]; cfg.phase != "" && ph != nil {
-		schemaVars = resolveLevelLets(ph.Lets, schemaVars)
+		schemaVars = resolveRootLets(ph.Lets, schemaVars)
 	}
 	for _, pid := range schema.PatternOrder {
 		pat := schema.Patterns[pid]
 		if pat == nil {
 			continue
 		}
-		schemaVars = resolveLevelLets(pat.Lets, schemaVars)
+		schemaVars = resolveRootLets(pat.Lets, schemaVars)
 	}
 
 	var (
@@ -209,6 +209,25 @@ func resolveLevelLets(lets []Let, inherited map[string]string) map[string]string
 	return out
 }
 
+// resolveRootLets is [resolveLevelLets] for the lets of a schema, a phase or a
+// pattern. Only a let inside a rule is calculated in the context of the node
+// the rule matched; any other is calculated in that of the document root
+// (ISO/IEC 19757-3:2016, 5.4.6). Its relative paths are therefore written
+// from the root: the text replaces a variable in rule contexts and
+// assertions, inside predicates included, where a relative path would start
+// at another node.
+//
+// XRechnung's isCVD is such a let, and its rule contexts
+// /rsm:CrossIndustryInvoice[$isCVD]/... match nothing without this.
+func resolveRootLets(lets []Let, inherited map[string]string) map[string]string {
+	rooted := make([]Let, len(lets))
+	for i, lt := range lets {
+		rooted[i] = lt
+		rooted[i].Value = rewriteRelativePaths(lt.Value, "")
+	}
+	return resolveLevelLets(rooted, inherited)
+}
+
 // selectPatterns returns the ordered pattern ids that the requested
 // phase activates. When phase is empty, returns every pattern in
 // source order. An unknown phase surfaces as an error so misconfigured
@@ -238,7 +257,7 @@ func evaluatePattern(ctx context.Context, doc *xmlquery.Node, pat *Pattern, cach
 		out     []Violation
 		skipped []SkippedRule
 	)
-	patternVars := resolveLevelLets(pat.Lets, schemaVars)
+	patternVars := resolveRootLets(pat.Lets, schemaVars)
 	for _, rule := range pat.Rules {
 		if err := ctx.Err(); err != nil {
 			return out, skipped
@@ -740,10 +759,20 @@ func positionalXPath(n *xmlquery.Node) string {
 // XPath 1.0 is regular enough that a hand-rolled tokenizer is
 // reliable for the constructs Schematron rules use; a full parser is
 // not necessary for the bundled EN 16931 / XRechnung sets.
+//
+// A function that reads the context node when it is given no argument
+// ([readsContextNode]) is given the prefix as its argument, for the
+// expression is evaluated from the document root.
 func prefixRelativePaths(expr, prefix string) string {
 	if prefix == "" {
 		return expr
 	}
+	return rewriteRelativePaths(expr, prefix)
+}
+
+// rewriteRelativePaths is [prefixRelativePaths] with an empty prefix standing
+// for the document root: the relative path a/b becomes /a/b.
+func rewriteRelativePaths(expr, prefix string) string {
 	var b strings.Builder
 	b.Grow(len(expr) + 32)
 
@@ -884,6 +913,10 @@ func prefixRelativePaths(expr, prefix string) string {
 				b.WriteString(name)
 				i = nameEnd
 				pathStart = false
+				if end := emptyArguments(expr, j); end > 0 && prefix != "" && readsContextNode(name) {
+					b.WriteString("(" + prefix + ")")
+					i = end
+				}
 				continue
 			}
 			if isXPathKeyword(name) {
@@ -902,6 +935,32 @@ func prefixRelativePaths(expr, prefix string) string {
 		pathStart = false
 	}
 	return b.String()
+}
+
+// readsContextNode reports whether the function name reads the context node
+// when it is called with no argument (XQuery 1.0 and XPath 2.0 Functions and
+// Operators, 2.3, 7.4.4, 7.4.5 and 14.1 to 14.4).
+func readsContextNode(name string) bool {
+	switch name {
+	case "string", "normalize-space", "string-length", "number", "name", "local-name", "namespace-uri":
+		return true
+	}
+	return false
+}
+
+// emptyArguments returns the offset just past the argument list that opens at
+// expr[open], or 0 when the list holds an argument.
+func emptyArguments(expr string, open int) int {
+	for i := open + 1; i < len(expr); i++ {
+		switch expr[i] {
+		case ' ', '\t', '\n', '\r':
+			continue
+		case ')':
+			return i + 1
+		}
+		return 0
+	}
+	return 0
 }
 
 // isNodeTypeTest reports whether name, followed by "(", is one of the
