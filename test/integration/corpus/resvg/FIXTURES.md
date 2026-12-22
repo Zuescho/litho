@@ -107,6 +107,7 @@ cd .. && make corpus-update CORPUS=resvg CHECKOUT=resvg
 The reference PNGs are resvg's own rasterisation, so these fixtures stay failing on purpose, recorded in `baseline.json`:
 
 - `painting/fill/rgba-0-127-0-50percent.svg`: resvg's reference paints black, rejecting the percentage alpha of `rgba()` that litho honours (CSS Color 4).
+- `paint-servers/linearGradient/empty-gradientTransform-via-href.svg`: resvg reads an empty `gradientTransform` as no turn at all; litho takes the transform of the gradient `href` names, as Chromium does.
 - `painting/stroke-dasharray/negative-values.svg`, `structure/style/current-color-stroke-before-color.svg`, `structure/svg/preserveAspectRatio=xMinYMin.svg`: the differences are the anti-aliased edges of one- and two-unit strokes between the two rasterisers.
 - `structure/svg/not-UTF-8-encoding.svg`: the reference draws a system font the fixture set lacks.
 

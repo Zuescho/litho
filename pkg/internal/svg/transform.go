@@ -114,8 +114,12 @@ func transformFunc(name string, a []float64) (typeset.Matrix, bool) {
 //
 //   - resvg paint-servers/linearGradient/invalid-gradientTransform-via-href:
 //     the gradient turns as its template does.
-//   - probe, html: Chromium 156 turns a pattern of patternTransform
-//     "invalid", and one of "", as its template does.
+//   - probe, html: Chromium 156 turns a gradient and a pattern whose
+//     transform is "invalid", and those whose transform is "", as their
+//     template does.
+//   - resvg paint-servers/linearGradient/empty-gradientTransform-via-href:
+//     resvg leaves the gradient of an empty list unturned, against
+//     Chromium.
 func statesTransform(v string) bool {
 	_, ok := parseTransform(v)
 	return ok && strings.TrimSpace(v) != ""
