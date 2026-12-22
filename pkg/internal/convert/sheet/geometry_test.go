@@ -2,6 +2,7 @@ package sheet
 
 import (
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
@@ -232,4 +233,82 @@ func TestConvert_ExcelFillGrid(t *testing.T) {
 			t.Errorf("excel %v: fill from (%.3f, %.3f), %.3f wide; want from %.3f, %.3f wide", excel, x0, pg.Height-top, x1-x0, want+start, w)
 		}
 	}
+}
+
+// TestConvert_ExcelTextHangsBelowRow locks how low Excel's cell clips
+// reach: past the baseline and the descenders of a text that fits between
+// its row's top inset and its baseline, the last row's included, however
+// far a small print scale sets the baseline below the row; to the row's
+// bottom for a text taller than its row, and under Calc's rules.
+func TestConvert_ExcelTextHangsBelowRow(t *testing.T) {
+	big := &Style{Font: Font{Families: []string{"Carlito"}, Size: 14}}
+	for _, tc := range []struct {
+		name  string
+		doc   func(*Sheet) *Document
+		scale int
+		style *Style
+		hangs bool
+	}{
+		{"Excel at 12%", excelDoc, 12, nil, true},
+		{"Excel at 50%", excelDoc, 50, nil, true},
+		{"Excel at 12%, taller than its row", excelDoc, 12, big, false},
+		{"Calc at 12%", newDoc, 12, nil, false},
+	} {
+		sh := &Sheet{Name: "S", Rows: []Row{{Index: 0, Cells: []Cell{textCell(0, "first", tc.style)}}, {Index: 1, Cells: []Cell{textCell(0, "last", tc.style)}}}}
+		doc := tc.doc(sh)
+		sh.Page.Scale = tc.scale
+		pg := convert(t, doc, office.Options{}).Pages[0]
+		row := math.Round(sh.DefaultRowHeight*float64(tc.scale)/100/excelPixel) * excelPixel
+		for i, s := range []string{"first", "last"} {
+			r := find(t, pg, s)
+			feet := pg.Height - r.y + 0.24*r.size
+			bottom := clipBottom(pg, s)
+			if tc.hangs && bottom < feet {
+				t.Errorf("%s: %q is cut at %.2f, its descenders reach %.2f", tc.name, s, bottom, feet)
+			}
+			if end := 36 + float64(i+1)*row; !tc.hangs && bottom > end+0.2 {
+				t.Errorf("%s: %q is cut at %.2f, want at its row's bottom, %.2f", tc.name, s, bottom, end)
+			}
+		}
+	}
+}
+
+// clipBottom returns how far down the page the clips around the run s let
+// it show.
+func clipBottom(pg *typeset.Page, s string) float64 {
+	out := math.Inf(-1)
+	var walk func(frags []typeset.Fragment, m typeset.Matrix, low float64)
+	walk = func(frags []typeset.Fragment, m typeset.Matrix, low float64) {
+		for _, f := range frags {
+			switch v := f.(type) {
+			case *typeset.Text:
+				var b strings.Builder
+				for gi := range v.Glyphs {
+					b.WriteString(v.GlyphText(gi))
+				}
+				if b.String() == s {
+					out = max(out, low)
+				}
+			case *typeset.Group:
+				g := v.Transform
+				if g == (typeset.Matrix{}) {
+					g = typeset.Identity
+				}
+				g = mul(g, m)
+				in := low
+				if v.Clip != nil {
+					end := math.Inf(-1)
+					for _, op := range v.Clip.Ops {
+						if op.Kind != typeset.ClosePath {
+							end = max(end, g.B*op.P[0].X+g.D*op.P[0].Y+g.F)
+						}
+					}
+					in = min(in, end)
+				}
+				walk(v.Content, g, in)
+			}
+		}
+	}
+	walk(pg.Content, typeset.Identity, math.Inf(1))
+	return out
 }

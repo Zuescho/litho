@@ -643,7 +643,7 @@ func (b *pageBuilder) textNode(rg *region, u *unit) (*layout.Node, float64, floa
 		ext := float64(lineH * float64(1+strings.Count(d.text, "\n")))
 		b.textBottom = max(b.textBottom, u.y+max(u.h, ext+pad[css.Top]))
 	}
-	pitch, shift := lineH, 0.0
+	pitch, shift, hang := lineH, 0.0, 0.0
 	padTop, padBottom := pad[css.Top], pad[css.Bottom]
 	if z := b.g.zoom; b.doc.ExcelRules && z > 0 {
 		// Excel keeps the top and bottom insets whole at any print scale.
@@ -676,6 +676,17 @@ func (b *pageBuilder) textNode(rg *region, u *unit) (*layout.Node, float64, floa
 			// cell's clip cuts it.
 			b.textBottom = max(b.textBottom, u.y+u.h+shift)
 		}
+		// The last baseline stands this high above the row's bottom.
+		up := padBottom + float64((pitch-lineH)/2) + b.m.descent(f) - shift
+		if st.Align.Vertical == VBottom && (d.wrap || boxX >= cx0-epsilon && boxX+d.textW <= cx1+epsilon) {
+			lines := float64(1 + strings.Count(d.text, "\n"))
+			if d.wrap {
+				lines = max(lines, math.Ceil(d.textW/max(boxW, 0.01)))
+			}
+			if hang = b.excelHang(f, u.h-padTop-up-float64((lines-1)*pitch), up); hang > 0 {
+				b.hung = max(b.hung, u.y+u.h+hang)
+			}
+		}
 	}
 	para := b.paragraph(&d, f, pitch, align, paraTurn{rtl: b.cellRTL(st, rg)})
 	if b.doc.ExcelRules && d.wrap && st.Align.Vertical == VTop {
@@ -686,7 +697,7 @@ func (b *pageBuilder) textNode(rg *region, u *unit) (*layout.Node, float64, floa
 	}
 	ik := innerKey{left: boxX - cx0, width: math.Max(boxW, 0.01), height: u.h, top: padTop, bottom: padBottom, vertical: st.Align.Vertical, shift: shift}
 	inner := b.innerStyle(ik)
-	clip := b.clipStyle(clipKey{left: cx0 - rg.x0, width: math.Max(cx1-cx0, 0.01), height: u.h})
+	clip := b.clipStyle(clipKey{left: cx0 - rg.x0, width: math.Max(cx1-cx0, 0.01), height: u.h + hang})
 	n := &layout.Node{Kind: layout.Element, Style: clip, Role: "TD", Children: []*layout.Node{
 		{Kind: layout.Element, Style: inner, Children: []*layout.Node{para}},
 	}}
@@ -695,6 +706,40 @@ func (b *pageBuilder) textNode(rg *region, u *unit) (*layout.Node, float64, floa
 		para.Role = "Link"
 	}
 	return n, cx0, cx1
+}
+
+// excelHang returns how far below its cell the clip of a bottom-aligned
+// text in the font f reaches, in sheet points: Excel cuts a text at its
+// cell where its first line does not fit between the row's top inset and
+// its baseline, room points lower, or where the cell cuts it sideways;
+// else it cuts it at the page's cells alone, and the descenders of a text
+// whose last baseline stands only up points above the row's bottom, or
+// below it at a small print scale, show whole. A first line within a
+// printer pixel of the room fits.
+//
+// # Corpus evidence
+//
+//   - litho/xlsx: options_paper_fit_ref prints the Calibri 11 text of its
+//     rows of 15 printer pixels, fitted at 12%, on the rule that closes
+//     each row, uncut; scale_percent at 10% 5 pixels below the bottom of
+//     rows of 12, uncut, but for its Calibri 14 title, taller than its
+//     row and cut at it.
+//   - litho/xlsx: fonts cuts at the row the Calibri 14 text of a row of 121
+//     pixels, not the Calibri 24 text of a row of 251, whose descenders pass
+//     its bottom; the sheets fitted at 37 to 60% cut at the row where the
+//     ascent and the inset pass the baseline, fit_to_page at 49%.
+func (b *pageBuilder) excelHang(f font, room, up float64) float64 {
+	z := b.g.printZoom()
+	descent := b.m.descent(f)
+	if descent <= up+epsilon {
+		return 0
+	}
+	ascent := math.Round(float64((b.m.lineHeight(f)-descent)*z) / excelPixel)
+	if ascent > float64(room*z)/excelPixel+1 {
+		return 0
+	}
+	// The glyphs' feet may reach a pixel past the face's descent.
+	return descent - up + excelPixel/z
 }
 
 // thickBottomLift is how much higher Excel sets the bottom-aligned text

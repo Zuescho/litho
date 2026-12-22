@@ -35,6 +35,9 @@ type pageBuilder struct {
 	// textBottom is the lowest a cell's text box may reach on the page,
 	// which runs past the bottom of its row when its text is taller.
 	textBottom float64
+	// hung is the lowest the texts of the region being laid out hang below
+	// their rows ([pageBuilder.excelHang]), 0 when none does.
+	hung float64
 	// cellKeys maps each TD node to the row and column of the cell or
 	// merge whose content it holds.
 	cellKeys map[*layout.Node][2]int
@@ -218,6 +221,7 @@ func (b *pageBuilder) region(rg *region) *layout.Node {
 	box.Width, box.Height = css.Pts(max(rg.w, 0.01)), css.Pts(max(rg.h, 0.01))
 	box.Overflow = css.OverflowHidden
 	node := &layout.Node{Kind: layout.Element, Style: box}
+	b.hung = 0
 	clipFills := len(b.fills)
 	spans := map[int][][2]float64{}
 	add := func(u *unit) {
@@ -306,6 +310,11 @@ func (b *pageBuilder) region(rg *region) *layout.Node {
 			}
 			add(u)
 		}
+	}
+	if low := b.hung - rg.y0; low > rg.h {
+		// The text that hangs below the last row shows in the grid line's
+		// room, where Excel's print area ends.
+		box.Height = css.Pts(min(low, rg.h+excelGridLine/g.printZoom()))
 	}
 	b.borderPaths = append(b.borderPaths, bs.paths(b.excelScale())...)
 	// Fills and borders of a region stay in it.
