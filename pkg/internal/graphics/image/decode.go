@@ -680,7 +680,7 @@ func decodeSeparation(
 		return nil, fmt.Errorf("separation colour space has %d entries, want [/Separation name alternate tint]", len(cs))
 	}
 
-	alt, ok := resolveTintAlternate(ctx, doc, cs[2], cc.renderingIntent(ctx, doc, dict), cc)
+	alt, ok := resolveTintAlternate(ctx, doc, cs, cc.renderingIntent(ctx, doc, dict), cc)
 	if !ok {
 		return nil, fmt.Errorf("separation image over unsupported alternate colour space %q", alt.name)
 	}
@@ -774,7 +774,7 @@ func decodeDeviceN(
 			width, height, colorants, work, int64(maxDeviceNWork))
 	}
 
-	alt, ok := resolveTintAlternate(ctx, doc, cs[2], cc.renderingIntent(ctx, doc, dict), cc)
+	alt, ok := resolveTintAlternate(ctx, doc, cs, cc.renderingIntent(ctx, doc, dict), cc)
 	if !ok {
 		return nil, fmt.Errorf("devicen image over unsupported alternate colour space %q", alt.name)
 	}
@@ -890,7 +890,7 @@ func newTintConverter(ctx context.Context, doc *document.Document, cs ast.PdfArr
 	if len(cs) < 4 {
 		return nil, fmt.Errorf("tinted colour space has %d entries, want [family names alternate tint]", len(cs))
 	}
-	alt, ok := resolveTintAlternate(ctx, doc, cs[2], intent, cc)
+	alt, ok := resolveTintAlternate(ctx, doc, cs, intent, cc)
 	if !ok {
 		return nil, fmt.Errorf("tinted colour space over unsupported alternate colour space %q", alt.name)
 	}
@@ -957,14 +957,15 @@ type tintAlternate struct {
 	lab  *labParams
 }
 
-// resolveTintAlternate reads the alternate space obj of a Separation or
-// DeviceN space, and reports false, with the space's name, when the decoder
+// resolveTintAlternate reads the alternate space of cs, a Separation or
+// DeviceN array, and reports false, with the space's name, when the decoder
 // cannot convert it.
 //
 // ISO 32000-1, 8.6.6.4 lets the alternate be any device or CIE-based space,
 // Lab among them, whose components the tint transform yields as the L*, a*
 // and b* values of 8.6.5.4, not in [0, 1]. A Lab space with no usable
-// /WhitePoint is refused, as [resolveLabParams] refuses it.
+// /WhitePoint is refused, as [resolveLabParams] refuses it, and a name that is
+// no colour space is read by [unnamedAlternate].
 //
 // # Corpus evidence
 //
@@ -973,7 +974,8 @@ type tintAlternate struct {
 //     fills litho painted black where poppler 26.09.0 and PDFium paint the
 //     NTP and NIEHS logos blue and teal. Page 1 at 72 dpi went from 10251 to
 //     5485 pixels apart from poppler's, the rest substitute fonts.
-func resolveTintAlternate(ctx context.Context, doc *document.Document, obj ast.PdfObject, intent icc.Intent, cc colorContext) (tintAlternate, bool) {
+func resolveTintAlternate(ctx context.Context, doc *document.Document, cs ast.PdfArray, intent icc.Intent, cc colorContext) (tintAlternate, bool) {
+	obj := cs[2]
 	name := resolveColorSpace(ctx, doc, ast.PdfDict{"ColorSpace": obj})
 	alt := tintAlternate{name: name}
 	if name == "Lab" {
@@ -986,11 +988,51 @@ func resolveTintAlternate(ctx context.Context, doc *document.Document, obj ast.P
 	}
 	alt.comps = imageComponents(name)
 	if alt.comps == 0 {
-		return alt, false
+		device, ok := unnamedAlternate(ctx, doc, cs)
+		if !ok {
+			return alt, false
+		}
+		obj, name = ast.PdfName(device), device
+		alt.name, alt.comps = device, imageComponents(device)
 	}
 	alt.conv = newConverter(colorTransform(ctx, doc, obj, name, alt.comps, intent, cc))
 	alt.cal = alternateCal(ctx, doc, obj, alt.comps)
 	return alt, true
+}
+
+// unnamedAlternate returns the device space the tint transform of cs, a
+// Separation or DeviceN array, yields its colours in when the alternate space
+// is a name that is no colour space: the one of as many components as the
+// transform has outputs. It reports false for any other alternate, a special
+// colour space, which 8.6.6.4 forbids, among them.
+//
+// Deliberate leniency: ISO 32000-1, 8.6.6.4 wants a device or CIE-based space
+// there, but Ghostscript 9.16 writes the colorant's own name in its place,
+// over a transform that yields the colours of a device space. Refusing the
+// space paints everything filled in it black, over what lies under it.
+//
+// # Corpus evidence
+//
+//   - pdfjs issue6707.pdf: an invoice whose table lies on a panel of
+//     [/Separation /PANTONE#20467#20U#201 /PANTONE#20467#20U#201 f], f of
+//     three outputs from white to a light brown. Painted black, the panel
+//     hides the table.
+func unnamedAlternate(ctx context.Context, doc *document.Document, cs ast.PdfArray) (string, bool) {
+	name, err := document.ResolveName(ctx, doc, cs[2])
+	if err != nil {
+		return "", false
+	}
+	switch name {
+	case "", "Pattern", "Indexed", "Separation", "DeviceN", "ICCBased", "CalGray", "CalRGB", "Lab":
+		// A special space, or a family that needs parameters.
+		return "", false
+	}
+	tint, err := function.New(ctx, doc, cs[3])
+	if err != nil {
+		return "", false
+	}
+	device, ok := map[int]string{1: "DeviceGray", 3: "DeviceRGB", 4: "DeviceCMYK"}[tint.Outputs()]
+	return device, ok
 }
 
 // rgb converts one colour expressed in the alternate space to sRGB: through
