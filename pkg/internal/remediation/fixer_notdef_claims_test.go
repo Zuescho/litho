@@ -16,45 +16,64 @@ var notdefSpellings = []compliance.Rule{
 	{Specification: "ISO_14289_2", Clause: "8.4.5.9", TestNumber: 1, Description: "shall not contain a reference to the .notdef glyph"},
 }
 
-// TestMatchTextControl_ClaimsEveryNotdefSpelling pins that the .notdef repair
-// claims the rule in all five spellings.
+// TestMatchNotdef_ClaimsEveryNotdefSpelling pins that the shared .notdef
+// matcher (used by text-control and invisible-cff-notdef) claims the rule in
+// all five spellings.
 //
 // It previously claimed only the three PDF/A ones, so the PDF/UA-2 spelling
 // (8.4.5.9) went UNCLAIMED and the PDF/UA-1 spelling (7.21.8) was swept up by
 // the /Lang fixers through a prefix collision. Both left the rule looking
 // handled while nothing repaired it.
-func TestMatchTextControl_ClaimsEveryNotdefSpelling(t *testing.T) {
+func TestMatchNotdef_ClaimsEveryNotdefSpelling(t *testing.T) {
 	t.Parallel()
 
 	for _, rule := range notdefSpellings {
-		if !matchTextControl(compliance.Violation{Rule: rule}) {
+		if !matchNotdef(compliance.Violation{Rule: rule}) {
 			t.Errorf("must claim the .notdef rule as %s/%s t%d",
 				rule.Specification, rule.Clause, rule.TestNumber)
 		}
 	}
+
+	// Pin both registered .notdef fixers on the shared matcher.
+	found := map[string]bool{}
+	for _, f := range registry {
+		if f.name == "text-control" || f.name == "invisible-cff-notdef" {
+			found[f.name] = true
+			for _, rule := range notdefSpellings {
+				if !f.matches(compliance.Violation{Rule: rule}) {
+					t.Errorf("fixer %s must claim %s/%s t%d", f.name, rule.Specification, rule.Clause, rule.TestNumber)
+				}
+			}
+		}
+	}
+	for _, name := range []string{"text-control", "invisible-cff-notdef"} {
+		if !found[name] {
+			t.Errorf("fixer %s not found in registry", name)
+		}
+	}
 }
 
-// TestMatchTextControl_NeedsTheNotdefEvidence is the negative control that
-// matters: the clause alone is not enough. Clause 6.2.11.8 also states rules
-// that have nothing to do with .notdef, and stripping bytes for those would be
-// content loss for no compliance gain.
-func TestMatchTextControl_NeedsTheNotdefEvidence(t *testing.T) {
+// TestMatchNotdef_NeedsTheNotdefEvidence is the negative control that matters:
+// the clause alone is not enough. Clause 6.2.11.8 also states rules that have
+// nothing to do with .notdef, and stripping bytes or synthesizing glyphs for
+// those would act for no compliance gain.
+func TestMatchNotdef_NeedsTheNotdefEvidence(t *testing.T) {
 	t.Parallel()
 
 	for _, rule := range notdefSpellings {
 		bare := rule
 		bare.Description = "some other requirement of the same clause"
-		if matchTextControl(compliance.Violation{Rule: bare}) {
+		if matchNotdef(compliance.Violation{Rule: bare}) {
 			t.Errorf("must not claim %s/%s t%d without .notdef evidence",
 				rule.Specification, rule.Clause, rule.TestNumber)
 		}
 	}
 }
 
-// TestMatchTextControl_IgnoresUnrelatedClauses keeps the widened claim honest:
+// TestMatchNotdef_IgnoresUnrelatedClauses keeps the widened claim honest:
 // the neighbouring glyph clauses are a different repair (ToUnicode), and this
 // fixer must not take them.
-func TestMatchTextControl_IgnoresUnrelatedClauses(t *testing.T) {
+func TestMatchNotdef_IgnoresUnrelatedClauses(t *testing.T) {
 	t.Parallel()
 
 	for _, rule := range []compliance.Rule{
@@ -63,7 +82,7 @@ func TestMatchTextControl_IgnoresUnrelatedClauses(t *testing.T) {
 		{Specification: "ISO_14289_1", Clause: "7.21.7", TestNumber: 1, Description: "map of all used character codes to Unicode values"},
 		{Specification: "ISO_14289_1", Clause: "7.2", TestNumber: 2, Description: "Natural language in the Outline entries shall be determined"},
 	} {
-		if matchTextControl(compliance.Violation{Rule: rule}) {
+		if matchNotdef(compliance.Violation{Rule: rule}) {
 			t.Errorf("must not claim %s/%s t%d", rule.Specification, rule.Clause, rule.TestNumber)
 		}
 	}

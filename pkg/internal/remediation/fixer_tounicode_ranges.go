@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"maps"
 
 	"github.com/gotenberg/litho/pkg/internal/compliance"
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
@@ -124,11 +123,7 @@ func fixToUnicodeRanges(ctx context.Context, doc *document.Document, alloc *writ
 
 	// The new stream carries decoded bytes, so the entries describing how the
 	// old bytes were stored go (ISO 32000-1, Table 5). Everything else stays.
-	dict := make(ast.PdfDict, len(stream.Dict))
-	maps.Copy(dict, stream.Dict)
-	for _, k := range []ast.PdfName{"Length", "Filter", "DecodeParms", "DL", "F", "FFilter", "FDecodeParms"} {
-		delete(dict, k)
-	}
+	dict := stripStreamStorageKeys(stream.Dict)
 	if !alloc.AllocAt(ref.ObjectNum, ast.NewStream(dict, rewritten)) {
 		return nil
 	}

@@ -38,8 +38,8 @@ func FuzzSubsetInPlace(f *testing.F) {
 		if err != nil {
 			return
 		}
-		before, errBefore := readInPlaceSource(data)
-		after, errAfter := readInPlaceSource(out)
+		before, errBefore := readInPlaceSource(ctx, data, ErrSubsetUnsupported)
+		after, errAfter := readInPlaceSource(ctx, out, ErrSubsetUnsupported)
 		if errBefore != nil || errAfter != nil || len(before.charStrings) != len(after.charStrings) {
 			t.Fatalf("glyph count changed: %v, %v", errBefore, errAfter)
 		}

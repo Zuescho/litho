@@ -2519,13 +2519,8 @@ func type0UsedCIDs(ctx context.Context, doc *document.Document, fontDict ast.Pdf
 	if usage == nil || len(usage.rawStrings) == 0 {
 		return nil
 	}
-	encName, _ := document.ResolveName(ctx, doc, fontDict["Encoding"])
-	var embedded *cmap.CIDMap
-	if encName == "" {
-		embedded = embeddedEncodingCIDMap(ctx, doc, fontDict["Encoding"])
-	}
-	cids, _, _, ok := collectType0CIDs(string(encName), embedded, usage)
-	if !ok || len(cids) == 0 {
+	cids, notdef, ok := DecodeType0CIDs(ctx, doc, fontDict, usage.rawStrings)
+	if !ok || notdef || len(cids) == 0 {
 		return nil
 	}
 	return cids

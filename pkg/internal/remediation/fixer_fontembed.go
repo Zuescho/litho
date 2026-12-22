@@ -778,23 +778,83 @@ func symbolicToUnicode(ctx context.Context, doc *document.Document, font ast.Pdf
 // Unicode ([cmap.AdobeCIDToUnicode]).
 var adobeOrderings = map[string]bool{"Japan1": true, "GB1": true, "CNS1": true, "Korea1": true}
 
-// liveEncodingFont returns font with its /Encoding written in place when that
-// is a reference to a stream an earlier fixer queued, so a reading of the
-// document decodes the font's codes through it: cmap-flatten embeds the CMap
-// a font named ([embedNamedEncoding]) at a new object, which the document
-// does not hold. Any other font comes back unchanged.
-func liveEncodingFont(alloc *writer.ObjAllocator, font ast.PdfDict) ast.PdfDict {
-	ref, isRef := font["Encoding"].(ast.PdfIndirectRef)
-	if !isRef {
+// liveEncodingFont returns font with its /Encoding and any /UseCMap chain
+// resolved through alloc whenever any link was queued in alloc.Pending(), so a
+// reading of the document decodes the font's codes through earlier repairs
+// (such as cmap-flatten embedding a CMap or /UseCMap at a new object, or
+// name-utf8 patching a dictionary). Unchanged fonts come back untouched.
+func liveEncodingFont(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, font ast.PdfDict) ast.PdfDict {
+	encObj, ok := font["Encoding"]
+	if !ok {
 		return font
 	}
-	stream, pending := alloc.Pending()[ref.ObjectNum].(ast.PdfStream)
-	if !pending {
+	liveEnc, changed := liveEncodingObject(ctx, alloc, doc, encObj, make(map[int]bool), 0)
+	if !changed {
 		return font
 	}
 	out := maps.Clone(font)
-	out["Encoding"] = stream
+	out["Encoding"] = liveEnc
 	return out
+}
+
+// liveEncodingObject resolves an /Encoding or /UseCMap entry alloc-first,
+// inlining pending names and recursively inlining pending /UseCMap targets up
+// to [typography.MaxUseCMapChainDepth] so document-backed CMap readers observe
+// queued writes.
+func liveEncodingObject(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, obj ast.PdfObject, visited map[int]bool, depth int) (ast.PdfObject, bool) {
+	if ctx.Err() != nil || depth > typography.MaxUseCMapChainDepth {
+		return obj, false
+	}
+	var stream ast.PdfStream
+	changed := false
+	switch v := obj.(type) {
+	case ast.PdfIndirectRef:
+		if v.ObjectNum <= 0 || visited[v.ObjectNum] {
+			return obj, false
+		}
+		visited[v.ObjectNum] = true
+		if pending, ok := alloc.Pending()[v.ObjectNum]; ok {
+			switch p := pending.(type) {
+			case ast.PdfName:
+				return p, true
+			case ast.PdfStream:
+				if p.Dict == nil {
+					return obj, false
+				}
+				stream = p
+				changed = true
+			default:
+				return obj, false
+			}
+		} else {
+			s, err := document.ResolveStream(ctx, doc, v)
+			if err != nil || s.Dict == nil {
+				return obj, false
+			}
+			stream = s
+		}
+	case ast.PdfStream:
+		if v.Dict == nil {
+			return obj, false
+		}
+		stream = v
+	default:
+		return obj, false
+	}
+
+	if useObj, hasUse := stream.Dict["UseCMap"]; hasUse {
+		liveUse, useChanged := liveEncodingObject(ctx, alloc, doc, useObj, visited, depth+1)
+		if useChanged {
+			dict := maps.Clone(stream.Dict)
+			dict["UseCMap"] = liveUse
+			stream = ast.NewLazyStream(dict, stream.Bytes)
+			changed = true
+		}
+	}
+	if !changed {
+		return obj, false
+	}
+	return stream, true
 }
 
 // prepareComposite reads what planning a composite font takes, and the
@@ -820,7 +880,7 @@ func (e *fontEmbedder) prepareComposite(ctx context.Context, font ast.PdfDict, s
 		return nil, models.FontRequest{}, fmt.Errorf("%w: the %s-%s character collection maps no CID to a character", ErrFontKind, registry, ordering)
 	}
 	toUnicode := cmap.AdobeCIDToUnicode(ordering)
-	cids := compliance.Type0ShownCIDs(ctx, e.doc, liveEncodingFont(e.alloc, font), shown)
+	cids := compliance.Type0ShownCIDs(ctx, e.doc, liveEncodingFont(ctx, e.alloc, e.doc, font), shown)
 	if len(cids) == 0 && hasShownBytes(shown) {
 		return nil, models.FontRequest{}, fmt.Errorf("%w: the codes the document shows decode to no CID", ErrFontKind)
 	}
