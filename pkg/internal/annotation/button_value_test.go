@@ -80,3 +80,69 @@ func TestEmptyNameButtonValueReadsOff(t *testing.T) {
 		t.Errorf("box = %q, want Off", got["box"])
 	}
 }
+
+// TestButtonValueIsWhatItsWidgetsShow pins the value of a check box or radio
+// button group whose nodes state none, or state different ones: the state a
+// widget shows (ISO 32000-1, 12.7.4.2.4), the widget whose own /V names it
+// first.
+//
+// # Corpus evidence
+//
+//   - pdfjs issue15096.pdf: the kids of the radio group Group1 are named
+//     Group1 too and state Choice2 and Off, the second showing Choice1.
+//   - pdfjs issue13823.pdf: a check box with no /V shows On.
+//   - verapdf PDF_UA-1__7.18.1-t03-pass-e.pdf: a radio group with no /V shows
+//     btn1.
+func TestButtonValueIsWhatItsWidgetsShow(t *testing.T) {
+	t.Parallel()
+
+	widget := func(entries, on string) string {
+		return "<< /Type /Annot /Subtype /Widget " + entries + " /Rect [0 0 10 10] /AP << /N << /" + on + " 4 0 R /Off 4 0 R >> >> >>"
+	}
+	const radio = "/FT /Btn /Ff 49152 "
+	for _, tc := range []struct {
+		name  string
+		nodes []string // objects 5 and on, the first the root field
+		field string
+		want  string
+	}{
+		{"named kids disagree", []string{
+			"<< " + radio + "/T (g) /V /B /Kids [6 0 R 7 0 R] >>",
+			widget(radio+"/T (g) /V /B /AS /B", "B"),
+			widget(radio+"/T (g) /V /Off /AS /A", "A"),
+		}, "g.g", "B"},
+		{"named kids disagree, none shows its own", []string{
+			"<< " + radio + "/T (g) /Kids [6 0 R 7 0 R] >>",
+			widget(radio+"/T (g) /V /Off /AS /A", "A"),
+			widget(radio+"/T (g) /V /B /AS /Off", "B"),
+		}, "g.g", "A"},
+		{"named kids disagree, all off", []string{
+			"<< " + radio + "/T (g) /Kids [6 0 R 7 0 R] >>",
+			widget(radio+"/T (g) /V /Off /AS /Off", "A"),
+			widget(radio+"/T (g) /V /B /AS /Off", "B"),
+		}, "g.g", "Off"},
+		{"named kids disagree, nothing said of what shows", []string{
+			"<< " + radio + "/T (g) /Kids [6 0 R 7 0 R] >>",
+			widget(radio+"/T (g) /V /Off", "A"),
+			widget(radio+"/T (g) /V /B", "B"),
+		}, "g.g", "B"},
+		{"no value", []string{widget("/FT /Btn /T (g) /AS /On", "On")}, "g", "On"},
+		{"no value, a state with no appearance", []string{widget("/FT /Btn /T (g) /AS /On", "Yes")}, "g", "Off"},
+		{"a stale value on a nameless kid", []string{
+			"<< " + radio + "/T (g) /Kids [6 0 R 7 0 R] >>",
+			widget("/Parent 5 0 R /V /Off /AS /Off", "A"),
+			widget("/Parent 5 0 R /AS /B", "B"),
+		}, "g", "B"},
+		{"the field's own value stands", []string{widget("/FT /Btn /T (g) /V /Off /AS /On", "On")}, "g", "Off"},
+	} {
+		got := buttonFields(t, append([]string{
+			"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [5 0 R] >> >>",
+			"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+			"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>",
+			"<< /Length 0 >>\nstream\n\nendstream",
+		}, tc.nodes...))
+		if got[tc.field] != tc.want {
+			t.Errorf("%s: %s = %q, want %q", tc.name, tc.field, got[tc.field], tc.want)
+		}
+	}
+}

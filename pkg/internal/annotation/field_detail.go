@@ -48,6 +48,9 @@ type fieldCollector struct {
 	// of a button field holds, which name its items only once its widgets
 	// have given its states (see [buttonOptions]).
 	buttonOpts map[int][]string
+	// buttons holds, by name, what the nodes of a button field state and
+	// show (see [fieldCollector.settleButtons]).
+	buttons map[string]*buttonValue
 	// stateSets holds, by place in fields, the states of a field that shows
 	// many (see [fieldCollector.hasState]).
 	stateSets map[int]map[string]struct{}
@@ -78,6 +81,7 @@ func newFieldCollector(doc *document.Document) *fieldCollector {
 		calcScripts: make(map[string]string),
 		index:       make(map[string]int),
 		buttonOpts:  make(map[int][]string),
+		buttons:     make(map[string]*buttonValue),
 		stateSets:   make(map[int]map[string]struct{}),
 		widgets:     make(map[int]widgetPlace),
 		pages:       make(map[int]int),
@@ -207,7 +211,9 @@ func (col *fieldCollector) describe(ctx context.Context, doc *document.Document,
 	}
 	f := &col.fields[i]
 	if f.Type == models.FormFieldCheckbox || f.Type == models.FormFieldRadio {
-		for _, state := range onStates(ctx, doc, dict) {
+		states := onStates(ctx, doc, dict)
+		col.button(name).show(ctx, doc, dict, states, inh.v)
+		for _, state := range states {
 			if col.hasState(i, f.States, state) {
 				continue
 			}
@@ -285,14 +291,104 @@ func (col *fieldCollector) hasState(i int, states []string, state string) bool {
 	return ok
 }
 
+// buttonValue is what the nodes of one check box or radio button group, the
+// field dictionaries and widgets of one fully qualified name, say of its
+// value.
+type buttonValue struct {
+	// value is the /V the nodes with a /T of their own state, and stated
+	// whether one does; contradicted reports that two of them state
+	// different ones.
+	value                string
+	stated, contradicted bool
+	// kid reports a /V on a node with no /T, a widget of its field.
+	kid bool
+	// shown is the state a widget shows other than Off, "" for none, and
+	// agreed whether the widget's own or inherited /V names it. drawn
+	// reports a widget that states what it shows.
+	shown         string
+	agreed, drawn bool
+}
+
+// button returns the [buttonValue] of the button field name.
+func (col *fieldCollector) button(name string) *buttonValue {
+	b := col.buttons[name]
+	if b == nil {
+		b = &buttonValue{}
+		col.buttons[name] = b
+	}
+	return b
+}
+
+// state records value, the /V of a node, which has a /T of its own when named
+// is true.
+func (b *buttonValue) state(value string, named bool) {
+	switch {
+	case !named:
+		b.kid = true
+	case b.stated && b.value != value:
+		b.contradicted = true
+	default:
+		b.value, b.stated = value, true
+	}
+}
+
+// show records what widget shows: its appearance state /AS (ISO 32000-1,
+// 12.5.5), one of states, the on states it has an appearance for, or off. The
+// widget whose /V, v, names the state it shows speaks for the field before
+// one that shows a state its /V does not name, the last such widget as the
+// last /V read stands for the field.
+func (b *buttonValue) show(ctx context.Context, doc *document.Document, widget ast.PdfDict, states []string, v ast.PdfObject) {
+	as, err := document.ResolveName(ctx, doc, widget["AS"])
+	if err != nil || as == "" {
+		return
+	}
+	b.drawn = true
+	state := nameValue(as)
+	if as == "Off" || !slices.Contains(states, state) {
+		return
+	}
+	if stated, err := document.ResolveName(ctx, doc, v); err == nil && nameValue(stated) == state {
+		b.shown, b.agreed = state, true
+	} else if b.shown == "" {
+		b.shown = state
+	}
+}
+
+// settleButtons gives the check boxes and radio button groups whose nodes do
+// not agree on a value the one their widgets show, as a viewer draws them. A
+// field has one value (ISO 32000-1, 12.7.3.1, Table 220) and the widgets show
+// it by their appearance states (12.7.4.2.4): where two nodes of one name
+// state different values, or where only a widget with no name of its own
+// states one, the entries alone do not say which holds. Widgets that say
+// nothing of what they show leave the value as it is.
+//
+// # Corpus evidence
+//
+//   - pdfjs issue15096.pdf: the two kids of the radio group Group1 are named
+//     Group1 too, one showing Choice2 with the /V Choice2 and the other
+//     Choice1 with the /V Off, and the group read as Off.
+func (col *fieldCollector) settleButtons() {
+	for name, b := range col.buttons {
+		if !b.drawn || (b.stated || !b.kid) && !b.contradicted {
+			continue
+		}
+		if col.formData[name] = b.shown; b.shown == "" {
+			col.formData[name] = "Off"
+		}
+	}
+}
+
 // complete finishes f, the field at place i of the walk, whose value is value
 // when stated is true: its value, and the items of a button field.
 func (col *fieldCollector) complete(f *models.FormField, i int, value string, stated bool) {
 	f.Value = value
-	// A button that states no value shows its off appearance (ISO 32000-1,
-	// 12.7.4.2.3), which is what its value reads as.
+	// A button that states no value reads as what its widgets show, its off
+	// appearance when none of them shows another (ISO 32000-1, 12.7.4.2.3).
 	if !stated && (f.Type == models.FormFieldCheckbox || f.Type == models.FormFieldRadio) {
 		f.Value = "Off"
+		if b := col.buttons[f.Name]; b != nil && b.shown != "" {
+			f.Value = b.shown
+		}
 	}
 	f.Options = append(f.Options, buttonOptions(col.buttonOpts[i], f.States)...)
 }

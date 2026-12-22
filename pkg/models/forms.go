@@ -13,8 +13,9 @@ type FormField struct {
 	Name string `json:"name"`
 	// Value is the field's value as text. A multi-select list box joins its
 	// selections into one string, which Values lists one by one. A check box
-	// or a radio button group that states no value reports "Off", the state
-	// it shows (ISO 32000-1, 12.7.4.2.3).
+	// or a radio button group that states no value, or whose parts state
+	// different ones, reports the state its widgets show, "Off" when they show
+	// no other (ISO 32000-1, 12.7.4.2.3).
 	Value string `json:"value"`
 	// CalculationError says, in words for a person reading a log, why the
 	// field's calculate action gave no value, and Value is then the value

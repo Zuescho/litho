@@ -392,6 +392,8 @@ func extractForm(ctx context.Context, doc *document.Document, includeEmpty bool)
 		return nil, fmt.Errorf("reading page widgets no field lists: %w", err)
 	}
 
+	col.settleButtons()
+
 	// A field's calculate action (ISO 32000-1, 12.6.3, Table 196) computes the
 	// value it displays from the values read above.
 	run, err := calculationRun(ctx, doc, acroFormDict, col)
@@ -746,6 +748,9 @@ func traverseFieldsAt(ctx context.Context, doc *document.Document, fields ast.Pd
 				// it (ISO 32000-1, 12.7.3.1): its /V states no value of its
 				// own, and one a producer left there stands only where the
 				// field states none.
+				if stated && currentFT == "Btn" {
+					col.button(fullName).state(value, partialName != "")
+				}
 				if _, valued := formData[fullName]; stated && (partialName != "" || !valued) {
 					if !col.take(len(value)) {
 						return col.textError()
