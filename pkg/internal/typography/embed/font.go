@@ -1,6 +1,7 @@
 package embed
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"fmt"
@@ -40,6 +41,9 @@ type Font struct {
 	// charset maps each glyph ID of a CID-keyed CFF program to its CID, the
 	// code an Identity-H font selects it by. Nil when codes are glyph IDs.
 	charset []int
+	// shared reports a raw that also holds tables its directory does not
+	// name ([LoadShared]).
+	shared bool
 }
 
 // Load parses program, a single TrueType program or an OpenType program
@@ -58,6 +62,18 @@ type Font struct {
 // error for a program missing a table it needs or whose tables are
 // truncated. ctx's error stops it.
 func Load(ctx context.Context, program []byte) (*Font, error) {
+	return load(ctx, program, false)
+}
+
+// LoadShared is [Load] for a program that also holds tables its directory
+// does not name, one face of what [truetype.ExtractShared] returns. The
+// font file of a program embedded whole leaves those tables out.
+func LoadShared(ctx context.Context, program []byte) (*Font, error) {
+	return load(ctx, program, true)
+}
+
+// load is [Load], and [LoadShared] when shared is set.
+func load(ctx context.Context, program []byte, shared bool) (*Font, error) {
 	if truetype.IsCollection(program) {
 		return nil, ErrCollection
 	}
@@ -69,12 +85,13 @@ func Load(ctx context.Context, program []byte) (*Font, error) {
 		if err := limits.BudgetFrom(ctx).Charge(int64(len(converted)), "font instances"); err != nil {
 			return nil, err
 		}
-		program = converted
+		program, shared = converted, false
 	}
 	f, err := parse(ctx, program)
 	if err != nil {
 		return nil, err
 	}
+	f.shared = shared
 	// A program without a CFF table has glyf outlines, or none at all, which
 	// the subset reports when it reads the glyf table.
 	if cffData, err := truetype.CFFTable(program); err == nil {
@@ -103,6 +120,20 @@ func (f *Font) UnitsPerEm() uint16 { return f.unitsPerEm }
 // Program returns the program [Load] parsed. The slice aliases it: the
 // caller must not modify it.
 func (f *Font) Program() []byte { return f.raw }
+
+// whole returns the program to embed when it is not subset: [Font.Program],
+// or the tables its directory names alone when it holds others.
+func (f *Font) whole() ([]byte, error) {
+	if !f.shared {
+		return f.raw, nil
+	}
+	size := int64(len(f.raw))
+	program, err := truetype.ExtractFace(bytes.NewReader(f.raw), size, 0, size)
+	if err != nil {
+		return nil, fmt.Errorf("extracting the program to embed: %w", err)
+	}
+	return program, nil
+}
 
 // CFFTable returns the "CFF " table of a program with CFF outlines, and nil
 // for one with glyf outlines. The slice aliases the program: the caller must

@@ -123,3 +123,60 @@ func TestExtractFace_Rejects(t *testing.T) {
 		t.Errorf("ReadInfoAt of a truncated collection: err = %v, want ErrInvalidFont", err)
 	}
 }
+
+// TestExtractShared_KeepsSharedTablesOnce pins the slice the faces of a
+// collection are extracted into together: it holds a table they share once,
+// each face reads in it as it does alone, and each extracted from it again
+// is the program [ExtractFace] returns from the file.
+func TestExtractShared_KeepsSharedTablesOnce(t *testing.T) {
+	t.Parallel()
+	pad := map[string][]byte{"PADD": make([]byte, 1<<16)}
+	build := func(name string, advance uint16) []byte {
+		return fontbuild.TrueType{
+			PostScriptName: name, Family: name, Subfamily: "Regular", NotdefAdvance: 500, Extra: pad,
+			Glyphs: []fontbuild.Glyph{{Name: "A", Unicode: 'A', Advance: advance}},
+		}.Build()
+	}
+	ttc := fontbuild.Collection(build("One", 600), build("Two", 700), build("Three", 800))
+	r, size := bytes.NewReader(ttc), int64(len(ttc))
+	dirs, err := Faces(r, size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shared, starts, err := ExtractShared(r, size, dirs, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(shared) > len(ttc)+64 {
+		t.Errorf("three faces take %d bytes of a file of %d", len(shared), len(ttc))
+	}
+	records := make([][]TableRecord, len(dirs))
+	for i, dir := range dirs {
+		if _, records[i], err = readDirectoryAt(r, size, dir); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := SharedSize(records); got != int64(len(shared)) {
+		t.Errorf("SharedSize = %d, want %d", got, len(shared))
+	}
+	for i, at := range starts {
+		program := shared[at:]
+		widths, err := GlyphWidths(t.Context(), program)
+		if want := float64(600 + 100*i); err != nil || widths[1] != want {
+			t.Errorf("face %d: widths %v, %v, want %v", i, widths, err, want)
+		}
+		alone, err := ExtractFace(r, size, dirs[i], 1<<20)
+		if err != nil {
+			t.Fatal(err)
+		}
+		again, err := ExtractFace(bytes.NewReader(program), int64(len(program)), 0, 1<<20)
+		if err != nil || !bytes.Equal(again, alone) {
+			t.Errorf("face %d: extracted from the shared bytes it differs from the file's (%v)", i, err)
+		}
+	}
+	for name, maxBytes := range map[string]int64{"past the bound": 1 << 16, "a zero bound": 0} {
+		if _, _, err := ExtractShared(r, size, dirs, maxBytes); !errors.Is(err, ErrInvalidFont) {
+			t.Errorf("%s: %v, want ErrInvalidFont", name, err)
+		}
+	}
+}

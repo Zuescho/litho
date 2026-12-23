@@ -1,7 +1,6 @@
 package layout
 
 import (
-	"bytes"
 	"fmt"
 	"log/slog"
 
@@ -134,7 +133,7 @@ func (e *engine) outlineFace(cf *typeset.Face) *gofont.Face {
 	if e.outlines == nil {
 		e.outlines = map[*typeset.Face]*gofont.Face{}
 	}
-	f, err := gofont.ParseTTF(bytes.NewReader(cf.Program))
+	f, err := gofont.ParseTTF(opentype.NewSlicedResource(cf.Program))
 	if err != nil {
 		// The text stack shaped with this program, so it parses; one that
 		// does not adds no glyph outline, as a face without outlines.

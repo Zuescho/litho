@@ -282,12 +282,12 @@ func (f *Fonts) Layout(ctx context.Context, runs []Run, width float64, opts Opti
 	if err := ctx.Err(); err != nil {
 		return nil, Report{}, fmt.Errorf("laying out text: %w", err)
 	}
-	st, err := newLayoutState(f, runs)
+	st, err := newLayoutState(f, runs, limits.BudgetFrom(ctx))
 	if err != nil {
 		return nil, Report{}, err
 	}
 	defer st.release()
-	st.mem, st.layoutRuns, st.tally = limits.BudgetFrom(ctx), limits.LayoutRuns(ctx), limits.RunTallyFrom(ctx)
+	st.layoutRuns, st.tally = limits.LayoutRuns(ctx), limits.RunTallyFrom(ctx)
 	// The shaping state lives for the call alone.
 	if err := st.mem.ChargeUnits(int64(total), shapeRuneCost, "text being shaped"); err != nil {
 		return nil, Report{}, fmt.Errorf("laying out text: %w", err)
@@ -343,7 +343,7 @@ type layoutState struct {
 	// tally counts the glyph runs charged, nil for none
 	// ([limits.WithRunTally]).
 	tally  *limits.RunTally
-	parsed map[*Face]*font.Font
+	parsed map[*Face]loadedFont
 	byFace map[*font.Face]*Face
 	cache  map[resolveKey]*Face
 	// seqCache holds the faces of the emoji sequences resolved so far.
@@ -402,7 +402,7 @@ type resolveKey struct {
 // newLayoutState resolves the styles of runs. The shaping scale is the
 // finest power of two, up to [maxShapingUnitsPerPoint], at which the
 // largest size stays within [maxFontSize] units.
-func newLayoutState(f *Fonts, runs []Run) (*layoutState, error) {
+func newLayoutState(f *Fonts, runs []Run, mem *limits.Budget) (*layoutState, error) {
 	largest := 0.0
 	for _, r := range runs {
 		largest = max(largest, r.Style.Size)
@@ -413,10 +413,11 @@ func newLayoutState(f *Fonts, runs []Run) (*layoutState, error) {
 	}
 	st := &layoutState{
 		fonts:   f,
+		mem:     mem,
 		styles:  make([]styleState, len(runs)),
 		unit:    unit,
 		kit:     f.takeKit(),
-		parsed:  make(map[*Face]*font.Font),
+		parsed:  make(map[*Face]loadedFont),
 		byFace:  make(map[*font.Face]*Face),
 		cache:   make(map[resolveKey]*Face),
 		missing: make(map[rune]struct{}),
@@ -591,15 +592,21 @@ func (st *layoutState) toPoints(v fixed.Int26_6) float64 {
 // font returns the parsed font of fc, loading it on this call's first use,
 // nil when it fails to load.
 func (st *layoutState) font(fc *Face) *font.Font {
-	if ft, ok := st.parsed[fc]; ok {
-		return ft
+	if lf, ok := st.parsed[fc]; ok {
+		return lf.font
 	}
-	ft, err := st.fonts.loadFont(fc)
+	ft, img, err := st.fonts.loadFont(st.mem, fc)
 	if err != nil {
-		ft = nil
+		ft, img = nil, nil
 	}
-	st.parsed[fc] = ft
+	st.parsed[fc] = loadedFont{ft, img}
 	return ft
+}
+
+// loadedFont is what [Fonts.loadFont] returned for a face.
+type loadedFont struct {
+	font *font.Font
+	img  *fontImage
 }
 
 // face returns this call's own go-text face for fc, whose font loads:
@@ -610,13 +617,14 @@ func (st *layoutState) font(fc *Face) *font.Font {
 // coordinates.
 func (st *layoutState) face(fc *Face) *font.Face {
 	ft := st.font(fc)
-	face, ok := st.kit.faces[fc]
+	kf, ok := st.kit.faces[fc]
+	face := kf.Face
 	if !ok || face.Font != ft {
 		face = font.NewFace(ft)
 		if fc.coords != nil {
 			face.SetCoords(fc.coords)
 		}
-		st.kit.faces[fc] = face
+		st.kit.faces[fc] = kitFace{face, st.parsed[fc].img}
 	}
 	st.byFace[face] = fc
 	return face

@@ -50,9 +50,24 @@ func TestConvert_ChargesTheStructureElementsPastTheCells(t *testing.T) {
 	if sink.pages < 3 || elems < 3*cells {
 		t.Fatalf("%d pages, %d structure elements: want the text across 3 pages or more", sink.pages, elems)
 	}
-	if want := (elems - cells) * structElemCost; mem.Held() != want {
-		t.Errorf("%d bytes held once the pages are handed over, want %d: %d elements past the %d cells at %d bytes", mem.Held(), want, elems-cells, cells, structElemCost)
+	if want := (elems-cells)*structElemCost + faceCharge(t, fonts, "Ahem"); mem.Held() != want {
+		t.Errorf("%d bytes held once the pages are handed over, want %d: %d elements past the %d cells at %d bytes, and the font", mem.Held(), want, elems-cells, cells, structElemCost)
 	}
+}
+
+// faceCharge returns what a conversion is charged for the font of family: a
+// paragraph of one script holds nothing else of the budget.
+func faceCharge(t *testing.T, fonts *text.Fonts, family string) int64 {
+	t.Helper()
+	ctx, mem, done := limits.WithBudget(context.Background(), models.Limits{})
+	defer done()
+	if _, _, err := fonts.Shape(ctx, []text.ParagraphRun{{Text: "a", Style: text.Style{Families: []string{family}, Size: 10}}}, text.ParagraphOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if mem.Held() == 0 {
+		t.Fatal("the test font is charged nothing")
+	}
+	return mem.Held()
 }
 
 // untagSink takes pages and tags no document of more than limit elements.
@@ -135,8 +150,8 @@ func TestConvert_KeepsNoElementPastTheCap(t *testing.T) {
 			if len(out.Outline) != 1 || out.Outline[0].Dest.Page != 1 || out.Outline[0].Dest.Elem != nil {
 				t.Errorf("outline %+v, want one entry to page 1 naming no element", out.Outline)
 			}
-			if mem.Held() != 0 {
-				t.Errorf("%d bytes held for elements the document does not have", mem.Held())
+			if held := mem.Held() - faceCharge(t, fonts, "Ahem"); held != 0 {
+				t.Errorf("%d bytes held for elements the document does not have", held)
 			}
 
 			refusing := &untagSink{limit: 1000, err: typeset.ErrLimitExceeded}

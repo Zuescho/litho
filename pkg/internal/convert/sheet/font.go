@@ -654,7 +654,7 @@ func (m *measurer) printTable(f font) *printTable {
 	ts := f.textStyle(m.lang, m.fallback)
 	t := &printTable{size: math.Round(ts.Size/excelPixel) * excelPixel}
 	if fc := m.fonts.Match(ts); fc != nil {
-		if gf := fc.GlyphFace(); gf != nil && gf.Upem() > 0 {
+		if gf := fc.GlyphFace(limits.BudgetFrom(m.ctx)); gf != nil && gf.Upem() > 0 {
 			t.face, t.scale = gf, t.size/float64(gf.Upem())
 		}
 	}
@@ -843,7 +843,7 @@ func (m *measurer) digit(f font) float64 {
 	}
 	w := 0.0
 	if fc := m.fonts.Match(f.textStyle(m.lang, m.fallback)); fc != nil {
-		if gf := fc.GlyphFace(); gf != nil && gf.Upem() > 0 {
+		if gf := fc.GlyphFace(limits.BudgetFrom(m.ctx)); gf != nil && gf.Upem() > 0 {
 			for r := '0'; r <= '9'; r++ {
 				if gid, ok := gf.NominalGlyph(r); ok {
 					w = max(w, float64(gf.HorizontalAdvance(gid))/float64(gf.Upem()))

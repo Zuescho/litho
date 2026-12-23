@@ -414,14 +414,12 @@ func (f *Fonts) Shape(ctx context.Context, runs []ParagraphRun, opts ParagraphOp
 			}
 		}
 	}
-	st, err := newLayoutState(f, styled)
+	st, err := newLayoutState(f, styled, limits.BudgetFrom(ctx))
 	if err != nil {
 		return nil, Report{}, err
 	}
 	defer st.release()
-	// The instances of variable faces the paragraph creates are charged
-	// to the conversion.
-	st.mem, st.layoutRuns = limits.BudgetFrom(ctx), limits.LayoutRuns(ctx)
+	st.layoutRuns = limits.LayoutRuns(ctx)
 	// total is the paragraph's character count: the per-character
 	// slices, held as long as the paragraph, take no spare capacity.
 	p := &Paragraph{

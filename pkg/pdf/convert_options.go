@@ -487,9 +487,11 @@ func WithConvertVersion(version string) ConvertOption {
 // after its first conversion is not seen. A few lists are kept at a time; a
 // conversion with a new list past them drops the oldest. Indexing the
 // system directories of a desktop takes seconds. An index keeps about a
-// kilobyte a face, and the faces conversions draw with: up to 128 MiB of
-// parsed fonts and 128 MiB of font programs, the least recently used
-// leaving first.
+// kilobyte a face, and the fonts conversions drew with: up to 256 MiB of
+// font programs and their parsed forms, the least recently used leaving
+// first. A conversion holds the fonts it draws with until it ends, those
+// that left the index too, and its memory budget is charged for them
+// ([models.Limits.MaxConvertMemoryBytes]).
 func WithConvertFontDirs(dirs ...string) ConvertOption {
 	dirs = slices.Clone(dirs)
 	return convertOption(func(c *convertConfig) { c.fontDirs = dirs })

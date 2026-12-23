@@ -151,7 +151,7 @@ func (l *fontLoader) skip(rule css.FontFace, reasons []string) {
 // litho reads (CSS Fonts 4, 4.3.1).
 func (l *fontLoader) loadSource(ctx context.Context, src css.FontSource, d text.FaceDescriptor) (*text.Face, error) {
 	if src.Local != "" {
-		return l.fonts.LocalFace(src.Local, d)
+		return l.fonts.LocalFace(ctx, src.Local, d)
 	}
 	if len(src.Formats) > 0 && !slices.ContainsFunc(src.Formats, css.ReadsFontFormat) {
 		return nil, errFontFormat

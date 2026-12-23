@@ -1,6 +1,7 @@
 package text
 
 import (
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -8,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf16"
 
@@ -131,9 +133,25 @@ func (b *boundedReader) Seek(off int64, whence int) (int64, error) {
 // fontSource is one indexed font file, shared by its faces.
 type fontSource struct {
 	path string
+	// open opens the file at path; data holds the program of a font that
+	// has no file, which it is read from instead.
 	open openFunc
+	data []byte
 	// collection reports a TrueType or OpenType Collection.
 	collection bool
+}
+
+// key returns the identity of the face at index in the file.
+func (s *fontSource) key(index int) string {
+	return s.path + "#" + strconv.Itoa(index)
+}
+
+// openFile opens the font file and returns its size.
+func (s *fontSource) openFile() (sfntFile, int64, error) {
+	if s.data != nil {
+		return memFile{bytes.NewReader(s.data)}, int64(len(s.data)), nil
+	}
+	return s.open(s.path)
 }
 
 // runeRange is a closed range of characters a face maps to a glyph.
@@ -182,6 +200,7 @@ func readFootprints(logger *slog.Logger, src *fontSource, r *boundedReader, size
 		fc.src, fc.index, fc.dir = src, i, dirs[i]
 		faces = append(faces, fc)
 	}
+	groupFaces(src, faces, records, size)
 	return faces, nil
 }
 
@@ -270,15 +289,15 @@ const (
 // embed: one without outlines or colour bitmaps, a face listing a table
 // twice, and a face whose tables sum past [maxFontFileBytes], which a
 // collection face extracted on [Face.Typeset] would exceed. It returns the
-// sum of the face's table lengths and the colour glyph tables it holds.
-func checkProgram(records []truetype.TableRecord) (int64, uint8, error) {
+// colour glyph tables the face holds.
+func checkProgram(records []truetype.TableRecord) (uint8, error) {
 	var total int64
 	outlines := false
 	var colour uint8
 	seen := make(map[string]bool, len(records))
 	for _, rec := range records {
 		if seen[rec.Tag] {
-			return 0, 0, fmt.Errorf("%w: table %q listed twice", truetype.ErrInvalidFont, rec.Tag)
+			return 0, fmt.Errorf("%w: table %q listed twice", truetype.ErrInvalidFont, rec.Tag)
 		}
 		seen[rec.Tag] = true
 		switch rec.Tag {
@@ -293,17 +312,17 @@ func checkProgram(records []truetype.TableRecord) (int64, uint8, error) {
 	}
 	switch {
 	case !outlines && colour&colourBitmaps == 0:
-		return 0, 0, errors.New("face without glyf, CFF or CFF2 outlines or colour bitmaps")
+		return 0, errors.New("face without glyf, CFF or CFF2 outlines or colour bitmaps")
 	case total > maxFontFileBytes:
-		return 0, 0, fmt.Errorf("face of %d bytes past the %d-byte bound", total, maxFontFileBytes)
+		return 0, fmt.Errorf("face of %d bytes past the %d-byte bound", total, maxFontFileBytes)
 	}
-	return total, colour, nil
+	return colour, nil
 }
 
 // readFootprint reads what matching and layout need of the face ld loads,
 // whose table directory is records.
 func readFootprint(ld *ot.Loader, records []truetype.TableRecord) (*Face, error) {
-	total, colour, err := checkProgram(records)
+	colour, err := checkProgram(records)
 	if err != nil {
 		return nil, err
 	}
@@ -319,7 +338,8 @@ func readFootprint(ld *ot.Loader, records []truetype.TableRecord) (*Face, error)
 	if err != nil {
 		return nil, err
 	}
-	if _, _, err := tables.ParseMaxp(maxp); err != nil {
+	maxpTable, _, err := tables.ParseMaxp(maxp)
+	if err != nil {
 		return nil, fmt.Errorf("parsing maxp: %w", err)
 	}
 	cmap, err := readTable(ld, records, "cmap", maxCmapTableBytes)
@@ -362,11 +382,11 @@ func readFootprint(ld *ot.Loader, records []truetype.TableRecord) (*Face, error)
 	}
 	names, _, _ := tables.ParseName(rawName) // a face without a readable name table matches no family by name and stays a fallback candidate
 	fc := &Face{
-		upem:     float64(headTable.Upem()),
-		revision: binary.BigEndian.Uint32(head[4:8]), // ParseHead read 54 bytes or more
-		coverage: coverage,
-		size:     total,
-		colour:   colour,
+		upem:       float64(headTable.Upem()),
+		revision:   binary.BigEndian.Uint32(head[4:8]), // ParseHead read 54 bytes or more
+		coverage:   coverage,
+		colour:     colour,
+		parsedCost: parsedCost(records, int(maxpTable.NumGlyphs)),
 	}
 	fc.setNames(names, rawName)
 	fc.setAspect(hasOS2, os2, headTable.MacStyle, names.Name(nameSubfamily))

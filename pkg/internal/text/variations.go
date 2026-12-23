@@ -267,14 +267,14 @@ func (fc *Face) instanceOf(ctx context.Context, style *Style, mem *limits.Budget
 // and reads it as a face that shapes with the variable font at coords and
 // embeds the instance. load parses the font of a face of the index; a
 // document face has its own.
-func (fc *Face) newInstance(ctx context.Context, vf *varfont.Font, user []float64, coords []int16, key string, mem *limits.Budget, load func(*Face) (*font.Font, error)) (*Face, error) {
+func (fc *Face) newInstance(ctx context.Context, vf *varfont.Font, user []float64, coords []int16, key string, mem *limits.Budget, load func(*limits.Budget, *Face) (*font.Font, *fontImage, error)) (*Face, error) {
 	program, err := vf.Instance(ctx, user)
 	if err != nil {
 		return nil, err
 	}
 	parsed := fc.pinned
 	if parsed == nil {
-		if parsed, err = load(fc); err != nil {
+		if parsed, _, err = load(mem, fc); err != nil {
 			return nil, err
 		}
 	}
@@ -283,9 +283,7 @@ func (fc *Face) newInstance(ctx context.Context, vf *varfont.Font, user []float6
 	}
 	src := &fontSource{
 		path: fc.src.path + "@" + key,
-		open: func(string) (sfntFile, int64, error) {
-			return memFile{bytes.NewReader(program)}, int64(len(program)), nil
-		},
+		data: program,
 	}
 	r := &boundedReader{r: memFile{bytes.NewReader(program)}, left: maxFootprintFileBytes}
 	faces, err := readFootprints(slog.New(slog.DiscardHandler), src, r, int64(len(program)))
@@ -312,9 +310,7 @@ func (fc *Face) newInstance(ctx context.Context, vf *varfont.Font, user []float6
 	for i, c := range coords {
 		inst.coords[i] = tables.Coord(c)
 	}
-	inst.once.Do(func() {
-		inst.typesetFace = &typeset.Face{Program: program, Key: inst.Key()}
-	})
+	inst.typesetFace = &typeset.Face{Program: program, Key: inst.Key()}
 	return inst, nil
 }
 

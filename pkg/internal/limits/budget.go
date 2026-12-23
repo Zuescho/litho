@@ -55,6 +55,9 @@ type Budget struct {
 	tags                int64
 	noTags, tagsRefused bool
 
+	// once holds the keys [Budget.ChargeOnce] charged.
+	once map[any]struct{}
+
 	// trace, nil unless [Budget.Trace] turned it on, follows the account
 	// by what it holds.
 	trace *Trace
@@ -232,6 +235,35 @@ func (b *Budget) ChargeUnits(count, cost int64, what string) error {
 		return b.Charge(b.limit+1, what)
 	}
 	return b.Charge(count*cost, what)
+}
+
+// ChargeOnce is [Budget.Charge] for memory the conversion shares: n bytes
+// are charged the first time it is called with key, and nothing after. The
+// budget keeps key reachable as long as it is itself, so a key that points
+// at the memory it is charged for is held as long as the account says.
+//
+// Several conversions may share the memory of one key: each is charged for
+// all of it, whether another holds it or a cache does. What a conversion is
+// refused then depends on its document and its limits alone, and the
+// accounts of the conversions running together never sum to less than what
+// they hold.
+func (b *Budget) ChargeOnce(key any, n int64, what string) error {
+	if b == nil {
+		return nil
+	}
+	b.mu.Lock()
+	_, charged := b.once[key]
+	if !charged {
+		if b.once == nil {
+			b.once = make(map[any]struct{})
+		}
+		b.once[key] = struct{}{}
+	}
+	b.mu.Unlock()
+	if charged {
+		return b.Err()
+	}
+	return b.Charge(n, what)
 }
 
 // ChargeTags charges count structure elements of cost bytes each, the part

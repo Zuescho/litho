@@ -11,6 +11,10 @@ import (
 	"math"
 	"slices"
 	"strings"
+
+	"github.com/go-text/typesetting/font"
+
+	"github.com/gotenberg/litho/pkg/internal/limits"
 )
 
 // ErrNoLocalFace reports a local() source no indexed face answers to.
@@ -210,9 +214,7 @@ func LoadFace(ctx context.Context, program []byte, d FaceDescriptor) (*Face, err
 	sum := sha256.Sum256(program)
 	src := &fontSource{
 		path: "font-face:" + hex.EncodeToString(sum[:]),
-		open: func(string) (sfntFile, int64, error) {
-			return memFile{bytes.NewReader(program)}, size, nil
-		},
+		data: program,
 	}
 	r := &boundedReader{r: memFile{bytes.NewReader(program)}, left: maxFootprintFileBytes}
 	faces, err := readFootprints(slog.New(slog.DiscardHandler), src, r, size)
@@ -225,31 +227,49 @@ func LoadFace(ctx context.Context, program []byte, d FaceDescriptor) (*Face, err
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	return pinFace(faces[0], d)
-}
-
-// pinFace parses the font of fc, a face just read, and makes it a document
-// face with the descriptors d. It reads the face's program, which the face
-// keeps, to read its variation tables.
-func pinFace(fc *Face, d FaceDescriptor) (*Face, error) {
-	ft, err := fc.parseFont()
+	fc, mem := faces[0], limits.BudgetFrom(ctx)
+	img, err := fc.group.image()
+	if err != nil {
+		return nil, fmt.Errorf("reading the font: %w", err)
+	}
+	if src.collection {
+		// The faces of a collection are extracted from program, which the
+		// caller holds and is charged for.
+		if err := mem.ChargeOnce(img, fc.group.size, documentFonts); err != nil {
+			return nil, err
+		}
+	}
+	pf := img.font(fc)
+	if err := mem.ChargeOnce(pf, fc.parsedCost, documentFonts); err != nil {
+		return nil, err
+	}
+	if err := img.load(); err != nil {
+		return nil, fmt.Errorf("reading the font: %w", err)
+	}
+	ft, err := pf.load(img, fc.index)
 	if err != nil {
 		return nil, fmt.Errorf("parsing the font: %w", err)
 	}
-	fc.once.Do(func() {
-		fc.typesetFace, fc.err = fc.readTypeset()
-	})
-	if fc.err != nil {
-		return nil, fc.err
-	}
+	return pinFace(fc, ft, img, d), nil
+}
+
+// documentFonts is what a refusal and a trace call the fonts a document
+// brings, beside the bytes of their programs.
+const documentFonts = "parsed font programs"
+
+// pinFace makes fc, a face just read, a document face with the descriptors
+// d, which draws with ft, its font parsed from img. It reads the face's
+// variation tables.
+func pinFace(fc *Face, ft *font.Font, img *fontImage, d FaceDescriptor) *Face {
 	nd := d.normalized()
+	fc.pinned, fc.img, fc.doc = ft, img, &nd
+	fc.typesetFace = img.typeset(fc.index)
 	fc.readVariations(fc.typesetFace.Program, &nd)
-	fc.pinned, fc.doc = ft, &nd
 	fc.features = Style{Settings: &FontSettings{Features: nd.Features}}.features()
 	// A document face joins its rule's family alone: no installed family
 	// of the same name, and no index fallback, reaches it.
 	fc.keys = nil
-	return fc, nil
+	return fc
 }
 
 // LocalFace returns the indexed face whose full name (name ID 4) or
@@ -258,8 +278,9 @@ func pinFace(fc *Face, d FaceDescriptor) (*Face, error) {
 // names (CSS Fonts 4, 4.3). The face draws and embeds as the indexed one,
 // [Face.Key] included, but matches by d. It returns an error wrapping
 // [ErrNoLocalFace] when no face has that name, and an error when the face's
-// file no longer reads.
-func (f *Fonts) LocalFace(name string, d FaceDescriptor) (*Face, error) {
+// file no longer reads. The budget ctx carries is charged for the face as
+// for one the layout draws with.
+func (f *Fonts) LocalFace(ctx context.Context, name string, d FaceDescriptor) (*Face, error) {
 	want := strings.ToLower(strings.TrimSpace(name))
 	if want == "" {
 		return nil, ErrNoLocalFace
@@ -273,9 +294,13 @@ func (f *Fonts) LocalFace(name string, d FaceDescriptor) (*Face, error) {
 			family: ix.family, postScript: ix.postScript, fullName: ix.fullName,
 			weight: ix.weight, slant: ix.slant, width: ix.width,
 			ascent: ix.ascent, descent: ix.descent, lineGap: ix.lineGap,
-			xHeight: ix.xHeight, capHeight: ix.capHeight, avgWidth: ix.avgWidth, maxWidth: ix.maxWidth, typoAscent: ix.typoAscent, typoDescent: ix.typoDescent, upem: ix.upem, coverage: ix.coverage, size: ix.size,
+			xHeight: ix.xHeight, capHeight: ix.capHeight, avgWidth: ix.avgWidth, maxWidth: ix.maxWidth, typoAscent: ix.typoAscent, typoDescent: ix.typoDescent, upem: ix.upem, coverage: ix.coverage, group: ix.group, parsedCost: ix.parsedCost,
 		}
-		return pinFace(fc, d)
+		ft, img, err := f.loadFont(limits.BudgetFrom(ctx), ix)
+		if err != nil {
+			return nil, err
+		}
+		return pinFace(fc, ft, img, d), nil
 	}
 	return nil, fmt.Errorf("%w: %q", ErrNoLocalFace, name)
 }

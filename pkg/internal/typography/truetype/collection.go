@@ -1,6 +1,7 @@
 package truetype
 
 import (
+	"cmp"
 	"encoding/binary"
 	"fmt"
 	"io"
@@ -204,4 +205,103 @@ func readDirectoryAt(r io.ReaderAt, size, dir int64) (uint32, []TableRecord, err
 		}
 	}
 	return binary.BigEndian.Uint32(head[0:4]), records, nil
+}
+
+// extent is the place of a table in a file.
+type extent struct{ offset, length uint32 }
+
+// SharedSize returns the bytes [ExtractShared] writes for the faces of one
+// file whose table directories list records.
+func SharedSize(records [][]TableRecord) int64 {
+	_, _, size := placeShared(records)
+	return size
+}
+
+// placeShared places the directory of each face of records, then each table
+// they list, once however many faces share it. It returns where each table
+// and each directory starts, and the length of the whole. DSIG tables are
+// left out, as [ExtractFace] leaves them out.
+func placeShared(records [][]TableRecord) (map[extent]int64, []int64, int64) {
+	starts := make([]int64, len(records))
+	var end int64
+	for i, recs := range records {
+		starts[i] = end
+		end += 12 + 16*int64(len(recs))
+	}
+	tables := make(map[extent]int64)
+	for _, recs := range records {
+		for _, rec := range recs {
+			e := extent{rec.Offset, rec.Length}
+			if _, ok := tables[e]; ok || rec.Tag == "DSIG" {
+				continue
+			}
+			end = (end + 3) &^ 3
+			tables[e] = end
+			end += int64(rec.Length)
+		}
+	}
+	return tables, starts, end
+}
+
+// ExtractShared returns the faces whose table directories start at dirs in
+// r, of length size, in one slice that holds a table they share once, and
+// where each face starts in it: the slice from there on is a program of
+// that face, whose directory names its own tables alone. Such a program
+// also holds tables its directory does not name, so one written out whole
+// goes through [ExtractFace] first, which leaves them out. Faces that sum
+// past maxBytes are refused, and so is a face [ExtractFace] refuses.
+//
+// The faces of a pan-CJK collection share their outlines, most of the file:
+// ten faces extracted one by one weigh nearly ten times what they weigh
+// here.
+func ExtractShared(r io.ReaderAt, size int64, dirs []int64, maxBytes int64) ([]byte, []int64, error) {
+	if maxBytes <= 0 || maxBytes > maxFaceBytes {
+		return nil, nil, fmt.Errorf("%w: face bound %d out of range", ErrInvalidFont, maxBytes)
+	}
+	versions := make([]uint32, len(dirs))
+	records := make([][]TableRecord, len(dirs))
+	for i, dir := range dirs {
+		version, recs, err := readDirectoryAt(r, size, dir)
+		if err != nil {
+			return nil, nil, err
+		}
+		recs = slices.DeleteFunc(recs, func(rec TableRecord) bool { return rec.Tag == "DSIG" })
+		slices.SortStableFunc(recs, func(a, b TableRecord) int { return cmp.Compare(a.Tag, b.Tag) })
+		hasHead := false
+		for j, rec := range recs {
+			if j > 0 && recs[j-1].Tag == rec.Tag {
+				return nil, nil, fmt.Errorf("%w: table %q listed twice", ErrInvalidFont, rec.Tag)
+			}
+			hasHead = hasHead || rec.Tag == "head" && rec.Length >= headInfoBytes
+		}
+		if !hasHead {
+			return nil, nil, fmt.Errorf("%w: head table missing or too short", ErrInvalidFont)
+		}
+		versions[i], records[i] = version, recs
+	}
+	tables, starts, total := placeShared(records)
+	if total > maxBytes {
+		return nil, nil, fmt.Errorf("%w: faces of more than %d bytes", ErrInvalidFont, maxBytes)
+	}
+	out := make([]byte, total)
+	for i, recs := range records {
+		dir := out[starts[i]:]
+		binary.BigEndian.PutUint32(dir, versions[i])
+		binary.BigEndian.PutUint16(dir[4:], uint16(len(recs))) //nolint:gosec // G115: at most maxSfntTables, checked by readDirectoryAt.
+		for j, rec := range recs {
+			entry := dir[12+16*j:]
+			copy(entry, rec.Tag)
+			binary.BigEndian.PutUint32(entry[8:], uint32(tables[extent{rec.Offset, rec.Length}]-starts[i])) //nolint:gosec // G115: tables follow every directory, and total is at most maxFaceBytes.
+			binary.BigEndian.PutUint32(entry[12:], rec.Length)
+		}
+	}
+	for e, at := range tables {
+		if e.length == 0 {
+			continue
+		}
+		if _, err := r.ReadAt(out[at:at+int64(e.length)], int64(e.offset)); err != nil {
+			return nil, nil, fmt.Errorf("reading a table: %w", err)
+		}
+	}
+	return out, starts, nil
 }

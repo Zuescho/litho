@@ -128,6 +128,10 @@ type Face struct {
 	// Program is a single sfnt program, TrueType or OpenType with CFF
 	// outlines. A collection is refused: extract the face first.
 	Program []byte
+	// Shared reports a Program that also holds tables of other faces of
+	// its collection, which its table directory does not name. A font file
+	// that takes the program whole leaves them out.
+	Shared bool
 	// Key identifies the program for deduplication: two faces with the
 	// same key are embedded once. A converter derives it from the file
 	// path and face index, or from a hash of the program.

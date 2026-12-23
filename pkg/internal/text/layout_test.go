@@ -434,8 +434,8 @@ func TestLayout_ChargesTheShapingStateWhileItRuns(t *testing.T) {
 			glyphs += len(r.Glyphs)
 		}
 	}
-	if got, want := mem.Held(), limits.TextCost(int64(runs), int64(glyphs)); got != want {
-		t.Errorf("held %d bytes after the call, want the %d of its runs", got, want)
+	if got, want := mem.Held(), limits.TextCost(int64(runs), int64(glyphs))+faceCharge(f.Match(style())); got != want {
+		t.Errorf("held %d bytes after the call, want the %d of its runs and its face", got, want)
 	}
 	if got, want := mem.Peak(), int64(len(s))*shapeRuneCost; got < want {
 		t.Errorf("peak %d bytes, want at least the %d of the shaping state", got, want)

@@ -29,7 +29,7 @@ func TestNewLayoutState_ResolvesARunOffTheHeap(t *testing.T) {
 	f := newTestFonts(t, sansFamily()...)
 	runs := []Run{{Text: "12345", Style: style()}}
 	one := func() {
-		st, err := newLayoutState(f, runs)
+		st, err := newLayoutState(f, runs, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -37,7 +37,7 @@ func TestNewLayoutState_ResolvesARunOffTheHeap(t *testing.T) {
 	}
 	one()
 	two := func() {
-		st, err := newLayoutState(f, []Run{runs[0], runs[0]})
+		st, err := newLayoutState(f, []Run{runs[0], runs[0]}, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

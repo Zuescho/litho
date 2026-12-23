@@ -10,6 +10,7 @@ import (
 	"github.com/go-text/typesetting/shaping"
 	"golang.org/x/image/math/fixed"
 
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 )
 
@@ -30,7 +31,7 @@ func (f *Fonts) HasSubstitution(style Style, r rune, tag string) bool {
 	if fc == nil {
 		return false
 	}
-	ft, err := f.loadFont(fc)
+	ft, _, err := f.loadFont(nil, fc)
 	if err != nil {
 		return false
 	}
@@ -203,7 +204,7 @@ func (f *Fonts) Aspect(style Style, metric AdjustMetric) float64 {
 	if fc == nil {
 		return 0
 	}
-	return faceAspect(fc, fc.parsedFace(), metric)
+	return faceAspect(fc, fc.parsedFace(nil), metric)
 }
 
 // advanceOf returns the advance of r in ft as a fraction of the em,
@@ -219,13 +220,14 @@ func advanceOf(ft *font.Face, r rune, upem, fallback float64) float64 {
 	return float64(ft.HorizontalAdvance(gid)) / upem
 }
 
-// parsedFace returns the parsed font of fc for its metrics, nil when it
-// does not load.
-func (fc *Face) parsedFace() *font.Face {
+// parsedFace returns the parsed font of fc, nil when it does not load. mem
+// is charged for a face the caller keeps, and nil for one it reads a metric
+// of.
+func (fc *Face) parsedFace(mem *limits.Budget) *font.Face {
 	ft := fc.pinned
 	if ft == nil && fc.idx != nil {
 		var err error
-		if ft, err = fc.idx.loadFont(fc); err != nil {
+		if ft, _, err = fc.idx.loadFont(mem, fc); err != nil {
 			return nil
 		}
 	}

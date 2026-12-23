@@ -103,7 +103,11 @@ func (w *docWriter) font(ctx context.Context, face *Face) (*fontEntry, error) {
 	if fe, ok := w.fonts[face.Key]; ok {
 		return fe, nil
 	}
-	f, err := embed.Load(ctx, face.Program)
+	load := embed.Load
+	if face.Shared {
+		load = embed.LoadShared
+	}
+	f, err := load(ctx, face.Program)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, err // the context's error, not the program's
