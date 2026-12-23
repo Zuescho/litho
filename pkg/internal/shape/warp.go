@@ -309,7 +309,7 @@ func warpDefinition(w *TextWarp) (*Custom, bool) {
 	if w.Custom != nil {
 		return w.Custom, false
 	}
-	return textWarpTable[w.Preset], true
+	return built(textWarpTable, w.Preset), true
 }
 
 // flatten returns the first subpath of ops as a measured polyline, each
