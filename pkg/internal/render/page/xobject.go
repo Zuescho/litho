@@ -12,6 +12,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/detmath"
+	"github.com/gotenberg/litho/pkg/internal/filter"
 	"github.com/gotenberg/litho/pkg/internal/graphics"
 	"github.com/gotenberg/litho/pkg/internal/graphics/content"
 	pdfimage "github.com/gotenberg/litho/pkg/internal/graphics/image"
@@ -452,8 +453,13 @@ func (r *renderer) imageFailed(err error) error {
 	if fatal(err) {
 		return err
 	}
-	r.skip("image", err)
 	r.report.SkippedImages++
+	if errors.Is(err, filter.ErrImageTooLarge) || errors.Is(err, filter.ErrDecompressionBomb) {
+		r.report.count(ImageOverBudget)
+		r.doc.Logger.Debug("render: leaving out an image over budget", slog.Any("err", err))
+		return nil
+	}
+	r.skip("image", err)
 	return nil
 }
 

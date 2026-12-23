@@ -155,7 +155,7 @@ func (r *Reader) ocrRender(ctx context.Context, pg *document.Page, withoutAnnota
 	if err != nil {
 		return nil, fmt.Errorf("drawing the page at %v dpi: %w", dpi, err)
 	}
-	if n := report.Unsupported[page.Skipped]; n > 0 {
+	if n := report.Unsupported[page.Skipped] + report.Unsupported[page.ImageOverBudget]; n > 0 {
 		return nil, fmt.Errorf("drawing the page at %v dpi left %d part(s) out", dpi, n)
 	}
 	return img, nil

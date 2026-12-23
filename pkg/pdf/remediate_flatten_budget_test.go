@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"image"
 	"runtime"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/gotenberg/litho/internal/imagetest"
 	"github.com/gotenberg/litho/pkg/models"
 )
 
@@ -139,7 +141,8 @@ func TestRemediatePDFA1KeepsTransparencyFlatteningLeaves(t *testing.T) {
 // drawing with the one Type 3 font whose glyph paints white at half opacity:
 // over the white paper it draws the same opaque, over a colour it does not.
 // The font declares the graphics state /Spare, of a fill alpha of 0.5, which
-// no content applies.
+// no content applies. The pages may draw /Big, a progressive JPEG of 160,000
+// pixels.
 func unseenAlphaPDF(pages ...string) []byte {
 	objs := []string{
 		"<< /Type /Catalog /Pages 2 0 R >>",
@@ -148,12 +151,14 @@ func unseenAlphaPDF(pages ...string) []byte {
 			"/CharProcs << /a 4 0 R >> /Encoding << /Type /Encoding /Differences [97 /a] >> /FirstChar 97 /LastChar 97 /Widths [1000] " +
 			"/Resources << /ExtGState << /H << /ca 0.5 >> /Spare << /ca 0.5 >> >> >> >>",
 		colorStream("", "1000 0 d0 /H gs 1 g 0 0 800 800 re f"),
+		colorStream("/Type /XObject /Subtype /Image /Width 400 /Height 400 /BitsPerComponent 8 /ColorSpace /DeviceGray /Filter /DCTDecode",
+			string(imagetest.JPEG(image.NewGray(image.Rect(0, 0, 400, 400)), imagetest.JPEGOptions{Components: 1, Progressive: true}))),
 	}
 	var kids strings.Builder
 	for _, c := range pages {
 		fmt.Fprintf(&kids, "%d 0 R ", len(objs)+1)
 		objs = append(objs,
-			fmt.Sprintf("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents %d 0 R /Resources << /Font << /T3 3 0 R >> >> >>", len(objs)+2),
+			fmt.Sprintf("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents %d 0 R /Resources << /Font << /T3 3 0 R >> /XObject << /Big 5 0 R >> >> >>", len(objs)+2),
 			colorStream("", c))
 	}
 	objs[1] = fmt.Sprintf("<< /Type /Pages /Kids [%s] /Count %d >>", kids.String(), len(pages))
@@ -166,14 +171,16 @@ func unseenAlphaPDF(pages ...string) []byte {
 // all of it: the report says so in the aggressive mode's words, no violation
 // of ISO 19005-1, 6.4 is left, and the page draws as its source, in the same
 // bytes whatever the number of threads. Where two pages share the glyph and
-// one draws it over blue, or where the page does not render within the pixel
-// budget, the glyph keeps its alpha and the violation stays, and only the
+// one draws it over blue, or where the page does not render whole within the
+// pixel budgets, the glyph keeps its alpha and the violation stays, and only the
 // graphics state no content applies is set opaque.
 func TestRemediatePDFA1SetsUnseenTransparencyOpaque(t *testing.T) {
 	takeHeavySlot(t)
 	const (
 		onPaper = "0 0 1 rg 0 0 200 10 re f BT /T3 100 Tf 20 20 Td (a) Tj ET"
 		onBlue  = "0 0 1 rg 0 0 200 200 re f BT /T3 100 Tf 20 20 Td (a) Tj ET"
+		// bigImage draws /Big away from the glyph.
+		bigImage = " q 20 0 0 20 160 160 cm /Big Do Q"
 	)
 	prev := runtime.GOMAXPROCS(1)
 	defer runtime.GOMAXPROCS(prev)
@@ -187,6 +194,8 @@ func TestRemediatePDFA1SetsUnseenTransparencyOpaque(t *testing.T) {
 		{"unseen", []string{onPaper}, models.Limits{}, "normalized 2 transparency properties to opaque", 0},
 		{"seen on a page sharing it", []string{onPaper, onBlue}, models.Limits{}, "normalized 1 transparency properties to opaque", 1},
 		{"past the render budget", []string{onPaper}, models.Limits{MaxRenderPixels: 30_000}, "normalized 1 transparency properties to opaque", 1},
+		{"with an image past the image budget", []string{onPaper + bigImage}, models.Limits{MaxImagePixels: 10_000}, "normalized 1 transparency properties to opaque", 1},
+		{"with the same image within it", []string{onPaper + bigImage}, models.Limits{}, "normalized 2 transparency properties to opaque", 0},
 	} {
 		in := unseenAlphaPDF(tc.pages...)
 		out, report := remediateA1bUnder(t, in, tc.lim)

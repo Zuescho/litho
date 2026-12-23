@@ -194,7 +194,7 @@ func drawWhole(ctx context.Context, doc *document.Document, pg *document.Page, s
 	if err != nil {
 		return nil, false, ctx.Err()
 	}
-	if report.Unsupported[page.TransparencyOverBudget]+report.Unsupported[page.UnreadableGlyph]+report.Unsupported[page.Skipped] > 0 {
+	if report.Unsupported[page.TransparencyOverBudget]+report.Unsupported[page.UnreadableGlyph]+report.Unsupported[page.Skipped]+report.Unsupported[page.ImageOverBudget] > 0 {
 		return nil, false, nil
 	}
 	return c.Image().Pix, true, nil

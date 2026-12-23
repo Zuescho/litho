@@ -309,7 +309,7 @@ func (r *Reader) RenderPage(ctx context.Context, pageNum int, opts ...RenderOpti
 // know where it may differ. An image past [models.Limits.MaxImagePixels]
 // drawn from a reduced reading is counted in
 // [models.RenderReport.ReducedImages]; one the reading cannot reduce is left
-// out and counted in [models.RenderReport.Skipped].
+// out and counted in [models.RenderReport.ImagesOverBudget].
 //
 // RenderPageReport is safe for concurrent use with every other read of the
 // [Reader], as [Reader.RenderPage] is.
@@ -344,6 +344,8 @@ func renderReport(logger *slog.Logger, rep page.Report) models.RenderReport {
 			out.StaleAppearances += n
 		case page.Skipped:
 			out.Skipped += n
+		case page.ImageOverBudget:
+			out.ImagesOverBudget += n
 		default:
 			logger.Debug("render: report key without a public field", slog.String("key", k), slog.Int("count", n))
 		}
