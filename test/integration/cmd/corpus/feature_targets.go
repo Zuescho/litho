@@ -537,7 +537,7 @@ func readTargetsDoc(ctx context.Context, data []byte) (*targetsDoc, error) {
 			}
 		}
 		if p <= renderMaxPages {
-			img, err := r.RenderPage(ctx, p, pdf.WithRenderDPI(renderDPI))
+			img, err := drawPage(ctx, r, p, pdf.WithRenderDPI(renderDPI))
 			if err != nil {
 				return nil, fmt.Errorf("render page %d: %w", p, err)
 			}

@@ -204,15 +204,15 @@ func (s *textScene) render(ctx context.Context, r *Reader, pg *document.Page, bo
 	opts.Background = [4]float32{1, 1, 1, 1}
 	opts.Annotations = annot.View
 	opts.Box = box
-	img, _, err := renderImage(ctx, r.doc, pg, models.RenderRGB, opts)
-	if err != nil {
-		return nil, err
-	}
-	nrgba, ok := img.(*image.NRGBA)
-	if !ok {
-		return nil, fmt.Errorf("page drawn as %T", img)
-	}
-	return nrgba, nil
+	var out *image.NRGBA
+	_, err := renderImage(ctx, r.doc, pg, models.RenderRGB, opts, func(img image.Image) error {
+		var ok bool
+		if out, ok = img.(*image.NRGBA); !ok {
+			return fmt.Errorf("page drawn as %T", img)
+		}
+		return nil
+	})
+	return out, err
 }
 
 // countCover fills rects and cover with the glyphs counted selects, the

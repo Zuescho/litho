@@ -151,7 +151,11 @@ func (r *Reader) ocrRender(ctx context.Context, pg *document.Page, withoutAnnota
 	if withoutAnnotations {
 		opts.Omit = models.RenderAnnotations
 	}
-	img, report, err := renderImage(ctx, r.doc, pg, models.RenderRGB, opts)
+	var img image.Image
+	report, err := renderImage(ctx, r.doc, pg, models.RenderRGB, opts, func(drawn image.Image) error {
+		img = drawn
+		return nil
+	})
 	if err != nil {
 		return nil, fmt.Errorf("drawing the page at %v dpi: %w", dpi, err)
 	}

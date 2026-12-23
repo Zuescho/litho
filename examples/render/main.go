@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"errors"
+	"image"
 	"image/png"
 	"log"
 	"os"
@@ -30,15 +31,11 @@ func run(ctx context.Context, args []string) error {
 	}
 	defer r.Close()
 
-	img, err := r.RenderPage(ctx, 1, pdf.WithRenderDPI(150))
-	if err != nil {
-		return err
-	}
-
-	out, err := os.Create(args[1]) //nolint:gosec // The output path is the example's own argument.
-	if err != nil {
-		return err
-	}
-	err = png.Encode(out, img)
-	return errors.Join(err, out.Close())
+	return r.RenderPage(ctx, 1, func(img image.Image) error {
+		out, err := os.Create(args[1]) //nolint:gosec // The output path is the example's own argument.
+		if err != nil {
+			return err
+		}
+		return errors.Join(png.Encode(out, img), out.Close())
+	}, pdf.WithRenderDPI(150))
 }

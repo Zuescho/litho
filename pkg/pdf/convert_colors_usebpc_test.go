@@ -50,11 +50,11 @@ func TestConvertColors_FollowsUseBlackPtComp(t *testing.T) {
 			if page == 1 && !bpc {
 				continue
 			}
-			before, err := src.RenderPage(ctx, page, WithRenderDPI(72))
+			before, err := drawPage(ctx, src, page, WithRenderDPI(72))
 			if err != nil {
 				t.Fatalf("RenderPage: %v", err)
 			}
-			after, err := converted.RenderPage(ctx, page, WithRenderDPI(72))
+			after, err := drawPage(ctx, converted, page, WithRenderDPI(72))
 			if err != nil {
 				t.Fatalf("RenderPage: %v", err)
 			}

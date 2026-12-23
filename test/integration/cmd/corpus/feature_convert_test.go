@@ -268,7 +268,7 @@ func TestReftestFeature_ScreenPagesAreNotShrunk(t *testing.T) {
 		if err != nil {
 			return nil, err
 		}
-		img, err := r.RenderPage(ctx, 1, pdf.WithRenderDPI(96))
+		img, err := drawPage(ctx, r, 1, pdf.WithRenderDPI(96))
 		if err != nil {
 			return nil, err
 		}

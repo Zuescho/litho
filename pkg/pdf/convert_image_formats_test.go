@@ -260,7 +260,7 @@ func TestFromImage_FitsThePictureToThePaper(t *testing.T) {
 		{"down to fit", models.Paper{Width: 15, Height: 30}, image.Rect(0, 11, 15, 18)},
 	} {
 		r, _, _ := convertImageFile(t, encodePNG(t, red), WithPaper(tc.paper))
-		img, err := r.RenderPage(ctx, 1, WithRenderDPI(72))
+		img, err := drawPage(ctx, r, 1, WithRenderDPI(72))
 		if err != nil {
 			t.Fatal(err)
 		}

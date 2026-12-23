@@ -45,14 +45,14 @@ func TestRenderPage_DrawsAnImagePastTheImageBudgetReduced(t *testing.T) {
 	from := fmt.Sprintf("q %d 0 0 %d 0 0 cm", side, side)
 	data = bytes.Replace(data, []byte(from), []byte(fmt.Sprintf("%-*s", len(from), "q 72 0 0 72 0 720 cm")), 1)
 
-	whole, wholeRep, err := openRecompressSource(t, data).RenderPageReport(ctx, 1)
+	whole, wholeRep, err := drawPageReport(ctx, openRecompressSource(t, data), 1)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if wholeRep != (models.RenderReport{}) {
 		t.Fatalf("default limits: report %+v, want none", wholeRep)
 	}
-	reduced, rep, err := openRecompressSource(t, data, WithLimits(models.Limits{MaxImagePixels: 100 * 100})).RenderPageReport(ctx, 1)
+	reduced, rep, err := drawPageReport(ctx, openRecompressSource(t, data, WithLimits(models.Limits{MaxImagePixels: 100 * 100})), 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,11 +129,11 @@ func TestRenderPage_DrawsAJPEGPastTheImageBudgetReduced(t *testing.T) {
 					imagetest.JPEG(img, imagetest.JPEGOptions{Components: tc.components, Progressive: tc.prog})),
 				streamObj("", fmt.Appendf(nil, "q %d 0 0 %d 0 0 cm /Im0 Do Q", tc.points, tc.points)),
 			)
-			whole, _, err := openLimited(t, data, models.Limits{}).RenderPageReport(ctx, 1)
+			whole, _, err := drawPageReport(ctx, openLimited(t, data, models.Limits{}), 1)
 			if err != nil {
 				t.Fatal(err)
 			}
-			got, rep, err := openLimited(t, data, models.Limits{MaxImagePixels: side * side / 4}).RenderPageReport(ctx, 1)
+			got, rep, err := drawPageReport(ctx, openLimited(t, data, models.Limits{MaxImagePixels: side * side / 4}), 1)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -195,7 +195,7 @@ func TestRenderPageReport_TellsAnImageOverBudgetFromADamagedOne(t *testing.T) {
 				streamObj("", []byte("q 50 0 0 50 0 0 cm /Im0 Do Q")),
 				streamObj("/Type /XObject /Subtype /Image "+jpeg, tc.mask),
 			)
-			_, got, err := openLimited(t, data, tc.limits).RenderPageReport(context.Background(), 1)
+			_, got, err := drawPageReport(context.Background(), openLimited(t, data, tc.limits), 1)
 			if err != nil {
 				t.Fatal(err)
 			}

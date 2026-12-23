@@ -32,6 +32,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/graphics/icc"
 	pdfimage "github.com/gotenberg/litho/pkg/internal/graphics/image"
 	"github.com/gotenberg/litho/pkg/internal/heuristics"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/schematron"
 	"github.com/gotenberg/litho/pkg/internal/semantics"
 	"github.com/gotenberg/litho/pkg/internal/semantics/structure"
@@ -301,6 +302,9 @@ type Reader struct {
 	// the pipeline's output keeps (see [Reader.keptEncryption]). It is set
 	// once, before concurrent use begins.
 	originCrypto *crypto.Handler
+	// place is the turn of the document's pages in a [MemoryPool] (see
+	// [Reader.RenderPage]).
+	place limits.Place
 }
 
 // Close releases any resources held by the [Reader]. When the Reader

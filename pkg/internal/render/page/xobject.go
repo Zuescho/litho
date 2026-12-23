@@ -369,6 +369,17 @@ func (r *renderer) image(s *scope, name ast.PdfName, ref ast.PdfIndirectRef, str
 		stream, dict = reduced, reduced.Dict
 		r.report.ReducedImages++
 	}
+	width, _ := document.ResolveInt(r.ctx, r.doc, dict["Width"])
+	height, _ := document.ResolveInt(r.ctx, r.doc, dict["Height"])
+	held, release, err := limits.HoldImage(r.ctx, int64(width), int64(height), limits.PaintCost)
+	if err != nil {
+		return err
+	}
+	defer release()
+	// What the image's own masks and groups draw is held with it.
+	outer := r.ctx
+	r.ctx = held
+	defer func() { r.ctx = outer }()
 
 	// An image in a Separation or DeviceN space over the colorant None only
 	// produces no visible output (ISO 32000-1, 8.6.6.4 and 8.6.6.5), whatever
@@ -380,7 +391,6 @@ func (r *renderer) image(s *scope, name ast.PdfName, ref ast.PdfIndirectRef, str
 		}
 	}
 	var img image.Image
-	var err error
 	if intent, ok := r.imageIntent(); ok {
 		img, err = pdfimage.DecodePaintedUnder(r.ctx, r.doc, name, stream, s.resources, r.page.Dict, intent)
 	} else {

@@ -88,8 +88,11 @@ func open(t *testing.T, data []byte) *pdf.Reader {
 // model point (x, y).
 func render(t *testing.T, r *pdf.Reader, n int) image.Image {
 	t.Helper()
-	img, err := r.RenderPage(context.Background(), n, pdf.WithRenderDPI(72))
-	if err != nil {
+	var img image.Image
+	if err := r.RenderPage(context.Background(), n, func(drawn image.Image) error {
+		img = drawn
+		return nil
+	}, pdf.WithRenderDPI(72)); err != nil {
 		t.Fatalf("RenderPage: %v", err)
 	}
 	return img

@@ -186,6 +186,7 @@ var readerForkFields = map[string]string{
 	"lenient":         "copied",
 	"encryptedOrigin": "copied",
 	"originCrypto":    "copied",
+	"place":           "fresh",
 }
 
 // TestReaderForkDecidesEveryField pins that [readerForkFields] names every

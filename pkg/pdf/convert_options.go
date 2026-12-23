@@ -489,8 +489,9 @@ func WithConvertVersion(version string) ConvertOption {
 // system directories of a desktop takes seconds. An index keeps about a
 // kilobyte a face, and the fonts conversions drew with: up to 256 MiB of
 // font programs and their parsed forms, the least recently used leaving
-// first. A conversion holds the fonts it draws with until it ends, those
-// that left the index too, and its memory budget is charged for them
+// first, and sooner when a [MemoryPool] needs the room. A conversion holds
+// the fonts it draws with until it ends, those that left the index too, and
+// its memory budget is charged for them
 // ([models.Limits.MaxConvertMemoryBytes]).
 func WithConvertFontDirs(dirs ...string) ConvertOption {
 	dirs = slices.Clone(dirs)
@@ -664,7 +665,9 @@ func WithBaseURL(u string) HTMLOption {
 // source names, stylesheets, images and fonts, through client, each read up
 // to the caps of [WithResources]. The caller's client decides what the
 // document may reach: its transport, its timeouts and its redirects. nil,
-// the default, leaves every such reference out with a warning.
+// the default, leaves every such reference out with a warning. Each URL is
+// fetched once a conversion, and again when a [MemoryPool] stops the
+// conversion to start it again.
 func WithHTTPClient(client *http.Client) HTMLOption {
 	return htmlOption(func(c *convertConfig) { c.httpClient = client })
 }

@@ -25,6 +25,7 @@ var pdfDataTypes = []string{
 	"EditError",
 	"FontSource",
 	"ImageStamp",
+	"MemoryPool",
 	"PDFStamp",
 	"Pipeline",
 	"PipelineStageError",

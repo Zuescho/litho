@@ -68,7 +68,7 @@ func xObjectNames(t *testing.T, r *Reader, page int) []string {
 
 func pixels(t *testing.T, r *Reader, page int) []byte {
 	t.Helper()
-	img, err := r.RenderPage(context.Background(), page, WithRenderDPI(50))
+	img, err := drawPage(context.Background(), r, page, WithRenderDPI(50))
 	if err != nil {
 		t.Fatalf("RenderPage(%d): %v", page, err)
 	}

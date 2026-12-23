@@ -49,7 +49,7 @@ func TestRefusedObjectIsReachableFromEveryFailingCall(t *testing.T) {
 			return err
 		},
 		"RenderPage": func() error {
-			_, err := r.RenderPage(ctx, 1)
+			_, err := drawPage(ctx, r, 1)
 			return err
 		},
 		"Split": func() error {

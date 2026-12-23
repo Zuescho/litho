@@ -29,6 +29,32 @@ func (f *Fonts) cache(img *fontImage) {
 	}
 }
 
+// Trim drops the least recently used images until what the cache alone keeps
+// weighs at most room bytes, and returns the most it may weigh then. used
+// reports whether a conversion that a [limits.Pool] counts holds the memory
+// charged under key ([limits.Budget.ChargeOnce]): dropping that frees
+// nothing. A dropped image is read again on its next use.
+func (f *Fonts) Trim(room int64, used func(key any) bool) int64 {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.loadedBytes <= room {
+		return f.loadedBytes
+	}
+	var idle int64
+	for img := f.lruHead; img != nil; img = img.next {
+		idle += img.idle(used)
+	}
+	for img := f.lruTail; img != nil && idle > room; {
+		next := img.prev
+		if n := img.idle(used); n > 0 {
+			f.evictLocked(img)
+			idle -= n
+		}
+		img = next
+	}
+	return idle
+}
+
 // pushFrontLocked links img at the front of the cache. f.mu is held.
 func (f *Fonts) pushFrontLocked(img *fontImage) {
 	img.prev, img.next = nil, f.lruHead

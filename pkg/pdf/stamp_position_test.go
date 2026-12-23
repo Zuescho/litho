@@ -283,7 +283,7 @@ func stampedInk(t *testing.T, entries string, stamp func(*Writer) error) [4]floa
 func renderedInk(t *testing.T, r *Reader, page int) [4]float64 {
 	t.Helper()
 
-	img, err := r.RenderPage(context.Background(), page, WithRenderDPI(72))
+	img, err := drawPage(context.Background(), r, page, WithRenderDPI(72))
 	if err != nil {
 		t.Fatalf("RenderPage %d: %v", page, err)
 	}

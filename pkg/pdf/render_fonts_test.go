@@ -75,7 +75,7 @@ func TestRenderPageFonts(t *testing.T) {
 		}, ink},
 	}
 	for _, c := range cases {
-		img, err := r.RenderPage(ctx, 1, append([]RenderOption{WithRenderDPI(72)}, c.opts...)...)
+		img, err := drawPage(ctx, r, 1, append([]RenderOption{WithRenderDPI(72)}, c.opts...)...)
 		if err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}

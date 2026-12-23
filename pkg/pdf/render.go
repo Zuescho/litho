@@ -11,10 +11,13 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/graphics/icc"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/render/annot"
 	"github.com/gotenberg/litho/pkg/internal/render/page"
+	"github.com/gotenberg/litho/pkg/internal/render/surface"
 	"github.com/gotenberg/litho/pkg/models"
 	"github.com/gotenberg/litho/pkg/plugins"
 )
@@ -216,8 +219,17 @@ func WithRenderRedactionReading() RenderOption {
 	}
 }
 
-// RenderPage draws the given 1-based page and returns it as an *image.NRGBA, or
-// an *image.CMYK under [WithRenderColorModel] ([models.RenderCMYK]).
+// RenderPage draws the given 1-based page and calls use with it, an
+// *image.NRGBA, or an *image.CMYK under [WithRenderColorModel]
+// ([models.RenderCMYK]).
+//
+// Under a [MemoryPool] ([ContextWithMemoryPool]) the page is drawn once the
+// pool has room for it, and its memory stays taken until use returns. So use
+// encodes or measures the image and returns: an image it keeps is no longer
+// counted. It must not draw another page or run a conversion under the same
+// pool, which could wait forever for the memory this page holds. Pages of one
+// Reader drawn one after the other do not each queue as a new document: once
+// one has waited, the next follow it for as long.
 //
 // The image's (0, 0) is the top-left corner of the page's crop box, or of the
 // boundary [WithRenderBox] selects, as displayed: its /Rotate and /UserUnit
@@ -284,8 +296,11 @@ func WithRenderRedactionReading() RenderOption {
 //
 //   - [ErrInvalidPageNumber] for a page outside the document.
 //   - [ErrInvalidRenderOptions] for a bad resolution, target, content, box,
-//     colour model or CMYK profile.
+//     colour model or CMYK profile, or a nil use.
 //   - [ErrRenderTooLarge] when the page passes [models.Limits.MaxRenderPixels].
+//   - An error wrapping the one use returns.
+//
+// It calls use once, or not at all when it fails before.
 //
 // # Concurrency
 //
@@ -295,16 +310,16 @@ func WithRenderRedactionReading() RenderOption {
 //
 // [Reader.RenderPageReport] draws the same page and also says what the drawing
 // approximated.
-func (r *Reader) RenderPage(ctx context.Context, pageNum int, opts ...RenderOption) (_ image.Image, err error) {
+func (r *Reader) RenderPage(ctx context.Context, pageNum int, use func(image.Image) error, opts ...RenderOption) (err error) {
 	defer pageError(pageNum, &err)
 	defer recoverToError(r.logger(), "Reader.RenderPage", &err)
-	img, _, err := r.renderPage(ctx, pageNum, opts)
-	return img, err
+	_, err = r.renderPage(ctx, pageNum, use, opts)
+	return err
 }
 
 // RenderPageReport draws the page as [Reader.RenderPage] draws it, with the
-// same options, errors and image, and returns a [models.RenderReport] counting
-// what the image approximates or leaves out. A caller that shows the image as
+// same options, errors and image for use, and returns a [models.RenderReport]
+// counting what the image approximates or leaves out. A caller that shows the image as
 // the page, or compares it against another renderer's, reads the report to
 // know where it may differ. An image past [models.Limits.MaxImagePixels]
 // drawn from a reduced reading is counted in
@@ -313,14 +328,14 @@ func (r *Reader) RenderPage(ctx context.Context, pageNum int, opts ...RenderOpti
 //
 // RenderPageReport is safe for concurrent use with every other read of the
 // [Reader], as [Reader.RenderPage] is.
-func (r *Reader) RenderPageReport(ctx context.Context, pageNum int, opts ...RenderOption) (_ image.Image, _ models.RenderReport, err error) {
+func (r *Reader) RenderPageReport(ctx context.Context, pageNum int, use func(image.Image) error, opts ...RenderOption) (_ models.RenderReport, err error) {
 	defer pageError(pageNum, &err)
 	defer recoverToError(r.logger(), "Reader.RenderPageReport", &err)
-	img, rep, err := r.renderPage(ctx, pageNum, opts)
+	rep, err := r.renderPage(ctx, pageNum, use, opts)
 	if err != nil {
-		return nil, models.RenderReport{}, err
+		return models.RenderReport{}, err
 	}
-	return img, renderReport(r.logger(), rep), nil
+	return renderReport(r.logger(), rep), nil
 }
 
 // renderReport translates the renderer's report into the public one. A key
@@ -353,9 +368,13 @@ func renderReport(logger *slog.Logger, rep page.Report) models.RenderReport {
 	return out
 }
 
-// renderPage draws the page for [Reader.RenderPage] and
-// [Reader.RenderPageReport], logging at Debug what the render approximated.
-func (r *Reader) renderPage(ctx context.Context, pageNum int, opts []RenderOption) (image.Image, page.Report, error) {
+// renderPage draws the page and calls use with it for [Reader.RenderPage]
+// and [Reader.RenderPageReport], logging at Debug what the render
+// approximated.
+func (r *Reader) renderPage(ctx context.Context, pageNum int, use func(image.Image) error, opts []RenderOption) (page.Report, error) {
+	if use == nil {
+		return page.Report{}, fmt.Errorf("%w: no function to call with the page", ErrInvalidRenderOptions)
+	}
 	o := renderOpts{dpi: DefaultRenderDPI, background: color.White, content: models.RenderAllContent}
 	for _, opt := range opts {
 		opt(&o)
@@ -367,28 +386,28 @@ func (r *Reader) renderPage(ctx context.Context, pageNum int, opts []RenderOptio
 	case models.RenderForPrint:
 		mode = annot.Print
 	default:
-		return nil, page.Report{}, fmt.Errorf("%w: render target %d", ErrInvalidRenderOptions, o.target)
+		return page.Report{}, fmt.Errorf("%w: render target %d", ErrInvalidRenderOptions, o.target)
 	}
 	if o.content&^models.RenderAllContent != 0 {
-		return nil, page.Report{}, fmt.Errorf("%w: render content %#x", ErrInvalidRenderOptions, uint8(o.content))
+		return page.Report{}, fmt.Errorf("%w: render content %#x", ErrInvalidRenderOptions, uint8(o.content))
 	}
 	if o.box > models.RenderArtBox {
-		return nil, page.Report{}, fmt.Errorf("%w: render box %d", ErrInvalidRenderOptions, o.box)
+		return page.Report{}, fmt.Errorf("%w: render box %d", ErrInvalidRenderOptions, o.box)
 	}
 	if o.model != models.RenderRGB && o.model != models.RenderCMYK {
-		return nil, page.Report{}, fmt.Errorf("%w: colour model %d", ErrInvalidRenderOptions, o.model)
+		return page.Report{}, fmt.Errorf("%w: colour model %d", ErrInvalidRenderOptions, o.model)
 	}
 	if o.cmykProfileSet {
 		switch {
 		case o.model != models.RenderCMYK:
-			return nil, page.Report{}, fmt.Errorf("%w: a CMYK profile for an RGB render", ErrInvalidRenderOptions)
+			return page.Report{}, fmt.Errorf("%w: a CMYK profile for an RGB render", ErrInvalidRenderOptions)
 		case o.cmykProfileErr != nil:
-			return nil, page.Report{}, fmt.Errorf("%w: CMYK profile: %w", ErrInvalidRenderOptions, o.cmykProfileErr)
+			return page.Report{}, fmt.Errorf("%w: CMYK profile: %w", ErrInvalidRenderOptions, o.cmykProfileErr)
 		}
 	}
 	pg, err := r.resolvePage(ctx, pageNum)
 	if err != nil {
-		return nil, page.Report{}, err
+		return page.Report{}, err
 	}
 	var bg [4]float32
 	if o.background != nil {
@@ -401,7 +420,9 @@ func (r *Reader) renderPage(ctx context.Context, pageNum int, opts []RenderOptio
 	if o.systemFonts != nil {
 		providers = append(slices.Clip(providers), o.systemFonts)
 	}
-	img, report, err := renderImage(ctx, r.doc, pg, o.model, page.Options{
+	var used error
+	ctx = limits.ContextWithPlace(ctx, &r.place)
+	report, err := renderImage(ctx, r.doc, pg, o.model, page.Options{
 		DPI:         o.dpi,
 		Background:  bg,
 		Fonts:       renderFontProvider(r.logger(), providers),
@@ -414,14 +435,20 @@ func (r *Reader) renderPage(ctx context.Context, pageNum int, opts []RenderOptio
 
 		NoTransfer:        o.redactionReading,
 		DefaultBlackPoint: o.redactionReading,
+	}, func(img image.Image) error {
+		used = use(img)
+		return used
 	})
+	if used != nil {
+		return page.Report{}, used
+	}
 	if err != nil {
 		// The renderer's sentinels are the public ones, and its message says
 		// what failed: wrapping it would name the failure twice.
 		if errors.Is(err, ErrInvalidRenderOptions) || errors.Is(err, ErrRenderTooLarge) {
-			return nil, page.Report{}, err
+			return page.Report{}, err
 		}
-		return nil, page.Report{}, fmt.Errorf("rendering: %w", err)
+		return page.Report{}, fmt.Errorf("rendering: %w", err)
 	}
 	if len(report.Unsupported) > 0 {
 		attrs := make([]any, 0, len(report.Unsupported)+1)
@@ -434,24 +461,60 @@ func (r *Reader) renderPage(ctx context.Context, pageNum int, opts []RenderOptio
 	if report.CoarseMasks > 0 {
 		r.logger().Debug("render: soft masks drawn at a coarser resolution", slog.Int("page", pageNum), slog.Int("masks", report.CoarseMasks))
 	}
-	return img, report, nil
+	return report, nil
 }
 
-// renderImage draws pg with opts and returns it in the colour model m: the
-// page group's sRGB canvas as an *image.NRGBA, or its inks as an
-// *image.CMYK.
-func renderImage(ctx context.Context, doc *document.Document, pg *document.Page, m models.RenderColorModel, opts page.Options) (image.Image, page.Report, error) {
+// renderImage draws pg with opts and calls use with it in the colour model m:
+// the page group's sRGB canvas as an *image.NRGBA, or its inks as an
+// *image.CMYK. It holds the page's memory until use returns.
+func renderImage(ctx context.Context, doc *document.Document, pg *document.Page, m models.RenderColorModel, opts page.Options, use func(image.Image) error) (page.Report, error) {
+	// A page of no geometry draws nothing: drawing it reports why.
+	if g, err := page.BoxGeometry(pg, opts.Box, opts.DPI); err == nil && limits.PoolFrom(ctx) != nil {
+		held, release, err := limits.HoldPage(ctx, int64(g.Width), int64(g.Height), largestPicture(ctx, doc, pg))
+		if err != nil {
+			return page.Report{}, err
+		}
+		defer release()
+		ctx = held
+	}
 	res, report, err := page.RenderGroup(ctx, doc, pg, opts)
 	if err != nil {
-		return nil, report, err
+		return report, err
 	}
+	var img image.Image
 	if m == models.RenderCMYK {
-		img, err := res.CMYK(ctx)
-		return img, report, err
+		img, err = res.CMYK(ctx)
+	} else {
+		var canvas *surface.Canvas
+		if canvas, err = res.Canvas(ctx); err == nil {
+			img = canvas.Image()
+		}
 	}
-	canvas, err := res.Canvas(ctx)
 	if err != nil {
-		return nil, report, err
+		return report, err
 	}
-	return canvas.Image(), report, nil
+	defer limits.Outside(ctx)()
+	return report, use(img)
+}
+
+// largestPicture returns the pixels of the largest picture among the
+// XObjects of pg that is decoded whole: one past
+// [models.Limits.MaxImagePixels] is read reduced. A picture inside a form is
+// not looked for: drawing it asks for its memory by itself.
+func largestPicture(ctx context.Context, doc *document.Document, pg *document.Page) int64 {
+	var most int64
+	limit := limits.WithDefaults(doc.Limits()).MaxImagePixels
+	xobjects, _ := document.ResolveDict(ctx, doc, pg.Resources["XObject"])
+	for _, o := range xobjects {
+		s, err := document.ResolveStream(ctx, doc, o)
+		if err != nil || s.Dict["Subtype"] != ast.PdfName("Image") {
+			continue
+		}
+		w, _ := document.ResolveInt(ctx, doc, s.Dict["Width"])
+		h, _ := document.ResolveInt(ctx, doc, s.Dict["Height"])
+		if w > 0 && h > 0 && int64(w) <= limit/int64(h) {
+			most = max(most, int64(w)*int64(h))
+		}
+	}
+	return most
 }

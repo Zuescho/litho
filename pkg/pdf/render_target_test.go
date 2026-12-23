@@ -45,7 +45,7 @@ func TestRenderPageTarget(t *testing.T) {
 		{"view", []RenderOption{WithRenderTarget(models.RenderForView)}, white, blue},
 		{"print", []RenderOption{WithRenderTarget(models.RenderForPrint)}, red, white},
 	} {
-		img, err := r.RenderPage(ctx, 1, append(tc.opts, WithRenderDPI(72))...)
+		img, err := drawPage(ctx, r, 1, append(tc.opts, WithRenderDPI(72))...)
 		if err != nil {
 			t.Fatalf("%s: %v", tc.name, err)
 		}
@@ -56,7 +56,7 @@ func TestRenderPageTarget(t *testing.T) {
 			t.Errorf("%s: right annotation pixel %v, want %v", tc.name, got, tc.right)
 		}
 	}
-	if _, err := r.RenderPage(ctx, 1, WithRenderTarget(models.RenderTarget(9))); !errors.Is(err, ErrInvalidRenderOptions) {
+	if _, err := drawPage(ctx, r, 1, WithRenderTarget(models.RenderTarget(9))); !errors.Is(err, ErrInvalidRenderOptions) {
 		t.Errorf("target 9: %v, want ErrInvalidRenderOptions", err)
 	}
 }

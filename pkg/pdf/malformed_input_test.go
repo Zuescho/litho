@@ -46,7 +46,7 @@ var malformedEntryPoints = []struct {
 	// objects the drawing reads, so a small raster reaches every error the
 	// default one does.
 	{"RenderPage", func(ctx context.Context, r *Reader) error {
-		_, err := r.RenderPage(ctx, 1, WithRenderDPI(malformedRenderDPI))
+		_, err := drawPage(ctx, r, 1, WithRenderDPI(malformedRenderDPI))
 		return err
 	}},
 	{"Writer.RotatePages", func(ctx context.Context, r *Reader) error {

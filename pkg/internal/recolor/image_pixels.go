@@ -15,6 +15,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/filter"
 	pdfimage "github.com/gotenberg/litho/pkg/internal/graphics/image"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/render/imgpaint"
 )
 
@@ -76,6 +77,11 @@ func (im *Images) convertPixels(ctx context.Context, label ast.PdfName, stream a
 	if past {
 		return im.convertPixelsByRows(ctx, label, stream, sp, resources, page, inline, w64, h64)
 	}
+	ctx, release, err := limits.HoldImage(ctx, w64, h64, limits.ReencodeCost)
+	if err != nil {
+		return stream, ImageUnchanged, err
+	}
+	defer release()
 	width, height := intconv.Clamp(w64), intconv.Clamp(h64)
 	dataMask, err := im.readSMaskInData(ctx, stream, width, height)
 	if err != nil {
@@ -641,6 +647,11 @@ func (im *Images) convertJPXColour(ctx context.Context, label ast.PdfName, strea
 	if err != nil {
 		return stream, ImageUnchanged, err
 	}
+	ctx, release, err := limits.HoldImage(ctx, int64(width), int64(height), limits.ReencodeCost)
+	if err != nil {
+		return stream, ImageUnchanged, err
+	}
+	defer release()
 	dataMask, err := im.readSMaskInData(ctx, stream, width, height)
 	if err != nil {
 		return stream, ImageUnchanged, err

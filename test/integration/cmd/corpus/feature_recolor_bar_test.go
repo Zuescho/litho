@@ -80,11 +80,11 @@ func renderConverted(t *testing.T, src []byte) (image.Image, image.Image) {
 		t.Fatal(err)
 	}
 	defer after.Close()
-	before, err := r.RenderPage(ctx, 1, pdf.WithRenderDPI(renderDPI))
+	before, err := drawPage(ctx, r, 1, pdf.WithRenderDPI(renderDPI))
 	if err != nil {
 		t.Fatal(err)
 	}
-	converted, err := after.RenderPage(ctx, 1, pdf.WithRenderDPI(renderDPI))
+	converted, err := drawPage(ctx, after, 1, pdf.WithRenderDPI(renderDPI))
 	if err != nil {
 		t.Fatal(err)
 	}

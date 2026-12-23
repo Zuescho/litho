@@ -110,3 +110,36 @@ func TestFace_TypesetConcurrent(t *testing.T) {
 // faceCharge returns what a conversion that draws with fc, alone in its
 // file, is charged for it.
 func faceCharge(fc *Face) int64 { return fc.group.size + fc.parsedCost }
+
+// TestFonts_TrimKeepsWhatIsUsed pins that a trim drops the least recently
+// used of what the cache alone keeps, down to the room given, and leaves
+// alone what a conversion holds: dropping it frees nothing.
+func TestFonts_TrimKeepsWhatIsUsed(t *testing.T) {
+	t.Parallel()
+	f := newTestFonts(t, sansFamily()...)
+	bold, italic := style(), style()
+	bold.Weight, italic.Italic = 700, true
+	faces := []*Face{f.Match(style()), f.Match(bold), f.Match(italic)}
+	var used *fontImage
+	for i, fc := range faces {
+		if _, err := fc.Typeset(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			used = fc.group.live.Value()
+		}
+	}
+	isUsed := func(key any) bool { return key == any(used) }
+	room := faces[2].group.size
+	if left := f.Trim(room, isUsed); left != room {
+		t.Errorf("the cache keeps %d bytes in %d", left, room)
+	}
+	for i, want := range []bool{true, false, true} {
+		if got := cachedImage(t, faces[i]); got != want {
+			t.Errorf("face %d cached: %t, want %t", i, got, want)
+		}
+	}
+	if left := f.Trim(0, isUsed); left != 0 || !cachedImage(t, faces[0]) || cachedImage(t, faces[2]) {
+		t.Errorf("the cache keeps %d bytes in none", left)
+	}
+}

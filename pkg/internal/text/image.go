@@ -88,6 +88,7 @@ type imageFace struct {
 // parsedFont is a face of an image parsed with go-text, on the first
 // [parsedFont.load].
 type parsedFont struct {
+	cost int64 // [Face.parsedCost]
 	once sync.Once
 	font *font.Font
 	err  error
@@ -226,7 +227,7 @@ func (img *fontImage) font(fc *Face) *parsedFont {
 	if pf := img.parsed[fc.index].Value(); pf != nil {
 		return pf
 	}
-	pf := &parsedFont{}
+	pf := &parsedFont{cost: fc.parsedCost}
 	if img.parsed == nil {
 		img.parsed = make(map[int]weak.Pointer[parsedFont])
 	}
@@ -236,6 +237,23 @@ func (img *fontImage) font(fc *Face) *parsedFont {
 		img.weight.Add(fc.parsedCost)
 	}
 	return pf
+}
+
+// idle returns what the cache alone keeps of the image: its bytes and the
+// fonts parsed from it, less those used names.
+func (img *fontImage) idle(used func(key any) bool) int64 {
+	img.mu.Lock()
+	defer img.mu.Unlock()
+	var n int64
+	if !used(img) {
+		n = img.group.size
+	}
+	for _, pf := range img.kept {
+		if !used(pf) {
+			n += pf.cost
+		}
+	}
+	return n
 }
 
 // drop lets go of the parsed fonts the image keeps for the cache, which it

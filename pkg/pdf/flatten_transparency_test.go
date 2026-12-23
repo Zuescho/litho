@@ -36,7 +36,7 @@ func transparentPDF() []byte {
 // renderRGBA draws page 1 of r at dpi.
 func renderRGBA(t *testing.T, r *Reader, dpi float64) image.Image {
 	t.Helper()
-	img, err := r.RenderPage(context.Background(), 1, WithRenderDPI(dpi))
+	img, err := drawPage(context.Background(), r, 1, WithRenderDPI(dpi))
 	if err != nil {
 		t.Fatalf("RenderPage: %v", err)
 	}

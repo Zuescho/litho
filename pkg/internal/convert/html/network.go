@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
@@ -171,6 +172,7 @@ func (r *resources) fetchNetwork(ctx context.Context, u string) (fetched, error)
 // request sends one GET for u and reads its body up to
 // [maxResourceBytes].
 func (r *resources) request(ctx context.Context, u string) (fetched, error) {
+	defer limits.Outside(ctx)()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
 		return fetched{}, fmt.Errorf("requesting %s: %w", shownURL(u), shownErr(err))

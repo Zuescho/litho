@@ -23,6 +23,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/core/writer"
 	"github.com/gotenberg/litho/pkg/internal/crypto"
 	"github.com/gotenberg/litho/pkg/internal/graphics/content"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/mutations"
 	"github.com/gotenberg/litho/pkg/internal/remediation"
 	"github.com/gotenberg/litho/pkg/internal/tagging"
@@ -4840,6 +4841,8 @@ func (w *Writer) copyFromPreSerialized(ctx context.Context, dst io.Writer) error
 // writes, and leaves the others as the source has them.
 func (w *Writer) WriteTo(ctx context.Context, dst io.Writer, opts ...WriteOption) (err error) {
 	defer recoverToError(w.logger(), "Writer.WriteTo", &err)
+	// The document's pictures take one turn in a memory pool together.
+	ctx = limits.ContextWithPlace(ctx, new(limits.Place))
 	if w.closed {
 		return ErrWriterClosed
 	}

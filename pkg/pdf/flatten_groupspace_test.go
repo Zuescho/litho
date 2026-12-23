@@ -27,7 +27,7 @@ func groupSpacePDF(cs string) []byte {
 func groupSpacePixel(t *testing.T, data []byte, page int, x, y float64) [3]int {
 	t.Helper()
 	r := openColorPDF(t, data)
-	img, err := r.RenderPage(context.Background(), page, WithRenderDPI(36))
+	img, err := drawPage(context.Background(), r, page, WithRenderDPI(36))
 	if err != nil {
 		t.Fatalf("RenderPage: %v", err)
 	}
