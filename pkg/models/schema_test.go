@@ -52,7 +52,7 @@ func TestModels_EmptySchema(t *testing.T) {
 		{
 			"RenderReport",
 			RenderReport{},
-			`{"placeholderGlyphs":0,"unreadableGlyphs":0,"synthesizedAnnotations":0,"annotationsWithoutAppearance":0,"staleAppearances":0,"transparencyOverBudget":0,"coarseMasks":0,"reducedImages":0,"skipped":0}`,
+			`{"placeholderGlyphs":0,"unreadableGlyphs":0,"synthesizedAnnotations":0,"annotationsWithoutAppearance":0,"staleAppearances":0,"transparencyOverBudget":0,"coarseMasks":0,"reducedImages":0,"imagesOverBudget":0,"skipped":0}`,
 		},
 		{
 			"UnreadablePage",
