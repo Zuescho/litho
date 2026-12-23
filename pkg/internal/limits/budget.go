@@ -181,7 +181,7 @@ func (b *Budget) Strict() bool {
 // decoded one is charged by [Budget.ChargePicture].
 //
 // Under [Budget.SetStrict] the error past the cap wraps [ErrPictureLimit]
-// too, which stops the conversion ([Stops]), and the refusal sticks as a
+// instead, which stops the conversion ([Stops]), and the refusal sticks as a
 // refused charge does: a site that leaves the picture out still fails the
 // conversion.
 func (b *Budget) CheckPicture(w, h int) error {
@@ -190,7 +190,7 @@ func (b *Budget) CheckPicture(w, h int) error {
 	}
 	if capPx := b.Limits().MaxImagePixels; int64(w)*int64(h) > capPx {
 		if b.Strict() {
-			return b.refuse(fmt.Errorf("%w: %w: a %d by %d picture, past the limit of %d pixels", ErrPictureLimit, ErrPictureTooLarge, w, h, capPx))
+			return b.refuse(fmt.Errorf("%w: a %d by %d picture, past the limit of %d pixels", ErrPictureLimit, w, h, capPx))
 		}
 		return fmt.Errorf("%w: a %d by %d picture, past %d pixels", ErrPictureTooLarge, w, h, capPx)
 	}

@@ -1024,7 +1024,8 @@ var (
 	// cannot convert within that budget;
 	// and, wrapped alongside [ErrInvalidImage], by [Writer.WriteTo] for a PNG
 	// given to [Writer.StampImage] whose header states more pixels than that
-	// cap.
+	// cap. A conversion under [WithStrictLimits] returns it, wrapped
+	// alongside [ErrConvertInputTooLarge], for a picture past the cap.
 	ErrImageTooLarge = pdfimage.ErrImageTooLarge
 
 	// ErrSchematronRuleSkipped is returned by [Reader.ValidateFacturX]

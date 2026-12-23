@@ -1,6 +1,10 @@
 package filter
 
-import "errors"
+import (
+	"errors"
+
+	"github.com/gotenberg/litho/pkg/internal/limits"
+)
 
 // Sentinel errors for stream filter failure states.
 var (
@@ -19,7 +23,7 @@ var (
 	// JBIG2Decode, declares an image past the budget its cap is scaled from
 	// (models.Limits.MaxImagePixels), whatever the image dictionary states.
 	// pkg/pdf re-exports it as pdf.ErrImageTooLarge.
-	ErrImageTooLarge = errors.New("image exceeds the pixel budget")
+	ErrImageTooLarge = limits.ErrImageTooLarge
 
 	// ErrPredictorLayout reports that [EncodePNGPredictor] cannot predict
 	// data under the layout it was given: the layout is not one ISO 32000-1,

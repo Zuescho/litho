@@ -29,6 +29,9 @@ func checkStrictRefusal(t *testing.T, data []byte, lim models.Limits, want error
 			if !errors.Is(err, want) || !errors.Is(err, ErrConvertInputTooLarge) {
 				t.Fatalf("error %v, want one wrapping %v", err, want)
 			}
+			if errors.Is(err, ErrConvertMemoryBudget) && errors.Is(err, ErrImageTooLarge) {
+				t.Errorf("error %v names two limits", err)
+			}
 			if !strings.Contains(err.Error(), about) {
 				t.Errorf("error %q does not say %q", err, about)
 			}
@@ -49,7 +52,7 @@ func TestConvert_StrictLimitsFailAPicturePastThePixelCap(t *testing.T) {
 	if err := png.Encode(&file, testPicture(301, 203)); err != nil {
 		t.Fatal(err)
 	}
-	checkStrictRefusal(t, file.Bytes(), models.Limits{MaxImagePixels: 10_000}, ErrConvertInputTooLarge, "a 301 by 203 picture, past the limit of 10000 pixels")
+	checkStrictRefusal(t, file.Bytes(), models.Limits{MaxImagePixels: 10_000}, ErrImageTooLarge, "a 301 by 203 picture, past the limit of 10000 pixels")
 
 	gray := image.NewGray(image.Rect(0, 0, 400, 200))
 	for i := range gray.Pix {
@@ -61,7 +64,7 @@ func TestConvert_StrictLimitsFailAPicturePastThePixelCap(t *testing.T) {
 	}
 	t.Run("jpeg", func(t *testing.T) {
 		t.Parallel()
-		checkStrictRefusal(t, j.Bytes(), models.Limits{MaxImagePixels: 1000}, ErrConvertInputTooLarge, "a 400 by 200 picture, past the limit of 1000 pixels")
+		checkStrictRefusal(t, j.Bytes(), models.Limits{MaxImagePixels: 1000}, ErrImageTooLarge, "a 400 by 200 picture, past the limit of 1000 pixels")
 	})
 }
 
@@ -97,7 +100,7 @@ func TestConvert_StrictLimitsFailAnInterlacedPNGPastThePixelCap(t *testing.T) {
 	data := file.Bytes()
 	data[8+8+12] = 1 // IHDR's interlace method; the IDAT data is not read
 	binary.BigEndian.PutUint32(data[8+8+13:], crc32.ChecksumIEEE(data[8+4:8+8+13]))
-	checkStrictRefusal(t, data, models.Limits{MaxImagePixels: 100}, ErrConvertInputTooLarge, "past the limit of 100 pixels")
+	checkStrictRefusal(t, data, models.Limits{MaxImagePixels: 100}, ErrImageTooLarge, "past the limit of 100 pixels")
 }
 
 // TestConvert_StrictLimitsKeepADocumentWithinTheLimits converts a document

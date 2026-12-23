@@ -519,8 +519,8 @@ func WithConvertLimits(l models.Limits) ConvertOption {
 // the same warning (see [Conversion]).
 //
 // Under it, a picture past MaxImagePixels fails the conversion with an
-// error wrapping [ErrConvertInputTooLarge] that names the picture's size and
-// the limit, and a picture whose decoded pixels pass
+// error wrapping [ErrConvertInputTooLarge] and [ErrImageTooLarge] that names
+// the picture's size and the limit, and a picture whose decoded pixels pass
 // MaxConvertMemoryBytes is decoded whole, so the budget refuses it with
 // [ErrConvertMemoryBudget]. A document past the structure elements fails
 // with an error wrapping [ErrConvertInputTooLarge], a spreadsheet mostly
