@@ -974,7 +974,8 @@ var (
 	// produce more than
 	// [github.com/gotenberg/litho/pkg/models.Limits.MaxStreamBytes] bytes: by
 	// [Reader.DecodeImage] and an image's Decode function alongside
-	// [ErrImageNotDecodable], and by the Open function of an image or an
+	// [ErrImageNotDecodable], by [Writer.ConvertColors] alongside
+	// [ErrColorConversionRefused], and by the Open function of an image or an
 	// embedded file.
 	ErrStreamTooLarge = filter.ErrDecompressionBomb
 
@@ -1018,7 +1019,9 @@ var (
 	// or the JPEG, JPEG 2000 or JBIG2 data it holds, declares more than
 	// [github.com/gotenberg/litho/pkg/models.Limits.MaxImagePixels] allows, or
 	// its decoded samples take more than four bytes a pixel of that budget; by
-	// an image's Open function when that data does;
+	// an image's Open function when that data does; wrapped alongside
+	// [ErrColorConversionRefused], by [Writer.ConvertColors] for an image it
+	// cannot convert within that budget;
 	// and, wrapped alongside [ErrInvalidImage], by [Writer.WriteTo] for a PNG
 	// given to [Writer.StampImage] whose header states more pixels than that
 	// cap.
