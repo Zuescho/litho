@@ -498,45 +498,32 @@ func checkFileSpecFUF(_ context.Context, _ *document.Document, fs fileSpecEntry,
 }
 
 // checkAFRelationship validates that a file specification dictionary carries an
-// /AFRelationship name entry (ISO 19005-3, 6.8 t3; ISO 19005-4, 6.9 t4).
+// /AFRelationship name (ISO 19005-3, 6.8 t3; ISO 19005-4, 6.9 t4).
 //
-// ISO 32000-2, 7.11.3 (Table 43) and Annex E type /AFRelationship as a PDF name
-// without closing the value set: standard values stay open-ended, and Annex E
-// permits developer-prefixed second-class names (for example /C2PA_Manifest or
-// /ADBE_Contact_Private). Neither ISO 19005-3, 6.8 nor ISO 19005-4, 6.9
-// restricts /AFRelationship to a closed list. veraPDF's `AFRelationship != null`
-// test accepts any PDF name, including the empty name `/` (ISO 32000-1, 7.3.5),
-// and rejects absent, null (ISO 32000-1, 7.3.7), undefined indirect (ISO
-// 32000-1, 7.3.10), and non-name values. Measured with veraPDF 1.30.0 at
-// PDF/A-3b and PDF/A-4.
+// Any name passes. ISO 32000-2, 7.11.3 defines standard values without closing
+// the set, and producers write names of their own. A null entry, or a reference
+// to an undefined object, is an absent one (ISO 32000-1, 7.3.7 and 7.3.10).
+//
+// # Corpus evidence
+//
+//   - probe, pdf: at PDF/A-3 and PDF/A-4, veraPDF passes a standard, a custom
+//     and an empty name, written directly or by reference, and fails a missing,
+//     a null and a non-name entry.
 func checkAFRelationship(ctx context.Context, doc *document.Document, fs fileSpecEntry, part int) []Violation {
 	// Part 2 does not require /AFRelationship.
 	if part < 3 {
 		return nil
 	}
 
-	afObj, hasAF := fs.dict["AFRelationship"]
-	if !hasAF {
-		return failf(afRelationshipRule(part), "%s: file specification missing AFRelationship key", fs.label())
-	}
-
-	resolved, err := document.ResolveObject(ctx, doc, afObj)
-	switch {
-	case errors.Is(err, document.ErrObjectNotFound):
-		// ISO 32000-1, 7.3.10 treats a reference to an undefined object as null,
-		// which 7.3.7 treats as an absent entry.
-		doc.Logger.Debug("compliance.embedded: /AFRelationship references undefined object",
-			"filespec", fs.label(), "error", err)
-		return failf(afRelationshipRule(part), "%s: file specification missing AFRelationship key", fs.label())
-	case err != nil:
+	resolved, err := document.ResolveObject(ctx, doc, fs.dict["AFRelationship"])
+	if err != nil {
 		doc.Logger.Debug("compliance.embedded: cannot resolve /AFRelationship",
 			"filespec", fs.label(), "error", err)
-		return failf(afRelationshipRule(part), "%s: AFRelationship is not a name", fs.label())
-	case isNullObject(resolved):
-		// ISO 32000-1, 7.3.7: a null entry is equivalent to an absent one.
+	}
+	if errors.Is(err, document.ErrObjectNotFound) || err == nil && isNullObject(resolved) {
 		return failf(afRelationshipRule(part), "%s: file specification missing AFRelationship key", fs.label())
 	}
-	if _, isName := resolved.(ast.PdfName); !isName {
+	if _, isName := resolved.(ast.PdfName); err != nil || !isName {
 		return failf(afRelationshipRule(part), "%s: AFRelationship is not a name", fs.label())
 	}
 
@@ -590,9 +577,8 @@ func checkCatalogAF(ctx context.Context, doc *document.Document, catalog ast.Pdf
 			associatedSpecs = append(associatedSpecs, fs)
 			continue
 		}
-		// ISO 32000-1, 7.3.7 treats null as absent, and ISO 32000-2, 7.11.3
-		// types /AFRelationship as a name.
-		if fs.hasEF && nameKeyPresent(ctx, doc, fs.dict, "AFRelationship") {
+		_, hasAFR := fs.dict["AFRelationship"]
+		if fs.hasEF && hasAFR {
 			associatedSpecs = append(associatedSpecs, fs)
 		}
 	}
