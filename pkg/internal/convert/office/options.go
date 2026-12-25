@@ -48,6 +48,10 @@ type Options struct {
 	// width and height are swapped, a portrait one is kept. The caller sets
 	// at most one of Landscape and Portrait.
 	Portrait bool
+	// KeepOrientation turns the paper of PageWidth and PageHeight to the
+	// orientation of the page it replaces, a square page counting as
+	// portrait. Without a paper it changes nothing.
+	KeepOrientation bool
 	// Margins replaces the page margins of every section of a text document
 	// and of every sheet that prints, side by side. A presentation, which
 	// has none, ignores it.
@@ -56,6 +60,15 @@ type Options struct {
 	// sheet of a spreadsheet: a sheet is shrunk, never enlarged, until its
 	// pages fit. Other documents ignore it.
 	FitToPages PageFit
+	// RepeatRows, when positive, repeats that many rows from the top of
+	// every sheet of a spreadsheet on each of its pages, in place of the
+	// rows the sheet repeats. It has no meaning with SinglePageSheets. Other
+	// documents ignore it.
+	RepeatRows int
+	// GridLines and Headings, when not nil, print the grid between the cells
+	// of every sheet, and its row numbers and column letters, or leave them
+	// out, in place of what the sheet asks. Other documents ignore them.
+	GridLines, Headings *bool
 	// Password opens an encrypted document (MS-OFFCRYPTO for OOXML; ODF
 	// 1.3 Part 2, 3.4 for OpenDocument). Empty refuses an encrypted document
 	// with ErrEncrypted; so does a wrong password.
@@ -108,7 +121,7 @@ type Options struct {
 	// again. Other documents ignore it.
 	Recalculation models.Recalculation
 	// CSVSeparators are the characters that end a field of a CSV file, any
-	// of them; nil is a comma alone (RFC 4180, 2). Other documents ignore
+	// of them; nil finds the separator in the file. Other documents ignore
 	// it.
 	CSVSeparators []rune
 	// CSVKeepText lays every field of a CSV file out as the text the file
@@ -118,7 +131,8 @@ type Options struct {
 	// Locale is the locale a spreadsheet or a CSV file is formatted under,
 	// what the file leaves to the system: the General format, the built-in
 	// formats, separators, names and the system formats, and how a CSV
-	// file's numbers and dates read. A format or a data style that names
+	// file's numbers and dates read, and the code page of one that is not
+	// UTF-8. A format or a data style that names
 	// its own locale keeps it. "" formats under en-US. In a text document
 	// or a presentation that states no language, the date and time fields
 	// and the table values that name no language of their own format in
@@ -247,7 +261,8 @@ func (o Options) DefaultPage(w, h float64) (float64, float64) {
 
 // Paper returns the page a section or sheet of size w by h prints on:
 // PageWidth by PageHeight when set, the section's orientation replaced
-// by the paper's, else its own size; then turned to landscape when
+// by the paper's unless KeepOrientation turns the paper to it, else its
+// own size; then turned to landscape when
 // Landscape asks and the page is portrait, or to portrait when Portrait
 // asks and the page is landscape.
 //
@@ -260,7 +275,11 @@ func (o Options) DefaultPage(w, h float64) (float64, float64) {
 //   - probe, odt: the same documents print the same pages.
 func (o Options) Paper(w, h float64) (float64, float64) {
 	if o.PageWidth > 0 && o.PageHeight > 0 {
+		landscape := w > h
 		w, h = o.PageWidth, o.PageHeight
+		if o.KeepOrientation && landscape != (w > h) {
+			w, h = h, w
+		}
 	}
 	if o.Landscape && w < h || o.Portrait && w > h {
 		w, h = h, w
@@ -297,6 +316,9 @@ func (o Options) Validate() error {
 	}
 	if o.SinglePageSheets && o.FitToPages != (PageFit{}) {
 		return fmt.Errorf("%w: a sheet on one page the size of its content is not fitted to pages", typeset.ErrInvalidOptions)
+	}
+	if o.RepeatRows < 0 || o.RepeatRows > 0 && o.SinglePageSheets {
+		return fmt.Errorf("%w: %d repeated rows, on one page a sheet: %t", typeset.ErrInvalidOptions, o.RepeatRows, o.SinglePageSheets)
 	}
 	if o.TrackedChanges < models.TrackedChangesAccepted || o.TrackedChanges > models.TrackedChangesMarked {
 		return fmt.Errorf("%w: tracked changes view %d", typeset.ErrInvalidOptions, o.TrackedChanges)

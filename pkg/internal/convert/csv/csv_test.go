@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -67,7 +68,7 @@ func TestParse_Separators(t *testing.T) {
 		in   string
 		want []record
 	}{
-		{"comma by default", nil, "a,b;c\td\n", []record{{"a", "b;c\td"}}},
+		{"comma", []rune{','}, "a,b;c\td\n", []record{{"a", "b;c\td"}}},
 		{"semicolon", []rune{';'}, "1,5;2,5;\"x;y\"\n", []record{{"1,5", "2,5", "x;y"}}},
 		{"tab", []rune{'\t'}, "a b\t\"c\td\"\te,f\n", []record{{"a b", "c\td", "e,f"}}},
 		{"pipe and comma", []rune{'|', ','}, "a|b,c;d\n", []record{{"a", "b", "c;d"}}},
@@ -117,9 +118,75 @@ func TestRead_Options(t *testing.T) {
 	}
 }
 
-func TestDecode(t *testing.T) {
-	if got := decode([]byte("\xef\xbb\xbfa\xffb")); got != "a�b" {
-		t.Errorf("decode = %q", got)
+// TestRead_Encoding checks that the encoding is read before the separator:
+// UTF-16 text of tabs, and a Cyrillic file its locale names.
+func TestRead_Encoding(t *testing.T) {
+	first := func(data string, opts office.Options) ([]string, int) {
+		doc, w, err := Read(context.Background(), []byte(data), nil, opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, c := range doc.Sheets[0].Rows[0].Cells {
+			out = append(out, c.Value.Text)
+		}
+		return out, len(w)
+	}
+	if got, w := first("\xff\xfea\x00\t\x00\xe9\x00\n\x00", office.Options{}); !slices.Equal(got, []string{"a", "é"}) || w != 0 {
+		t.Errorf("UTF-16: %q, %d warnings", got, w)
+	}
+	if got, w := first("\xc8\xec\xff;x\n", office.Options{Locale: models.LocaleRuRU}); !slices.Equal(got, []string{"Имя", "x"}) || w != 0 {
+		t.Errorf("Windows-1251: %q, %d warnings", got, w)
+	}
+	if got, w := first("caf\xe9,\x80\n", office.Options{}); !slices.Equal(got, []string{"café", "€"}) || w != 1 {
+		t.Errorf("Windows-1252: %q, %d warnings", got, w)
+	}
+}
+
+// TestDetectSeparator checks the separator found in a file, the comma for one
+// that shows none clearly.
+func TestDetectSeparator(t *testing.T) {
+	for _, tt := range []struct {
+		name, in string
+		want     rune
+	}{
+		{"commas", "a,b,c\n1,2,3\n", ','},
+		{"numbers and commas", "1,2\n3,4\n", ','},
+		{"no separator", "hello\nworld\n", ','},
+		{"empty", "", ','},
+		{"prose", "Hello, world; this is it.\nAnother line, here.\nFine\n", ','},
+		{"semicolons in a comma file", "id,tags\n1,x;y\n2,z;w\n", ','},
+		{"semicolons in every row of a comma file", "x;y,1\nz;w,2\n", ','},
+		{"bars in a comma file", "5,1|2|3\n6,7|8\n", ','},
+		{"semicolons in quotes", "a,b\n\"x;y;z\",1\n\"p;q;r\",2\n", ','},
+		{"names, unclear without a header", "Smith, John;42\nDoe, Jane;17\n", ','},
+		{"names under a header", "Name;Age\nSmith, John;42\nDoe, Jane;17\n", ';'},
+		{"a decimal comma", "Foo;1,50;3", ';'},
+		{"decimal commas in every row", "Foo;1,50;3\nBar;2,10;4\n", ';'},
+		{"as many decimal commas", "1,5;2,5\n3,5;4,5\n", ';'},
+		{"more decimal commas than semicolons", "Foo;1,50;2,75;3,10\nBar;2,5;1,5;8,5", ';'},
+		{"thousands", "a;b\n1.234,50;2\n", ';'},
+		{"commas in quotes", "\"a\";\"b,c\"\n\"d\";\"e,f\"\n", ';'},
+		{"a title", "Report 2026\n\nName;Price\nFoo;1,5\n", ';'},
+		{"a statement", "Account;123\nHolder;Foo\n\nDate;Label;Debit;Credit\n1;x;1,50;2,50\n2;y;2,50;3,50\n3;z;2,50;2,50\n", ';'},
+		{"tabs", "a\tb\r\n1\t2,5\r\n", '\t'},
+		{"bars", "a|b|c\n1|2|3\n", '|'},
+		{"a quote without an end", "\"a;b;c\nd;e;f\n", ';'},
+		{"past the sample", strings.Repeat("a;b\n", maxSampleBytes/4) + strings.Repeat("a,b\n", 1<<16), ';'},
+		{"one record past the sample", strings.Repeat("a;", maxSampleBytes), ';'},
+	} {
+		if got := detectSeparator(tt.in); got != tt.want {
+			t.Errorf("%s: %q, want %q", tt.name, got, tt.want)
+		}
+	}
+}
+
+// TestParse_QuoteScanCap checks that a line of quotes that close no field is
+// read in bounded time.
+func TestParse_QuoteScanCap(t *testing.T) {
+	recs, lim, err := parse(context.Background(), strings.Repeat("\"a\"b,", 1<<17)+"\nx,\"y\"\n", newSeparators([]rune{','}))
+	if err != nil || !lim.quotes || recs[0][0] != `"a"b` || !slices.Equal(recs[1], record{"x", `"y"`}) {
+		t.Errorf("%+v, %v, last record %q", lim, err, recs[len(recs)-1])
 	}
 }
 

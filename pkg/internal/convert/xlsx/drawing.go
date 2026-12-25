@@ -126,6 +126,7 @@ func (r *reader) chartShapes(part string) (*chart.Chart, string) {
 	for _, w := range c.Warnings {
 		r.warn(w.Code, w.Effect, w.Message)
 	}
+	r.charts = true
 	c.Resolver = func(ref string) []chart.Value {
 		return r.chartData(chartRange{ref: ref, resolver: true}, func() []chart.Value { return r.rangeValues(ref) })
 	}
@@ -532,6 +533,7 @@ func (w *sheetReader) content(part string, a *ooxml.Element, d *sheet.Drawing) b
 				for _, x := range c.Warnings {
 					w.r.warn(x.Code, x.Effect, x.Message)
 				}
+				w.r.charts = true
 				c.Resolver = w.r.rangeValues
 				numericLabelsHidden(c)
 				generalLabelsFixed(c)

@@ -91,7 +91,8 @@ func (k convertKind) name() string {
 // The page size follows one rule in every format:
 //
 //  1. [WithPaper] sets every page, its size and its orientation, replacing
-//     what the source names.
+//     what the source names; with [models.OrientationPerPage] each page
+//     keeps its orientation, and the paper turns to it.
 //  2. Without it, the source's own size applies: an @page size, each
 //     section of a DOCX or ODT source, each sheet's page setup, the slide
 //     size of a presentation, an image's size. An XLSX sheet that names a
@@ -152,8 +153,8 @@ func (k convertKind) name() string {
 //   - DOCX, XLSX and PPTX: Microsoft Office, as Office for the web prints
 //     the document.
 //   - ODT, ODS, ODP and CSV: LibreOffice's PDF export.
-//   - Plain text: a word processor that opens the file, in Liberation Serif
-//     at 12 points (see [FromText]).
+//   - Plain text: a word processor that opens the file, in Liberation Mono
+//     at 10 points (see [FromText]).
 //
 // What a conversion cannot print as that application does, it reports in
 // [models.ConvertReport.Warnings]. Text set in a font other than the one the
@@ -312,11 +313,22 @@ func newConversion(kind convertKind, src io.Reader, cfg convertConfig) *Conversi
 	return &Conversion{kind: kind, src: src, cfg: cfg}
 }
 
-// FromText returns the conversion of src, plain text in UTF-8.
+// FromText returns the conversion of src, plain text.
 //
-// A leading byte order mark is dropped, an invalid byte reads as U+FFFD,
-// and CR LF and a lone CR end a line as LF does.
+// The text is read in the encoding of its byte order mark, UTF-8 or UTF-16,
+// which is dropped; without one, in UTF-8 when the whole text is valid; else
+// in the Windows code page of the language of [WithLocale], when it is another
+// than 1252; else in Windows-1252, with a [models.WarningEncodingGuessed]. A
+// byte the encoding does not define reads as U+FFFD. The whole text is read
+// once before the first page: src is sought back when it is an [io.Seeker],
+// and otherwise kept, in a temp file past a share of
+// [models.Limits.MaxConvertMemoryBytes]. CR LF and a lone CR end a line as LF
+// does.
 //
+//   - The text prints in a monospaced font, Liberation Mono at 10 points
+//     ([WithFontFamilies], [WithFontSize]), so columns aligned with spaces
+//     line up; a character of another width, such as a Chinese one, moves
+//     what follows it.
 //   - Each source line is a paragraph, wrapped at the width between the
 //     margins at the line break opportunities of UAX #14, a word wider than
 //     the line at a character boundary. Spaces are kept. There is no
@@ -580,20 +592,19 @@ func spreadsheetConfig(opts []SpreadsheetOption) convertConfig {
 }
 
 // FromCSV returns the conversion of src, a comma-separated values file (RFC
-// 4180) in UTF-8.
+// 4180). It is read in the encoding [FromText] describes.
 //
 // The file is laid out as LibreOffice Calc prints it, a spreadsheet of one
 // sheet named Sheet1: its
-// fields split at the separators of [WithCSVSeparators], double quotes
+// fields split at the separators of [WithCSVSeparators], else at the one its
+// first records show, a comma, a semicolon, a tab or a bar, double quotes
 // enclosing a field that holds a separator, a quote or a line break, and,
 // unless [WithCSVTypeDetection] turns it off, a field that reads as a
 // number, a date or a time laid out as one, quoted or not.
 // The sheet prints on the paper of [WithPaper], else of [WithDefaultPaper],
 // with a page footer, "Page" and the page number, and no header.
 //
-// A leading byte order mark is dropped, a run of bytes that is not UTF-8
-// reads as one U+FFFD, and a control character other than a tab or a line
-// break is dropped. The sheet holds at most 1,048,576 rows of 16,384 fields,
+// A control character other than a tab or a line break is dropped. The sheet holds at most 1,048,576 rows of 16,384 fields,
 // Calc's sheet size, and a field at most 65,536 bytes: what lies past them
 // is left out with a [models.WarningLimitReached], and so are the fields
 // that hold something past the first 1,000,000. The default memory budget
@@ -971,9 +982,9 @@ func (c *Conversion) convert(ctx context.Context, dst io.Writer, o convertConfig
 		}
 		doc, err = convertOffice(ctx, in, c.kind, fonts, &o, version, budget, sink)
 	case kindText:
-		// The text converter holds a piece of its source at a time, which
-		// it charges itself.
-		doc, err = convertPlainText(ctx, c.src, fonts, &o, budget.MaxConvertInputBytes, budget.MaxConvertPages, stream)
+		// The text converter holds a piece of its source at a time, or what
+		// it keeps of one that does not seek, and charges it itself.
+		doc, err = convertPlainText(ctx, c.src, fonts, &o, budget.MaxConvertInputBytes, sourceHold(budget, o.spool), budget.MaxConvertPages, stream)
 	case kindImage:
 		doc, err = convertImage(ctx, src, fonts, &o, version, budget.MaxConvertInputBytes, budget.MaxConvertPages, stream)
 	}
@@ -1089,8 +1100,15 @@ func (o *convertConfig) pageMargins() (top, right, bottom, left float64) {
 
 // convertPlainText lays a text source out, handing its pages to sink as it
 // makes them. Its errors wrap the public sentinels themselves.
-func convertPlainText(ctx context.Context, src io.Reader, fonts *text.Fonts, o *convertConfig, maxBytes int64, maxPages int, sink typeset.PageSink) (*typeset.Document, error) {
+func convertPlainText(ctx context.Context, src io.Reader, fonts *text.Fonts, o *convertConfig, maxBytes, sourceHold int64, maxPages int, sink typeset.PageSink) (*typeset.Document, error) {
 	w, h := o.turned(o.basePaper())
+	if o.orientation == models.OrientationPerPage {
+		// A text has no orientation: it takes that of the paper of a
+		// source that names none.
+		if dw, dh := o.fallbackPaper(); (w > h) != (dw > dh) {
+			w, h = h, w
+		}
+	}
 	top, right, bottom, left := o.pageMargins()
 	doc, err := plaintext.Convert(ctx, src, fonts, plaintext.Options{
 		PageWidth:     w,
@@ -1105,6 +1123,9 @@ func convertPlainText(ctx context.Context, src io.Reader, fonts *text.Fonts, o *
 		TabWidth:      o.tabWidth,
 		MaxInputBytes: maxBytes,
 		MaxPages:      maxPages,
+		Locale:        o.locale,
+		SourceHold:    sourceHold,
+		TempDir:       o.tempDir,
 		DefaultLang:   o.defaultLang,
 		Sink:          sink,
 	})
@@ -1126,7 +1147,7 @@ func convertHTML(ctx context.Context, src io.Reader, kind convertKind, fonts *te
 	// turns nor names portrait goes as it is.
 	w, h := o.basePaper()
 	landscape := o.orientation == models.OrientationLandscape
-	if o.orientation != models.OrientationSource && w > h {
+	if (landscape || o.orientation == models.OrientationPortrait) && w > h {
 		w, h = h, w
 	}
 	top, right, bottom, left := o.pageMargins()
@@ -1214,10 +1235,14 @@ func convertOffice(ctx context.Context, src io.Reader, kind convertKind, fonts *
 	opts := office.Options{
 		Landscape:         o.orientation == models.OrientationLandscape,
 		Portrait:          o.orientation == models.OrientationPortrait,
+		KeepOrientation:   o.orientation == models.OrientationPerPage,
 		DefaultPageWidth:  dw,
 		DefaultPageHeight: dh,
 		Margins:           o.margins,
 		FitToPages:        o.fitToPages,
+		RepeatRows:        o.repeatRows,
+		GridLines:         o.gridLines,
+		Headings:          o.headings,
 		Password:          o.password,
 		OmitOutline:       o.omitOutline,
 		SinglePageSheets:  o.onePagePerSheet,
@@ -1274,14 +1299,15 @@ func convertOffice(ctx context.Context, src io.Reader, kind convertKind, fonts *
 // page cap [ErrConvertTooManyPages].
 func convertImage(ctx context.Context, src io.Reader, fonts *text.Fonts, o *convertConfig, version typeset.Version, maxBytes int64, maxPages int, sink typeset.PageSink) (*typeset.Document, error) {
 	opts := picture.Options{
-		Landscape:     o.orientation == models.OrientationLandscape,
-		Portrait:      o.orientation == models.OrientationPortrait,
-		Version:       version,
-		DefaultLang:   o.defaultLang,
-		MaxInputBytes: maxBytes,
-		MaxPages:      maxPages,
-		Logger:        o.logger,
-		Sink:          sink,
+		Landscape:       o.orientation == models.OrientationLandscape,
+		Portrait:        o.orientation == models.OrientationPortrait,
+		KeepOrientation: o.orientation == models.OrientationPerPage,
+		Version:         version,
+		DefaultLang:     o.defaultLang,
+		MaxInputBytes:   maxBytes,
+		MaxPages:        maxPages,
+		Logger:          o.logger,
+		Sink:            sink,
 	}
 	if o.paperSet {
 		opts.PageWidth, opts.PageHeight = o.paper.Width, o.paper.Height

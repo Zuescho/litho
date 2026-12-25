@@ -1,7 +1,6 @@
 package csv
 
 import (
-	"bytes"
 	"context"
 	"strings"
 	"unicode/utf8"
@@ -21,6 +20,12 @@ const (
 	// the file one field; a spreadsheet cell holds a sentence or a
 	// paragraph.
 	maxFieldBytes = 1 << 16
+	// maxQuoteScan bounds the bytes read looking for the closing quotes of
+	// fields that have none: 64 MiB, past which every quote is a
+	// character. Anti-DoS guard, not spec-mandated: each such field is read
+	// again up to its separator, so a line of many costs the square of its
+	// length; real files have a few.
+	maxQuoteScan = 64 << 20
 	// maxCells bounds the non-empty fields read: sheet.MaxCells, which
 	// every workbook reader applies.
 	maxCells = sheet.MaxCells
@@ -40,12 +45,9 @@ type separators struct {
 	blank bool
 }
 
-// newSeparators returns the set of rs, a comma alone for none (RFC 4180,
-// 2). The caller refuses a quote, a line end and U+FFFD.
+// newSeparators returns the set of rs. The caller refuses a quote, a line
+// end and U+FFFD.
 func newSeparators(rs []rune) *separators {
-	if len(rs) == 0 {
-		rs = []rune{','}
-	}
 	s := &separators{}
 	for _, r := range rs {
 		if r >= 0 && r < utf8.RuneSelf {
@@ -90,7 +92,7 @@ type record []string
 
 // limits reports what parse dropped.
 type limits struct {
-	rows, columns, bytes, cells bool
+	rows, columns, bytes, cells, quotes bool
 }
 
 // skipBlanks returns the index of the first non-blank byte of text at or
@@ -118,8 +120,8 @@ func (s *separators) fieldEndQuote(text string, i int) bool {
 // separator belong to the field. A line end the field reaches after a
 // quote that is a character ends the line, as LibreOffice's ReadCsvLine
 // stops at a DONTKNOW_QUOTE: the field then has no closing quote. It
-// returns the index after the field, false when no quote closes it, and
-// whether the scan then reached the end of the data.
+// returns the index after the field, or, false, where the scan of a field
+// no quote closes ended, and whether that is the end of the data.
 func (s *separators) scanQuoted(text string, q int, add func(rune)) (int, bool, bool) {
 	i, n := q+1, len(text)
 	stray := false
@@ -139,7 +141,7 @@ func (s *separators) scanQuoted(text string, q int, add func(rune)) (int, bool, 
 			i++
 			stray = true
 		case (c == '\r' || c == '\n') && stray:
-			return q, false, false
+			return i, false, false
 		case c == '\r':
 			add('\n')
 			i++
@@ -152,18 +154,7 @@ func (s *separators) scanQuoted(text string, q int, add func(rune)) (int, bool, 
 			i += size
 		}
 	}
-	return q, false, true
-}
-
-// decode returns data as UTF-8 text: a UTF-8 byte order mark skipped,
-// invalid bytes replaced by U+FFFD (the token's character set 76 is
-// UTF-8).
-func decode(data []byte) string {
-	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
-	if utf8.Valid(data) {
-		return string(data)
-	}
-	return strings.ToValidUTF8(string(data), "�")
+	return n, false, true
 }
 
 // parse splits text into records at the separators seps (RFC 4180, 2, as
@@ -218,7 +209,7 @@ func parse(ctx context.Context, text string, seps *separators) ([]record, limits
 		return true
 	}
 	i, n := 0, len(text)
-	start, unclosed := true, false
+	start, unclosed, scanned := true, false, 0
 	for i < n {
 		if len(out)%ctxCheckRecords == 0 && start {
 			if err := ctx.Err(); err != nil {
@@ -240,6 +231,9 @@ func parse(ctx context.Context, text string, seps *separators) ([]record, limits
 			// linear.
 			field.Reset()
 			unclosed = eof
+			if scanned += end - j; scanned > maxQuoteScan {
+				unclosed, lim.quotes = true, true
+			}
 		}
 		c := text[i]
 		switch size := seps.at(text, i); {

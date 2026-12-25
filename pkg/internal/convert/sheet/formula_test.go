@@ -2,11 +2,15 @@ package sheet
 
 import (
 	"context"
+	"math"
+	"math/rand/v2"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
+	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
@@ -157,6 +161,367 @@ func TestApplyFormulas_Cycle(t *testing.T) {
 	}
 }
 
+// TestApplyFormulas_Recalculated locks what a workbook computed again shows:
+// results by Excel's rules, in the cells' own formats, and the cached one
+// where the evaluator would answer in part.
+func TestApplyFormulas_Recalculated(t *testing.T) {
+	num := func(n float64) Value { return Value{Kind: Number, Number: n} }
+	text := func(s string) Value { return Value{Kind: Text, Text: s} }
+	tests := []struct {
+		formula string
+		want    Value
+	}{
+		{"A1*A2", num(6)},
+		{"C1+1", num(45001)},
+		{"A9", num(0)},
+		{"ROUND(2.675,2)", num(2.68)},
+		{"ROUND(1.005,2)", num(1.01)},
+		{"ROUND(-150,-2)", num(-200)},
+		{"ROUND(2.5,400)", num(2.5)},
+		{"SUM(A1,B1)", num(2)},
+		{"SUM(A1:B3)", num(9)},
+		{"AND(A1,B1)", Value{Kind: Bool, Number: 1}},
+		{`B1&""`, text("x")},
+		{`"x"&(0*-1)`, text("x0")},
+		// A condition given as a text reads TRUE or FALSE alone.
+		{`IF("tRue","y","n")`, text("y")},
+		{`NOT("false")`, Value{Kind: Bool, Number: 1}},
+		{`IF("1","y","n")`, Value{Kind: Error, Text: errValue}},
+		{`AND("1",1)`, Value{Kind: Error, Text: errValue}},
+		// An empty cell equals FALSE, and numbers compare on 15 digits.
+		{"FALSE=A9", Value{Kind: Bool, Number: 1}},
+		{"1.11111111111111=1.1111111111111", Value{Kind: Bool}},
+		{"0.1+0.2=0.3", Value{Kind: Bool, Number: 1}},
+		{`SWITCH(1,"1","text",1,"number")`, text("number")},
+		{"TODAY()", num(46370)},
+		// A range that stands for one value asks for an array.
+		{"A1:A3*2", num(-1)},
+		{"SUM(A1:A3*2)", num(-1)},
+		{"VLOOKUP(1,A1:A3,1)", num(-1)},
+	}
+	for _, tc := range tests {
+		doc := formulaDoc(tc.formula)
+		doc.ExcelRules, doc.Recalculated = true, true
+		b := newBuilder(context.Background(), doc, nil, office.Options{PrintDate: time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)})
+		c := b.formulasOf(t, doc).Sheets[0].Rows[3].Cells[0]
+		if c.Value != tc.want {
+			t.Errorf("%s = %+v, want %+v", tc.formula, c.Value, tc.want)
+		}
+		if c.Style != nil || c.Formula != "" {
+			t.Errorf("%s: style %+v, formula %q, want the cell's own format and its result", tc.formula, c.Style, c.Formula)
+		}
+	}
+}
+
+// chainRules are the ways a book's formulas are computed: by Calc's rules, by
+// Excel's for the cells saved without a result, and by Excel's for all.
+var chainRules = map[string]func(*Document){
+	"calc":         func(*Document) {},
+	"excel":        func(d *Document) { d.ExcelRules = true },
+	"recalculated": func(d *Document) { d.ExcelRules, d.Recalculated = true, true },
+}
+
+// formulaColumn returns a sheet of n rows whose cells of column A hold the
+// formulas formula gives their rows, and the stored result -1.
+func formulaColumn(name string, n int, formula func(r int) string) *Sheet {
+	sh := &Sheet{Name: name}
+	for r := range n {
+		sh.Rows = append(sh.Rows, Row{Index: r, Cells: []Cell{{Column: 0, Formula: formula(r), Value: Value{Kind: Number, Number: -1}}}})
+	}
+	return sh
+}
+
+// TestApplyFormulas_LongChains locks the results of formulas that reach one
+// another past [maxFormulaDepth], in every order of the sheet and across
+// sheets.
+func TestApplyFormulas_LongChains(t *testing.T) {
+	t.Parallel()
+	const n = 20_000
+	sum := Cell{Column: 1, Formula: "SUM(A1:A" + strconv.Itoa(n) + ")"}
+	down := func(name string) *Sheet {
+		return formulaColumn(name, n, func(r int) string {
+			if r == 0 {
+				return "1"
+			}
+			return "A" + strconv.Itoa(r) + "+1"
+		})
+	}
+	first := func(sh *Sheet, c Cell) *Sheet {
+		sh.Rows[0].Cells = append(sh.Rows[0].Cells, c)
+		return sh
+	}
+	last := Cell{Column: 1, Formula: "A" + strconv.Itoa(n)}
+	books := map[string]struct {
+		sheets func() []*Sheet
+		want   float64
+	}{
+		"down, its end first": {func() []*Sheet { return []*Sheet{first(down("S"), last)} }, n},
+		"down, its sum first": {func() []*Sheet { return []*Sheet{first(down("S"), sum)} }, n * (n + 1) / 2},
+		"up": {func() []*Sheet {
+			return []*Sheet{first(formulaColumn("S", n, func(r int) string {
+				if r == n-1 {
+					return "1"
+				}
+				return "(((A" + strconv.Itoa(r+2) + ")))+1"
+			}), sum)}
+		}, n * (n + 1) / 2},
+		"across sheets": {func() []*Sheet {
+			step := func(other string, up int) func(int) string {
+				return func(r int) string {
+					if r+up == n {
+						return "1"
+					}
+					return other + "!A" + strconv.Itoa(r+1+up) + "+1"
+				}
+			}
+			return []*Sheet{first(formulaColumn("S", n, step("T", 0)), Cell{Column: 1, Formula: "A1"}), formulaColumn("T", n, step("S", 1))}
+		}, 2 * n},
+		"through ranges": {func() []*Sheet {
+			return []*Sheet{first(formulaColumn("S", n, func(r int) string {
+				if r == n-1 {
+					return "1"
+				}
+				return "MAX(A" + strconv.Itoa(r+2) + ":A" + strconv.Itoa(min(r+5, n)) + ")+1"
+			}), Cell{Column: 1, Formula: "A1"})}
+		}, n},
+	}
+	for name, book := range books {
+		for rules, set := range chainRules {
+			sheets := book.sheets()
+			doc := newDoc(sheets[0])
+			doc.Sheets = sheets
+			set(doc)
+			b := newBuilder(context.Background(), doc, nil, office.Options{})
+			if got := b.formulasOf(t, doc).Sheets[0].Rows[0].Cells[1].Value; got.Number != book.want {
+				t.Errorf("%s, %s: %+v, want %v", name, rules, got, book.want)
+			}
+			if len(b.warnings) != 0 {
+				t.Errorf("%s, %s: warnings %+v", name, rules, b.warnings)
+			}
+		}
+	}
+}
+
+// TestApplyFormulas_ChainsInARange locks the cost of a range each cell of
+// which begins a chain past [maxFormulaDepth]: its cells are read a few times,
+// not once for each chain.
+func TestApplyFormulas_ChainsInARange(t *testing.T) {
+	t.Parallel()
+	const rows, columns = 2_000, 100
+	sh := &Sheet{Name: "S", Rows: []Row{{Index: 0, Cells: []Cell{{Column: 0, Formula: "SUM(A2:A" + strconv.Itoa(rows+1) + ")"}}}}}
+	for r := 1; r <= rows; r++ {
+		row := Row{Index: r}
+		for c := range columns {
+			f := "1"
+			if c < columns-1 {
+				f = columnName(c+1) + strconv.Itoa(r+1) + "+1"
+			}
+			row.Cells = append(row.Cells, Cell{Column: c, Formula: f})
+		}
+		sh.Rows = append(sh.Rows, row)
+	}
+	e := newFormulaEval(t.Context(), newDoc(sh))
+	if v, ok := e.compute([3]int{0, 0, 0}); !ok || v.v.Number != rows*columns {
+		t.Errorf("the sum is %+v (%v), want %d", v.v, ok, rows*columns)
+	}
+	if e.reads > 5*rows {
+		t.Errorf("the sum read %d cells of its %d", e.reads, rows)
+	}
+}
+
+// TestApplyFormulas_Graphs compares the results of books of random formulas
+// with those of a definition by sets: a cell that leads back to itself keeps
+// the value its file stores, and every other one adds the values of the cells
+// it names.
+func TestApplyFormulas_Graphs(t *testing.T) {
+	t.Parallel()
+	rnd := rand.New(rand.NewPCG(1, 2))
+	for round := range 200 {
+		n := 2 + rnd.IntN(200)
+		refs := make([][]int, n)
+		sh := formulaColumn("S", n, func(r int) string {
+			var f strings.Builder
+			f.WriteString("1")
+			for range rnd.IntN(3) {
+				to := rnd.IntN(n)
+				if round%2 == 0 {
+					// A chain of close cells, with few ways back.
+					if to = min(r+1+rnd.IntN(3), n-1); rnd.IntN(n) == 0 {
+						to = rnd.IntN(n)
+					}
+				}
+				refs[r] = append(refs[r], to)
+				f.WriteString("+A" + strconv.Itoa(to+1))
+			}
+			return f.String()
+		})
+		reach := make([][]bool, n)
+		for r := range n {
+			reach[r] = make([]bool, n)
+			for todo := append([]int(nil), refs[r]...); len(todo) > 0; {
+				to := todo[len(todo)-1]
+				if todo = todo[:len(todo)-1]; !reach[r][to] {
+					reach[r][to] = true
+					todo = append(todo, refs[to]...)
+				}
+			}
+		}
+		memo := map[int]float64{}
+		var value func(int) float64
+		value = func(r int) float64 {
+			if reach[r][r] {
+				return -1
+			}
+			v, ok := memo[r]
+			if !ok {
+				v = 1
+				for _, to := range refs[r] {
+					v += value(to)
+				}
+				memo[r] = v
+			}
+			return v
+		}
+		for rules, set := range chainRules {
+			doc := newDoc(sh)
+			set(doc)
+			out := newBuilder(context.Background(), doc, nil, office.Options{}).formulasOf(t, doc)
+			for r := range n {
+				if got := out.Sheets[0].Rows[r].Cells[0].Value.Number; !near(got, value(r), math.Abs(value(r))*1e-12) {
+					t.Fatalf("round %d, %s, cell %d of %d: %v, want %v", round, rules, r, n, got, value(r))
+				}
+			}
+		}
+	}
+}
+
+// TestApplyFormulas_KeepsStoredResults locks what a formula that is not
+// computed shows and says: the result its file stores, or nothing, never the
+// part of a result, and so for the formulas that read one without a result.
+func TestApplyFormulas_KeepsStoredResults(t *testing.T) {
+	t.Parallel()
+	const long = 6_000
+	tests := []struct {
+		name    string
+		formula func(r int) string
+		n       int
+		// from is the first row that keeps its stored value.
+		from int
+		msg  string
+		none string
+	}{
+		{
+			name: "a circle", n: 200, formula: func(r int) string { return "A" + strconv.Itoa((r+1)%200+1) + "+1" },
+			msg:  "200 formulas are not computed and print their stored results (circular references)",
+			none: "200 formulas are not computed and print nothing, as the file stores no result for them (circular references)",
+		},
+		{
+			name: "a function not computed", n: 100,
+			formula: func(r int) string {
+				if r == 50 {
+					return "VLOOKUP(1,B1:B2,1)"
+				}
+				return strconv.Itoa(r)
+			},
+			from: 50,
+			msg:  "1 formulas are not computed and print their stored results (VLOOKUP)",
+			none: "1 formulas are not computed and print nothing, as the file stores no result for them (VLOOKUP)",
+		},
+		{
+			// Running sums, which read 18 million cells.
+			name: "past the reads", n: long, from: 4_471,
+			formula: func(r int) string { return "SUM(B$1:B" + strconv.Itoa(r+1) + ")" },
+			msg:     "1529 formulas are not computed and print their stored results (more than 10000000 cells read)",
+			none:    "1529 formulas are not computed and print nothing, as the file stores no result for them (more than 10000000 cells read)",
+		},
+	}
+	for _, tc := range tests {
+		for _, none := range []bool{false, true} {
+			for rules, set := range chainRules {
+				if tc.n == long && rules != "calc" {
+					// Ten million reads take a while under the race
+					// detector.
+					continue
+				}
+				sh := formulaColumn("S", tc.n, tc.formula)
+				for r := range sh.Rows {
+					if none {
+						sh.Rows[r].Cells[0].Value, sh.Rows[r].Cells[0].NoResult = Value{}, true
+					}
+					sh.Rows[r].Cells = append(sh.Rows[r].Cells, Cell{Column: 1, Value: Value{Kind: Number, Number: 1}})
+				}
+				stored := sh.Rows[0].Cells[0].Value
+				doc := newDoc(sh)
+				set(doc)
+				b := newBuilder(context.Background(), doc, nil, office.Options{})
+				out := b.formulasOf(t, doc)
+				kept := 0
+				for r, row := range out.Sheets[0].Rows {
+					if v := row.Cells[0].Value; v == stored {
+						kept++
+						if r < tc.from {
+							t.Errorf("%s, %s: row %d keeps %+v", tc.name, rules, r+1, v)
+						}
+					}
+				}
+				want := tc.msg
+				if none {
+					want = tc.none
+				}
+				if len(b.warnings) != 1 || b.warnings[0].Message != want || !strings.HasPrefix(want, strconv.Itoa(kept)+" ") {
+					t.Errorf("%s, %s: %d cells keep their value, warnings %+v, want %q", tc.name, rules, kept, b.warnings, want)
+				}
+			}
+		}
+	}
+
+	// A formula that reads one without a result has none either, and one
+	// that reads a stored result has.
+	doc := formulaDoc("VLOOKUP(1,A1:A3,1)", "A6+1", "VLOOKUP(1,A1:A3,1)", "C6+1")
+	for i := range 2 {
+		c := &doc.Sheets[0].Rows[3].Cells[i]
+		c.Value, c.NoResult = Value{}, true
+	}
+	b := newBuilder(context.Background(), doc, nil, office.Options{})
+	row := b.formulasOf(t, doc).Sheets[0].Rows[3].Cells
+	if row[0].Value.Kind != Empty || row[1].Value.Kind != Empty || row[2].Value.Number != -1 || row[3].Value.Number != 0 {
+		t.Errorf("cells %+v", row[:4])
+	}
+	if want := "3 formulas are not computed: 1 print their stored results, and 2 print nothing, as the file stores no result for them (VLOOKUP)"; len(b.warnings) != 1 || b.warnings[0].Message != want {
+		t.Errorf("warnings %+v, want %q", b.warnings, want)
+	}
+}
+
+// TestConditions_ReadResults checks that a rule reads the results of the
+// formulas, those of a long chain among them, without computing them again.
+func TestConditions_ReadResults(t *testing.T) {
+	t.Parallel()
+	const n = 1_000
+	sh := formulaColumn("S", n, func(r int) string {
+		if r == n-1 {
+			return "1"
+		}
+		return "A" + strconv.Itoa(r+2) + "+1"
+	})
+	fill := css.Color{G: 1, A: 1}
+	sh.Conditional = []Conditional{{Ranges: []Range{{LastRow: n - 1}}, Rules: []Rule{{Kind: RuleExpression, Formula: "A1>" + strconv.Itoa(n-10), Style: &Style{Fill: Fill{Color: fill}}}}}}
+	for rules, set := range chainRules {
+		doc := newDoc(sh)
+		set(doc)
+		b := newBuilder(context.Background(), doc, nil, office.Options{})
+		out := b.formulasOf(t, doc)
+		g := newGrid(t.Context(), out, out.Sheets[0])
+		for r := range n {
+			if got := g.style(r, 0, g.cell(r, 0)).Fill.Color == fill; got != (r < 10) {
+				t.Fatalf("%s: row %d filled %v", rules, r+1, got)
+			}
+		}
+		if len(g.cond.eval.cells) != 0 {
+			t.Errorf("%s: the rule computed %d formulas again", rules, len(g.cond.eval.cells))
+		}
+	}
+}
+
 func FuzzFormula(f *testing.F) {
 	for _, s := range []string{"A1+2*3", "of:=SUM([.A1:.B3];1)", `"a"&"b"=TRUE`, "'S'!$A$1:B2", "-(1+2)%^2", "#N/A", "MAX(T!A1,[$T.A1])", `B1&B1&B1&"x"`} {
 		f.Add(s)
@@ -165,6 +530,14 @@ func FuzzFormula(f *testing.F) {
 	f.Fuzz(func(t *testing.T, s string) {
 		e := newFormulaEval(t.Context(), doc)
 		e.evalAt(s, 0, 5, 1, 0, 0)
+		whole := formulaDoc(s, "A6&B6")
+		whole.ExcelRules, whole.Recalculated = true, true
+		e = newFormulaEval(t.Context(), whole)
+		e.whole = true
+		e.compute([3]int{0, 5, 1})
+		if len(e.path) > 0 || len(e.open) > 0 {
+			t.Errorf("%d cells stay open", len(e.open))
+		}
 	})
 }
 

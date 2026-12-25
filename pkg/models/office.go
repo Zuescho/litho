@@ -53,6 +53,8 @@ const (
 	// RecalculateAsNeeded computes a formula again when the file gives no
 	// reason to trust its stored value: every formula of an ODS source; in
 	// an XLSX source, a formula without a stored value, and every formula of
+	// a workbook that asks to be computed as it opens (ECMA-376 Part 1,
+	// 18.2.2 calcPr, fullCalcOnLoad), as under RecalculateAlways, or of
 	// a workbook that neither Microsoft Excel nor LibreOffice wrote and none
 	// of whose formulas stores a number other than 0. It is the zero value
 	// and the default.
@@ -61,8 +63,8 @@ const (
 	// and nothing for a formula without one.
 	RecalculateNever
 	// RecalculateAlways computes every formula again. A formula litho does
-	// not compute keeps its stored value, and so does a cell that shares
-	// the formula of another.
+	// not compute keeps its stored value, an array formula and a data
+	// table among them, and the conversion reports how many did.
 	RecalculateAlways
 )
 

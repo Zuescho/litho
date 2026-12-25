@@ -83,8 +83,21 @@ type reader struct {
 	// column, whose formula caches a result.
 	calculated     bool
 	cachedFormulas map[[3]int]bool
-	// recalculation is the options' recalculation mode.
+	// formulaFormats are the conditional formats to read again once the
+	// formulas are computed, and charts reports a chart, whose values are
+	// too ([reader.readResults]).
+	formulaFormats []formulaFormat
+	charts         bool
+	// recalculation is the options' recalculation mode, or
+	// models.RecalculateAlways for a workbook that asks for it
+	// ([reader.recalculatesOnLoad]).
 	recalculation models.Recalculation
+	// shared are the cells of each shared formula, whose text one of them
+	// holds.
+	shared map[sharedFormula]*sharedCells
+	// keptFormulas counts the formulas whose cells keep their cached
+	// results under models.RecalculateAlways ([sheetReader.recalculated]).
+	keptFormulas int
 	// locale is the options' locale, which the built-in formats follow.
 	locale models.Locale
 	// digitWidth is the widest digit of the Normal font and spaceWidth its
@@ -187,6 +200,9 @@ func read(ctx context.Context, pkg *ooxml.Package, fonts *text.Fonts, opts offic
 	if !root.Is(nsMain, "workbook") {
 		return nil, nil, fmt.Errorf("%w: the main part is not a SpreadsheetML workbook", office.ErrMalformed)
 	}
+	if r.recalculation == models.RecalculateAsNeeded && recalculatesOnLoad(root) {
+		r.recalculation = models.RecalculateAlways
+	}
 	if name := pkg.RelatedPart(ctx, main, ooxml.RelTheme); name != "" {
 		if t, err := pkg.ParseXML(ctx, name, understood); err == nil {
 			r.theme = ooxml.ParseTheme(t)
@@ -217,7 +233,9 @@ func read(ctx context.Context, pkg *ooxml.Package, fonts *text.Fonts, opts offic
 	}
 	doc.Date1904 = r.date1904
 	r.keepCachedResults(doc)
+	r.shareFormulas(doc)
 	r.resolveOperands(doc)
+	r.readResults(doc)
 	r.resolvePivots(doc)
 	if r.err != nil {
 		return nil, nil, r.err

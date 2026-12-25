@@ -70,12 +70,58 @@ type Document struct {
 	// ([builder.refits]). The XLSX reader sets it for a styles part with
 	// x14ac:knownFonts.
 	RefitStored bool
+	// Recalculated, under ExcelRules, marks a book whose every formula is
+	// computed again, its cached results known to be old: the builder
+	// computes them as Excel does ([formulaEval.whole]). FormulaOffsets
+	// tells, by sheet index, row and column, how many rows and columns the
+	// relative references of a cell's Formula move, for a cell that shares
+	// the formula of another (ECMA-376 Part 1, 18.3.1.40 f, t shared), and
+	// KeptFormulas counts the formulas the reader left out, whose cells
+	// keep their cached results.
+	Recalculated   bool
+	FormulaOffsets map[[3]int][2]int
+	KeptFormulas   int
+	// Computed, when not nil, is called once the builder has computed the
+	// formulas, with the book that holds their results: a reader reads
+	// there again what it takes from the cells, the rules of the
+	// conditional formats and the charts' series.
+	Computed func(*Document)
+	// computed marks a book whose cells hold their formulas' results.
+	computed bool
 	// GeneralDecimals, when LimitGeneral is set, is the most decimals a
 	// number in the General format shows under Calc's rules, rounded to
 	// them (ODF 1.3 Part 3, 20.255 style:decimal-places of the default
 	// cell style, Calc's limit of decimals for the General format).
 	GeneralDecimals int
 	LimitGeneral    bool
+}
+
+// HasFormulas reports a book with a formula to compute.
+func (d *Document) HasFormulas() bool {
+	for _, sh := range d.Sheets {
+		if sh == nil {
+			continue
+		}
+		for i := range sh.Rows {
+			for j := range sh.Rows[i].Cells {
+				if sh.Rows[i].Cells[j].Formula != "" {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// TakeResults gives the sheets of d, where they are, the content of those of
+// from, the same book with its formulas computed: what a reader keeps of a
+// sheet then reads results ([Document.Computed]).
+func (d *Document) TakeResults(from *Document) {
+	for i, sh := range d.Sheets {
+		if sh != nil && i < len(from.Sheets) && from.Sheets[i] != nil {
+			*sh = *from.Sheets[i]
+		}
+	}
 }
 
 // Sheet is one worksheet (ECMA-376 Part 1, 18.3; ODF 1.3 Part 3, 9.1.2,
@@ -417,6 +463,8 @@ type Cell struct {
 	// table:formula and no value): it shows nothing, and Excel and Calc
 	// count it in the range they print.
 	EmptyText bool
+	// NoResult reports a cell whose formula the file stores no result for.
+	NoResult bool
 	// Formula is the cell's formula when Calc computes it as it loads the
 	// file, as the file writes it (ECMA-376 Part 1, 18.3.1.40 f, of a cell
 	// saved without its result, or of every cell of a workbook Calc

@@ -42,7 +42,7 @@ func TestConvert_ChargesTheStructureTree(t *testing.T) {
 	held := func(line string, lines int) int64 {
 		ctx, mem, done := limits.WithBudget(context.Background(), models.Limits{})
 		defer done()
-		if _, err := Convert(ctx, strings.NewReader(strings.Repeat(line, lines)), fonts, Options{FontFamilies: []string{"Budget"}, Sink: discard{}}); err != nil {
+		if _, err := Convert(ctx, strings.NewReader(strings.Repeat(line, lines)), fonts, Options{FontFamilies: []string{"Budget"}, FontSize: 12, Sink: discard{}}); err != nil {
 			t.Fatal(err)
 		}
 		return mem.Held()

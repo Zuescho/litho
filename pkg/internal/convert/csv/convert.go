@@ -8,6 +8,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/convert/sheet"
+	"github.com/gotenberg/litho/pkg/internal/convert/textfile"
 	"github.com/gotenberg/litho/pkg/internal/css"
 	budget "github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/text"
@@ -98,8 +99,9 @@ const (
 const fallbackYear = 2026
 
 // Read reads the CSV data into the spreadsheet model as Calc's import
-// reads it, with the warnings for what it drops. Its fields end at any of
-// opts.CSVSeparators, a comma alone without them; opts.CSVKeepText reads
+// reads it, in the encoding package textfile finds, with the warnings for
+// what it drops. Its fields end at any of opts.CSVSeparators, at the one
+// [detectSeparator] finds without them; opts.CSVKeepText reads
 // every field as text, else a field that reads as a value is one
 // ([detect]). fonts measures the column widths; opts.PrintDate gives a
 // date without a year its year (the zero time: [fallbackYear]), and the
@@ -113,11 +115,18 @@ func Read(ctx context.Context, data []byte, fonts *text.Fonts, opts office.Optio
 			return nil, nil, fmt.Errorf("%w: CSV separator %q", typeset.ErrInvalidOptions, r)
 		}
 	}
-	recs, lim, err := parse(ctx, decode(data), newSeparators(opts.CSVSeparators))
+	content, warnings, err := textfile.Decode(ctx, data, opts.Locale)
 	if err != nil {
 		return nil, nil, err
 	}
-	var warnings []typeset.Warning
+	seps := opts.CSVSeparators
+	if len(seps) == 0 {
+		seps = []rune{detectSeparator(content)}
+	}
+	recs, lim, err := parse(ctx, content, newSeparators(seps))
+	if err != nil {
+		return nil, nil, err
+	}
 	report := func(code warn.Code, effect warn.Effect, msg string) {
 		warnings = append(warnings, typeset.Warning{Code: code, Effect: effect, Message: msg})
 	}
@@ -129,6 +138,9 @@ func Read(ctx context.Context, data []byte, fonts *text.Fonts, opts office.Optio
 	}
 	if lim.bytes {
 		report(warn.LimitReached, warn.Omitted, fmt.Sprintf("fields are cut at %d bytes", maxFieldBytes))
+	}
+	if lim.quotes {
+		report(warn.LimitReached, warn.Approximated, "quotes that enclose no field pass a limit; the fields after them keep their quotes")
 	}
 	if lim.cells {
 		report(warn.LimitReached, warn.Omitted, fmt.Sprintf("fields past %d are not read", maxCells))

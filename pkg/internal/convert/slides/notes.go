@@ -108,7 +108,7 @@ func (b *builder) notesPage(s *Slide, n int) (*typeset.Page, *typeset.StructElem
 	corner := false
 	switch {
 	case b.opts.PageWidth > 0 && b.opts.PageHeight > 0:
-		pw, ph = b.opts.PageWidth, b.opts.PageHeight
+		pw, ph = b.opts.Paper(pw, ph)
 	case b.opts.NotesPaperWidth > 0 && b.opts.NotesPaperHeight > 0:
 		pw, ph, corner = b.opts.NotesPaperWidth, b.opts.NotesPaperHeight, true
 	}

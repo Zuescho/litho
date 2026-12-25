@@ -17,10 +17,13 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
-// opts asks for the test face and every other default.
+// testFontSize is the font size of [opts].
+const testFontSize = 12
+
+// opts asks for the test face, 2 cm margins and every other default.
 func opts() plaintext.Options {
 	m := plaintext.DefaultMargin
-	return plaintext.Options{FontFamilies: []string{"Test Serif"}, MarginTop: m, MarginRight: m, MarginBottom: m, MarginLeft: m}
+	return plaintext.Options{FontFamilies: []string{"Test Serif"}, FontSize: testFontSize, MarginTop: m, MarginRight: m, MarginBottom: m, MarginLeft: m}
 }
 
 // linesPerPage is how many lines fit a default page of the test face: the
@@ -28,9 +31,9 @@ func opts() plaintext.Options {
 // the last descent above the bottom margin.
 func linesPerPage(t *testing.T, f *text.Fonts) int {
 	t.Helper()
-	m := f.Match(text.Style{Families: []string{"Test Serif"}, Size: plaintext.DefaultFontSize}).Metrics(plaintext.DefaultFontSize)
+	m := f.Match(text.Style{Families: []string{"Test Serif"}, Size: testFontSize}).Metrics(testFontSize)
 	room := plaintext.DefaultPageHeight - 2*plaintext.DefaultMargin - m.Ascent - m.Descent
-	return int(math.Floor(room/(plaintext.DefaultFontSize*plaintext.DefaultLineHeight))) + 1
+	return int(math.Floor(room/(testFontSize*plaintext.DefaultLineHeight))) + 1
 }
 
 func TestConvert_PageCountFollowsTheLineHeight(t *testing.T) {
@@ -338,7 +341,7 @@ func TestConvert_DecodesBOMAndLineEnds(t *testing.T) {
 func TestConvert_ReplacesInvalidUTF8(t *testing.T) {
 	t.Parallel()
 	f := testFonts(t)
-	doc := convert(t, f, "A\xffB\xed\xa0\x80C\n\xff", opts())
+	doc := convert(t, f, "\xef\xbb\xbfA\xffB\xed\xa0\x80C\n\xff", opts())
 	lines := pageLines(doc.Pages[0])
 	if len(lines) != 2 || lines[0] != "A�B���C" || lines[1] != "�" {
 		t.Errorf("lines %q", lines)
@@ -499,7 +502,7 @@ func TestConvert_HonoursTheContext(t *testing.T) {
 	}
 }
 
-func TestConvert_DefaultsToSerif(t *testing.T) {
+func TestConvert_Defaults(t *testing.T) {
 	t.Parallel()
 	// No family names the test face, so Match falls back to it; the page
 	// takes A4, and the zero margins are kept as none.
@@ -508,7 +511,7 @@ func TestConvert_DefaultsToSerif(t *testing.T) {
 	if p.Width != 595.276 || p.Height != 841.890 {
 		t.Errorf("page %vx%v, want A4", p.Width, p.Height)
 	}
-	if run := p.Content[0].(*typeset.Text); run.Size != 12 || run.Origin.X != 0 {
+	if run := p.Content[0].(*typeset.Text); run.Size != 10 || run.Origin.X != 0 {
 		t.Errorf("run size %v at %v", run.Size, run.Origin)
 	}
 }

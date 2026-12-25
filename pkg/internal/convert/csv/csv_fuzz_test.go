@@ -20,8 +20,13 @@ func FuzzRead(f *testing.F) {
 	f.Add(seed, ',', false)
 	f.Add(seed[:len(seed)/2], ';', true)
 	f.Add([]byte("a b§c\n"), '§', false)
+	f.Add(seed, rune(0), false)
+	f.Add([]byte("\xff\xfea\x00;\x00"), rune(0), false)
 	f.Fuzz(func(t *testing.T, data []byte, sep rune, keepText bool) {
 		opts := office.Options{CSVSeparators: []rune{sep, '\t'}, CSVKeepText: keepText}
+		if sep == 0 {
+			opts.CSVSeparators = nil
+		}
 		doc, _, err := Read(context.Background(), data, nil, opts)
 		if errors.Is(err, typeset.ErrInvalidOptions) {
 			return

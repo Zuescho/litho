@@ -3,8 +3,10 @@
 //
 // # Input
 //
-// The source is UTF-8. A leading byte order mark is dropped, every invalid
-// byte reads as U+FFFD, and CR LF and a lone CR read as LF.
+// The source is in the encoding package textfile reads it in: the one of its
+// byte order mark, which is dropped, UTF-8, the Windows code page of
+// [Options.Locale], or Windows-1252. A byte the encoding does not define reads
+// as U+FFFD, and CR LF and a lone CR read as LF.
 //
 // # Layout
 //
@@ -36,6 +38,7 @@
 // # Warnings
 //
 // Each character no indexed face covers is reported once, as a
-// [warn.MissingGlyph] warning naming it and the families asked for, and a
-// source line laid out in pieces as a [warn.LimitReached] warning.
+// [warn.MissingGlyph] warning naming it and the families asked for, a source
+// line laid out in pieces as a [warn.LimitReached] warning, and an encoding
+// nothing in the source names as a [warn.EncodingGuessed] warning.
 package plaintext

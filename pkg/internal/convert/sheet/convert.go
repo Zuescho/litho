@@ -191,11 +191,16 @@ func Convert(ctx context.Context, doc *Document, fonts *text.Fonts, opts office.
 	if fonts.Len() == 0 {
 		return nil, fmt.Errorf("laying the spreadsheet out: %w", text.ErrNoFonts)
 	}
+	doc = withPrintSetup(doc, opts)
 	b := newBuilder(ctx, doc, fonts, opts)
 	elems := newElemAccount(limits.BudgetFrom(ctx), doc, opts.Sink)
 	doc, err := b.applyFormulas(doc)
 	if err != nil {
 		return nil, err
+	}
+	if doc.Computed != nil {
+		doc.Computed(doc)
+		doc.Computed = nil
 	}
 	b.doc = doc
 	if doc, err = b.applyPivots(doc); err != nil {
@@ -385,6 +390,31 @@ func Convert(ctx context.Context, doc *Document, fonts *text.Fonts, opts office.
 	return out, nil
 }
 
+// withPrintSetup returns doc with what opts prints of every sheet in place of
+// what the sheet asks: its repeated rows, its grid lines and its headings. It
+// returns doc itself when opts leaves them all to the sheets.
+func withPrintSetup(doc *Document, opts office.Options) *Document {
+	if opts.RepeatRows <= 0 && opts.GridLines == nil && opts.Headings == nil {
+		return doc
+	}
+	set := *doc
+	set.Sheets = make([]*Sheet, len(doc.Sheets))
+	for i, sh := range doc.Sheets {
+		s := *sh
+		if opts.RepeatRows > 0 {
+			s.Page.RepeatRows = &Range{LastRow: min(opts.RepeatRows, maxRows) - 1}
+		}
+		if opts.GridLines != nil {
+			s.Page.GridLines = *opts.GridLines
+		}
+		if opts.Headings != nil {
+			s.Page.Headings = *opts.Headings
+		}
+		set.Sheets[i] = &s
+	}
+	return &set
+}
+
 // blankBookPaper sets the size of the page pg a book that prints no cell
 // prints to w by h, the conversion's default paper, its content left where
 // the sheet's own paper put it from the top left corner: Calc lays that
@@ -526,7 +556,7 @@ func (b *builder) planSheet(i int, sh *Sheet) (*sheetPlan, error) {
 	if g.cond != nil && !b.opts.PrintDate.IsZero() {
 		g.cond.setToday(b.opts.PrintDate)
 	}
-	sp := &sheetPlan{g: g, idx: i, zoom: 1, single: b.opts.SinglePageSheets, scale: sh.Page.Scale, fitW: sh.Page.FitWidth, fitH: sh.Page.FitHeight}
+	sp := &sheetPlan{g: g, idx: i, zoom: 1, single: b.opts.SinglePageSheets, repeatRows: b.opts.RepeatRows, scale: sh.Page.Scale, fitW: sh.Page.FitWidth, fitH: sh.Page.FitHeight}
 	if fit := b.opts.FitToPages; fit != (office.PageFit{}) {
 		sp.scale, sp.fitW, sp.fitH, sp.fitted = 0, fit.Wide, fit.Tall, true
 	}

@@ -98,7 +98,7 @@ func TestConvert_TextSelectionHoldsOnlyWhatItsOrderNeeds(t *testing.T) {
 	src := strings.Repeat(strings.Repeat("The committee discusses the annual budget in great detail. ", 10)+"\n", 300)
 	peakOf := func(opts ...TextOption) (int64, int) {
 		peak, pages := budgetPeak(t, func(l *slog.Logger) *Conversion {
-			return FromText(strings.NewReader(src), append([]TextOption{WithConvertFontDirs(dir), WithConvertLogger(l)}, opts...)...)
+			return FromText(strings.NewReader(src), append([]TextOption{WithConvertFontDirs(dir), WithConvertLogger(l), WithFontSize(12)}, opts...)...)
 		})
 		return peak, pages
 	}

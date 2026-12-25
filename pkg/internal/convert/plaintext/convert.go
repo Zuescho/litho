@@ -2,13 +2,14 @@ package plaintext
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"strings"
 
+	"github.com/gotenberg/litho/pkg/internal/convert/office"
+	"github.com/gotenberg/litho/pkg/internal/convert/textfile"
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
@@ -58,14 +59,13 @@ const paragraphCost = 640
 // document is written. See [paragraphCost] for the measurements.
 const markedRunCost = 64
 
-// bom is the UTF-8 encoding of U+FEFF, the byte order mark.
-var bom = []byte{0xEF, 0xBB, 0xBF}
-
 // Convert lays src out as a Document.
 //
-// It reads src to its end in pieces, laying each source line out as it
-// arrives, at most o.MaxInputBytes bytes, and returns an error wrapping
-// [limits.ErrInputTooLarge] once it reads past them; src is never closed. It
+// It reads src to its end in pieces, at most o.MaxInputBytes bytes, once for
+// its encoding ([textfile.Open]), then again to lay each source line out as
+// it arrives, and returns an error wrapping [limits.ErrInputTooLarge] past
+// them; src is never closed. A src that does not seek is kept meanwhile: in
+// memory up to o.SourceHold bytes, in a temp file past them. It
 // returns an error wrapping [typeset.ErrInvalidOptions] for opts out of range or a
 // nil fonts, [text.ErrNoFonts] when fonts indexed no face, [limits.ErrTooManyPages]
 // when the layout needs more than o.MaxPages pages, and ctx's error when ctx
@@ -113,7 +113,16 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts Options
 		seen:       make(map[rune]bool),
 		mem:        limits.BudgetFrom(ctx),
 	}
-	if err := l.run(ctx, src); err != nil {
+	in, err := textfile.Open(ctx, src, o.Locale, office.SourceOptions{MaxBytes: o.MaxInputBytes, Hold: o.SourceHold, Dir: o.TempDir})
+	if err != nil {
+		return nil, err
+	}
+	l.doc.Warnings = in.Warnings
+	err = l.run(ctx, in)
+	if cerr := in.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
 		return nil, err
 	}
 	if l.pages == 0 {
@@ -129,44 +138,24 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts Options
 	return &l.doc, nil
 }
 
-// source reads the plain text source a piece at a time, failing with
-// [limits.ErrInputTooLarge] past its cap.
+// source reads the plain text source, UTF-8, a piece of [readBufferBytes]
+// at a time.
 type source struct {
 	r *bufio.Reader
-	// read counts the bytes consumed, max is the cap.
-	read, max int64
-}
-
-// newSource returns a reader of src that holds [readBufferBytes] of it at
-// once, with the cap maxBytes.
-func newSource(src io.Reader, maxBytes int64) *source {
-	return &source{r: bufio.NewReaderSize(io.LimitReader(src, maxBytes+1), readBufferBytes), max: maxBytes}
-}
-
-// skipBOM drops a leading byte order mark.
-func (s *source) skipBOM() error {
-	head, err := s.r.Peek(len(bom))
-	if err != nil && !errors.Is(err, io.EOF) {
-		return fmt.Errorf("reading the plain text source: %w", err)
-	}
-	if bytes.Equal(head, bom) {
-		return s.consume(s.r.Discard(len(bom)))
-	}
-	return nil
 }
 
 // next returns the next character, as [utf8.DecodeRune] reads it from the
 // rest of the source: a lone invalid byte reads as U+FFFD of size 1. ok is
 // false at the end of the source.
 func (s *source) next() (r rune, ok bool, err error) {
-	r, size, err := s.r.ReadRune()
+	r, _, err = s.r.ReadRune()
 	if errors.Is(err, io.EOF) {
 		return 0, false, nil
 	}
 	if err != nil {
 		return 0, false, fmt.Errorf("reading the plain text source: %w", err)
 	}
-	return r, true, s.consume(size, nil)
+	return r, true, nil
 }
 
 // skipLF drops the next byte when it is a line feed, the second byte of a
@@ -182,18 +171,6 @@ func (s *source) skipLF() error {
 	if b != '\n' {
 		// A byte just read always goes back.
 		return s.r.UnreadByte()
-	}
-	return s.consume(1, nil)
-}
-
-// consume counts n bytes read, failing past the cap.
-func (s *source) consume(n int, err error) error {
-	if err != nil {
-		return fmt.Errorf("reading the plain text source: %w", err)
-	}
-	s.read += int64(n)
-	if s.read > s.max {
-		return fmt.Errorf("%w: the source is longer than %d bytes", limits.ErrInputTooLarge, s.max)
 	}
 	return nil
 }
@@ -242,17 +219,14 @@ type layouter struct {
 	truncated   bool
 }
 
-// run reads the source and lays out every source line.
+// run reads the source, UTF-8, and lays out every source line.
 func (l *layouter) run(ctx context.Context, src io.Reader) error {
 	// The read buffer is all the conversion holds of its source.
 	if err := l.mem.ChargeUnits(1, readBufferBytes, "the source"); err != nil {
 		return err
 	}
 	defer l.mem.Release(readBufferBytes)
-	in := newSource(src, l.opts.MaxInputBytes)
-	if err := in.skipBOM(); err != nil {
-		return err
-	}
+	in := &source{r: bufio.NewReaderSize(src, readBufferBytes)}
 	var (
 		buf strings.Builder
 		// runes counts the characters in buf, tabs its tabs.

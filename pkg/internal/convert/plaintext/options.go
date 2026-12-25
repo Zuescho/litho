@@ -7,6 +7,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 // Page setup defaults. A4 is the ISO 216 size, 210 by 297 mm, and the
@@ -19,8 +20,10 @@ const (
 	DefaultPageHeight = 841.890
 	// DefaultMargin is 2 cm in points, each margin's default.
 	DefaultMargin = 56.693
-	// DefaultFontSize is the font size in points.
-	DefaultFontSize = 12
+	// DefaultFontSize is the font size in points, the one LibreOffice prints
+	// a plain text file at: 80 characters of [DefaultFontFamilies] fill the
+	// width of the default page.
+	DefaultFontSize = 10
 	// DefaultLineHeight is the line height as a multiple of the font size,
 	// the single spacing of a word processor.
 	DefaultLineHeight = 1.15
@@ -29,10 +32,11 @@ const (
 )
 
 // DefaultFontFamilies are the families asked for, in order, when
-// [Options.FontFamilies] is empty: Liberation Serif, the face LibreOffice
-// opens a .txt file in, then the generic serif family for a system without
-// it. The slice is never mutated.
-var DefaultFontFamilies = []string{"Liberation Serif", "serif"}
+// [Options.FontFamilies] is empty: Liberation Mono, the face LibreOffice
+// prints a .txt file in, whose characters are all one width so that columns
+// aligned with spaces line up, then the generic monospaced family for a
+// system without it. The slice is never mutated.
+var DefaultFontFamilies = []string{"Liberation Mono", "monospace"}
 
 // DefaultMaxInputBytes is the source cap when [Options.MaxInputBytes] is
 // zero. It is the default of the conversion input budget (see
@@ -77,7 +81,7 @@ type Options struct {
 	// FontFamilies lists the families asked for, in preference order, as
 	// [text.Style.Families] reads them; [DefaultFontFamilies] when empty.
 	FontFamilies []string
-	// FontSize is the font size in points, 12 when zero, at most 1000.
+	// FontSize is the font size in points, 10 when zero, at most 1000.
 	FontSize float64
 	// LineHeight is the distance between baselines as a multiple of the font
 	// size, 1.15 when zero, at most 100.
@@ -85,6 +89,16 @@ type Options struct {
 	// TabWidth is the distance between tab stops in spaces, 8 when zero,
 	// at most 64.
 	TabWidth int
+	// Locale is the locale of the text, whose language tells the Windows code
+	// page of a source that is not UTF-8 (see package textfile); "" for none.
+	Locale models.Locale
+	// SourceHold is the most bytes held in memory of a source that does not
+	// seek; past it the source lies in a temp file in TempDir while it is
+	// read. Zero or less holds every byte.
+	SourceHold int64
+	// TempDir is the directory of that file, the operating system's
+	// temporary directory when empty.
+	TempDir string
 	// MaxInputBytes caps the source, [DefaultMaxInputBytes] when zero, at
 	// most [limits.MaxConvertInputBytesCeiling].
 	MaxInputBytes int64

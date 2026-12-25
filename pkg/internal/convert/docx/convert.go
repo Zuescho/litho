@@ -133,7 +133,7 @@ func (d *document) convert() (*typeset.Document, error) {
 	d.releaseRoot(secs)
 	pg := d.newPages(secs)
 	for _, s := range secs {
-		if err := s.checkRoom(); err != nil {
+		if err := s.checkRoom(d.opts); err != nil {
 			return nil, err
 		}
 	}

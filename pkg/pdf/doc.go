@@ -275,10 +275,11 @@
 //     [WithOfficePassword], [WithComments], [WithFormFields].
 //   - [FromDOCX] and [FromODT] take [WordProcessingOption]:
 //     [WithTrackedChanges], [WithUpdatedIndexes], [WithBlankPages].
-//   - A conversion of an Office package or a CSV file takes
+//   - A conversion of an Office package, a CSV file or a text takes
 //     [LocaleOption]: [WithLocale].
 //   - A conversion of sheets takes [SheetOption]: [WithOnePagePerSheet],
-//     [WithFitToPages].
+//     [WithFitToPages], [WithRepeatedRows], [WithGridLines],
+//     [WithRowAndColumnHeadings].
 //   - [FromXLSX] and [FromODS] take [SpreadsheetOption]: [WithSheets],
 //     [WithSheetNumbers], [WithHiddenSheets], [WithFormulaRecalculation].
 //   - [FromCSV] takes [CSVOption]: [WithCSVSeparators],

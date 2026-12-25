@@ -407,7 +407,7 @@ func (s *section) bandHeights(titlePage bool) (header, footer float64) {
 // half the page: [section.checkRoom] refuses those that leave no room.
 func (s *section) bodyEdges(header, footer float64) (top, bottom float64) {
 	m := s.margin
-	half := float64(s.height/2) - minPageArea/2
+	half := max(float64(s.height/2)-minPageArea/2, 0)
 	edge := func(side css.Side, height, at float64) float64 {
 		v := math.Abs(m[side])
 		if m[side] >= 0 && height > 0 {

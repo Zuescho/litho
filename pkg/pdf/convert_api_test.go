@@ -24,7 +24,7 @@ func TestConvert_ValidatesEveryOption(t *testing.T) {
 		"paper side past the limit": FromODT(src(), fonts, WithPaper(models.Paper{Width: 20000, Height: 5})),
 		"paper side NaN":            FromPPTX(src(), fonts, WithPaper(models.Paper{Width: math.NaN(), Height: 5})),
 		"default paper":             FromHTML(src(), fonts, WithDefaultPaper(models.Paper{Width: -1, Height: 5})),
-		"orientation":               FromText(src(), fonts, WithOrientation(models.Orientation(3))),
+		"orientation":               FromText(src(), fonts, WithOrientation(models.Orientation(4))),
 		"negative orientation":      FromXLSX(src(), fonts, WithOrientation(models.Orientation(-1))),
 		"default language":          FromCSV(src(), fonts, WithDefaultLanguage("en_US")),
 		"version":                   FromODP(src(), fonts, WithConvertVersion("1.3")),
@@ -67,6 +67,9 @@ func TestConvert_ValidatesEveryOption(t *testing.T) {
 		"one page with a paper":     FromXLSX(src(), fonts, WithOnePagePerSheet(true), WithPaper(models.PaperLetter)),
 		"one page with orientation": FromODS(src(), fonts, WithOnePagePerSheet(true), WithOrientation(models.OrientationLandscape)),
 		"CSV one page with a paper": FromCSV(src(), fonts, WithOnePagePerSheet(true), WithPaper(models.PaperA4)),
+		"no repeated row":           FromXLSX(src(), fonts, WithRepeatedRows(0)),
+		"one page, repeated rows":   FromCSV(src(), fonts, WithOnePagePerSheet(true), WithRepeatedRows(1)),
+		"no room on either paper":   FromXLSX(src(), fonts, WithPaper(models.PaperA4), WithOrientation(models.OrientationPerPage), WithMargins(500, 0, 500, 0)),
 		"sheets and numbers":        FromXLSX(src(), fonts, WithSheets("A"), WithSheetNumbers(1)),
 		"no sheet name":             FromODS(src(), fonts, WithSheets()),
 		"no sheet number":           FromXLSX(src(), fonts, WithSheetNumbers()),
@@ -196,8 +199,8 @@ func TestConvert_LineHeightSetsTheBaselineAdvance(t *testing.T) {
 		opts    []TextOption
 		advance float64
 	}{
-		{nil, 12 * 1.15},
-		{[]TextOption{WithLineHeight(2)}, 24},
+		{nil, 10 * 1.15},
+		{[]TextOption{WithLineHeight(2)}, 20},
 		{[]TextOption{WithLineHeight(1), WithFontSize(20)}, 20},
 	} {
 		data, _ := convertText(t, dir, "A\nB", tc.opts...)
@@ -210,8 +213,8 @@ func TestConvert_LineHeightSetsTheBaselineAdvance(t *testing.T) {
 
 // TestConvert_TabWidthSetsTheTabStops checks that WithTabWidth sets the
 // distance between the tab stops of a text source, in characters of the
-// font, 8 by default: the test face draws every character 6 points wide at
-// 12 points.
+// font, 8 by default: the test face draws every character 5 points wide at
+// 10 points.
 func TestConvert_TabWidthSetsTheTabStops(t *testing.T) {
 	t.Parallel()
 	dir := convertFontDir(t)
@@ -226,7 +229,7 @@ func TestConvert_TabWidthSetsTheTabStops(t *testing.T) {
 		data, _ := convertText(t, dir, "\tB", tc.opts...)
 		// The tab draws as spaces in the run that ends with B.
 		e := textElementAt(t, data, "B")
-		if got, want := e.X+e.Width-6, 56.693+6*tc.columns; math.Abs(got-want) > 0.01 {
+		if got, want := e.X+e.Width-5, 56.693+5*tc.columns; math.Abs(got-want) > 0.01 {
 			t.Errorf("tab width %v: B at x %v, want %v", tc.columns, got, want)
 		}
 	}

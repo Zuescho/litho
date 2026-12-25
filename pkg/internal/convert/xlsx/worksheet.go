@@ -101,6 +101,9 @@ type sheetReader struct {
 	// sheetFormatPr customHeight): a row without a height of its own keeps
 	// it, unmeasured (sheet.Document.FitRows).
 	customDefault bool
+	// readsCell reports a rule read since it was cleared one of whose
+	// thresholds is the value of a cell ([formulaFormat]).
+	readsCell bool
 	// arrays are the ranges of the array formulas read so far that reach
 	// the row being read (18.3.1.40 f, t array, ref).
 	arrays []sheet.Range
@@ -602,13 +605,21 @@ func (w *sheetReader) cell(c *ooxml.Element, col int, row *sheet.Row) (sheet.Cel
 		cell.Value = sheet.Value{}
 		cell.EmptyText = true
 	}
-	if f := c.Child(nsMain, "f"); f != nil && formulaFits(f.Text) && r.recalculation != models.RecalculateNever {
-		// Under models.RecalculateNever no formula is kept: the cell shows
+	if f := c.Child(nsMain, "f"); f != nil && r.recalculation == models.RecalculateAlways {
+		cell.Formula = w.recalculated(f, row.Index, col)
+	} else if f != nil && formulaFits(f.Text) && r.recalculation == models.RecalculateAsNeeded {
+		// Under models.RecalculateNever none is kept: the cell shows
 		// the result the file caches, nothing without one. Under
 		// models.RecalculateAlways every formula is kept for the builder
-		// to compute, a cached result or not.
-		cell.Formula = strings.TrimSpace(f.Text)
-		if v != nil && strings.TrimSpace(v.Text) != "" && r.recalculation == models.RecalculateAsNeeded {
+		// to compute, a cached result or not ([sheetReader.recalculated]).
+		cached := v != nil && strings.TrimSpace(v.Text) != ""
+		if cell.Formula = strings.TrimSpace(f.Text); attr(f, "t") == "shared" && (cell.Formula != "" || !cached || !r.calculated) {
+			// A cell that shares the formula of another, and that a
+			// computed result already shows is not to recalculate, needs
+			// none.
+			cell.Formula = w.shared(f, cell.Formula, row.Index, col)
+		}
+		if cached {
 			// A cached result shows unless the workbook is recalculated
 			// ([reader.keepCachedResults]).
 			if t := attr(c, "t"); (t == "" || t == "n") && cell.Value.Kind == sheet.Number && cell.Value.Number != 0 {
@@ -624,6 +635,7 @@ func (w *sheetReader) cell(c *ooxml.Element, col int, row *sheet.Row) (sheet.Cel
 			}
 		}
 	}
+	cell.NoResult = cell.Formula != "" && cell.Value.Kind == sheet.Empty && !cell.EmptyText
 	if f := c.Child(nsMain, "f"); f != nil && cell.Value.Kind != sheet.Empty {
 		if href, ok := hyperlinkFormula(f.Text); ok {
 			cell.Href = href

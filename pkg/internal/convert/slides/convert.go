@@ -568,16 +568,10 @@ func (b *builder) slideSize() (float64, float64) {
 }
 
 // pageSize returns the page size a slide of size w by h prints on: the
-// options' paper, else the slide's, turned to landscape when the options
-// ask and it is portrait, or to portrait when they ask and it is landscape.
+// options' paper, else the slide's, turned as the options ask
+// ([office.Options.Paper]).
 func (b *builder) pageSize(w, h float64) (float64, float64) {
-	if b.opts.PageWidth > 0 && b.opts.PageHeight > 0 {
-		w, h = b.opts.PageWidth, b.opts.PageHeight
-	}
-	if b.opts.Landscape && w < h || b.opts.Portrait && w > h {
-		w, h = h, w
-	}
-	return w, h
+	return b.opts.Paper(w, h)
 }
 
 // fitMatrix returns the transform that places a sheet of size w by h on a

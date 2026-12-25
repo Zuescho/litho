@@ -465,8 +465,10 @@ func TestCell_Formulas(t *testing.T) {
 			t.Errorf("cell %d: %+v, want the formula %q", i, c, want)
 		}
 	}
-	if _, ok := cellAt(sh, 0, 3); ok {
-		t.Errorf("a shared formula's cell without text is kept")
+	// The cell of a shared formula no cell holds is kept, for the builder to
+	// say that it is not computed.
+	if c, ok := cellAt(sh, 0, 3); !ok || c.Formula != sharedPending || !c.NoResult {
+		t.Errorf("a shared formula no cell holds: %+v", c)
 	}
 }
 

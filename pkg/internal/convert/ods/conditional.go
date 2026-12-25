@@ -41,20 +41,75 @@ func (r *reader) conditionalFormats(sh *sheet.Sheet, el *odf.Element) {
 		if !cf.Is(nsCalcExt, "conditional-format") {
 			continue
 		}
-		c := sheet.Conditional{Ranges: parseRanges(cf.A(nsCalcExt, "target-range-address"))}
-		if len(c.Ranges) == 0 {
+		ranges := parseRanges(cf.A(nsCalcExt, "target-range-address"))
+		if len(ranges) == 0 {
 			continue
 		}
-		for _, e := range cf.Children {
-			if len(c.Rules) >= maxCondRules {
-				break
-			}
-			if rule, ok := r.condRule(sh, e, c.Ranges); ok {
-				c.Rules = append(c.Rules, rule)
+		read := func() []sheet.Rule { return r.condRules(sh, cf, ranges) }
+		rules, waits := read(), sheet.RangeFormulas(sh, ranges)
+		if waits || refersToCell(cf) {
+			r.formulaRules = append(r.formulaRules, formulaRules{sh: sh, cond: len(sh.Conditional), read: read})
+		}
+		if len(rules) > 0 || waits {
+			sh.Conditional = append(sh.Conditional, sheet.Conditional{Ranges: ranges, Rules: rules})
+		}
+	}
+}
+
+// condRules reads the entries of the conditional format cf over ranges.
+func (r *reader) condRules(sh *sheet.Sheet, cf *odf.Element, ranges []sheet.Range) []sheet.Rule {
+	var rules []sheet.Rule
+	for _, e := range cf.Children {
+		if len(rules) >= maxCondRules {
+			break
+		}
+		if rule, ok := r.condRule(sh, e, ranges); ok {
+			rules = append(rules, rule)
+		}
+	}
+	return rules
+}
+
+// refersToCell reports a conditional format an operand of which refers to a
+// cell.
+func refersToCell(cf *odf.Element) bool {
+	for _, e := range cf.Children {
+		if strings.Contains(e.A(nsCalcExt, "value"), "[") {
+			return true
+		}
+		for _, k := range e.Children {
+			if strings.Contains(k.A(nsCalcExt, "value"), "[") {
+				return true
 			}
 		}
-		if len(c.Rules) > 0 {
-			sh.Conditional = append(sh.Conditional, c)
+	}
+	return false
+}
+
+// formulaRules are the rules of a conditional format, the one at cond among
+// those of sh, that take values from the cells: read reads them again once
+// the builder has computed the formulas of the cells
+// ([reader.readResults]).
+type formulaRules struct {
+	sh   *sheet.Sheet
+	cond int
+	read func() []sheet.Rule
+}
+
+// readResults asks for what the reader takes from the cells of the document,
+// the rules of the conditional formats and the values of the charts, to be
+// read again once the builder has computed the formulas, when it keeps some.
+func (r *reader) readResults() {
+	rules := r.formulaRules
+	r.formulaRules = nil
+	if len(rules) == 0 && len(r.linked) == 0 && r.sparks == 0 || !r.doc.HasFormulas() {
+		return
+	}
+	r.doc.Computed = func(results *sheet.Document) {
+		r.doc.TakeResults(results)
+		r.chartCells, r.chartGrids = nil, nil
+		for _, f := range rules {
+			f.sh.Conditional[f.cond].Rules = f.read()
 		}
 	}
 }
@@ -583,6 +638,7 @@ func (r *reader) styleMaps(sh *sheet.Sheet) {
 		if len(sh.Conditional) >= maxCondFormats {
 			break
 		}
+		r.formulaRules = append(r.formulaRules, formulaRules{sh: sh, cond: len(sh.Conditional), read: func() []sheet.Rule { return r.mapRules(sh, name) }})
 		sh.Conditional = append(sh.Conditional, sheet.Conditional{Ranges: ranges[name], Rules: rules[name]})
 	}
 }

@@ -76,19 +76,23 @@ type convertConfig struct {
 	updateIndexes   bool
 	skipBlankPages  bool
 	onePagePerSheet bool
-	sheets          []string
-	sheetsSet       bool
-	sheetNumbers    []int
-	sheetNumbersSet bool
-	hiddenSheets    bool
-	recalculation   models.Recalculation
-	csvSeparators   []rune
-	csvSeparatorSet bool
-	csvKeepText     bool
-	locale          models.Locale
-	hiddenSlides    bool
-	notes           models.Notes
-	handouts        int
+	repeatRows      int
+	repeatRowsSet   bool
+	// gridLines and headings are nil for what each sheet asks.
+	gridLines, headings *bool
+	sheets              []string
+	sheetsSet           bool
+	sheetNumbers        []int
+	sheetNumbersSet     bool
+	hiddenSheets        bool
+	recalculation       models.Recalculation
+	csvSeparators       []rune
+	csvSeparatorSet     bool
+	csvKeepText         bool
+	locale              models.Locale
+	hiddenSlides        bool
+	notes               models.Notes
+	handouts            int
 
 	// spool is typeset.Options.Spool and the hold of the conversion's
 	// typeset.PictureStore: zero in every public use, set by tests to
@@ -173,11 +177,12 @@ type SheetOption interface {
 }
 
 // LocaleOption is an option of the sources whose values print in a
-// locale: [FromDOCX], [FromODT], [FromXLSX], [FromODS], [FromCSV],
-// [FromPPTX] and [FromODP] take it.
+// locale or whose encoding it may tell: [FromDOCX], [FromODT], [FromXLSX],
+// [FromODS], [FromCSV], [FromPPTX], [FromODP] and [FromText] take it.
 type LocaleOption interface {
 	OfficeOption
 	CSVOption
+	TextOption
 }
 
 // PresentationOption tunes a conversion [FromPPTX] or [FromODP] makes.
@@ -289,11 +294,13 @@ func (localeOption) wordProcessingOption()           {}
 func (localeOption) spreadsheetOption()              {}
 func (localeOption) csvOption()                      {}
 func (localeOption) presentationOption()             {}
+func (localeOption) textOption()                     {}
 
 // WithPaper lays every page out on paper, whatever the source names: the
 // paper replaces the size and the orientation of an HTML document's @page
 // rules, of each section of a text document, of each sheet, and
-// [WithOrientation] then turns it. Each side must lie between 3 and 14,400
+// [WithOrientation] then turns it, to each page's own orientation with
+// [models.OrientationPerPage]. Each side must lie between 3 and 14,400
 // points, the page sizes ISO 32000-1, Annex C.2 allows, or the conversion
 // fails with [ErrInvalidConvertOptions], which also wraps
 // [ErrInvalidPageSize].
@@ -331,13 +338,18 @@ func WithDefaultPaper(paper models.Paper) ConvertOption {
 // WithOrientation turns the pages of the conversion:
 // [models.OrientationPortrait] turns every page that is wider than it is high,
 // [models.OrientationLandscape] every page that is higher than it is wide,
-// whatever named the page's size. [models.OrientationSource], the default,
-// turns none. Any other value fails the conversion with
-// [ErrInvalidConvertOptions].
+// whatever named the page's size. [models.OrientationPerPage] turns the
+// paper [WithPaper] names to the orientation of each page it replaces: a
+// document of portrait and landscape pages keeps both, on that paper. A
+// square page, and a page of a source that has no orientation, a text or a
+// CSV file, takes the paper portrait. Without [WithPaper] it turns none, and
+// so does [models.OrientationSource], the default. Any other value fails the
+// conversion with [ErrInvalidConvertOptions].
 //
 // In an HTML or Markdown source the paper turns before the @page rules see
 // it, and an @page size that applies keeps its own orientation (CSS Paged
-// Media 3, 7.1).
+// Media 3, 7.1). There [models.OrientationPerPage] is the same as
+// [models.OrientationSource]: [WithPaper] turns to each page already.
 func WithOrientation(orientation models.Orientation) ConvertOption {
 	return convertOption(func(c *convertConfig) { c.orientation = orientation })
 }
@@ -640,8 +652,8 @@ func withMargin(side css.Side, points float64) MarginOption {
 // WithFontFamilies sets the font families a text source is drawn in, in
 // preference order, matched without regard to case or spaces. The generic
 // families serif, sans-serif, monospace, cursive, fantasy and system-ui
-// expand to common families of their kind. The default is Liberation Serif,
-// the family a word processor opens a text file in, then serif; no family
+// expand to common families of their kind. The default is Liberation Mono,
+// the family LibreOffice prints a text file in, then monospace; no family
 // keeps it. A character the chosen face lacks is drawn from another face
 // that covers it.
 func WithFontFamilies(families ...string) TextOption {
@@ -649,7 +661,7 @@ func WithFontFamilies(families ...string) TextOption {
 	return textOption(func(c *convertConfig) { c.families = families })
 }
 
-// WithFontSize sets the font size of a text source in points, 12 by
+// WithFontSize sets the font size of a text source in points, 10 by
 // default. It must be finite, positive and at most 1000, or the conversion
 // fails with [ErrInvalidConvertOptions].
 func WithFontSize(size float64) TextOption {
@@ -669,10 +681,10 @@ func WithLineHeight(factor float64) TextOption {
 // multiple of that many times the advance of a space counted from the start
 // of the line, the stop after when the next is closer than half a space, as
 // CSS tab-size places a tab of white-space: pre text and Chromium prints
-// it. In a proportional font, such as the default Liberation Serif, the
-// text after a tab lines up in columns where the text before it stays short
-// of the stop; in a monospaced family ([WithFontFamilies]) a tab lands where
-// a terminal's columns put it. The text of the page holds spaces where a
+// it. In a monospaced font, such as the default Liberation Mono, a tab lands
+// where a terminal's columns put it; in a proportional one
+// ([WithFontFamilies]) the text after a tab lines up in columns where the
+// text before it stays short of the stop. The text of the page holds spaces where a
 // tab moved its line. It must be in [1, 64], or the conversion fails with
 // [ErrInvalidConvertOptions].
 func WithTabWidth(columns int) TextOption {
@@ -1406,6 +1418,38 @@ func WithFitToPages(wide, tall int) SheetOption {
 	})
 }
 
+// WithRepeatedRows repeats the first count rows of each sheet of an XLSX, ODS
+// or CSV source at the top of every page the sheet prints on, in place of the
+// rows the source repeats: 1 for a sheet whose first row names its columns.
+// The rows are the first of the sheet, those of a print range that starts
+// lower too, and the hidden ones among them count and do not print. They are
+// tagged as the headers of their columns.
+//
+// Without it a sheet repeats the rows its source names, and a CSV source
+// none. count must be 1 or more, without [WithOnePagePerSheet], and the rows
+// must leave room for another one on a page, or the conversion fails with
+// [ErrInvalidConvertOptions].
+func WithRepeatedRows(count int) SheetOption {
+	return sheetOption(func(c *convertConfig) { c.repeatRows, c.repeatRowsSet = count, true })
+}
+
+// WithGridLines sets whether the grid between the cells of an XLSX, ODS or
+// CSV source prints, whatever its sheets ask. Without the option each sheet
+// prints it as its source asks, and a CSV source has none. The lines are
+// those Excel prints for an XLSX source and LibreOffice Calc for the others.
+func WithGridLines(show bool) SheetOption {
+	return sheetOption(func(c *convertConfig) { c.gridLines = &show })
+}
+
+// WithRowAndColumnHeadings sets whether the row numbers and the column letters
+// of an XLSX, ODS or CSV source print beside its cells, whatever its sheets
+// ask. Without the option each sheet prints them as its source asks, and a CSV
+// source has none. They take the room Excel gives them for an XLSX source
+// and LibreOffice Calc for the others.
+func WithRowAndColumnHeadings(show bool) SheetOption {
+	return sheetOption(func(c *convertConfig) { c.headings = &show })
+}
+
 // WithLocale formats the values of an Office source under locale, one of
 // the models Locale constants, each a locale LibreOffice ships: what the
 // file leaves to the system it is printed on. The values print as
@@ -1440,7 +1484,11 @@ func WithFitToPages(wide, tall int) SheetOption {
 //     the locale, with its names, and one without a data style the
 //     locale's short date or default time.
 //
-// It changes only fields that print the conversion date ([WithDate]):
+// In a CSV or a plain text source that has no byte order mark and is not
+// UTF-8, the language of the locale tells the Windows code page the text is
+// read in: 1251 for ru-RU, 1250 for pl-PL, Shift_JIS for ja-JP ([FromText]).
+//
+// In a text document or a presentation it changes only fields that print the conversion date ([WithDate]):
 // without it they print the result the file saved. A DOCX, ODT or ODP
 // document whose styles state a language, a run or a data style that
 // names its own, and a field's own format keep theirs. A locale of an Asian or a
@@ -1507,18 +1555,24 @@ func WithHiddenSheets(include bool) SpreadsheetOption {
 // [models.RecalculateNever] or [models.RecalculateAlways]. Any other value
 // fails the conversion with [ErrInvalidConvertOptions].
 //
-// A computed value depends on nothing outside the file: a formula that
-// reads the clock, a random number or another workbook keeps its stored
-// value. Use [models.RecalculateNever] to print exactly what the file's last
+// A computed value depends on nothing outside the file but the date of
+// [WithDate], which TODAY and NOW read: without it, and for a formula that
+// reads a random number or another workbook, the stored value stands. litho
+// computes the operators and the common functions, not all those of Excel: a
+// warning names the ones it met and left, whose cells keep their stored
+// values. Use [models.RecalculateNever] to print exactly what the file's last
 // application saved.
 func WithFormulaRecalculation(mode models.Recalculation) SpreadsheetOption {
 	return spreadsheetOption(func(c *convertConfig) { c.recalculation = mode })
 }
 
 // WithCSVSeparators sets the characters that separate the fields of a CSV
-// source, any of which ends a field: a comma by default (RFC 4180, 2). Name
-// ';' for the files of locales that write decimal commas, '\t' for
-// tab-separated values, or several for a file that mixes them. A separator
+// source, any of which ends a field. Without the option the separator is the
+// comma, the semicolon, the tab or the bar the first 64 KiB of the file
+// show: a comma (RFC 4180, 2) unless another one splits more of the records
+// into as many fields, or splits them where the only commas are decimal
+// commas, as in "Foo;1,50;3". Name the separator of a file the first records
+// tell little of, or several for a file that mixes them. A separator
 // inside a quoted field is text. At most 8 separators, none of them a
 // double quote, a line break or U+FFFD, or the conversion fails with
 // [ErrInvalidConvertOptions].

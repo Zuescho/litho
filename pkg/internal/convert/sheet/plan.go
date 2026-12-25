@@ -2,6 +2,7 @@ package sheet
 
 import (
 	"context"
+	"fmt"
 	"math"
 	"sort"
 	"strconv"
@@ -156,6 +157,9 @@ type sheetPlan struct {
 	// then reports ([office.Options.FitToPages]).
 	scale, fitW, fitH int
 	fitted            bool
+	// repeatRows is how many rows the caller repeats on every page, 0 for
+	// what the sheet repeats ([office.Options.RepeatRows]).
+	repeatRows int
 	// cuts are the print ranges cut into pages, full the pages of cells
 	// they print by the sheet's program's rule; pages are the pages
 	// [sheetPlan.emit] makes, notes the sheet's pages of notes, which
@@ -170,6 +174,9 @@ type sheetPlan struct {
 	// fitting reports a layout zoomFor tries, and cutCol and cutRow a
 	// column wider or a row taller than the page the last layout cut.
 	fitting, cutCol, cutRow bool
+	// rowRoom is the height the repeated rows left the others on a page of
+	// the last layout, in sheet points; NaN when no page repeats them.
+	rowRoom float64
 	// first is the first page of the first print range, printed or not:
 	// what a book without a printed page shows; firstRows the first row
 	// band layoutPages cut, kept or not.
@@ -306,7 +313,7 @@ func (sp *sheetPlan) layoutPages(ctx context.Context, a Range, zoom int) ([]band
 	pageW, pageH := sp.docArea(zoom)
 	fitW := sp.scale <= 0 && sp.fitW > 0
 	fitH := sp.scale <= 0 && sp.fitH > 0
-	sp.cutCol, sp.cutRow = false, false
+	sp.cutCol, sp.cutRow, sp.rowRoom = false, false, math.NaN()
 	colBreak := map[int]bool{}
 	if !fitW && !sp.single {
 		for _, c := range ps.ColumnBreaks {
@@ -385,6 +392,10 @@ func (sp *sheetPlan) layoutPages(ctx context.Context, a Range, zoom int) ([]band
 	var repR *band
 	if rr := ps.RepeatRows; rr != nil {
 		repR = &band{first: min(max(rr.FirstRow, 0), maxRows-1), last: min(max(rr.LastRow, 0), maxRows-1)}
+		if sp.repeatRows > 0 {
+			// The caller's count may pass the last row of a short sheet.
+			repR.last = min(repR.last, a.LastRow)
+		}
 	}
 	rstarts := map[int]bool{}
 	size = 0
@@ -413,6 +424,7 @@ func (sp *sheetPlan) layoutPages(ctx context.Context, a Range, zoom int) ([]band
 			for i := r; i <= repR.last; i++ {
 				delete(rstarts, i)
 			}
+			sp.rowRoom = pageH
 			rowFound = true
 		}
 		sp.cutRow = sp.cutRow || h > pageH+epsilon
@@ -971,6 +983,9 @@ func (sp *sheetPlan) plan(ctx context.Context) error {
 		cols, rows, hidden, err := sp.layoutPages(ctx, a, zoom)
 		if err != nil {
 			return err
+		}
+		if n := sp.repeatRows; n > 0 && sp.rowRoom < max(g.sh.DefaultRowHeight, 1) {
+			return fmt.Errorf("%w: %d repeated rows leave no room for another one on a page of sheet %s", typeset.ErrInvalidOptions, n, quote(g.sh.Name))
 		}
 		c := cut{a: a, rows: rows, cols: cols, zoom: sp.zoom, hidden: hidden}
 		if g.doc.ExcelRules {

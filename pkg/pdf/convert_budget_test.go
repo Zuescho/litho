@@ -116,11 +116,11 @@ func TestConvert_PagesLeaveTheBudgetOnceWritten(t *testing.T) {
 	}
 	t.Parallel()
 	dir := convertFontDir(t)
-	// 4000 lines of 39 characters fill 77 pages and hold about 7 MiB of
+	// 4000 lines of 39 characters at 12 points fill 77 pages and hold about 7 MiB of
 	// glyphs at once, and 2.8 MB of structure tree until the file is
 	// written.
 	text := strings.Repeat("words and more words on a line of text\n", 4000)
-	low := []TextOption{WithConvertFontDirs(dir), WithConvertLimits(models.Limits{MaxConvertMemoryBytes: 4 << 20})}
+	low := []TextOption{WithConvertFontDirs(dir), WithFontSize(12), WithConvertLimits(models.Limits{MaxConvertMemoryBytes: 4 << 20})}
 	var out bytes.Buffer
 	rep, err := FromText(strings.NewReader(text), low...).WriteTo(context.Background(), &out)
 	if err != nil || rep.Pages != 77 {

@@ -1,6 +1,7 @@
 package sheet
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"math"
@@ -65,16 +66,44 @@ type frange struct {
 }
 
 // evalState is where a formula cell stands in its evaluation: a cell met
-// again while evaluating is a circular reference, which keeps its stored
-// value.
+// again before it is evaluated is a circular reference.
 type evalState uint8
 
 // The evaluation states.
 const (
-	unvisited evalState = iota
-	evaluating
+	evaluating evalState = iota
 	evaluated
 )
+
+// formulaCell is a formula cell the evaluator has met.
+type formulaCell struct {
+	state evalState
+	// ok reports a result computed here; without one val is the value the
+	// file holds, and missing says that it holds none.
+	ok, missing bool
+	// order is, until the cell is evaluated, its index in
+	// [formulaEval.open].
+	order int
+	val   fval
+}
+
+// formulaVisit is a formula cell being evaluated.
+type formulaVisit struct {
+	k [3]int
+	// low is the lowest order of the cells still open that this one leads
+	// to, its own to begin with, and loop reports that it met one.
+	low  int
+	loop bool
+	// refused marks a formula that would be answered in part: it reads
+	// past [maxFormulaCells], or a formula without a result. Its cell keeps
+	// the value the file holds.
+	refused bool
+	// rg is the range the formula was reading when its evaluation stopped,
+	// nil for none, whose cells are evaluated before it is read again, from
+	// the cell col of the row row, indexes in the sheet's lists.
+	rg       *frange
+	row, col int
+}
 
 // formulaEval evaluates the formulas of a document's cells.
 type formulaEval struct {
@@ -83,12 +112,18 @@ type formulaEval struct {
 	ctx   context.Context
 	doc   *Document
 	grids []*grid
-	// state tells the cells being evaluated from those done; done holds
-	// the results.
-	state map[[3]int]evalState
-	done  map[[3]int]fval
-	ok    map[[3]int]bool
-	reads int
+	// cells holds the formula cells met, by sheet, row and column.
+	cells map[[3]int]*formulaCell
+	// path lists the cells being evaluated, each read by the one before,
+	// and open those not evaluated yet: the cells of path, and the cells
+	// that lead back to one of them. The cells that lead to one another
+	// are found together, in one walk (Tarjan's strongly connected
+	// components).
+	path []formulaVisit
+	open [][3]int
+	// circular counts the cells evaluated that lead back to themselves.
+	circular int
+	reads    int
 	// steps counts the rows and cells the ranges visit, read or not, for
 	// the checks of ctx; err is ctx's error once a check met it, after
 	// which every range reads empty.
@@ -98,6 +133,13 @@ type formulaEval struct {
 	// direct those of the formulas evalAt was given, not of the cells
 	// they read.
 	unsupported, direct map[string]bool
+	// whole computes every formula of a book whose cached results are old
+	// ([Document.Recalculated]), by Excel's rules.
+	whole bool
+	// deep is the cell a chain of formulas reached at [maxFormulaDepth]:
+	// every formula of path stops where it stands, and settle evaluates
+	// that cell, then those of path again, from the last.
+	deep *[3]int
 	// now is the moment NOW() and TODAY() read under Calc's rules, the
 	// conversion's print date; zero leaves them unevaluated.
 	now time.Time
@@ -108,7 +150,7 @@ type formulaEval struct {
 // newFormulaEval returns an evaluator over doc, which the formulas of its
 // cells and of its conditional formats read.
 func newFormulaEval(ctx context.Context, doc *Document) *formulaEval {
-	e := &formulaEval{ctx: ctx, doc: doc, grids: make([]*grid, len(doc.Sheets)), state: map[[3]int]evalState{}, done: map[[3]int]fval{}, ok: map[[3]int]bool{}, unsupported: map[string]bool{}, direct: map[string]bool{}}
+	e := &formulaEval{ctx: ctx, doc: doc, grids: make([]*grid, len(doc.Sheets)), cells: map[[3]int]*formulaCell{}, unsupported: map[string]bool{}, direct: map[string]bool{}}
 	for i, sh := range doc.Sheets {
 		if sh != nil {
 			e.grids[i] = newPlainGrid(ctx, doc, sh)
@@ -119,42 +161,189 @@ func newFormulaEval(ctx context.Context, doc *Document) *formulaEval {
 
 // cellValue returns the value of the cell (r, c) of sheet s as a formula
 // reads it: its formula's result when it has one that evaluates, else the
-// value the file holds.
+// value the file holds. While deep is set it returns nothing: what reads the
+// cell is evaluated again.
 func (e *formulaEval) cellValue(s, r, c, depth int) fval {
 	if s < 0 || s >= len(e.grids) || e.grids[s] == nil || r < 0 || c < 0 || r >= maxRows || c >= maxColumns {
 		return fval{v: Value{Kind: Error, Text: errRef}}
+	}
+	if e.deep != nil {
+		return fval{}
 	}
 	g := e.grids[s]
 	cell := g.cell(r, c)
 	if cell == nil {
 		return fval{}
 	}
-	if cell.Formula != "" && depth < maxFormulaDepth {
-		k := [3]int{s, r, c}
-		switch e.state[k] {
-		case evaluated:
-			return e.done[k]
-		case unvisited:
-			e.state[k] = evaluating
-			res, ok := e.eval(cell.Formula, s, r, c, 0, 0, depth+1)
-			e.state[k] = evaluated
-			if ok && res.rng == nil {
-				if f := g.baseStyle(r, c, cell).Format; !generalCode(f) {
-					// A reference to the cell reads the format the cell
-					// shows its result in.
-					res.format = f
-				}
-				e.done[k] = res
-				e.ok[k] = true
-				return res
-			}
-			e.done[k] = e.stored(g, r, c, cell)
-			return e.done[k]
-		case evaluating:
-			// A circular reference keeps its stored value.
+	if cell.Formula == "" || e.doc.computed {
+		return e.stored(g, r, c, cell)
+	}
+	k := [3]int{s, r, c}
+	if fc := e.cells[k]; fc != nil {
+		return e.read(fc)
+	}
+	if depth >= maxFormulaDepth {
+		e.deep = &k
+		return fval{}
+	}
+	fc := &formulaCell{order: len(e.open)}
+	e.cells[k] = fc
+	e.open = append(e.open, k)
+	e.path = append(e.path, formulaVisit{k: k, low: fc.order})
+	if !e.evaluateLast(depth) {
+		return fval{}
+	}
+	return e.read(fc)
+}
+
+// read returns the value of the formula cell fc to the formula being
+// evaluated, the last of path, and marks there what that value makes of its
+// result.
+func (e *formulaEval) read(fc *formulaCell) fval {
+	if len(e.path) == 0 {
+		return fc.val
+	}
+	by := &e.path[len(e.path)-1]
+	if fc.state == evaluating {
+		by.low, by.loop = min(by.low, fc.order), true
+		return fval{}
+	}
+	if fc.missing {
+		by.refused = true
+	}
+	return fc.val
+}
+
+// refuse marks the formula being evaluated as one that would be answered in
+// part.
+func (e *formulaEval) refuse() {
+	if len(e.path) > 0 {
+		e.path[len(e.path)-1].refused = true
+	}
+}
+
+// evaluateLast evaluates the formula of the last cell of path, at depth, and
+// takes the cell off path; false, the cell left there, when the evaluation
+// stopped at a cell too deep. A cell that leads back to one still open waits
+// for it, and all the cells that lead to one another keep the values the file
+// holds: none has a result the others do not change.
+func (e *formulaEval) evaluateLast(depth int) bool {
+	last := len(e.path) - 1
+	k := e.path[last].k
+	g := e.grids[k[0]]
+	cell := g.cell(k[1], k[2])
+	move := e.doc.FormulaOffsets[k]
+	res, ok := e.eval(cell.Formula, k[0], k[1], k[2], move[0], move[1], depth+1)
+	if e.deep != nil {
+		return false
+	}
+	v := e.path[last]
+	e.path = e.path[:last]
+	fc := e.cells[k]
+	if fc.ok = ok && !v.refused && res.rng == nil; fc.ok {
+		if f := g.baseStyle(k[1], k[2], cell).Format; !generalCode(f) {
+			// A reference to the cell reads the format the cell shows its
+			// result in.
+			res.format = f
+		}
+		if e.whole && res.v.Kind == Empty {
+			// A formula that reads an empty cell is 0 in Excel.
+			res.v = Value{Kind: Number}
+		}
+		fc.val = res
+	}
+	if v.low < fc.order && last > 0 {
+		by := &e.path[last-1]
+		by.low = min(by.low, v.low)
+		return true
+	}
+	members := e.open[fc.order:]
+	e.open = e.open[:fc.order]
+	circular := v.loop || len(members) > 1
+	if circular {
+		e.circular += len(members)
+	}
+	for _, m := range members {
+		mc, g := e.cells[m], e.grids[m[0]]
+		if mc.state = evaluated; circular {
+			mc.ok = false
+		}
+		if !mc.ok {
+			cell := g.cell(m[1], m[2])
+			mc.val, mc.missing = e.stored(g, m[1], m[2], cell), cell.NoResult
 		}
 	}
-	return e.stored(g, r, c, cell)
+	return true
+}
+
+// compute evaluates the formula of the cell k, however long the chain of
+// formulas it reads, and returns its value and whether it is a result
+// computed here.
+func (e *formulaEval) compute(k [3]int) (fval, bool) {
+	e.cellValue(k[0], k[1], k[2], 0)
+	e.settle()
+	fc := e.cells[k]
+	if fc == nil || fc.state != evaluated {
+		return fval{}, false
+	}
+	return fc.val, fc.ok
+}
+
+// settle evaluates the cells of path that stopped at a cell too deep: that
+// cell, with the rest of its chain, then those of path from the last, each
+// reading results. A chain so takes the memory of a list, not of the stack,
+// and evaluates each formula twice, once more for each other chain it reads.
+func (e *formulaEval) settle() {
+	for e.err == nil {
+		if d := e.deep; d != nil {
+			e.deep = nil
+			if e.cells[*d] == nil {
+				e.cellValue(d[0], d[1], d[2], 0)
+				continue
+			}
+		}
+		if len(e.path) == 0 {
+			return
+		}
+		if k, ok := e.nextUnread(); ok {
+			e.cellValue(k[0], k[1], k[2], 0)
+			continue
+		}
+		e.evaluateLast(0)
+	}
+}
+
+// nextUnread returns the next formula cell not met yet of the range the last
+// cell of path was reading, false when none is left. Each cell passed counts
+// as a read.
+func (e *formulaEval) nextUnread() ([3]int, bool) {
+	v := &e.path[len(e.path)-1]
+	if v.rg == nil {
+		return [3]int{}, false
+	}
+	rg := v.rg.rg
+	g := e.grids[v.rg.sheet]
+	for ; v.row < len(g.rowOrder) && g.rowOrder[v.row] <= rg.LastRow; v.row, v.col = v.row+1, 0 {
+		r := g.rowOrder[v.row]
+		cells := g.rows[r].Cells
+		for v.col < len(cells) {
+			c := &cells[v.col]
+			v.col++
+			if e.reads > maxFormulaCells || !e.live() {
+				v.rg = nil
+				return [3]int{}, false
+			}
+			if c.Column < rg.FirstColumn || c.Column > rg.LastColumn {
+				continue
+			}
+			e.reads++
+			if k := [3]int{v.rg.sheet, r, c.Column}; c.Formula != "" && e.cells[k] == nil {
+				return k, true
+			}
+		}
+	}
+	v.rg = nil
+	return [3]int{}, false
 }
 
 // stored returns the value the file holds for a cell.
@@ -166,6 +355,9 @@ func (e *formulaEval) stored(g *grid, r, c int, cell *Cell) fval {
 			sb.WriteString(run.Text)
 		}
 		v.Text = sb.String()
+	}
+	if e.whole && cell.EmptyText {
+		v = Value{Kind: Text}
 	}
 	return fval{v: v, format: g.baseStyle(r, c, cell).Format}
 }
@@ -180,7 +372,15 @@ func (e *formulaEval) evalAt(f string, s, r, c, dr, dc int) (fval, bool) {
 	if e.reads += 1 + len(f)/formulaCharsPerRead; e.reads > maxFormulaCells {
 		return fval{}, false
 	}
-	return e.eval(f, s, r, c, dr, dc, 0)
+	for {
+		v, ok := e.eval(f, s, r, c, dr, dc, 0)
+		if e.deep == nil {
+			return v, ok && !e.exhausted()
+		}
+		if e.settle(); e.err != nil {
+			return fval{}, false
+		}
+	}
 }
 
 // formulaCharsPerRead is how many characters of a formula evalAt is given
@@ -207,7 +407,7 @@ func (e *formulaEval) eval(f string, s, r, c, dr, dc, depth int) (fval, bool) {
 		f = strings.TrimPrefix(f, p)
 	}
 	f = strings.TrimPrefix(f, "=")
-	p := &fparser{e: e, src: f, sheet: s, row: r, col: c, dr: dr, dc: dc, depth: depth, given: depth == 0}
+	p := &fparser{e: e, src: f, sheet: s, row: r, col: c, dr: dr, dc: dc, depth: depth, start: depth, given: depth == 0}
 	v, ok := p.comparison()
 	p.space()
 	if !ok || p.pos != len(p.src) {
@@ -225,6 +425,9 @@ type fparser struct {
 	row, col int
 	dr, dc   int
 	depth    int
+	// start is the depth the formula is read at, 1 for the formula of a
+	// cell nothing else is waiting for.
+	start int
 	// given marks the formula evalAt was given, not one of the cells it
 	// reads.
 	given bool
@@ -262,7 +465,7 @@ func (p *fparser) comparison() (fval, bool) {
 				// evaluator does not compute.
 				return b, false
 			}
-			return compareValues(op, scalar(a), scalar(b)), true
+			return p.e.compare(op, scalar(a), scalar(b)), true
 		}
 	}
 	return a, true
@@ -397,6 +600,9 @@ func (p *fparser) primary() (fval, bool) {
 	p.depth++
 	defer func() { p.depth-- }()
 	if p.depth > maxFormulaDepth {
+		if p.start > 1 && p.e.deep == nil {
+			p.e.deep = &[3]int{p.sheet, p.row, p.col}
+		}
 		return fval{}, false
 	}
 	p.space()
@@ -734,6 +940,11 @@ func (p *fparser) call(fn string) (fval, bool) {
 		if a.rng != nil {
 			var errV *Value
 			p.e.eachCell(a.rng, p.depth, func(v fval) bool {
+				if p.e.whole && v.v.Kind == Bool {
+					// Excel passes over the logical values of a reference
+					// (ECMA-376 Part 1, 18.17.7, SUM).
+					return true
+				}
 				switch v.v.Kind {
 				case Number, Bool:
 					nums = append(nums, v.v.Number)
@@ -756,6 +967,11 @@ func (p *fparser) call(fn string) (fval, bool) {
 			continue
 		}
 		v := a.v
+		if p.e.whole && a.row > 0 && (v.Kind == Text || v.Kind == Bool) {
+			// So it does the text and the logical value of a reference to
+			// one cell.
+			continue
+		}
 		switch v.Kind {
 		case Number, Bool:
 			nums = append(nums, v.Number)
@@ -850,6 +1066,10 @@ func (p *fparser) logical(fn string, args []fval) (fval, bool) {
 			}
 			continue
 		}
+		if p.e.whole && a.row > 0 && a.v.Kind == Text {
+			// A reference to one cell counts as one to many.
+			continue
+		}
 		switch a.v.Kind {
 		case Error:
 			return fval{v: a.v}, true
@@ -857,7 +1077,7 @@ func (p *fparser) logical(fn string, args []fval) (fval, bool) {
 			continue
 		case Number, Text, Bool:
 		}
-		n, errV := number(a.v)
+		n, errV := p.e.condition(a.v)
 		if errV != nil {
 			return fval{v: *errV}, true
 		}
@@ -883,9 +1103,11 @@ func (e *formulaEval) eachCell(rg *frange, depth int, fn func(fval) bool) {
 		return
 	}
 	g := e.grids[rg.sheet]
+	by := len(e.path) - 1
 	for i := sort.SearchInts(g.rowOrder, rg.rg.FirstRow); i < len(g.rowOrder) && g.rowOrder[i] <= rg.rg.LastRow; i++ {
 		r := g.rowOrder[i]
-		for _, c := range g.rows[r].Cells {
+		for ci := range g.rows[r].Cells {
+			c := &g.rows[r].Cells[ci]
 			if !e.live() {
 				return
 			}
@@ -893,9 +1115,17 @@ func (e *formulaEval) eachCell(rg *frange, depth int, fn func(fval) bool) {
 				continue
 			}
 			if e.reads++; e.reads > maxFormulaCells {
+				e.refuse()
 				return
 			}
-			if !fn(e.cellValue(rg.sheet, r, c.Column, depth)) {
+			v := e.cellValue(rg.sheet, r, c.Column, depth)
+			if e.deep != nil {
+				if by >= 0 {
+					e.path[by].rg, e.path[by].row, e.path[by].col = rg, i, ci
+				}
+				return
+			}
+			if !fn(v) {
 				return
 			}
 		}
@@ -946,6 +1176,27 @@ func number(v Value) (float64, *Value) {
 	return 0, &v
 }
 
+// condition converts a value to the truth of a condition, false for 0. By
+// Excel's rules a text counts only when it reads TRUE or FALSE, in any case,
+// and a number written as a text is #VALUE!; Calc takes it as the number.
+//
+// # Corpus evidence
+//
+//   - poi/xlsx: spreadsheet/FormulaEvalTestData_Copy.xlsx, saved by Excel,
+//     caches A for IF("tRue", "A", "B") and #VALUE! for AND("1",1).
+func (e *formulaEval) condition(v Value) (float64, *Value) {
+	if e.whole && v.Kind == Text {
+		switch {
+		case strings.EqualFold(v.Text, "TRUE"):
+			return 1, nil
+		case strings.EqualFold(v.Text, "FALSE"):
+			return 0, nil
+		}
+		return 0, &Value{Kind: Error, Text: errValue}
+	}
+	return number(v)
+}
+
 // arith applies the arithmetic operator op to a and b. The result keeps
 // a percent literal's mark and, for a sum or a difference, the first
 // operand's number format.
@@ -989,7 +1240,7 @@ func arith(op byte, a, b fval) fval {
 }
 
 // compareValues compares a and b by op as Calc does: numbers by value,
-// equal when they agree but for their last bits ([cmpFloat]), texts
+// in the order the function numbers gives them ([cmpFloat] in Calc), texts
 // case-insensitively, a number before a text before a boolean, the empty
 // value as 0 or "".
 //
@@ -998,7 +1249,7 @@ func arith(op byte, a, b fval) fval {
 //   - openxmlsdk/xlsx: v2FxTestFiles/spreadsheet/O12_templates/VendorRatingCriteriaWorkbook_TP10192758.xltx
 //     shades none of its subtotals under the rule D40 <> 1, D40 caching
 //     the sum 0.99999999999999989.
-func compareValues(op string, a, b Value) fval {
+func compareValues(op string, a, b Value, numbers func(x, y float64) int) fval {
 	if a.Kind == Error {
 		return fval{v: a}
 	}
@@ -1021,28 +1272,28 @@ func compareValues(op string, a, b Value) fval {
 	if b.Kind == Empty && a.Kind == Text {
 		b = Value{Kind: Text}
 	}
-	cmp := rank(a) - rank(b)
-	if cmp == 0 {
+	order := rank(a) - rank(b)
+	if order == 0 {
 		if rank(a) == 1 {
-			cmp = strings.Compare(strings.ToLower(a.Text), strings.ToLower(b.Text))
+			order = strings.Compare(strings.ToLower(a.Text), strings.ToLower(b.Text))
 		} else {
-			cmp = cmpFloat(a.Number, b.Number)
+			order = numbers(a.Number, b.Number)
 		}
 	}
 	var r bool
 	switch op {
 	case "=":
-		r = cmp == 0
+		r = order == 0
 	case "<>":
-		r = cmp != 0
+		r = order != 0
 	case "<":
-		r = cmp < 0
+		r = order < 0
 	case ">":
-		r = cmp > 0
+		r = order > 0
 	case "<=":
-		r = cmp <= 0
+		r = order <= 0
 	case ">=":
-		r = cmp >= 0
+		r = order >= 0
 	}
 	n := 0.0
 	if r {
@@ -1051,12 +1302,61 @@ func compareValues(op string, a, b Value) fval {
 	return fval{v: Value{Kind: Bool, Number: n}}
 }
 
+// compare compares a and b by op, by Calc's rules ([compareValues]) or by
+// Excel's: there an empty cell equals FALSE, and two numbers are equal when
+// their 15 significant digits are.
+//
+// # Corpus evidence
+//
+//   - poi/xlsx: spreadsheet/FormulaEvalTestData_Copy.xlsx, saved by Excel,
+//     caches TRUE for FALSE=D7, D7 empty, and FALSE for
+//     1.11111111111111=1.1111111111111.
+func (e *formulaEval) compare(op string, a, b Value) fval {
+	if !e.whole {
+		return compareValues(op, a, b, cmpFloat)
+	}
+	if a.Kind == Empty && b.Kind == Bool {
+		a = Value{Kind: Bool}
+	}
+	if b.Kind == Empty && a.Kind == Bool {
+		b = Value{Kind: Bool}
+	}
+	return compareValues(op, a, b, func(x, y float64) int { return cmp.Compare(excelDigits(x), excelDigits(y)) })
+}
+
+// excelDigits returns x to the 15 significant digits Excel holds a number in.
+func excelDigits(x float64) float64 {
+	if d, err := strconv.ParseFloat(strconv.FormatFloat(x, 'g', 15, 64), 64); err == nil {
+		return d
+	}
+	return x
+}
+
+// excelRound rounds x to a multiple of 1/f, a half away from zero, as Excel's
+// ROUND does: x counts in the 15 significant digits Excel holds a number in
+// (ECMA-376 Part 1, 18.17.7, ROUND), so that 2.675, whose nearest double is
+// lower, rounds to 2.68. x is its own result where the product passes what a
+// number holds.
+//
+// # Corpus evidence
+//
+//   - poi/xlsx: spreadsheet/56315.xlsx, saved by Excel, caches 0.1 for
+//     ROUND(A1,1), A1 caching 4.9999999999999975E-2.
+func excelRound(x, f float64) float64 {
+	n := float64(x * f)
+	if !numeric.Finite(n) || f == 0 {
+		return x
+	}
+	return math.Round(excelDigits(n)) / f
+}
+
 // textOfValue returns the text a value concatenates as: a number in
 // Calc's standard format, a boolean as TRUE or FALSE.
 func textOfValue(v Value) string {
 	switch v.Kind {
 	case Number:
-		return strconv.FormatFloat(v.Number, 'g', 15, 64)
+		// Adding 0 drops the sign of a negative zero.
+		return strconv.FormatFloat(v.Number+0, 'g', 15, 64)
 	case Bool:
 		if v.Number != 0 {
 			return "TRUE"
@@ -1093,7 +1393,7 @@ const percentFormat = "0.00%"
 //   - probe, ods: in LibreOffice 26.8.2.2, a cell =[.A1]+2 saved as 5
 //     prints 4, whatever program wrote the file.
 func (b *builder) applyFormulas(doc *Document) (*Document, error) {
-	any := false
+	any := doc.KeptFormulas > 0
 	for _, sh := range doc.Sheets {
 		if sh == nil {
 			continue
@@ -1108,12 +1408,18 @@ func (b *builder) applyFormulas(doc *Document) (*Document, error) {
 		return doc, nil
 	}
 	e := newFormulaEval(b.ctx, doc)
-	if !doc.ExcelRules {
+	e.whole = doc.Recalculated
+	if !doc.ExcelRules || e.whole {
 		e.now, e.locale = b.opts.PrintDate, b.opts.Locale
 	}
 	out := *doc
 	out.Sheets = append([]*Sheet(nil), doc.Sheets...)
-	left := 0
+	// What reads the cells next finds their results.
+	out.computed = true
+	if e.whole {
+		out.Recalculated, out.FormulaOffsets, out.KeptFormulas = false, nil, 0
+	}
+	left, missing := doc.KeptFormulas, 0
 	for s, sh := range doc.Sheets {
 		if sh == nil {
 			continue
@@ -1129,10 +1435,17 @@ func (b *builder) applyFormulas(doc *Document) (*Document, error) {
 				if !e.live() {
 					return nil, e.err
 				}
-				res := e.cellValue(s, row.Index, c.Column, 0)
-				if !e.ok[[3]int{s, row.Index, c.Column}] {
-					left++
-					continue
+				res, ok := e.compute([3]int{s, row.Index, c.Column})
+				if e.err != nil {
+					return nil, e.err
+				}
+				if !ok {
+					if left++; c.NoResult {
+						missing++
+					}
+					if !e.whole {
+						continue
+					}
 				}
 				if !changed {
 					if rows == nil {
@@ -1142,6 +1455,16 @@ func (b *builder) applyFormulas(doc *Document) (*Document, error) {
 					changed = true
 				}
 				nc := &rows[ri].Cells[ci]
+				if e.whole {
+					// The format of a cell stays as Excel keeps it.
+					if nc.Formula = ""; ok {
+						nc.Value, nc.Runs, nc.EmptyText = res.v, nil, false
+						if res.v.Kind == Text && res.v.Text == "" {
+							nc.Value, nc.EmptyText = Value{}, true
+						}
+					}
+					continue
+				}
 				nc.Value, nc.Runs = res.v, nil
 				st := e.grids[s].baseStyle(row.Index, c.Column, c)
 				if code := strings.TrimSpace(st.Format); res.v.Kind == Number && (code == "" || strings.EqualFold(code, "General")) {
@@ -1164,21 +1487,38 @@ func (b *builder) applyFormulas(doc *Document) (*Document, error) {
 		}
 	}
 	if left > 0 {
-		names := make([]string, 0, len(e.unsupported))
-		for n := range e.unsupported {
-			names = append(names, n)
-		}
-		sort.Strings(names)
-		msg := fmt.Sprintf("%d formulas are not computed and print their stored results", left)
-		if len(names) > 0 {
-			msg += " (" + strings.Join(names, ", ") + ")"
-		}
-		b.warn(warn.ContentUnsupported, warn.Approximated, msg)
-	}
-	if e.err != nil {
-		return nil, e.err
+		b.warn(warn.ContentUnsupported, warn.Approximated, e.leftMessage(left, missing))
 	}
 	return &out, nil
+}
+
+// leftMessage says that left formulas are not computed, missing of them
+// without a result in the file, and why.
+func (e *formulaEval) leftMessage(left, missing int) string {
+	var msg string
+	switch missing {
+	case 0:
+		msg = fmt.Sprintf("%d formulas are not computed and print their stored results", left)
+	case left:
+		msg = fmt.Sprintf("%d formulas are not computed and print nothing, as the file stores no result for them", left)
+	default:
+		msg = fmt.Sprintf("%d formulas are not computed: %d print their stored results, and %d print nothing, as the file stores no result for them", left, left-missing, missing)
+	}
+	why := make([]string, 0, len(e.unsupported))
+	for n := range e.unsupported {
+		why = append(why, n)
+	}
+	sort.Strings(why)
+	if e.circular > 0 {
+		why = append(why, "circular references")
+	}
+	if e.exhausted() {
+		why = append(why, fmt.Sprintf("more than %d cells read", maxFormulaCells))
+	}
+	if len(why) > 0 {
+		msg += " (" + strings.Join(why, ", ") + ")"
+	}
+	return msg
 }
 
 // volatile returns what Calc's NOW() and TODAY() give as it loads a file,
@@ -1314,6 +1654,9 @@ func (p *fparser) scalarFunction(fn string, args []fval) (fval, bool) {
 			return val(x - float64(y*math.Floor(x/y)))
 		}
 		f := detmath.Pow(10, math.Trunc(y))
+		if p.e.whole {
+			return val(excelRound(x, f))
+		}
 		return val(math.Round(x*f) / f)
 	case "HOUR", "MINUTE", "SECOND":
 		// The time of day, rounded to the second first, as Calc's
@@ -1346,14 +1689,14 @@ func (p *fparser) scalarFunction(fn string, args []fval) (fval, bool) {
 		for i := 1; i+1 < len(args); i += 2 {
 			x := scalar(args[i])
 			// A number and a text compare as texts, as Calc's SWITCH
-			// matches 1 with "1".
-			if (e.Kind == Text) != (x.Kind == Text) && e.Kind != Error && x.Kind != Error {
+			// matches 1 with "1"; Excel's does not.
+			if !p.e.whole && (e.Kind == Text) != (x.Kind == Text) && e.Kind != Error && x.Kind != Error {
 				if strings.EqualFold(textOfValue(e), textOfValue(x)) {
 					return args[i+1], true
 				}
 				continue
 			}
-			if c := compareValues("=", e, x); c.v.Kind == Bool && c.v.Number != 0 {
+			if c := p.e.compare("=", e, x); c.v.Kind == Bool && c.v.Number != 0 {
 				return args[i+1], true
 			}
 		}
@@ -1365,7 +1708,7 @@ func (p *fparser) scalarFunction(fn string, args []fval) (fval, bool) {
 		if len(args) != 1 {
 			return fval{}, false
 		}
-		x, err := num(0)
+		x, err := p.e.condition(scalar(args[0]))
 		if err != nil {
 			return fval{v: *err}, true
 		}
@@ -1374,7 +1717,7 @@ func (p *fparser) scalarFunction(fn string, args []fval) (fval, bool) {
 		if len(args) < 1 || len(args) > 3 {
 			return fval{}, false
 		}
-		x, err := num(0)
+		x, err := p.e.condition(scalar(args[0]))
 		if err != nil {
 			return fval{v: *err}, true
 		}

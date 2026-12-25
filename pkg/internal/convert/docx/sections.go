@@ -11,6 +11,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
+	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
@@ -475,9 +476,13 @@ func (s *section) applyMargins(m office.PageMargins) {
 // checkRoom returns the error of margins the caller gives that leave the
 // text of section s, the number-th, less than [minPageArea]
 // ([office.NoRoomError]), the header and footer of its pages included once
-// they are measured; nil for margins that are all the file's.
-func (s *section) checkRoom() error {
+// they are measured, and that of a paper the caller gives too low for it;
+// nil for a page and margins that are all the file's.
+func (s *section) checkRoom(opts office.Options) error {
 	where := fmt.Sprintf("section %d", s.index+1)
+	if opts.PageHeight > 0 && !opts.SinglePage && s.height < minPageArea {
+		return fmt.Errorf("%w: a page %.2f points high leaves no room for text, which needs %d: %s", typeset.ErrInvalidOptions, s.height, minPageArea, where)
+	}
 	if left, right := s.margin[css.Left]+s.gutter, s.margin[css.Right]; (s.asked[css.Left] || s.asked[css.Right]) && left+right > s.width-minPageArea {
 		return office.NoRoomError(where, true, left, right, s.width)
 	}

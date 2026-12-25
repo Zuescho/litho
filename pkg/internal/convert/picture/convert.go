@@ -45,6 +45,9 @@ type Options struct {
 	// every page that is wider than it is high; the picture is then
 	// fitted to the turned page.
 	Landscape, Portrait bool
+	// KeepOrientation turns the paper of PageWidth and PageHeight to the
+	// orientation of each picture, a square one counting as portrait.
+	KeepOrientation bool
 	// Version is the PDF version written: under PDF 1.5 a JPEG 2000 file
 	// is decoded and a 16-bit sample written at 8 bits (see
 	// imagefile.Options.PDF14).
@@ -218,6 +221,9 @@ func (c *converter) pageFor(w, h float64) (float64, float64, typeset.Rect) {
 	limit := typeset.FittedPageLimit(c.opts.Version)
 	if !c.fitted() {
 		pw, ph = c.opts.PageWidth, c.opts.PageHeight
+		if c.opts.KeepOrientation && (w > h) != (pw > ph) {
+			pw, ph = ph, pw
+		}
 		limit = maxPageSide
 	}
 	if c.opts.Landscape && pw < ph || c.opts.Portrait && pw > ph {

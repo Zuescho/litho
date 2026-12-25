@@ -64,7 +64,7 @@ func (o *convertConfig) validate() error {
 			return err
 		}
 	}
-	if o.orientation < models.OrientationSource || o.orientation > models.OrientationLandscape {
+	if o.orientation < models.OrientationSource || o.orientation > models.OrientationPerPage {
 		return fmt.Errorf("%w: orientation %d", ErrInvalidConvertOptions, o.orientation)
 	}
 	if o.defaultLang != "" && (strings.TrimSpace(o.defaultLang) != o.defaultLang || !compliance.IsValidLangTag(o.defaultLang)) {
@@ -129,6 +129,11 @@ func (o *convertConfig) validateMarginRoom(kind convertKind) error {
 		return nil
 	}
 	w, h := o.turned(o.basePaper())
+	if o.orientation == models.OrientationPerPage {
+		// Each page decides how the paper turns: only margins that fit
+		// neither way are refused here, and the converter refuses the rest.
+		w, h = max(w, h), max(w, h)
+	}
 	if m[css.Left]+m[css.Right] >= w {
 		return fmt.Errorf("%w: left and right margins %v and %v leave no room on a page %v points wide", ErrConvertMarginsTooLarge, m[css.Left], m[css.Right], w)
 	}
@@ -235,6 +240,12 @@ func (o *convertConfig) validateOffice() error {
 	}
 	if o.fitSet && o.onePagePerSheet {
 		return fmt.Errorf("%w: a sheet laid out on one page takes its content's size and is not fitted to pages", ErrInvalidConvertOptions)
+	}
+	if o.repeatRowsSet && o.repeatRows < 1 {
+		return fmt.Errorf("%w: %d repeated rows: at least 1", ErrInvalidConvertOptions, o.repeatRows)
+	}
+	if o.repeatRowsSet && o.onePagePerSheet {
+		return fmt.Errorf("%w: a sheet laid out on one page repeats no row", ErrInvalidConvertOptions)
 	}
 	if err := o.validateSheets(); err != nil {
 		return err

@@ -73,6 +73,7 @@ func (r *reader) cell(el *odf.Element) (sheet.Cell, bool) {
 	// A cell of an empty paragraph, or of a formula kept, without a value
 	// holds an empty string to Calc ([sheet.Cell.EmptyText]).
 	c.EmptyText = c.Value.Kind == sheet.Empty && len(c.Runs) == 0 && (tc.paragraphs || c.Formula != "")
+	c.NoResult = c.Formula != "" && c.Value.Kind == sheet.Empty && !tc.paragraphs && el.A(odf.NSOffice, "value-type") == ""
 	return c, c.Value.Kind != sheet.Empty || visible(c.Style) || c.Formula != "" || c.EmptyText
 }
 

@@ -58,6 +58,7 @@ func (w *sheetReader) sparklines(root *ooxml.Element) {
 					refs = append(refs, strings.TrimSpace(textOf(sp.Child(nsXM, "f"))))
 				}
 				g.Count = len(refs)
+				r.charts = true
 				g.Values = func(i int) []chart.Value { return r.rangeValues(refs[i]) }
 			}
 		}

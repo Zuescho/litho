@@ -47,38 +47,16 @@ func (w *sheetReader) conditionalFormats(root *ooxml.Element) {
 			return
 		}
 		n++
-		c := sheet.Conditional{Ranges: ranges}
-		var refs []pendingOperand
-		for _, e := range cf.Kids() {
-			if len(c.Rules) >= maxCondRules {
-				break
-			}
-			if !e.Is(ns.rule, "cfRule") {
-				continue
-			}
-			if ns.rule == nsX14 && attr(e, "type") == "dataBar" && ext.used[attr(e, "id")] {
-				continue
-			}
-			rule, ops, paints := w.cfRule(e, ranges, ext, ns)
-			if !paints {
-				continue
-			}
-			for _, op := range ops {
-				op.rule = len(c.Rules)
-				refs = append(refs, op)
-			}
-			c.Rules = append(c.Rules, rule)
+		w.readsCell = false
+		f := formulaFormat{w: w, el: cf, ranges: ranges, ext: ext, ns: ns, cond: len(w.sh.Conditional)}
+		rules, refs := f.rules()
+		waits := sheet.RangeFormulas(w.sh, ranges)
+		if waits || refs || w.readsCell {
+			w.r.formulaFormats = append(w.r.formulaFormats, f)
 		}
-		if len(c.Rules) == 0 {
-			return
+		if len(rules) > 0 || waits {
+			w.sh.Conditional = append(w.sh.Conditional, sheet.Conditional{Ranges: ranges, Rules: rules})
 		}
-		for _, op := range refs {
-			op.sh, op.cond = w.sh, len(w.sh.Conditional)
-			if len(w.r.pending) < maxCondFormats*maxCondRules {
-				w.r.pending = append(w.r.pending, op)
-			}
-		}
-		w.sh.Conditional = append(w.sh.Conditional, c)
 	}
 	for _, cf := range root.Kids() {
 		if cf.Is(nsMain, "conditionalFormatting") {
@@ -87,6 +65,70 @@ func (w *sheetReader) conditionalFormats(root *ooxml.Element) {
 	}
 	for _, cf := range ext.formats {
 		add(cf, sqref(textOf(cf.Child(nsXM, "sqref"))), x14Names)
+	}
+}
+
+// formulaFormat is a conditional format whose rules read the cells of the
+// workbook, those of its ranges or those its operands refer to: they are read
+// again once the builder has computed the formulas of the cells
+// ([reader.readResults]).
+type formulaFormat struct {
+	w      *sheetReader
+	el     *ooxml.Element
+	ranges []sheet.Range
+	ext    *dataBarExt
+	ns     cfNames
+	// cond is the format's index in the sheet's Conditional.
+	cond int
+}
+
+// rules reads the format's rules, and lists their operands that refer to a
+// cell ([reader.resolveOperands]), refs reporting some.
+func (f *formulaFormat) rules() (rules []sheet.Rule, refs bool) {
+	w := f.w
+	for _, e := range f.el.Kids() {
+		if len(rules) >= maxCondRules {
+			break
+		}
+		if !e.Is(f.ns.rule, "cfRule") {
+			continue
+		}
+		if f.ns.rule == nsX14 && attr(e, "type") == "dataBar" && f.ext.used[attr(e, "id")] {
+			continue
+		}
+		rule, ops, paints := w.cfRule(e, f.ranges, f.ext, f.ns)
+		if !paints {
+			continue
+		}
+		for _, op := range ops {
+			refs = true
+			op.sh, op.cond, op.rule = w.sh, f.cond, len(rules)
+			if len(w.r.pending) < maxCondFormats*maxCondRules {
+				w.r.pending = append(w.r.pending, op)
+			}
+		}
+		rules = append(rules, rule)
+	}
+	return rules, refs
+}
+
+// readResults asks for what the reader takes from the cells of doc, the rules
+// of the conditional formats and the values of the charts, to be read again
+// once the builder has computed the formulas, when doc keeps some.
+func (r *reader) readResults(doc *sheet.Document) {
+	formats := r.formulaFormats
+	r.formulaFormats = nil
+	if len(formats) == 0 && !r.charts || !doc.HasFormulas() {
+		return
+	}
+	doc.Computed = func(results *sheet.Document) {
+		doc.TakeResults(results)
+		r.chartCells = nil
+		for i := range formats {
+			f := &formats[i]
+			f.w.sh.Conditional[f.cond].Rules, _ = f.rules()
+		}
+		r.resolveOperands(doc)
 	}
 }
 
@@ -416,6 +458,7 @@ func (w *sheetReader) cfvos(e *ooxml.Element, ns, valAttr string, ranges []sheet
 		if err != nil && strings.TrimSpace(raw) != "" {
 			// A threshold naming a cell of this sheet takes its number.
 			if name, row, col, ok := cellOperand(raw, nil); ok && (name == "" || strings.EqualFold(name, w.sh.Name)) {
+				w.readsCell = true
 				if c, ok := w.r.cellValue(nil, w.sh, "", row, col, false); ok && c.Kind == sheet.Number {
 					v, err = c.Number, nil
 				}

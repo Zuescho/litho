@@ -287,3 +287,69 @@ func TestConvert_PPTXNotesPagesTakeTheNotesSize(t *testing.T) {
 	checkSizes(t, "slides", sizes[:3], 3, 960, 540)
 	checkSizes(t, "notes", sizes[3:], 3, 540, 720)
 }
+
+// TestConvert_OrientationPerPage checks that OrientationPerPage puts every
+// page on the caller's paper turned to the page's own orientation, and
+// that a source without one, and a square page, take the paper as given.
+func TestConvert_OrientationPerPage(t *testing.T) {
+	t.Parallel()
+	paper, per := WithPaper(models.PaperA4), WithOrientation(models.OrientationPerPage)
+	for _, tc := range []struct {
+		name   string
+		format testFormat
+		src    string
+		w, h   float64
+	}{
+		{"text", formatText, "A line", a4W, a4H},
+		{"csv", formatCSV, "a,b\n", a4W, a4H},
+		{"html", formatHTML, "<p>A line</p>", a4W, a4H},
+		{"odt portrait", formatODT, testODT("8.5in", "11in"), a4W, a4H},
+		{"odt landscape", formatODT, testODT("11in", "8.5in"), a4H, a4W},
+		{"odt square", formatODT, testODT("8in", "8in"), a4W, a4H},
+		{"ods landscape", formatODS, testODS("11in", "8.5in", "", 2), a4H, a4W},
+		{"odp landscape", formatODP, testODP("28cm", "15.75cm"), a4H, a4W},
+		{"odp portrait", formatODP, testODP("19.05cm", "25.4cm"), a4W, a4H},
+	} {
+		_, sizes := convertSizes(t, tc.format, tc.src, paper, per)
+		checkSizes(t, tc.name, sizes, 0, tc.w, tc.h)
+	}
+	mixed := flatODF("text",
+		pageLayout("pm1", "8.5in", "11in", "")+pageLayout("pm2", "11in", "8.5in", "")+
+			`<style:style style:name="P2" style:family="paragraph" style:master-page-name="Wide"/>`,
+		`<style:master-page style:name="Standard" style:page-layout-name="pm1"/><style:master-page style:name="Wide" style:page-layout-name="pm2"/>`,
+		`<office:text><text:p>Tall</text:p><text:p text:style-name="P2">Wide</text:p></office:text>`)
+	_, sizes := convertSizes(t, formatODT, mixed, paper, per)
+	if len(sizes) != 2 {
+		t.Fatalf("mixed: %d pages, want 2", len(sizes))
+	}
+	checkSizes(t, "mixed, first", sizes[:1], 1, a4W, a4H)
+	checkSizes(t, "mixed, second", sizes[1:], 1, a4H, a4W)
+	// Without a paper it changes nothing.
+	_, sizes = convertSizes(t, formatODT, testODT("11in", "8.5in"), per)
+	checkSizes(t, "no paper", sizes, 1, letterH, letterW)
+	// Slides turn, their notes pages keep their own orientation.
+	_, sizes = conversionSizes(t, FromODP(strings.NewReader(testODP("28cm", "15.75cm")), WithConvertFontDirs(convertFontDir(t)), WithNotes(models.NotesAfterSlides), paper, per))
+	checkSizes(t, "slides with notes", sizes[:2], 2, a4H, a4W)
+	checkSizes(t, "their notes", sizes[2:], 2, a4W, a4H)
+}
+
+// TestConvert_LowPaper checks that a paper too low for a line of text is
+// refused as an option, never as a failure of the converter, where the
+// document has pages, and converts on a single page.
+func TestConvert_LowPaper(t *testing.T) {
+	t.Parallel()
+	low, fonts := WithPaper(models.Paper{Width: 288, Height: 14.4}), WithConvertFontDirs(convertFontDir(t))
+	data := marginDOCX(t, letterSetup())
+	_, err := FromDOCX(bytes.NewReader(data), fonts, low).WriteTo(context.Background(), &bytes.Buffer{})
+	if !errors.Is(err, ErrInvalidConvertOptions) || !IsInvalidInput(err) || !strings.Contains(err.Error(), "leaves no room for text") {
+		t.Errorf("DOCX: %v, want ErrInvalidConvertOptions about the room for text", err)
+	}
+	if _, err := FromDOCX(bytes.NewReader(data), fonts, low, WithSinglePage(true)).WriteTo(context.Background(), &bytes.Buffer{}); err != nil {
+		t.Errorf("DOCX on a single page: %v", err)
+	}
+	// A page as low that the document itself asks for prints.
+	own := marginDOCX(t, pageSetup{w: 288, h: 10})
+	if _, err := FromDOCX(bytes.NewReader(own), fonts).WriteTo(context.Background(), &bytes.Buffer{}); err != nil {
+		t.Errorf("DOCX of low pages: %v", err)
+	}
+}

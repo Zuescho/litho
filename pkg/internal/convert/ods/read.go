@@ -129,6 +129,9 @@ type reader struct {
 	// cells ([reader.chartData]).
 	chartCells map[chartRange][]chart.Value
 	chartGrids map[chartRange][][]chart.Value
+	// formulaRules are the rules to read again once the formulas are
+	// computed ([reader.readResults]).
+	formulaRules []formulaRules
 	// pivots are the charts that name a pivot table as their source,
 	// whose field buttons wait for the pivot tables
 	// ([reader.pivotButtons]).
@@ -274,6 +277,7 @@ func (r *reader) document(body *odf.Element) *sheet.Document {
 	}
 	hidePrintless(r.doc.Sheets, noPrint)
 	r.linkNames()
+	r.readResults()
 	return r.doc
 }
 

@@ -39,10 +39,15 @@ type Orientation int
 
 const (
 	// OrientationSource keeps each page turned as its paper or its source
-	// names it. It is the zero value and the default.
+	// names it: a paper the caller names replaces the orientation of the
+	// page too. It is the zero value and the default.
 	OrientationSource Orientation = iota
 	// OrientationPortrait turns every page that is wider than it is high.
 	OrientationPortrait
 	// OrientationLandscape turns every page that is higher than it is wide.
 	OrientationLandscape
+	// OrientationPerPage turns the paper the caller names to the
+	// orientation of each page it replaces: a landscape page prints on a
+	// landscape paper, any other on a portrait one.
+	OrientationPerPage
 )

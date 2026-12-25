@@ -1203,6 +1203,23 @@ func RangeNumbers(sh *Sheet, ranges []Range) []float64 {
 	return out
 }
 
+// RangeFormulas reports a formula to compute in a cell of sh in the ranges:
+// what a reader takes from their values waits for its result
+// ([Document.Computed]).
+func RangeFormulas(sh *Sheet, ranges []Range) bool {
+	for _, rg := range ranges {
+		i := sort.Search(len(sh.Rows), func(i int) bool { return sh.Rows[i].Index >= rg.FirstRow })
+		for ; i < len(sh.Rows) && sh.Rows[i].Index <= rg.LastRow; i++ {
+			for k := range sh.Rows[i].Cells {
+				if c := &sh.Rows[i].Cells[k]; c.Formula != "" && c.Column >= rg.FirstColumn && c.Column <= rg.LastColumn {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 // Threshold returns the number a threshold of a colour scale or a data
 // bar stands for over the sorted numbers nums of its range: kind is
 // "min", "max", "autoMin" (the minimum, or 0 when it is positive),

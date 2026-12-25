@@ -62,6 +62,9 @@ var (
 	// ContentUnsupported is any other construct litho does not render as
 	// the source asks.
 	ContentUnsupported = Code{"content-unsupported"}
+	// EncodingGuessed is a text whose character encoding nothing in the
+	// file names.
+	EncodingGuessed = Code{"encoding-guessed"}
 	// LimitReached is content past one of litho's anti-DoS caps.
 	LimitReached = Code{"limit-reached"}
 	// ScriptNotRun is a script a browser would run, which litho does not.
@@ -92,6 +95,7 @@ func All() []Code {
 		ValueFormatUnsupported,
 		PageSetupUnsupported,
 		ContentUnsupported,
+		EncodingGuessed,
 		LimitReached,
 		ScriptNotRun,
 	}

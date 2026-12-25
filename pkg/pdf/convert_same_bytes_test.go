@@ -33,7 +33,7 @@ var sameBytesCases = []struct {
 	{formatHTML, "html/sources/filter-drop-shadow", "600586cb7e3250d0bcc276d435e4db890e4bcf04457091382f41d5f65775c642"},
 	{formatHTML, "html/sources/text-shadow-blur", "0b1c47ca934bc25e1452043a9500e2abf9ada2f99548766d95c24b7659908534"},
 	{formatMarkdown, "html/sources/markdown-table-align", "82683d45c327dc450f0762bbfa3e3c0d9998d4c9bfde5ce36e6cfd7b1def3b5e"},
-	{formatText, "", "bc218a574856306cb6226f83c0d3ea9e08cfc6cea59e5129c78334d559b965f1"},
+	{formatText, "", "45511179927c19a433467902dcbe34c46e12ca2805ffe7970f50afdb55e8b247"},
 	{formatCSV, "csv/sources/paper-table", "624cb0d9f09726836e5d413120aaf6e0ec54f5f2fb580c3b4142fa7e0d5ae6ab"},
 	{formatDOCX, "docx/parts/charts-line-area", "4bcbce49581aa2564318dab3d16734be83a0bcc07d3671385a492cc729d1af2c"},
 	{formatDOCX, "docx/parts/sink-report", "1cb7ba8ba077b354df521b9153b6646acd24bcb629489a41fdea7abf87a76d31"},

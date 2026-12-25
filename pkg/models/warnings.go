@@ -188,6 +188,17 @@ const (
 	// [EffectApproximated] for one drawn simpler or replaced by what the file
 	// stores in its place.
 	WarningContentUnsupported ConvertWarningCode = "content-unsupported"
+	// WarningEncodingGuessed is a text or CSV file that has no byte order
+	// mark, is not UTF-8, and whose locale
+	// ([github.com/gotenberg/litho/pkg/pdf.WithLocale]) names no Windows code
+	// page other than 1252 that reads it: it is read as Windows-1252, the
+	// encoding of Western European files, and characters of another one print
+	// as wrong letters. The message says what to give when most of the text
+	// lies outside ASCII, which such files seldom do. Plain text and CSV
+	// report it.
+	//
+	// Its effect is always [EffectApproximated].
+	WarningEncodingGuessed ConvertWarningCode = "encoding-guessed"
 	// WarningLimitReached is content past one of the caps litho sets to
 	// bound the time and memory of a conversion: elements nested too deep,
 	// too many lines, glyphs, shapes, cells, pictures or layout passes, a
