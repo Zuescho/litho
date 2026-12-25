@@ -1532,7 +1532,8 @@ func (o BookmarkGenerationOptions) validate() error {
 }
 
 // buildBookmarkInput prepares the data needed by the bookmarks package:
-// resolved pages, page ref → page number map, and per-page text elements.
+// resolved pages, page ref → page number map, and per-page text elements,
+// extracted as the package reads them.
 func (r *Reader) buildBookmarkInput(ctx context.Context) (bookmarks.Input, error) {
 	resolvedPages, err := r.resolvePages(ctx)
 	if err != nil {
@@ -1540,27 +1541,25 @@ func (r *Reader) buildBookmarkInput(ctx context.Context) (bookmarks.Input, error
 	}
 
 	pageRefToNum := make(map[ast.PdfIndirectRef]int, len(resolvedPages))
-	pageTexts := make([]bookmarks.PageTextElements, 0, len(resolvedPages))
-
 	for i, p := range resolvedPages {
-		pageNum := i + 1
-		pageRefToNum[p.Ref] = pageNum
-
-		elements, err := r.ExtractTextElements(ctx, pageNum)
-		if err != nil {
-			// Skip pages that fail to extract; don't abort the whole operation.
-			continue
-		}
-		pageTexts = append(pageTexts, bookmarks.PageTextElements{
-			PageNum:  pageNum,
-			Elements: elements,
-		})
+		pageRefToNum[p.Ref] = i + 1
 	}
 
 	return bookmarks.Input{
 		Doc:          r.doc,
 		PageRefToNum: pageRefToNum,
-		Pages:        pageTexts,
+		Pages: func(yield func(bookmarks.PageTextElements) bool) {
+			for i := range resolvedPages {
+				elements, err := r.ExtractTextElements(ctx, i+1)
+				if err != nil {
+					// Skip pages that fail to extract; don't abort the whole operation.
+					continue
+				}
+				if !yield(bookmarks.PageTextElements{PageNum: i + 1, Elements: elements}) {
+					return
+				}
+			}
+		},
 	}, nil
 }
 

@@ -76,7 +76,7 @@ func reconstructFromKeptPages(
 	}
 
 	pageRefToNum := make(map[ast.PdfIndirectRef]int, len(keptPages))
-	pageTexts := make([]bookmarks.PageTextElements, 0, len(keptPages))
+	numbered := make([]int, 0, len(keptPages)) // the new number of each page kept
 
 	for newIdx, oldPage := range keptPages {
 		newPageNum := newIdx + 1
@@ -89,25 +89,28 @@ func reconstructFromKeptPages(
 		}
 		srcPage := allPages[oldPage-1]
 		pageRefToNum[srcPage.Ref] = newPageNum
-
-		elements, err := cfg.TextElements(ctx, 0, oldPage)
-		if err != nil {
-			doc.Logger.Debug("extracting text elements for reconstruct failed",
-				slog.Int("page", oldPage),
-				slog.Any("err", err),
-			)
-			continue
-		}
-		pageTexts = append(pageTexts, bookmarks.PageTextElements{
-			PageNum:  newPageNum,
-			Elements: elements,
-		})
+		numbered = append(numbered, newPageNum)
 	}
 
 	generated, err := bookmarks.Generate(ctx, bookmarks.Input{
 		Doc:          doc,
 		PageRefToNum: pageRefToNum,
-		Pages:        pageTexts,
+		Pages: func(yield func(bookmarks.PageTextElements) bool) {
+			for _, num := range numbered {
+				oldPage := keptPages[num-1]
+				elements, err := cfg.TextElements(ctx, 0, oldPage)
+				if err != nil {
+					doc.Logger.Debug("extracting text elements for reconstruct failed",
+						slog.Int("page", oldPage),
+						slog.Any("err", err),
+					)
+					continue
+				}
+				if !yield(bookmarks.PageTextElements{PageNum: num, Elements: elements}) {
+					return
+				}
+			}
+		},
 	}, cfg.Generation)
 	return outlineItems(generated), err
 }
@@ -212,31 +215,29 @@ func generateForMergeSource(
 	}
 
 	pageRefToNum := make(map[ast.PdfIndirectRef]int, len(src.Pages))
-	pageTexts := make([]bookmarks.PageTextElements, 0, len(src.Pages))
-
 	for i, p := range src.Pages {
-		newPageNum := offset + i + 1
-		pageRefToNum[p.Ref] = newPageNum
-
-		elements, err := cfg.TextElements(ctx, sourceIdx, i+1)
-		if err != nil {
-			src.Doc.Logger.Debug("extracting text elements for merge source failed",
-				slog.Int("source", sourceIdx),
-				slog.Int("page", i+1),
-				slog.Any("err", err),
-			)
-			continue
-		}
-		pageTexts = append(pageTexts, bookmarks.PageTextElements{
-			PageNum:  newPageNum,
-			Elements: elements,
-		})
+		pageRefToNum[p.Ref] = offset + i + 1
 	}
 
 	generated, err := bookmarks.Generate(ctx, bookmarks.Input{
 		Doc:          src.Doc,
 		PageRefToNum: pageRefToNum,
-		Pages:        pageTexts,
+		Pages: func(yield func(bookmarks.PageTextElements) bool) {
+			for i := range src.Pages {
+				elements, err := cfg.TextElements(ctx, sourceIdx, i+1)
+				if err != nil {
+					src.Doc.Logger.Debug("extracting text elements for merge source failed",
+						slog.Int("source", sourceIdx),
+						slog.Int("page", i+1),
+						slog.Any("err", err),
+					)
+					continue
+				}
+				if !yield(bookmarks.PageTextElements{PageNum: offset + i + 1, Elements: elements}) {
+					return
+				}
+			}
+		},
 	}, cfg.Generation)
 	return outlineItems(generated), err
 }
