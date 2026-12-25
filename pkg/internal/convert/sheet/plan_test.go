@@ -699,3 +699,37 @@ func TestPlan_CalcPrintsMergedPages(t *testing.T) {
 		}
 	}
 }
+
+// TestPlan_FitWideColumn checks that a fit the caller asks for shrinks a sheet
+// whose one column is wider than the page, or whose one row is taller, under
+// both rules, that Calc's cuts them for a fit the file states, and that a
+// column still cut at the smallest scale is reported.
+func TestPlan_FitWideColumn(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name          string
+		excel         bool
+		width, height float64
+		fit           office.PageFit
+		own           PageSetup
+		zoom          int
+		unfit         bool
+	}{
+		{"Calc, asked, across", false, 1000, 12, office.PageFit{Wide: 1}, PageSetup{}, 52, false},
+		{"Excel, asked, across", true, 1000, 12, office.PageFit{Wide: 1}, PageSetup{}, 52, false},
+		{"Calc, the file's, across", false, 1000, 12, office.PageFit{}, PageSetup{FitWidth: 1}, 100, true},
+		{"Excel, the file's, across", true, 1000, 12, office.PageFit{}, PageSetup{FitWidth: 1}, 52, false},
+		{"Calc, asked, down", false, 50, 1500, office.PageFit{Tall: 1}, PageSetup{}, 51, false},
+		{"Calc, too wide for the smallest", false, 9000, 12, office.PageFit{Wide: 1}, PageSetup{}, 10, true},
+	} {
+		sh := &Sheet{Name: "S", Page: a4(), Columns: []Column{{First: 0, Last: 0, Width: tc.width}}}
+		sh.Page.Scale, sh.Page.FitWidth, sh.Page.FitHeight = tc.own.Scale, tc.own.FitWidth, tc.own.FitHeight
+		sh.Rows = []Row{{Index: 0, Height: tc.height, CustomHeight: true, Cells: []Cell{textCell(0, "x", nil)}}}
+		doc := newDoc(sh)
+		doc.ExcelRules = tc.excel
+		sp := newBuilder(context.Background(), doc, pinnedFonts(t), office.Options{FitToPages: tc.fit}).planOf(t, 0, sh)
+		if got := int(math.Round(sp.zoom * 100)); math.Abs(float64(got-tc.zoom)) > 1 || sp.unfit() != tc.unfit {
+			t.Errorf("%s: %d%%, unfit %v, want %d%%, %v", tc.name, got, sp.unfit(), tc.zoom, tc.unfit)
+		}
+	}
+}

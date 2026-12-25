@@ -88,14 +88,15 @@ func TestFitToPages_SmallestScale(t *testing.T) {
 		t.Errorf("zoom %v on %d pages, want the smallest on several", sp.zoom, len(sp.pages))
 	}
 	if !slices.ContainsFunc(b.warnings, func(w typeset.Warning) bool {
-		return w.Code == warn.PageSetupUnsupported && strings.Contains(w.Message, "more pages than the fit asked for")
+		return w.Code == warn.PageSetupUnsupported && strings.Contains(w.Message, "does not fit the pages asked for")
 	}) {
 		t.Errorf("warnings %v, want the fit that does not hold", b.warnings)
 	}
 }
 
 // TestFitToPages_WideColumn checks a column wider than the page: it shrinks
-// a sheet fitted across under Excel's rules and is cut under Calc's.
+// a sheet the caller fits across, under both rules, and one its file fits
+// under Excel's, and is cut in one its file fits under Calc's.
 //
 // # Corpus evidence
 //
@@ -104,18 +105,22 @@ func TestFitToPages_SmallestScale(t *testing.T) {
 //     page, the column cut at the margin.
 func TestFitToPages_WideColumn(t *testing.T) {
 	for _, tc := range []struct {
-		excel bool
-		small bool
-	}{{false, false}, {true, true}} {
+		excel, asked, small bool
+	}{{false, false, false}, {false, true, true}, {true, false, true}, {true, true, true}} {
 		sh := &Sheet{Name: "S", Rows: []Row{{Index: 0, Cells: []Cell{textCell(0, "cell", nil)}}}}
 		doc := newDoc(sh)
 		if tc.excel {
 			doc = excelDoc(sh)
 		}
 		sh.DefaultColumnWidth = 850
-		b := newBuilder(context.Background(), doc, pinnedFonts(t), office.Options{FitToPages: office.PageFit{Wide: 1}})
+		opts := office.Options{FitToPages: office.PageFit{Wide: 1}}
+		if !tc.asked {
+			opts.FitToPages = office.PageFit{}
+			sh.Page.Scale, sh.Page.FitWidth = 0, 1
+		}
+		b := newBuilder(context.Background(), doc, pinnedFonts(t), opts)
 		if sp := b.planOf(t, 0, sh); (sp.zoom < 0.7) != tc.small || len(sp.pages) != 1 {
-			t.Errorf("Excel's rules %t: zoom %v on %d pages, want a shrunk page %t", tc.excel, sp.zoom, len(sp.pages), tc.small)
+			t.Errorf("Excel's rules %t, fit asked %t: zoom %v on %d pages, want a shrunk page %t", tc.excel, tc.asked, sp.zoom, len(sp.pages), tc.small)
 		}
 	}
 }

@@ -833,11 +833,12 @@ func (sp *sheetPlan) lastHolding(ctx context.Context, a Range, rows, cols []band
 // to those the sheet asks for: neither application follows one in a
 // direction it fits.
 //
-// A fit the caller asks for ([office.Options.FitToPages]) differs from one
-// the file states under Excel's rules, whose scale is the page's room over
-// the sheet's width: a column or a row larger than the page shrinks the
-// sheet too, where Calc counts pages alone and cuts it at the margin. ctx's
-// error stops it.
+// A column or a row larger than the page shrinks the sheet too, under
+// Excel's rules, whose scale is the page's room over the sheet's width, and
+// for a fit the caller asks for ([office.Options.FitToPages]), which is there
+// to lose nothing. Calc counts pages alone: the fit an OpenDocument file
+// states leaves such a column at its size, cut at the edge of the page, as
+// Calc prints it. ctx's error stops it.
 //
 // # Corpus evidence
 //
@@ -871,7 +872,7 @@ func (sp *sheetPlan) zoomFor(ctx context.Context, a Range) (int, error) {
 	if nW == 0 && nH == 0 {
 		return 100, nil
 	}
-	whole := sp.fitted && sp.g.doc.ExcelRules
+	whole := sp.fitted || sp.g.doc.ExcelRules
 	var err error
 	sp.fitting = true
 	defer func() { sp.fitting = false }()
@@ -987,7 +988,7 @@ func (sp *sheetPlan) plan(ctx context.Context) error {
 		if n := sp.repeatRows; n > 0 && sp.rowRoom < max(g.sh.DefaultRowHeight, 1) {
 			return fmt.Errorf("%w: %d repeated rows leave no room for another one on a page of sheet %s", typeset.ErrInvalidOptions, n, quote(g.sh.Name))
 		}
-		c := cut{a: a, rows: rows, cols: cols, zoom: sp.zoom, hidden: hidden}
+		c := cut{a: a, rows: rows, cols: cols, zoom: sp.zoom, cutCol: sp.cutCol, cutRow: sp.cutRow, hidden: hidden}
 		if g.doc.ExcelRules {
 			if c.lastR, c.lastC, err = sp.lastPrinted(ctx, a, rows, cols); err != nil {
 				return err
@@ -1003,10 +1004,10 @@ func (sp *sheetPlan) plan(ctx context.Context) error {
 }
 
 // unfit reports a sheet fitted to pages that prints on more than it asks
-// for: it stopped at the smallest scale.
+// for, or that a page cuts: it stopped at the smallest scale.
 func (sp *sheetPlan) unfit() bool {
 	for i := range sp.cuts {
-		if c := &sp.cuts[i]; sp.fitW > 0 && len(c.cols) > sp.fitW || sp.fitH > 0 && len(c.rows) > sp.fitH {
+		if c := &sp.cuts[i]; sp.fitW > 0 && (len(c.cols) > sp.fitW || c.cutCol) || sp.fitH > 0 && (len(c.rows) > sp.fitH || c.cutRow) {
 			return true
 		}
 	}
@@ -1020,6 +1021,8 @@ type cut struct {
 	rows, cols []band
 	// zoom is the zoom its pages print at.
 	zoom float64
+	// cutCol and cutRow report a column wider or a row taller than the page.
+	cutCol, cutRow bool
 	// hidden flags, under Calc's rules, the pages of each row band that
 	// hold nothing, which Calc leaves out.
 	hidden [][]bool

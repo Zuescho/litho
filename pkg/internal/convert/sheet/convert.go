@@ -597,7 +597,7 @@ func (b *builder) planSheet(i int, sh *Sheet) (*sheetPlan, error) {
 		return nil, err
 	}
 	if sp.fitted && sp.unfit() {
-		b.warn(warn.PageSetupUnsupported, warn.Approximated, fmt.Sprintf("sheet %s prints on more pages than the fit asked for: it needs less than the smallest scale, %d%%", quote(sh.Name), minZoom))
+		b.warn(warn.PageSetupUnsupported, warn.Approximated, fmt.Sprintf("sheet %s does not fit the pages asked for: it needs less than the smallest scale, %d%%", quote(sh.Name), minZoom))
 	}
 	if sp.single {
 		if _, err := sp.emit(b.ctx, false); err != nil {
