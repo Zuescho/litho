@@ -82,7 +82,7 @@ func Merge(ctx context.Context, sources []MergeSource, dst io.Writer, version st
 		copier := writer.NewCopier(src.Doc, alloc)
 		// The output carries the structure of every tagged source, so a drawn
 		// signature is tagged under the element that enclosed its widget.
-		overrides, structs, err := pageCopyPlan(ctx, src.Doc, src.Pages, src.Pages, nil, bakeTagged)
+		overrides, structs, err := pageCopyPlan(ctx, src.Doc, src.Pages, src.Pages, numbersIn(nil), bakeTagged)
 		if err != nil {
 			return fmt.Errorf("merging source %d: %w", srcIdx, err)
 		}

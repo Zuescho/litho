@@ -330,11 +330,10 @@ func copiedPageRefs(pageRefs []ast.PdfObject) []ast.PdfIndirectRef {
 }
 
 // splitPageLabels returns the /PageLabels of a split whose page tree lists
-// pageRefs, the copies of the pages at the 0-based indices of doc's count
-// pages, each page the label it displays in doc. It returns false when doc
-// states no labels: a split of a document with none has none either.
-func splitPageLabels(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, count int, pageRefs []ast.PdfObject, indices []int) (ast.PdfDict, bool) {
-	source := documentPageLabels(ctx, doc, count)
+// pageRefs, the copies of the pages at the 0-based indices of the document
+// whose labels source holds, each page the label it displays there. It returns
+// false when the document states no labels: a split of a document with none has none either.
+func splitPageLabels(alloc *writer.ObjAllocator, source pageLabels, pageRefs []ast.PdfObject, indices []int) (ast.PdfDict, bool) {
 	if !source.stated {
 		return nil, false
 	}

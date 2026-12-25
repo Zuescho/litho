@@ -5721,29 +5721,22 @@ func Split(ctx context.Context, src *Reader, pages []int, dst io.Writer, opts ..
 	// The split reads a copy of src's document, so the logger it swaps in, and
 	// whatever the copy caches, stays out of src, which other goroutines may be
 	// reading. Swapping the logger on src itself raced every one of them.
-	src = src.fork()
 	if err := refuseWithoutKey(src.doc); err != nil {
 		return err
 	}
+	shared, err := src.splitSource(ctx)
+	if err != nil {
+		return err
+	}
+	// The new file drops every signature of the source.
+	dropped := src.droppedBySplit(ctx)
+	src = shared.reader.fork()
 	if cfg.logger != nil {
 		src.doc.Logger = cfg.logger
 	}
 	src.doc.Logger.Debug("split started",
 		slog.Int("pages", len(pages)),
 	)
-	// A page the copy writes directly in /Kids is numbered there, so the split
-	// reaches it as it reaches any other (see [Writer.promotePageTree]).
-	if err := src.doc.PromoteDirectKids(ctx); err != nil {
-		return fmt.Errorf("numbering the source pages written in /Kids: %w", err)
-	}
-
-	allPages, err := src.resolvePages(ctx)
-	if err != nil {
-		return fmt.Errorf("resolving source pages: %w", err)
-	}
-
-	// The new file drops every signature of the source.
-	dropped := droppedSignaturesOf(ctx, src.doc)
 	if err := cfg.refuseDropping(dropped); err != nil {
 		return err
 	}
@@ -5751,7 +5744,7 @@ func Split(ctx context.Context, src *Reader, pages []int, dst io.Writer, opts ..
 	version := cfg.version
 	bookmarkCfg := buildSplitBookmarkConfig(src, cfg.bookmarks)
 	storeCompaction := cfg.recordCompaction()
-	if err := mutations.Split(ctx, src.doc, allPages, pages, dst, version, cfg.xrefStream, cfg.compactOptions(), bookmarkCfg, cfg.outputEncryption(src.keptEncryption()), cfg.pageSize); err != nil {
+	if err := mutations.Split(ctx, src.doc, shared.document, pages, dst, version, cfg.xrefStream, cfg.compactOptions(), bookmarkCfg, cfg.outputEncryption(src.keptEncryption()), cfg.pageSize); err != nil {
 		// Translate at the boundary so a caller can match with errors.Is
 		// without importing pkg/internal.
 		if errors.Is(err, mutations.ErrAttachmentTreeIncomplete) {

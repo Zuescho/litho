@@ -138,7 +138,7 @@ func InsertPages(
 	// for each naming, each later round by a copier of its own (see
 	// [pageRanks] and [shareRepeatedPages]), with elements of its own in the
 	// structure tree.
-	removed := unselectedPages(srcPages, pagesToInsert)
+	removed := numbersIn(unselectedPages(srcPages, pagesToInsert))
 	copiedRefs := make([]ast.PdfIndirectRef, len(pagesToInsert))
 	firstCopies := make(map[int]ast.PdfIndirectRef)
 	var copier *writer.Copier

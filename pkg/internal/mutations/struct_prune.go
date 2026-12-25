@@ -2,6 +2,7 @@ package mutations
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -59,7 +60,12 @@ type structPrune struct {
 	// keepAlways holds the elements kept whatever pages go, as the Document
 	// element at the top of a copied tree is (see [newStructSource]).
 	keepAlways map[int]bool
-	memo       map[int]structElemVerdict
+	// index holds the tree already read, nil when it is not, and pages the
+	// object numbers of the pages that stay, which it is asked for. What it
+	// says goes is not walked (see [structIndex]).
+	index *structIndex
+	pages map[int]bool
+	memo  map[int]structElemVerdict
 	// arrays remembers what pruning each /K array written as an object of
 	// its own produced, as memo remembers an element's verdict: the direct
 	// elements such an array holds can each name it again as their /K (see
@@ -158,7 +164,7 @@ func pruneStructTree(
 	newRoot := maps.Clone(root)
 	changed := false
 
-	kids := p.kids(ctx, root["K"], false, 0)
+	kids := p.kids(ctx, 0, root["K"], false, 0)
 	if kids.Changed {
 		changed = true
 		// A queued /K array was already rewritten in place; storing the returned
@@ -280,8 +286,9 @@ type structKidsResult struct {
 	Truncated bool
 }
 
-// kids filters a /K entry, which ISO 32000-1, Table 323 allows to be a single
-// kid or an array of them.
+// kids filters the /K entry of owner, the object number of an element or of the
+// tree root, 0 for one that has none. ISO 32000-1, Table 323 allows the entry
+// to be a single kid or an array of them.
 //
 // ownerGone says the owning element's /Pg is going, which is what makes a bare
 // integer kid, a marked-content identifier on that very page, dead too.
@@ -297,7 +304,7 @@ type structKidsResult struct {
 // ([structPrune.arrays]): its direct elements, which no element memo holds,
 // can each name it again. A well-formed tree never hits either memo, because
 // no element or array is named twice.
-func (p *structPrune) kids(ctx context.Context, kidsObj ast.PdfObject, ownerGone bool, depth int) structKidsResult {
+func (p *structPrune) kids(ctx context.Context, owner int, kidsObj ast.PdfObject, ownerGone bool, depth int) structKidsResult {
 	// The two conditions are not the same thing and must not share a branch. An
 	// element with no /K is a leaf, which every tagged tree is full of; the depth
 	// bound is a subtree this walk never read. Marking the leaf truncated would
@@ -310,7 +317,7 @@ func (p *structPrune) kids(ctx context.Context, kidsObj ast.PdfObject, ownerGone
 		return structKidsResult{Value: kidsObj, Survivors: 1}
 	}
 
-	arr, err := resolveArrayAllocFirst(ctx, p.alloc, p.doc, kidsObj)
+	arr, passed, err := p.kidArray(ctx, owner, kidsObj)
 	if err != nil {
 		out := p.kid(ctx, kidsObj, ownerGone, depth)
 		if out.drop {
@@ -331,7 +338,7 @@ func (p *structPrune) kids(ctx context.Context, kidsObj ast.PdfObject, ownerGone
 		p.arrays[arrayRef.ObjectNum] = structKidsResult{Value: kidsObj, Survivors: 1, Carries: true}
 	}
 
-	res := structKidsResult{}
+	res := structKidsResult{Changed: passed > 0, Dropped: passed}
 	kept := make(ast.PdfArray, 0, len(arr))
 	for _, kid := range arr {
 		out := p.kid(ctx, kid, ownerGone, depth)
@@ -358,6 +365,54 @@ func (p *structPrune) kids(ctx context.Context, kidsObj ast.PdfObject, ownerGone
 		p.arrays[arrayRef.ObjectNum] = res
 	}
 	return res
+}
+
+// kidArray returns the kids of owner's /K array the prune looks at, and how
+// many it passes over because the index says they go. It returns an error when
+// kidsObj is no array.
+func (p *structPrune) kidArray(ctx context.Context, owner int, kidsObj ast.PdfObject) (ast.PdfArray, int, error) {
+	if list, long := p.index.list(owner, kidsObj); long {
+		positions := list.index.positions(p.pages)
+		arr := make(ast.PdfArray, len(positions))
+		for i, at := range positions {
+			arr[i] = list.kids[at]
+		}
+		return arr, len(list.kids) - len(arr), nil
+	}
+	if ref, isRef := kidsObj.(ast.PdfIndirectRef); isRef && p.index != nil && p.index.nodes[ref.ObjectNum] != nil {
+		return nil, 0, errLoneKid
+	}
+	arr, err := resolveArrayAllocFirst(ctx, p.alloc, p.doc, kidsObj)
+	return arr, 0, err
+}
+
+// errLoneKid is what [structPrune.kidArray] returns for an entry that names an
+// element rather than an array of them.
+var errLoneKid = errors.New("the /K entry is a lone kid")
+
+// indexed returns the verdict on element num when the index gives it without a
+// walk: that it goes. The verdict is remembered as one a walk reached is.
+func (p *structPrune) indexed(num int) bool {
+	if p.index == nil {
+		return false
+	}
+	if _, done := p.memo[num]; done || !p.index.goes(num, p.pages) {
+		return false
+	}
+	p.memo[num] = structElemVerdict{drop: true}
+	return true
+}
+
+// elementDict returns the dictionary of the element, or the other kid, at obj.
+func (p *structPrune) elementDict(ctx context.Context, obj ast.PdfObject) (ast.PdfDict, error) {
+	if ref, isRef := obj.(ast.PdfIndirectRef); isRef && p.index != nil {
+		if _, staged := p.alloc.Pending()[ref.ObjectNum]; !staged {
+			if dict, held := p.index.dicts[ref.ObjectNum]; held {
+				return dict, nil
+			}
+		}
+	}
+	return resolveDictAllocFirst(ctx, p.alloc, p.doc, obj)
 }
 
 // kidOutcome is what pruning one kid of a structure element decided.
@@ -389,7 +444,10 @@ func (p *structPrune) kid(ctx context.Context, kid ast.PdfObject, ownerGone bool
 	if _, isInt := kid.(ast.PdfInt); isInt {
 		return kidOutcome{drop: ownerGone, replacement: kid, carries: !ownerGone}
 	}
-	dict, err := resolveDictAllocFirst(ctx, p.alloc, p.doc, kid)
+	if ref, isRef := kid.(ast.PdfIndirectRef); isRef && p.indexed(ref.ObjectNum) {
+		return kidOutcome{drop: true, replacement: kid}
+	}
+	dict, err := p.elementDict(ctx, kid)
 	if err != nil || dict == nil {
 		return kidOutcome{replacement: kid}
 	}
@@ -481,7 +539,7 @@ func (p *structPrune) element(ctx context.Context, obj ast.PdfObject, element as
 
 	pageGone := p.pageGone(element)
 	kidsObj, hasKids := element["K"]
-	kids := p.kids(ctx, kidsObj, pageGone, depth+1)
+	kids := p.kids(ctx, elemRef.ObjectNum, kidsObj, pageGone, depth+1)
 	survivors := kids.Survivors
 	if !hasKids {
 		survivors = 0
@@ -533,7 +591,10 @@ func (p *structPrune) subtree(ctx context.Context, obj ast.PdfObject) bool {
 	if v, done := p.memo[ref.ObjectNum]; done {
 		return !v.drop
 	}
-	dict, err := resolveDictAllocFirst(ctx, p.alloc, p.doc, ref)
+	if p.indexed(ref.ObjectNum) {
+		return false
+	}
+	dict, err := p.elementDict(ctx, ref)
 	if err != nil || dict == nil {
 		return false
 	}

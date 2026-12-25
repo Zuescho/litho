@@ -104,7 +104,7 @@ func TestSplit_SinglePage(t *testing.T) {
 	}
 
 	var out bytes.Buffer
-	err = Split(ctx, doc, pages, []int{1}, &out, "", false, CompactOptions{}, DefaultSplitBookmarkConfig(), nil, nil)
+	err = Split(ctx, doc, NewSplitSource(doc, pages), []int{1}, &out, "", false, CompactOptions{}, DefaultSplitBookmarkConfig(), nil, nil)
 	if err != nil {
 		t.Fatalf("Split: %v", err)
 	}

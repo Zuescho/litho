@@ -16,7 +16,7 @@ import (
 func resolveSplitBookmarks(
 	ctx context.Context,
 	doc *document.Document,
-	allPages []*document.Page,
+	src *SplitSource,
 	keptPages []int,
 	cfg BookmarkConfig,
 ) ([]OutlineItem, error) {
@@ -26,38 +26,36 @@ func resolveSplitBookmarks(
 
 	// Build oldPage → newPage mapping (1-based positions in keptPages).
 	oldToNew := make(map[int]int, len(keptPages))
+	kept := make(map[int]bool, len(keptPages))
 	for i, p := range keptPages {
 		// First occurrence wins (duplicates rare in split).
 		if _, exists := oldToNew[p]; !exists {
 			oldToNew[p] = i + 1
+			kept[p] = true
 		}
 	}
 	newPageNum := func(old int) int { return oldToNew[old] }
 
 	switch cfg.Handling {
 	case models.BookmarkUpdate:
-		existing, err := sourceOutline(ctx, doc, allPages, 0)
+		existing, _, err := src.outlineOn(ctx, kept, cfg.OrphanPolicy)
 		if err != nil {
-			doc.Logger.Debug("reading source outline for split failed",
-				slog.Any("err", err),
-			)
+			return nil, err
 		}
 		return FilterAndRemap(existing, newPageNum, cfg.OrphanPolicy, cfg.PromoteOrphanChildren, keptPages), nil
 
 	case models.BookmarkReconstruct:
-		return reconstructFromKeptPages(ctx, doc, allPages, keptPages, cfg)
+		return reconstructFromKeptPages(ctx, doc, src.pages, keptPages, cfg)
 
 	case models.BookmarkMixed:
-		existing, err := sourceOutline(ctx, doc, allPages, 0)
+		existing, outlined, err := src.outlineOn(ctx, kept, cfg.OrphanPolicy)
 		if err != nil {
-			doc.Logger.Debug("reading source outline for mixed split failed",
-				slog.Any("err", err),
-			)
+			return nil, err
 		}
-		if len(existing) > 0 {
+		if outlined {
 			return FilterAndRemap(existing, newPageNum, cfg.OrphanPolicy, cfg.PromoteOrphanChildren, keptPages), nil
 		}
-		return reconstructFromKeptPages(ctx, doc, allPages, keptPages, cfg)
+		return reconstructFromKeptPages(ctx, doc, src.pages, keptPages, cfg)
 	case models.BookmarkNone:
 		return nil, nil
 	}

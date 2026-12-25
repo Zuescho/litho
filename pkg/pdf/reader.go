@@ -286,6 +286,7 @@ type Reader struct {
 	// of the first one that ran to its end (see [Reader.resolvePages]).
 	pagesMu   sync.Mutex
 	pages     atomic.Pointer[resolvedPages]
+	split     splitCache         // what the splits of the document share
 	ciiSchema *xsd.Schema        // non-nil when WithCIISchemas was set
 	schSchema *schematron.Schema // non-nil when WithSchematron was set
 	schPhase  string             // phase argument to WithSchematron
@@ -314,15 +315,17 @@ func (r *Reader) Close() error {
 	return nil
 }
 
-// ClearCache releases the in-memory object cache, font cache, and memoized
-// page tree. This is useful in batch-processing scenarios where a single
-// Reader is used to extract data from many pages sequentially and the caller
-// wants to bound memory usage between pages. The caches are transparently
-// rebuilt on the next access.
+// ClearCache releases the in-memory object cache, font cache, memoized page
+// tree, and what the calls to [Split] share of the document. This is useful in
+// batch-processing scenarios where a single Reader is used to extract data from
+// many pages sequentially and the caller wants to bound memory usage between
+// pages. The caches are transparently rebuilt on the next access.
 //
 // ClearCache must not be called concurrently with other Reader methods.
 func (r *Reader) ClearCache() {
 	r.pages.Store(nil)
+	r.split.source.Store(nil)
+	r.split.signatures.Store(nil)
 	r.doc.ClearCaches()
 }
 

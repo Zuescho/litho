@@ -19,6 +19,9 @@ type Copier struct {
 	allocator *ObjAllocator
 	mapping   map[int]int // src objNum -> dst objNum
 	overrides map[int]ast.PdfObject
+	// late gives the overrides worked out as the copier comes to an object, nil
+	// for none (see [Copier.WithLateOverrides]).
+	late func(objNum int) (ast.PdfObject, bool)
 	// stoodIn holds the source objects [Copier.MapTo] stood an output object
 	// in for, which the copier never copied.
 	stoodIn map[int]bool
@@ -44,11 +47,25 @@ func (c *Copier) WithOverrides(overrides map[int]ast.PdfObject) *Copier {
 	return c
 }
 
+// WithLateOverrides registers overrides that are worked out when the copier
+// comes to an object [Copier.WithOverrides] names none for: late returns the
+// object to copy in place of source object objNum, and false to copy the
+// source's own. It answers the same each time. A caller uses it for objects
+// the copy may never reach, whose overrides would cost a walk of the whole
+// source. Returns the copier for chaining.
+func (c *Copier) WithLateOverrides(late func(objNum int) (ast.PdfObject, bool)) *Copier {
+	c.late = late
+	return c
+}
+
 // Override returns the object the copier copies in place of source object
 // objNum, and false when it copies the source's own (see
-// [Copier.WithOverrides]).
+// [Copier.WithOverrides] and [Copier.WithLateOverrides]).
 func (c *Copier) Override(objNum int) (ast.PdfObject, bool) {
 	obj, ok := c.overrides[objNum]
+	if !ok && c.late != nil {
+		return c.late(objNum)
+	}
 	return obj, ok
 }
 
@@ -93,7 +110,7 @@ func (c *Copier) CopyRef(ctx context.Context, ref ast.PdfIndirectRef) (ast.PdfIn
 	// Prefer a caller-supplied override of the source object so
 	// remediation-stage patches flow through the copier intact.
 	var srcObj ast.PdfObject
-	if override, ok := c.overrides[ref.ObjectNum]; ok {
+	if override, ok := c.Override(ref.ObjectNum); ok {
 		srcObj = override
 	} else {
 		var err error

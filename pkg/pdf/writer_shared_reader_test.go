@@ -180,6 +180,7 @@ var readerForkFields = map[string]string{
 	"closer":          "fresh",
 	"pagesMu":         "fresh",
 	"pages":           "fresh",
+	"split":           "fresh",
 	"ciiSchema":       "shared",
 	"schSchema":       "shared",
 	"schPhase":        "copied",
