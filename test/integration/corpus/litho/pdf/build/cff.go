@@ -195,9 +195,12 @@ func cffFDSelect3(nGlyphs int) []byte {
 // its own. A CID-keyed font carries its Private DICT in an FDArray, chosen per
 // glyph through FDSelect (Adobe Technical Note #5176, 19), and the ROS
 // operator in the Top DICT is what marks it CID-keyed.
-func cffBuildCID(cids []int) []byte {
+func cffBuildCID(cids []int) []byte { return cffBuildCIDNotdef([]byte{0x0e}, cids) }
+
+// cffBuildCIDNotdef is [cffBuildCID] with notdef as the charstring of .notdef.
+func cffBuildCIDNotdef(notdef []byte, cids []int) []byte {
 	charstrings := make([][]byte, 1, 1+len(cids))
-	charstrings[0] = []byte{0x0e}
+	charstrings[0] = notdef
 	for range cids {
 		charstrings = append(charstrings, cffRectCharstring(400))
 	}
