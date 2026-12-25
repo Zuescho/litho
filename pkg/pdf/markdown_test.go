@@ -239,9 +239,10 @@ func TestReader_ExtractMarkdownHoldsOnePage(t *testing.T) {
 		}
 		return peak
 	}
-	// A page shows some 17,000 characters, about 6 MiB of glyphs.
+	// A page shows some 17,000 characters, about 6 MiB of glyphs, or 4 MB where
+	// a pointer takes 32 bits.
 	one, twenty := held(1), held(20)
-	if one < 4<<20 {
+	if one < 2<<20 {
 		t.Errorf("one page held %d bytes, want its glyphs counted", one)
 	}
 	if twenty > 2*one {
