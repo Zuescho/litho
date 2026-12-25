@@ -132,6 +132,11 @@ func (d *document) convert() (*typeset.Document, error) {
 	d.releaseTree()
 	d.releaseRoot(secs)
 	pg := d.newPages(secs)
+	for _, s := range secs {
+		if err := s.checkRoom(); err != nil {
+			return nil, err
+		}
+	}
 	first := pg.box(layout.PageInfo{Name: secs[0].name})
 	var linesPlaced func([]layout.NumberedLine)
 	if d.counted != nil {

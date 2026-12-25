@@ -1114,3 +1114,38 @@ func TestBody_EveryBodyRead(t *testing.T) {
 		t.Errorf("page %v x %v, want 792 x 612", pg.Width, pg.Height)
 	}
 }
+
+// TestSections_CallerMargins checks the margins a caller gives
+// ([office.Options.Margins]): a left one replaces the gutter with the
+// margin, a top one the exact distance of a negative margin, so a tall
+// header grows it again, and columns of stated widths keep their shares.
+func TestSections_CallerMargins(t *testing.T) {
+	t.Parallel()
+	extra := map[string]string{"word/header1.xml": `<w:hdr ` + nsDecl + `>` + strings.Repeat(`<w:p><w:r><w:t>header line</w:t></w:r></w:p>`, 6) + `</w:hdr>`}
+	body := `<w:p><w:r><w:t>x</w:t></w:r></w:p><w:sectPr><w:headerReference w:type="default" r:id="rIdheader1"/><w:pgSz w:w="12240" w:h="15840"/>` +
+		`<w:pgMar w:top="-1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="360" w:footer="360" w:gutter="720"/>` +
+		`<w:cols w:num="2" w:equalWidth="0"><w:col w:w="2880" w:space="720"/><w:col w:w="5040"/></w:cols></w:sectPr>`
+	margins := func(m office.PageMargins) (*section, [4]float64) {
+		b := buildWith(t, body, extra, office.Options{Margins: m})
+		s := b.secs[0]
+		return s, b.d.newPages(b.secs).box(layout.PageInfo{Name: s.name}).Margin
+	}
+	_, own := margins(office.PageMargins{})
+	if own != [4]float64{72, 72, 72, 108} {
+		t.Fatalf("the file's margins are %v, want its negative top one kept", own)
+	}
+	s, got := margins(office.PageMargins{Points: [4]float64{css.Top: 30, css.Left: 180}, Set: [4]bool{css.Top: true, css.Left: true}})
+	if got[css.Left] != 180 || got[css.Right] != 72 || got[css.Bottom] != 72 {
+		t.Errorf("margins %v, want 180 left without the gutter and the file's right and bottom", got)
+	}
+	if h := s.headerH["default"]; h < 60 || math.Abs(got[css.Top]-h) > 1e-9 || s.headerAt(h) != 0 {
+		t.Errorf("the text starts %v down under a header of %v at %v, want it below one at the edge", got[css.Top], h, s.headerAt(h))
+	}
+	// 612 less the margins and the 36 points between the columns: 324.
+	if w := s.colTracks; math.Abs(w[0].w-324*144/396.0) > 1e-6 || math.Abs(w[1].w-324*252/396.0) > 1e-6 || w[0].space != 36 {
+		t.Errorf("column tracks %v, want the shares of 324 points", w)
+	}
+	if _, got = margins(office.PageMargins{Set: [4]bool{css.Left: true}}); got != [4]float64{72, 72, 72, 0} {
+		t.Errorf("margins %v, want the left one alone at zero", got)
+	}
+}

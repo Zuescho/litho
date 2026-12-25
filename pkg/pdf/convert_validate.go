@@ -10,6 +10,8 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/compliance"
 	htmlconv "github.com/gotenberg/litho/pkg/internal/convert/html"
+	"github.com/gotenberg/litho/pkg/internal/convert/office"
+	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/numfmt"
 	"github.com/gotenberg/litho/pkg/internal/warn"
 	"github.com/gotenberg/litho/pkg/models"
@@ -97,26 +99,41 @@ func checkPaper(name string, p models.Paper) error {
 }
 
 // validateMargins reports a margin that is not a finite number of points,
-// zero or more, or margins that leave no room on the paper the options
-// name.
+// zero or more.
 func (o *convertConfig) validateMargins() error {
-	if !o.marginsSet {
-		return nil
-	}
-	for _, m := range []struct {
-		name  string
-		value float64
-	}{{"top", o.marginTop}, {"right", o.marginRight}, {"bottom", o.marginBottom}, {"left", o.marginLeft}} {
-		if !finite(m.value) || m.value < 0 {
-			return fmt.Errorf("%w: %s margin %v is not a finite number of points, zero or more", ErrInvalidConvertOptions, m.name, m.value)
+	for side, name := range [4]string{css.Top: "top", css.Right: "right", css.Bottom: "bottom", css.Left: "left"} {
+		if v := o.margins.Points[side]; o.margins.Set[side] && (!finite(v) || v < 0) {
+			return fmt.Errorf("%w: %s margin %v is not a finite number of points, zero or more", ErrInvalidConvertOptions, name, v)
 		}
 	}
-	w, h := o.turned(o.basePaper())
-	if o.marginLeft+o.marginRight >= w {
-		return fmt.Errorf("%w: left and right margins %v and %v leave no room on a page %v points wide", ErrInvalidConvertOptions, o.marginLeft, o.marginRight, w)
+	return nil
+}
+
+// validateMarginRoom reports margins that leave no room on the paper the
+// options name. An Office source has pages and margins of its own: its
+// sides no option sets count for nothing here, and without [WithPaper] so
+// does its paper. Its converter refuses what the file's own page decides.
+func (o *convertConfig) validateMarginRoom(kind convertKind) error {
+	if !o.margins.Across() && !o.margins.Down() {
+		return nil
 	}
-	if o.marginTop+o.marginBottom >= h {
-		return fmt.Errorf("%w: top and bottom margins %v and %v leave no room on a page %v points high", ErrInvalidConvertOptions, o.marginTop, o.marginBottom, h)
+	m := o.margins.Apply([4]float64{})
+	switch kind {
+	case kindText, kindHTML, kindMarkdown:
+		m[css.Top], m[css.Right], m[css.Bottom], m[css.Left] = o.pageMargins()
+	case kindDOCX, kindODT, kindXLSX, kindODS, kindCSV:
+		if !o.paperSet || o.onePagePerSheet {
+			return nil
+		}
+	case kindPPTX, kindODP, kindImage:
+		return nil
+	}
+	w, h := o.turned(o.basePaper())
+	if m[css.Left]+m[css.Right] >= w {
+		return fmt.Errorf("%w: left and right margins %v and %v leave no room on a page %v points wide", ErrConvertMarginsTooLarge, m[css.Left], m[css.Right], w)
+	}
+	if m[css.Top]+m[css.Bottom] >= h {
+		return fmt.Errorf("%w: top and bottom margins %v and %v leave no room on a page %v points high", ErrConvertMarginsTooLarge, m[css.Top], m[css.Bottom], h)
 	}
 	return nil
 }
@@ -175,10 +192,13 @@ func (o *convertConfig) validateHTML() error {
 }
 
 // validateFor reports an option the source's kind does not take, before
-// the source is read: comments in the margin, which a spreadsheet and a
-// presentation do not print (LibreOffice prints them unchanged, their
-// comments in the margin).
+// the source is read: margins that leave no room on its paper, and comments
+// in the margin, which a spreadsheet and a presentation do not print
+// (LibreOffice prints them unchanged, their comments in the margin).
 func (o *convertConfig) validateFor(kind convertKind) error {
+	if err := o.validateMarginRoom(kind); err != nil {
+		return err
+	}
 	if o.comments != models.CommentsMargin {
 		return nil
 	}
@@ -206,6 +226,12 @@ func (o *convertConfig) validateOffice() error {
 	}
 	if o.onePagePerSheet && (o.paperSet || o.orientation != models.OrientationSource) {
 		return fmt.Errorf("%w: a sheet laid out on one page takes its content's size, not a paper or an orientation", ErrInvalidConvertOptions)
+	}
+	if f := o.fitToPages; o.fitSet && (f.Wide < 0 || f.Tall < 0 || f == office.PageFit{}) {
+		return fmt.Errorf("%w: a sheet fitted to %d pages across and %d down: each count is 0 or more, one of them at least 1", ErrInvalidConvertOptions, f.Wide, f.Tall)
+	}
+	if o.fitSet && o.onePagePerSheet {
+		return fmt.Errorf("%w: a sheet laid out on one page takes its content's size and is not fitted to pages", ErrInvalidConvertOptions)
 	}
 	if err := o.validateSheets(); err != nil {
 		return err

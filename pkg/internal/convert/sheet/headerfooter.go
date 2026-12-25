@@ -6,6 +6,7 @@ import (
 	"math"
 	"strconv"
 
+	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
@@ -191,13 +192,14 @@ func (b *builder) margins(p *pagePlan, first bool, number, total int, width, hei
 		m = hf.Even
 	}
 	f := hfFields{page: number, pages: total, sheet: p.sp.g.sh.Name}
-	ps := &p.sp.g.sh.Page
 	// Calc prints the header and footer at the sheet's print scale
 	// (ScPrintFunc::PrintHF draws in the zoomed twip map mode): they are
 	// laid out on the page divided by the zoom and drawn multiplied by
 	// it, their distances from the edges kept. Excel does so when the
 	// sheet's scaleWithDoc says to ([HeaderFooter.ScaleWithDoc]).
-	z := p.sp.zoom
+	z := p.zoom()
+	headAt, _ := p.sp.band(css.Top, z)
+	footAt, _ := p.sp.band(css.Bottom, z)
 	if !numeric.Positive(z) || p.sp.g.doc.ExcelRules && !hf.ScaleWithDoc {
 		z = 1
 	}
@@ -255,11 +257,11 @@ func (b *builder) margins(p *pagePlan, first bool, number, total int, width, hei
 			tree.Children = append(tree.Children, &layout.Node{Kind: layout.Element, Style: box, Children: []*layout.Node{n}})
 		}
 	}
-	place(m.Header, max(ps.HeaderTop, 0)/z, false, max(hf.HeaderMinHeight, 0), hf.HeaderFill)
-	place(m.Footer, max(ps.FooterBottom, 0)/z, true, max(hf.FooterMinHeight, 0), hf.FooterFill)
+	place(m.Header, headAt/z, false, max(hf.HeaderMinHeight, 0), hf.HeaderFill)
+	place(m.Footer, footAt/z, true, max(hf.FooterMinHeight, 0), hf.FooterFill)
 	pics := fills
-	pics = append(pics, b.headerPictures(m.Header, left, areaW, max(ps.HeaderTop, 0)/z, false, height)...)
-	pics = append(pics, b.headerPictures(m.Footer, left, areaW, max(ps.FooterBottom, 0)/z, true, height)...)
+	pics = append(pics, b.headerPictures(m.Header, left, areaW, headAt/z, false, height)...)
+	pics = append(pics, b.headerPictures(m.Footer, left, areaW, footAt/z, true, height)...)
 	if len(tree.Children) == 0 {
 		if len(pics) == 0 {
 			return nil
@@ -475,11 +477,53 @@ func artifacts(frags []typeset.Fragment) []typeset.Fragment {
 	return frags
 }
 
+// hfBand is what a sheet's header or footer needs of the margin a caller
+// gives on its side: the height of its tallest text, or of the box it fills,
+// past the inset Excel sets it at, and that of its tallest picture, in
+// points at 100%. scaled reports a header drawn at the sheet's print scale.
+type hfBand struct {
+	inset, text, picture float64
+	scaled               bool
+}
+
+// need returns the height the header or footer takes on a page printed at
+// the zoom z.
+func (h hfBand) need(z float64) float64 {
+	if !h.scaled {
+		z = 1
+	}
+	n := float64(h.picture * z)
+	if h.text > 0 {
+		n = max(n, h.inset+float64(h.text*z))
+	}
+	return n
+}
+
+// band returns how far from the page's edge the header lies, for the top
+// side, or the footer, for the bottom one, on a page printed at the zoom z,
+// and how far the cells start. The margin a caller gives is the distance to
+// the cells whole, at any zoom, where Calc shrinks the header's room in it
+// ([sheetPlan.docArea]).
+func (sp *sheetPlan) band(side css.Side, z float64) (at, content float64) {
+	ps := &sp.g.sh.Page
+	edge, i := max(ps.HeaderTop, 0), 0
+	if side == css.Bottom {
+		edge, i = max(ps.FooterBottom, 0), 1
+	}
+	if !sp.asked[side] {
+		return edge, sp.margin[side]
+	}
+	return office.Band(sp.margin[side], edge, sp.bands[i].need(z))
+}
+
 // growMargins makes room for a header or footer whose height follows its
 // content (Calc's ScPrintFunc::UpdateHFHeight): the tallest part of every
 // variant laid out across the page between the margins, plus the
 // spacing, moves the cells down from the header, or up from the footer,
-// when it needs more room than the margin leaves.
+// when it needs more room than the margin leaves. On a side whose margin
+// the caller gives, it measures what the header or footer needs instead
+// ([sheetPlan.band]), whatever the sheet's program does with one too tall
+// for its margin.
 func (b *builder) growMargins(sp *sheetPlan) {
 	hf := &sp.g.sh.HeaderFooter
 	ps := &sp.g.sh.Page
@@ -495,8 +539,10 @@ func (b *builder) growMargins(sp *sheetPlan) {
 	if hf.DifferentFirst {
 		variants = append(variants, hf.First)
 	}
-	tallest := func(footer bool) float64 {
-		h := 0.0
+	// tallest returns the height of the tallest part laid out w points
+	// wide, and that of the tallest with the line gap above its first line
+	// ([builder.partNode]).
+	tallest := func(footer bool, w float64) (h, whole float64) {
 		for _, m := range variants {
 			parts := m.Header
 			if footer {
@@ -504,20 +550,60 @@ func (b *builder) growMargins(sp *sheetPlan) {
 			}
 			for _, bl := range partBlocks(parts) {
 				if n := b.partNode(bl.spans, f, bl.align, hf.Font, 0); n != nil {
-					h = max(h, b.measureBlock(n, areaW))
+					ph := b.measureBlock(n, w)
+					h, whole = max(h, ph), max(whole, ph+n.Style.Padding[css.Top].Value)
 				}
 			}
 		}
-		return h
+		return h, whole
 	}
-	if hf.GrowHeader && headerShown(hf, false) && ps.HeaderTop >= 0 {
-		if need := tallest(false) + max(hf.HeaderSpacing, 0); need > sp.margin[css.Top]-ps.HeaderTop {
-			sp.margin[css.Top] = min(ps.HeaderTop+need, maxSide)
+	need := func(footer bool, minHeight, inset, margin, edge float64) hfBand {
+		if !headerShown(hf, footer) {
+			return hfBand{}
+		}
+		band := hfBand{inset: inset, scaled: !b.doc.ExcelRules || hf.ScaleWithDoc}
+		if !b.doc.ExcelRules {
+			band.inset = 0
+		}
+		w := areaW
+		if band.scaled {
+			// Parts drawn at the sheet's scale are laid out on the page
+			// divided by it ([builder.margins]).
+			w /= sp.fixedZoom()
+		}
+		_, band.text = tallest(footer, w)
+		band.text = max(band.text, minHeight)
+		for _, m := range variants {
+			parts := m.Header
+			if footer {
+				parts = m.Footer
+			}
+			for _, part := range parts {
+				for _, s := range part {
+					// A picture the file's own margin does not hold lies
+					// under the cells by design: a watermark.
+					if s.Picture != nil && edge+s.Picture.Height <= margin {
+						band.picture = max(band.picture, s.Picture.Height)
+					}
+				}
+			}
+		}
+		return band
+	}
+	if sp.asked[css.Top] {
+		sp.bands[0] = need(false, hf.HeaderMinHeight, excelHeaderInset, ps.Margin[css.Top], ps.HeaderTop)
+	}
+	if sp.asked[css.Bottom] {
+		sp.bands[1] = need(true, hf.FooterMinHeight, excelFooterInset, ps.Margin[css.Bottom], ps.FooterBottom)
+	}
+	if !sp.asked[css.Top] && hf.GrowHeader && headerShown(hf, false) && ps.HeaderTop >= 0 {
+		if h, _ := tallest(false, areaW); h+max(hf.HeaderSpacing, 0) > sp.margin[css.Top]-ps.HeaderTop {
+			sp.margin[css.Top] = min(ps.HeaderTop+(h+max(hf.HeaderSpacing, 0)), maxSide)
 		}
 	}
-	if hf.GrowFooter && headerShown(hf, true) && ps.FooterBottom >= 0 {
-		if need := tallest(true) + max(hf.FooterSpacing, 0); need > sp.margin[css.Bottom]-ps.FooterBottom {
-			sp.margin[css.Bottom] = min(ps.FooterBottom+need, maxSide)
+	if !sp.asked[css.Bottom] && hf.GrowFooter && headerShown(hf, true) && ps.FooterBottom >= 0 {
+		if h, _ := tallest(true, areaW); h+max(hf.FooterSpacing, 0) > sp.margin[css.Bottom]-ps.FooterBottom {
+			sp.margin[css.Bottom] = min(ps.FooterBottom+(h+max(hf.FooterSpacing, 0)), maxSide)
 		}
 	}
 }

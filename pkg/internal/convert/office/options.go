@@ -6,6 +6,8 @@ import (
 	"math"
 	"time"
 
+	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/numfmt"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
@@ -46,6 +48,14 @@ type Options struct {
 	// width and height are swapped, a portrait one is kept. The caller sets
 	// at most one of Landscape and Portrait.
 	Portrait bool
+	// Margins replaces the page margins of every section of a text document
+	// and of every sheet that prints, side by side. A presentation, which
+	// has none, ignores it.
+	Margins PageMargins
+	// FitToPages, when not zero, replaces the scale and the fit of every
+	// sheet of a spreadsheet: a sheet is shrunk, never enlarged, until its
+	// pages fit. Other documents ignore it.
+	FitToPages PageFit
 	// Password opens an encrypted document (MS-OFFCRYPTO for OOXML; ODF
 	// 1.3 Part 2, 3.4 for OpenDocument). Empty refuses an encrypted document
 	// with ErrEncrypted; so does a wrong password.
@@ -170,6 +180,61 @@ type Options struct {
 	Sink typeset.PageSink
 }
 
+// PageMargins are the page margins a caller asks for, in points, by
+// [css.Side]: the distance from the page's edge to the content, the cells
+// of a sheet or the body of a text document. Set tells the sides asked for,
+// zero being a value; the others keep the file's.
+//
+// A header or a footer keeps its own distance from the edge while it fits
+// in the margin, moves toward the edge when it does not, to the edge at
+// most, and the content then starts past it ([Band]).
+type PageMargins struct {
+	Points [4]float64
+	Set    [4]bool
+}
+
+// Apply returns the margins m with the sides p asks for in their place.
+func (p PageMargins) Apply(m [4]float64) [4]float64 {
+	for i, set := range p.Set {
+		if set {
+			m[i] = p.Points[i]
+		}
+	}
+	return m
+}
+
+// Across reports a left or a right margin asked for.
+func (p PageMargins) Across() bool { return p.Set[css.Left] || p.Set[css.Right] }
+
+// Down reports a top or a bottom margin asked for.
+func (p PageMargins) Down() bool { return p.Set[css.Top] || p.Set[css.Bottom] }
+
+// Band returns how far from the page's edge a header or a footer lies that
+// needs height points and whose own distance is edge, and how far the
+// content starts, under the margin of margin points a caller asks for on
+// its side.
+func Band(margin, edge, height float64) (at, content float64) {
+	content = max(margin, height)
+	return min(edge, content-height), content
+}
+
+// NoRoomError returns the error of margins a caller asks for that leave no
+// room on a page, of a size only the file tells: the page named where, size
+// points on the axis the margins before and after share, header and footer
+// included. It wraps [typeset.ErrMarginsTooLarge].
+func NoRoomError(where string, across bool, before, after, size float64) error {
+	if across {
+		return fmt.Errorf("%w: left and right margins %.2f and %.2f leave no room on a page %.2f points wide: %s", typeset.ErrMarginsTooLarge, before, after, size, where)
+	}
+	return fmt.Errorf("%w: top and bottom margins %.2f and %.2f, headers and footers included, leave no room on a page %.2f points high: %s", typeset.ErrMarginsTooLarge, before, after, size, where)
+}
+
+// PageFit is how many pages at most a sheet prints on across and down, 0
+// for as many as it needs that way; the zero value asks for no fit.
+type PageFit struct {
+	Wide, Tall int
+}
+
 // DefaultPage returns the page size of a section or sheet whose file
 // names none: DefaultPageWidth and DefaultPageHeight when set, else w by
 // h, the converter's own default.
@@ -221,6 +286,17 @@ func (o Options) Validate() error {
 	}
 	if o.Landscape && o.Portrait {
 		return fmt.Errorf("%w: landscape and portrait exclude each other", typeset.ErrInvalidOptions)
+	}
+	for i, set := range o.Margins.Set {
+		if v := o.Margins.Points[i]; set && (!numeric.NonNegative(v) || math.IsInf(v, 1)) {
+			return fmt.Errorf("%w: page margin %v is not a finite number of points, zero or more", typeset.ErrInvalidOptions, v)
+		}
+	}
+	if f := o.FitToPages; f.Wide < 0 || f.Tall < 0 {
+		return fmt.Errorf("%w: a sheet fitted to %d pages across and %d down", typeset.ErrInvalidOptions, f.Wide, f.Tall)
+	}
+	if o.SinglePageSheets && o.FitToPages != (PageFit{}) {
+		return fmt.Errorf("%w: a sheet on one page the size of its content is not fitted to pages", typeset.ErrInvalidOptions)
 	}
 	if o.TrackedChanges < models.TrackedChangesAccepted || o.TrackedChanges > models.TrackedChangesMarked {
 		return fmt.Errorf("%w: tracked changes view %d", typeset.ErrInvalidOptions, o.TrackedChanges)

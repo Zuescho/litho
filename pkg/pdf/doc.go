@@ -257,8 +257,9 @@
 //     [WithDefaultLanguage], [WithConvertVersion], [WithConvertFontDirs],
 //     [WithConvertLimits], [WithStrictLimits], [WithConvertLogger],
 //     [WithConvertTempDir].
-//   - A conversion of text, HTML or Markdown takes [MarginOption]:
-//     [WithMargins].
+//   - A conversion of any source but a presentation or an image takes
+//     [MarginOption]: [WithMargins], [WithMarginTop], [WithMarginRight],
+//     [WithMarginBottom], [WithMarginLeft].
 //   - [FromText] takes [TextOption]: [WithFontFamilies], [WithFontSize],
 //     [WithLineHeight], [WithTabWidth].
 //   - [FromHTML] takes [HTMLOption], and so does [FromMarkdown]:
@@ -276,7 +277,8 @@
 //     [WithTrackedChanges], [WithUpdatedIndexes], [WithBlankPages].
 //   - A conversion of an Office package or a CSV file takes
 //     [LocaleOption]: [WithLocale].
-//   - A conversion of sheets takes [SheetOption]: [WithOnePagePerSheet].
+//   - A conversion of sheets takes [SheetOption]: [WithOnePagePerSheet],
+//     [WithFitToPages].
 //   - [FromXLSX] and [FromODS] take [SpreadsheetOption]: [WithSheets],
 //     [WithSheetNumbers], [WithHiddenSheets], [WithFormulaRecalculation].
 //   - [FromCSV] takes [CSVOption]: [WithCSVSeparators],

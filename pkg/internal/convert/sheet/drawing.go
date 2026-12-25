@@ -74,7 +74,7 @@ func (b *pageBuilder) drawings(regs []*region) ([]typeset.Fragment, []*typeset.S
 			link = &typeset.StructElem{Role: "Link"}
 		}
 		drawn, linked := false, false
-		pad := drawnPad(b.p.sp.zoom)
+		pad := drawnPad(b.p.zoom())
 		// reach is how far past its anchors' box the drawing paints, so
 		// a region its painted box reaches prints it.
 		var reach [4]float64

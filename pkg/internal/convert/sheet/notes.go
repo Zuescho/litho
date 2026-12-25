@@ -3,6 +3,7 @@ package sheet
 import (
 	"cmp"
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -91,6 +92,12 @@ func (b *builder) notePages(sp *sheetPlan) error {
 		b.warn(warn.ContentUnsupported, warn.Omitted, fmt.Sprintf("sheet %s on one page prints no page of notes", quote(sh.Name)))
 		return nil
 	}
+	if err := sp.checkRoom(int(math.Round(sp.zoom * 100))); err != nil {
+		return err
+	}
+	margin := sp.margin
+	_, margin[css.Top] = sp.band(css.Top, sp.zoom)
+	_, margin[css.Bottom] = sp.band(css.Bottom, sp.zoom)
 	notes := slices.Clone(sh.Notes)
 	var tree *layout.Node
 	if b.doc.ExcelRules {
@@ -102,7 +109,7 @@ func (b *builder) notePages(sp *sheetPlan) error {
 		tree = b.calcNotes(notes)
 	}
 	res, err := layout.Layout(b.ctx, tree, b.fonts, layout.Options{
-		Page:     layout.PageBox{Width: sp.width, Height: sp.height, Margin: sp.margin},
+		Page:     layout.PageBox{Width: sp.width, Height: sp.height, Margin: margin},
 		Lang:     b.lang,
 		Fallback: b.fallback(),
 		MaxPages: maxSheetPages,

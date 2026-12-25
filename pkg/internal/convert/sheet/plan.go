@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strconv"
 
+	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
@@ -116,6 +117,9 @@ type pagePlan struct {
 	// repRows and repCols are the repeated rows and columns the page
 	// shows before its bands, nil for none.
 	repRows, repCols *band
+	// scale is the zoom of the page's print range, 0 for the sheet's
+	// ([pagePlan.zoom]).
+	scale float64
 	// number is the page number its page fields show.
 	number int
 	// notes, when not nil, makes the page one of the sheet's pages of
@@ -123,6 +127,14 @@ type pagePlan struct {
 	// shows no cell. noteTags, on the first, holds the structure of all.
 	notes    *typeset.Page
 	noteTags *typeset.StructElem
+}
+
+// zoom returns the print scale of the page, 1 for 100%.
+func (p *pagePlan) zoom() float64 {
+	if p.scale > 0 {
+		return p.scale
+	}
+	return p.sp.zoom
 }
 
 // sheetPlan is how one sheet prints.
@@ -134,6 +146,16 @@ type sheetPlan struct {
 	// width and height are the paper, margin its margins.
 	width, height float64
 	margin        [4]float64
+	// asked tells the sides whose margin the caller gives
+	// ([office.Options.Margins]), and bands, for the top and the bottom one
+	// of them, what the sheet's header and footer need there.
+	asked [4]bool
+	bands [2]hfBand
+	// scale, fitW and fitH are the sheet's [PageSetup.Scale], FitWidth and
+	// FitHeight, or the fit the caller asks for in their place, which fitted
+	// then reports ([office.Options.FitToPages]).
+	scale, fitW, fitH int
+	fitted            bool
 	// cuts are the print ranges cut into pages, full the pages of cells
 	// they print by the sheet's program's rule; pages are the pages
 	// [sheetPlan.emit] makes, notes the sheet's pages of notes, which
@@ -145,8 +167,9 @@ type sheetPlan struct {
 	capped bool
 	// single reports a page sized to the sheet's content.
 	single bool
-	// fitting reports a layout zoomFor tries.
-	fitting bool
+	// fitting reports a layout zoomFor tries, and cutCol and cutRow a
+	// column wider or a row taller than the page the last layout cut.
+	fitting, cutCol, cutRow bool
 	// first is the first page of the first print range, printed or not:
 	// what a book without a printed page shows; firstRows the first row
 	// band layoutPages cut, kept or not.
@@ -191,6 +214,14 @@ func (sp *sheetPlan) docArea(zoom int) (float64, float64) {
 	if !sp.single && headerShown(hf, true) && ps.FooterBottom >= 0 && ps.FooterBottom < sp.margin[2] {
 		bottom = ps.FooterBottom/z + sp.margin[2] - ps.FooterBottom
 	}
+	if sp.asked[css.Top] {
+		_, top = sp.band(css.Top, z)
+		top /= z
+	}
+	if sp.asked[css.Bottom] {
+		_, bottom = sp.band(css.Bottom, z)
+		bottom /= z
+	}
 	h := sp.height/z - top - bottom
 	if sp.g.doc.ExcelRules {
 		h -= excelGridLine / z
@@ -200,6 +231,29 @@ func (sp *sheetPlan) docArea(zoom int) (float64, float64) {
 		h -= sp.g.headH
 	}
 	return w, h
+}
+
+// checkRoom returns the error of margins the caller asks for that leave the
+// sheet's cells less than a point across or down at zoom percent
+// ([office.NoRoomError]), nil where they leave more and for margins that are
+// all the file's.
+func (sp *sheetPlan) checkRoom(zoom int) error {
+	z := float64(zoom) / 100
+	w, h := sp.docArea(zoom)
+	w, h = float64(w*z), float64(h*z)
+	if sp.g.doc.ExcelRules {
+		w, h = w+excelGridLine, h+excelGridLine
+	}
+	where := "sheet " + quote(sp.g.sh.Name)
+	if (sp.asked[css.Left] || sp.asked[css.Right]) && w < 1 {
+		return office.NoRoomError(where, true, sp.margin[css.Left], sp.margin[css.Right], sp.width)
+	}
+	if (sp.asked[css.Top] || sp.asked[css.Bottom]) && h < 1 {
+		_, top := sp.band(css.Top, z)
+		_, bottom := sp.band(css.Bottom, z)
+		return office.NoRoomError(where, false, top, bottom, sp.height)
+	}
+	return nil
 }
 
 // columnCap returns the widest a column prints under Excel's rules, in
@@ -218,19 +272,23 @@ func (sp *sheetPlan) docArea(zoom int) (float64, float64) {
 //     1022.6 points left of the margin: both columns print 511.2 points
 //     wide, and the text overflows over B into C.
 func (sp *sheetPlan) columnCap() float64 {
-	ps := &sp.g.sh.Page
-	if !sp.g.doc.ExcelRules || sp.single || (ps.Scale <= 0 && (ps.FitWidth > 0 || ps.FitHeight > 0)) {
+	if !sp.g.doc.ExcelRules || sp.single || (sp.scale <= 0 && (sp.fitW > 0 || sp.fitH > 0)) {
 		return 0
 	}
-	z := 1.0
-	if ps.Scale > 0 {
-		z = float64(min(max(ps.Scale, minZoom), maxZoom)) / 100
-	}
-	w := (sp.width - sp.margin[css.Left] - sp.margin[css.Right]) / z
-	if ps.Headings {
+	w := (sp.width - sp.margin[css.Left] - sp.margin[css.Right]) / sp.fixedZoom()
+	if sp.g.sh.Page.Headings {
 		w -= sp.g.headW
 	}
 	return max(w, 0)
+}
+
+// fixedZoom returns the zoom the sheet states, 1 for 100%, or, for a sheet
+// fitted to pages, the 1 its zoom does not pass.
+func (sp *sheetPlan) fixedZoom() float64 {
+	if sp.scale > 0 {
+		return float64(min(max(sp.scale, minZoom), maxZoom)) / 100
+	}
+	return 1
 }
 
 // layoutPages cuts the range a into pages at zoom percent, as Calc's
@@ -246,8 +304,9 @@ func (sp *sheetPlan) layoutPages(ctx context.Context, a Range, zoom int) ([]band
 	g := sp.g
 	ps := &g.sh.Page
 	pageW, pageH := sp.docArea(zoom)
-	fitW := ps.Scale <= 0 && ps.FitWidth > 0
-	fitH := ps.Scale <= 0 && ps.FitHeight > 0
+	fitW := sp.scale <= 0 && sp.fitW > 0
+	fitH := sp.scale <= 0 && sp.fitH > 0
+	sp.cutCol, sp.cutRow = false, false
 	colBreak := map[int]bool{}
 	if !fitW && !sp.single {
 		for _, c := range ps.ColumnBreaks {
@@ -304,6 +363,7 @@ func (sp *sheetPlan) layoutPages(ctx context.Context, a Range, zoom int) ([]band
 			}
 			colFound = true
 		}
+		sp.cutCol = sp.cutCol || w > pageW+epsilon
 		size += w
 	}
 	var cols []band
@@ -355,6 +415,7 @@ func (sp *sheetPlan) layoutPages(ctx context.Context, a Range, zoom int) ([]band
 			}
 			rowFound = true
 		}
+		sp.cutRow = sp.cutRow || h > pageH+epsilon
 		size += h
 	}
 	var rows []band
@@ -758,7 +819,15 @@ func (sp *sheetPlan) lastHolding(ctx context.Context, a Range, rows, cols []band
 // Under Excel's rules the width fitted holds the print titles beside the
 // columns of every page, the first one's too, and a manual break adds no
 // page to those the sheet asks for: Excel ignores manual breaks on a
-// sheet it fits to pages. ctx's error stops it.
+// sheet it fits to pages.
+//
+// A fit the caller asks for ([office.Options.FitToPages]) differs from one
+// the file states in two ways. A manual break adds no page to it under
+// Calc's rules either, where a file's counts are raised to the pages its
+// breaks make. And under Excel's rules, whose scale is the page's room over
+// the sheet's width, a column or a row larger than the page shrinks the
+// sheet too, where Calc counts pages alone and cuts it at the margin. ctx's
+// error stops it.
 //
 // # Corpus evidence
 //
@@ -774,28 +843,36 @@ func (sp *sheetPlan) lastHolding(ctx context.Context, a Range, rows, cols []band
 //     430 in the range: 0.780) and 68% with both (9,036).
 //   - litho/xlsx: real_budget, print titles A and 3 and charts to the edge
 //     of P, prints at about 68%.
+//   - probe, ods: four columns by 60 rows with manual breaks before rows
+//     11, 21 and 31, its page style set to one page down in LibreOffice,
+//     print on one page at 91%; set to one page across, on the 4 pages of
+//     the breaks at 100%.
+//   - probe, ods: a column of 30 cm on a page with 19 cm of room, set to
+//     one page across in LibreOffice, prints on one page at 100%, cut at
+//     the margin.
 func (sp *sheetPlan) zoomFor(ctx context.Context, a Range) (int, error) {
 	ps := &sp.g.sh.Page
 	if sp.single {
 		return 100, nil
 	}
-	if ps.Scale > 0 {
-		return min(max(ps.Scale, minZoom), maxZoom), nil
+	if sp.scale > 0 {
+		return min(max(sp.scale, minZoom), maxZoom), nil
 	}
-	nW, nH := max(ps.FitWidth, 0), max(ps.FitHeight, 0)
+	nW, nH := max(sp.fitW, 0), max(sp.fitH, 0)
 	if nW == 0 && nH == 0 {
 		return 100, nil
 	}
-	if !sp.g.doc.ExcelRules {
+	if !sp.g.doc.ExcelRules && !sp.fitted {
 		nW = max(nW, len(ps.ColumnBreaks)+1)
 		nH = max(nH, len(ps.RowBreaks)+1)
 	}
-	if ps.FitWidth == 0 {
+	if sp.fitW == 0 {
 		nW = 0
 	}
-	if ps.FitHeight == 0 {
+	if sp.fitH == 0 {
 		nH = 0
 	}
+	whole := sp.fitted && sp.g.doc.ExcelRules
 	var err error
 	sp.fitting = true
 	defer func() { sp.fitting = false }()
@@ -803,6 +880,9 @@ func (sp *sheetPlan) zoomFor(ctx context.Context, a Range) (int, error) {
 		cols, rows, _, lerr := sp.layoutPages(ctx, a, z)
 		if lerr != nil {
 			err = lerr
+		}
+		if whole && (nW > 0 && sp.cutCol || nH > 0 && sp.cutRow) {
+			return false, len(rows)
 		}
 		return (nW == 0 || len(cols) <= nW) && (nH == 0 || len(rows) <= nH), len(rows)
 	}
@@ -848,7 +928,17 @@ func (sp *sheetPlan) zoomFor(ctx context.Context, a Range) (int, error) {
 // plan cuts the sheet into pages: per print range, its zoom, then its
 // row and column bands and which of their pages the sheet's program
 // prints, counted in full. [sheetPlan.emit] makes the pages. ctx's error
-// stops it.
+// stops it, and margins the caller asks for that leave no room.
+//
+// A fit the caller asks for shrinks each print range of a Calc sheet on its
+// own, as Calc prints them. Excel states one scale a sheet (ECMA-376 Part 1,
+// 18.3.1.63 scale), so its print ranges share the smallest.
+//
+// # Corpus evidence
+//
+//   - probe, ods: print ranges of 20 columns by 10 rows and of 2 columns by
+//     11, the page style set to one page across in LibreOffice, print the
+//     first at 38% and the second at 100%.
 func (sp *sheetPlan) plan(ctx context.Context) error {
 	g := sp.g
 	ps := &g.sh.Page
@@ -863,9 +953,27 @@ func (sp *sheetPlan) plan(ctx context.Context) error {
 	} else if u, ok := g.usedRange(ctx, sp.single); ok {
 		areas = []Range{u}
 	}
+	shared := 0
+	if sp.fitted && g.doc.ExcelRules && len(areas) > 1 {
+		for _, a := range areas {
+			zoom, err := sp.zoomFor(ctx, a)
+			if err != nil {
+				return err
+			}
+			if shared == 0 || zoom < shared {
+				shared = zoom
+			}
+		}
+	}
 	for _, a := range areas {
-		zoom, err := sp.zoomFor(ctx, a)
-		if err != nil {
+		zoom := shared
+		if zoom == 0 {
+			var err error
+			if zoom, err = sp.zoomFor(ctx, a); err != nil {
+				return err
+			}
+		}
+		if err := sp.checkRoom(zoom); err != nil {
 			return err
 		}
 		sp.zoom = float64(zoom) / 100
@@ -878,13 +986,19 @@ func (sp *sheetPlan) plan(ctx context.Context) error {
 			return err
 		}
 		c := cut{a: a, rows: rows, cols: cols, hidden: hidden}
+		if sp.fitted {
+			// TODO: a fit the file states draws the pages of every print
+			// range at the zoom of the last one, where Calc prints each
+			// range at its own.
+			c.zoom = sp.zoom
+		}
 		if g.doc.ExcelRules {
 			if c.lastR, c.lastC, err = sp.lastPrinted(ctx, a, rows, cols); err != nil {
 				return err
 			}
 		}
 		if sp.first == nil && sp.firstRows != nil && len(cols) > 0 {
-			sp.first = &pagePlan{sp: sp, area: a, rows: *sp.firstRows, cols: cols[0]}
+			sp.first = &pagePlan{sp: sp, area: a, rows: *sp.firstRows, cols: cols[0], scale: c.zoom}
 		}
 		sp.cuts = append(sp.cuts, c)
 		sp.full += sp.count(&c)
@@ -892,11 +1006,24 @@ func (sp *sheetPlan) plan(ctx context.Context) error {
 	return nil
 }
 
+// unfit reports a sheet fitted to pages that prints on more than it asks
+// for: it stopped at the smallest scale.
+func (sp *sheetPlan) unfit() bool {
+	for i := range sp.cuts {
+		if c := &sp.cuts[i]; sp.fitW > 0 && len(c.cols) > sp.fitW || sp.fitH > 0 && len(c.rows) > sp.fitH {
+			return true
+		}
+	}
+	return false
+}
+
 // cut is a print range cut into pages: its row and column bands, and
 // which of their pages the sheet's program prints.
 type cut struct {
 	a          Range
 	rows, cols []band
+	// zoom is the zoom its pages print at, 0 for the sheet's.
+	zoom float64
 	// hidden flags, under Calc's rules, the pages of each row band that
 	// hold nothing, which Calc leaves out.
 	hidden [][]bool
@@ -927,7 +1054,7 @@ func (sp *sheetPlan) shown(c *cut, ri, ci int) bool {
 // them is left.
 func (sp *sheetPlan) page(c *cut, ri, ci int) *pagePlan {
 	ps := &sp.g.sh.Page
-	p := &pagePlan{sp: sp, area: c.a, rows: c.rows[ri], cols: c.cols[ci]}
+	p := &pagePlan{sp: sp, area: c.a, rows: c.rows[ri], cols: c.cols[ci], scale: c.zoom}
 	if rc := ps.RepeatColumns; rc != nil {
 		p.cols, p.repCols = repeated(p.cols, max(rc.FirstColumn, 0), min(rc.LastColumn, maxColumns-1))
 	}

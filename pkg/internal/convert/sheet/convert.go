@@ -332,6 +332,9 @@ func Convert(ctx context.Context, doc *Document, fonts *text.Fonts, opts office.
 			if p == nil {
 				p = &pagePlan{sp: sp}
 			}
+			if err := sp.checkRoom(int(math.Round(p.zoom() * 100))); err != nil {
+				return nil, err
+			}
 			p.number = max(sp.g.sh.Page.FirstPageNumber, 1)
 			r, st, err := b.renderPage(p, true, 1)
 			if err != nil {
@@ -523,22 +526,31 @@ func (b *builder) planSheet(i int, sh *Sheet) (*sheetPlan, error) {
 	if g.cond != nil && !b.opts.PrintDate.IsZero() {
 		g.cond.setToday(b.opts.PrintDate)
 	}
-	sp := &sheetPlan{g: g, idx: i, zoom: 1, single: b.opts.SinglePageSheets}
+	sp := &sheetPlan{g: g, idx: i, zoom: 1, single: b.opts.SinglePageSheets, scale: sh.Page.Scale, fitW: sh.Page.FitWidth, fitH: sh.Page.FitHeight}
+	if fit := b.opts.FitToPages; fit != (office.PageFit{}) {
+		sp.scale, sp.fitW, sp.fitH, sp.fitted = 0, fit.Wide, fit.Tall, true
+	}
+	margin := sh.Page.Margin
+	if !sp.single {
+		// A page the size of its content has no margins.
+		margin, sp.asked = b.opts.Margins.Apply(margin), b.opts.Margins.Set
+	}
 	if b.doc.ExcelRules && sh.Page.Headings {
 		g.headW, g.headH = b.excelHeadings(g, sp.single)
 	}
 	sp.width, sp.height = b.paper(sh)
-	for k, m := range sh.Page.Margin {
+	for k, m := range margin {
 		sp.margin[k] = min(max(m, 0), maxSide)
 		if b.doc.ExcelRules {
 			sp.margin[k] = excelMargin(sp.margin[k])
 		}
 	}
-	// Margins that leave no room shrink to leave one point.
-	if sp.margin[css.Left]+sp.margin[css.Right] >= sp.width-1 {
+	// Margins of the file that leave no room shrink to leave one point;
+	// those the caller asks for fail the conversion ([sheetPlan.checkRoom]).
+	if !sp.asked[css.Left] && !sp.asked[css.Right] && sp.margin[css.Left]+sp.margin[css.Right] >= sp.width-1 {
 		sp.margin[css.Left], sp.margin[css.Right] = 0, 0
 	}
-	if sp.margin[css.Top]+sp.margin[css.Bottom] >= sp.height-1 {
+	if !sp.asked[css.Top] && !sp.asked[css.Bottom] && sp.margin[css.Top]+sp.margin[css.Bottom] >= sp.height-1 {
 		sp.margin[css.Top], sp.margin[css.Bottom] = 0, 0
 	}
 	if !sp.single {
@@ -553,6 +565,9 @@ func (b *builder) planSheet(i int, sh *Sheet) (*sheetPlan, error) {
 	}
 	if err := sp.plan(b.ctx); err != nil {
 		return nil, err
+	}
+	if sp.fitted && sp.unfit() {
+		b.warn(warn.PageSetupUnsupported, warn.Approximated, fmt.Sprintf("sheet %s prints on more pages than the fit asked for: it needs less than the smallest scale, %d%%", quote(sh.Name), minZoom))
 	}
 	if sp.single {
 		if _, err := sp.emit(b.ctx, false); err != nil {
@@ -611,8 +626,8 @@ func (b *builder) renderPage(p *pagePlan, first bool, total int) (*typeset.Page,
 	if err != nil {
 		return nil, nil, err
 	}
-	z := sp.zoom
-	ox, oy := cellsOrigin(sp, pb.dataW, pb.dataH)
+	z := p.zoom()
+	ox, oy := cellsOrigin(p, pb.dataW, pb.dataH)
 	pg := &typeset.Page{Width: sp.width, Height: sp.height}
 	if !sp.single {
 		pg.Content = append(pg.Content, b.margins(p, first, p.number, total, sp.width, sp.height)...)
@@ -642,14 +657,15 @@ func (b *builder) renderPage(p *pagePlan, first bool, total int) (*typeset.Page,
 	return pg, st, nil
 }
 
-// cellsOrigin returns where the cells of a page of sp start, in page
+// cellsOrigin returns where the cells of the page p start, in page
 // points from the paper's top-left corner, for cells of dataW by dataH
 // sheet points, headings included: the top-left margin corner, moved by
 // the header's room under Calc's rules and by the centring the page
 // setup asks.
-func cellsOrigin(sp *sheetPlan, dataW, dataH float64) (ox, oy float64) {
+func cellsOrigin(p *pagePlan, dataW, dataH float64) (ox, oy float64) {
+	sp := p.sp
 	ps := &sp.g.sh.Page
-	z := sp.zoom
+	z := p.zoom()
 	areaW := sp.width - sp.margin[css.Left] - sp.margin[css.Right]
 	areaH := sp.height - sp.margin[css.Top] - sp.margin[css.Bottom]
 	ox, oy = sp.margin[css.Left], sp.margin[css.Top]
@@ -660,14 +676,23 @@ func cellsOrigin(sp *sheetPlan, dataW, dataH float64) (ox, oy float64) {
 	// margins whole (sheetPlan.docArea).
 	hf := &sp.g.sh.HeaderFooter
 	if z != 1 && !sp.single && !sp.g.doc.ExcelRules {
-		if headerShown(hf, false) && ps.HeaderTop >= 0 && ps.HeaderTop < sp.margin[css.Top] {
+		if !sp.asked[css.Top] && headerShown(hf, false) && ps.HeaderTop >= 0 && ps.HeaderTop < sp.margin[css.Top] {
 			shrink := float64((sp.margin[css.Top] - ps.HeaderTop) * (1 - z))
 			oy -= shrink
 			areaH += shrink
 		}
-		if headerShown(hf, true) && ps.FooterBottom >= 0 && ps.FooterBottom < sp.margin[css.Bottom] {
+		if !sp.asked[css.Bottom] && headerShown(hf, true) && ps.FooterBottom >= 0 && ps.FooterBottom < sp.margin[css.Bottom] {
 			areaH += float64((sp.margin[css.Bottom] - ps.FooterBottom) * (1 - z))
 		}
+	}
+	if sp.asked[css.Top] {
+		_, top := sp.band(css.Top, z)
+		oy += top - sp.margin[css.Top]
+		areaH -= top - sp.margin[css.Top]
+	}
+	if sp.asked[css.Bottom] {
+		_, bottom := sp.band(css.Bottom, z)
+		areaH -= bottom - sp.margin[css.Bottom]
 	}
 	// Excel centres the cells with the grid line that closes them in the
 	// area less the grid line's room ([excelCentring]).

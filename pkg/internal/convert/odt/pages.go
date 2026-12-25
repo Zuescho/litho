@@ -164,6 +164,10 @@ type pageGeom struct {
 	// top and bottom are the page area's edges less the header and
 	// footer: where the header starts and the footer ends.
 	top, bottom float64
+	// slack is the room a margin the caller gives leaves between the
+	// header and the body, and between the body and the footer, which one
+	// grown on its page takes first.
+	slack [2]float64
 	// pictureFill reports a page layout filled with a bitmap, a gradient
 	// or a hatch (draw:fill), which a frame without a fill shows through
 	// ([builder.pageFill]).
@@ -289,10 +293,10 @@ func (f *pageFlow) pageFor(info layout.PageInfo) layout.PageBox {
 		// grows its header or footer, and the body starts lower or ends
 		// higher.
 		if g.header != nil {
-			box.Margin[css.Top] += max(h[0]-g.header.h, 0)
+			box.Margin[css.Top] += max(h[0]-g.header.h-g.slack[0], 0)
 		}
 		if g.footer != nil {
-			box.Margin[css.Bottom] += max(h[1]-g.footer.h, 0)
+			box.Margin[css.Bottom] += max(h[1]-g.footer.h-g.slack[1], 0)
 		}
 		// A header grown past the page keeps the body its least area, as
 		// the page's own geometry does ([pageFlow.buildGeom]).
@@ -489,6 +493,12 @@ const minPageArea = 1
 // page frame inside them, then the header and the footer with their
 // spacing, the body below; the left page of a mirrored layout swaps its
 // side margins. hf false leaves the header and the footer out.
+//
+// A margin the caller gives ([office.Options.Margins]) is the distance to
+// the body: the page's border and padding, and its header or footer, lie in
+// it at their own distances, moved toward the edge where it does not hold
+// them. On the left of a mirrored layout it is the inside margin, as Writer
+// names it. Margins that leave less than [minPageArea] fail the conversion.
 func (f *pageFlow) buildGeom(mp *odf.MasterPage, left, first, hf bool) *pageGeom {
 	var pl *odf.PageLayout
 	if mp != nil {
@@ -526,6 +536,12 @@ func (f *pageFlow) buildGeom(mp *odf.MasterPage, left, first, hf bool) *pageGeom
 			margin[i] = max(ps.margin[i], 0)
 		}
 	}
+	asked, own := f.opts.Margins, margin
+	for i, set := range asked.Set {
+		if set {
+			margin[i] = max(asked.Points[i]-usedWidth(ps.border[i])-ps.padding[i], 0)
+		}
+	}
 	if g.mirrored && left {
 		margin[css.Left], margin[css.Right] = margin[css.Right], margin[css.Left]
 	}
@@ -540,10 +556,11 @@ func (f *pageFlow) buildGeom(mp *odf.MasterPage, left, first, hf bool) *pageGeom
 	for i := range inner {
 		inner[i] += usedWidth(ps.border[i]) + ps.padding[i]
 	}
-	if bg, full := f.pageBackground(mp, pp, ps); bg != nil {
+	bg, fullFill := f.pageBackground(mp, pp, ps)
+	if bg != nil {
 		box.Background = bg
 		inset := margin
-		if full {
+		if fullFill {
 			inset = [4]float64{}
 		}
 		box.BackgroundInset = &inset
@@ -560,6 +577,33 @@ func (f *pageFlow) buildGeom(mp *odf.MasterPage, left, first, hf bool) *pageGeom
 	if g.footer != nil {
 		inner[css.Bottom] += g.footer.h + g.footer.space
 	}
+	for i, side := range [2]css.Side{css.Top, css.Bottom} {
+		part := [2]*hfGeom{g.header, g.footer}[i]
+		if part == nil || !asked.Set[side] {
+			continue
+		}
+		// The header lies in the page's border and padding, which move
+		// with it.
+		edge := usedWidth(ps.border[side]) + ps.padding[side]
+		at, content := office.Band(asked.Points[side]-edge, own[side], part.h)
+		g.slack[i], inner[side] = content-at-part.h, content+edge
+		if side == css.Top {
+			g.top = at + edge
+		} else {
+			g.bottom = h - at - edge
+		}
+		if box.Frame != nil {
+			box.Frame.Inset[side] = at
+		}
+		if box.BackgroundInset != nil && !fullFill {
+			box.BackgroundInset[side] = at
+		}
+	}
+	if err := checkRoom(mp, asked, inner, w, h); err != nil {
+		if f.b.err == nil {
+			f.b.err = err
+		}
+	}
 	if inner[css.Top]+inner[css.Bottom] > h-minPageArea {
 		inner[css.Bottom] = max(h-minPageArea-inner[css.Top], 0)
 		inner[css.Top] = min(inner[css.Top], h-minPageArea)
@@ -573,6 +617,24 @@ func (f *pageFlow) buildGeom(mp *odf.MasterPage, left, first, hf bool) *pageGeom
 	g.box = box
 	g.box.Exclusions = f.hfExclusions(g)
 	return g
+}
+
+// checkRoom returns the error of margins the caller asks for that leave
+// less than [minPageArea] of a page of the master page mp, w by h
+// ([office.NoRoomError]), inner being the distances to its body; nil for
+// margins that are all the file's.
+func checkRoom(mp *odf.MasterPage, asked office.PageMargins, inner [4]float64, w, h float64) error {
+	where := "the default page style"
+	if mp != nil {
+		where = "page style " + strconv.Quote(warn.Shown(mp.Name))
+	}
+	if asked.Across() && inner[css.Left]+inner[css.Right] > w-minPageArea {
+		return office.NoRoomError(where, true, inner[css.Left], inner[css.Right], w)
+	}
+	if asked.Down() && inner[css.Top]+inner[css.Bottom] > h-minPageArea {
+		return office.NoRoomError(where, false, inner[css.Top], inner[css.Bottom], h)
+	}
+	return nil
 }
 
 // hasBorder reports a border that draws.

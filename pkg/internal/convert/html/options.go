@@ -303,10 +303,10 @@ func (o Options) withDefaults() (Options, error) {
 		}
 	}
 	if o.MarginLeft+o.MarginRight >= o.PageWidth {
-		return o, fmt.Errorf("%w: left and right margins %v and %v leave no room on a page %v points wide", typeset.ErrInvalidOptions, o.MarginLeft, o.MarginRight, o.PageWidth)
+		return o, fmt.Errorf("%w: left and right margins %v and %v leave no room on a page %v points wide", typeset.ErrMarginsTooLarge, o.MarginLeft, o.MarginRight, o.PageWidth)
 	}
 	if o.MarginTop+o.MarginBottom >= o.PageHeight {
-		return o, fmt.Errorf("%w: top and bottom margins %v and %v leave no room on a page %v points high", typeset.ErrInvalidOptions, o.MarginTop, o.MarginBottom, o.PageHeight)
+		return o, fmt.Errorf("%w: top and bottom margins %v and %v leave no room on a page %v points high", typeset.ErrMarginsTooLarge, o.MarginTop, o.MarginBottom, o.PageHeight)
 	}
 	if o.Media != MediaPrint && o.Media != MediaScreen {
 		return o, fmt.Errorf("%w: media type %q is neither %q nor %q", typeset.ErrInvalidOptions, warn.Shown(o.Media), MediaPrint, MediaScreen)

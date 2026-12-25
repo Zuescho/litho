@@ -227,9 +227,9 @@ func (p *pages) measure(s *section, part string, v *fieldValues, foot bool) (flo
 		h = r.Height
 	}
 	// The part's top-left corner on the page, as [pages.margins] sets it.
-	x0, y0 := s.margin[css.Left]+s.gutter, max(0, s.header)
+	x0, y0 := s.margin[css.Left]+s.gutter, max(0, s.headerAt(h))
 	if foot {
-		y0 = max(0, s.height-s.footer-h)
+		y0 = max(0, s.height-s.footerAt(h)-h)
 	}
 	for _, a := range anchors {
 		if !a.inPart {
@@ -387,6 +387,62 @@ func (p *pages) singleBox() layout.PageBox {
 	return b
 }
 
+// bandHeights returns the heights of the header and of the footer that
+// size a page of section s: those of its title page, or the taller of the
+// default and the even one of any other.
+func (s *section) bandHeights(titlePage bool) (header, footer float64) {
+	for _, kind := range [...]string{"default", "even", "first"} {
+		if titlePage != (kind == "first") {
+			continue
+		}
+		header, footer = max(header, s.headerH[kind]), max(footer, s.footerH[kind])
+	}
+	return header, footer
+}
+
+// bodyEdges returns how far from the top and from the bottom of its page
+// the text of section s starts and ends beside a header and a footer of
+// those heights: at its margins, further in for a header or a footer they
+// do not hold, to half the page. A margin the caller gives is never cut to
+// half the page: [section.checkRoom] refuses those that leave no room.
+func (s *section) bodyEdges(header, footer float64) (top, bottom float64) {
+	m := s.margin
+	half := float64(s.height/2) - minPageArea/2
+	edge := func(side css.Side, height, at float64) float64 {
+		v := math.Abs(m[side])
+		if m[side] >= 0 && height > 0 {
+			v = max(v, at+height)
+		}
+		v = min(v, half)
+		if s.asked[side] {
+			v = max(v, m[side])
+		}
+		return v
+	}
+	return edge(css.Top, header, s.headerAt(header)), edge(css.Bottom, footer, s.footerAt(footer))
+}
+
+// headerAt returns how far from the page's top a header of height points
+// starts: at the distance its section states, or less where the top margin
+// the caller gives does not hold it there ([office.Band]).
+func (s *section) headerAt(height float64) float64 {
+	if !s.asked[css.Top] {
+		return s.header
+	}
+	at, _ := office.Band(s.margin[css.Top], s.header, height)
+	return at
+}
+
+// footerAt returns how far from the page's bottom a footer of height points
+// ends, as [section.headerAt] places a header.
+func (s *section) footerAt(height float64) float64 {
+	if !s.asked[css.Bottom] {
+		return s.footer
+	}
+	at, _ := office.Band(s.margin[css.Bottom], s.footer, height)
+	return at
+}
+
 // sectionBox returns the page box of a page of section s, index being
 // the page's 0-based position in the document (see [pages.box]). The
 // first page of a section with a title page grows its margins by the
@@ -402,14 +458,7 @@ func (p *pages) singleBox() layout.PageBox {
 //     after it.
 func (p *pages) sectionBox(s *section, index int, titlePage bool) layout.PageBox {
 	m := s.margin
-	top, bottom := math.Abs(m[css.Top]), math.Abs(m[css.Bottom])
-	hh, fh := 0.0, 0.0
-	for _, kind := range [...]string{"default", "even", "first"} {
-		if titlePage != (kind == "first") {
-			continue
-		}
-		hh, fh = max(hh, s.headerH[kind]), max(fh, s.footerH[kind])
-	}
+	hh, fh := s.bandHeights(titlePage)
 	kind := "default"
 	switch {
 	case titlePage:
@@ -424,14 +473,12 @@ func (p *pages) sectionBox(s *section, index int, titlePage bool) layout.PageBox
 	if a, ok := s.areas[kind]; ok && len(a) > 0 {
 		areas = &a
 	}
-	if m[css.Top] >= 0 && hh > 0 {
-		top = max(top, s.header+hh)
+	top, bottom := s.bodyEdges(hh, fh)
+	if over := top + bottom + minPageArea - s.height; over > 0 {
+		// A running head grown on this page alone passes the room the
+		// caller's margins leave: the text keeps the least area.
+		top = max(top-over, 0)
 	}
-	if m[css.Bottom] >= 0 && fh > 0 {
-		bottom = max(bottom, s.footer+fh)
-	}
-	top = min(top, float64(s.height/2)-minPageArea/2)
-	bottom = min(bottom, float64(s.height/2)-minPageArea/2)
 	left, right := m[css.Left]+s.gutter, m[css.Right]
 	if p.d.settings.mirrorMargins && index%2 == 1 {
 		// An even page of mirrored margins has its inside margin, and
@@ -653,8 +700,8 @@ func (p *pages) margins(info layout.PageInfo, total int) []typeset.Fragment {
 	if g, ok := p.grown[info.Index]; ok {
 		headH, footH = max(headH, g[0]), max(footH, g[1])
 	}
-	place(s, s.headers[kind], s.header, false, headH)
-	place(foot, foot.footers[footKind], foot.footer, true, footH)
+	place(s, s.headers[kind], s.headerAt(headH), false, headH)
+	place(foot, foot.footers[footKind], foot.footerAt(footH), true, footH)
 	root.Children = append(root.Children, p.lineNumberNodes(info.Index)...)
 	if len(root.Children) == 0 {
 		return nil

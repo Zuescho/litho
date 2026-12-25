@@ -7,6 +7,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/gotenberg/litho/pkg/internal/convert/office"
+	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/models"
 )
@@ -34,8 +36,9 @@ type convertConfig struct {
 	defaultLang     string
 	version         string
 
-	marginTop, marginRight, marginBottom, marginLeft float64
-	marginsSet                                       bool
+	margins    office.PageMargins
+	fitToPages office.PageFit
+	fitSet     bool
 
 	families      []string
 	fontSize      float64
@@ -121,11 +124,14 @@ type HTMLOption interface {
 	htmlOption()
 }
 
-// MarginOption is an option of the sources that carry no page margins of
-// their own: [FromText], [FromHTML] and [FromMarkdown] take it.
+// MarginOption is an option of the sources whose pages have margins:
+// [FromText], [FromHTML], [FromMarkdown], [FromDOCX], [FromODT], [FromXLSX],
+// [FromODS] and [FromCSV] take it. A presentation and an image have none.
 type MarginOption interface {
 	TextOption
 	HTMLOption
+	WordProcessingOption
+	SheetOption
 }
 
 // SinglePageOption is an option of the sources litho can write on one page
@@ -137,21 +143,23 @@ type SinglePageOption interface {
 }
 
 // WordProcessingOption tunes a conversion [FromDOCX] or [FromODT] makes.
-// Every [ConvertOption] and every [OfficeOption] is one too.
+// Every [ConvertOption], every [MarginOption] and every [OfficeOption] is
+// one too.
 type WordProcessingOption interface {
 	applyConvert(c *convertConfig)
 	wordProcessingOption()
 }
 
 // SpreadsheetOption tunes a conversion [FromXLSX] or [FromODS] makes. Every
-// [ConvertOption], every [OfficeOption] and every [SheetOption] is one too.
+// [ConvertOption], every [MarginOption], every [OfficeOption] and every
+// [SheetOption] is one too.
 type SpreadsheetOption interface {
 	applyConvert(c *convertConfig)
 	spreadsheetOption()
 }
 
-// CSVOption tunes a conversion [FromCSV] makes. Every [ConvertOption] and
-// every [SheetOption] is one too.
+// CSVOption tunes a conversion [FromCSV] makes. Every [ConvertOption],
+// every [MarginOption] and every [SheetOption] is one too.
 type CSVOption interface {
 	applyConvert(c *convertConfig)
 	csvOption()
@@ -201,7 +209,6 @@ type ImageOption interface {
 type ConvertOption interface {
 	MarginOption
 	OfficeOption
-	SheetOption
 	ImageOption
 }
 
@@ -237,6 +244,9 @@ func (f marginOption) applyConvert(c *convertConfig) { f(c) }
 func (marginOption) textOption()                     {}
 func (marginOption) htmlOption()                     {}
 func (marginOption) markdownOption()                 {}
+func (marginOption) wordProcessingOption()           {}
+func (marginOption) spreadsheetOption()              {}
+func (marginOption) csvOption()                      {}
 
 func (f textOption) applyConvert(c *convertConfig) { f(c) }
 func (textOption) textOption()                     {}
@@ -564,18 +574,65 @@ func WithConvertTempDir(dir string) ConvertOption {
 	return convertOption(func(c *convertConfig) { c.tempDir = dir })
 }
 
-// WithMargins sets the page margins in points, zero for none. Without it
-// every side is 56.693 points, 2 cm. In an HTML or Markdown source an @page
-// margin wins on its side. A margin must be finite and zero or more, and
-// the margins must leave room on the page, or the conversion fails with
-// [ErrInvalidConvertOptions].
+// WithMargins sets the page margins in points, zero for none: the distance
+// from each edge of the page to its content. [WithMarginTop],
+// [WithMarginRight], [WithMarginBottom] and [WithMarginLeft] set one side
+// alone, and of several options of a side the last wins. A margin must be
+// finite and zero or more, or the conversion fails with
+// [ErrInvalidConvertOptions]. The margins must leave room on the paper and on
+// every page of an Office source, or it fails with
+// [ErrConvertMarginsTooLarge].
 //
-// An Office source keeps the margins its sections, sheets and slides carry,
-// and takes no margin option.
+//   - [FromText], [FromHTML], [FromMarkdown]: a side no option sets is
+//     56.693 points, 2 cm. An @page margin of the source wins on its side,
+//     and an @page size the margins leave no room on prints without any,
+//     which [models.ConvertReport.Warnings] reports.
+//   - [FromDOCX], [FromODT]: the margins replace those of every section or
+//     page style, a gutter included on the left. In a document of mirrored
+//     margins the left one is the inside margin, the right one the outside.
+//   - [FromXLSX], [FromODS], [FromCSV]: the margins replace those of every
+//     sheet that prints, whatever its scale. A sheet fitted to pages is
+//     fitted to the room they leave. [WithOnePagePerSheet] sets them aside.
+//
+// A side no option sets keeps the margin of an Office source or, in a CSV
+// file, the 2 cm of LibreOffice.
+//
+// The header and the footer of an Office source or a CSV file keep their
+// own distance from the edge while the margin holds them there. Under a
+// smaller one they move toward the edge, and the content starts past them,
+// further in than a margin they are taller than. A picture of a workbook's
+// header that lies under the cells in the file, a watermark, stays under
+// them.
+//
+// The margins apply after [WithPaper] and [WithOrientation]. A presentation
+// and an image have no page margins, and take none of these options.
 func WithMargins(top, right, bottom, left float64) MarginOption {
 	return marginOption(func(c *convertConfig) {
-		c.marginTop, c.marginRight, c.marginBottom, c.marginLeft = top, right, bottom, left
-		c.marginsSet = true
+		c.margins = office.PageMargins{Points: [4]float64{top, right, bottom, left}, Set: [4]bool{true, true, true, true}}
+	})
+}
+
+// WithMarginTop sets the top page margin alone, in points, zero for none.
+// The other sides keep what [WithMargins], the source or the default gives
+// them (see [WithMargins]).
+func WithMarginTop(points float64) MarginOption { return withMargin(css.Top, points) }
+
+// WithMarginRight sets the right page margin alone, as [WithMarginTop] sets
+// the top one: in a document of mirrored margins, the outside one.
+func WithMarginRight(points float64) MarginOption { return withMargin(css.Right, points) }
+
+// WithMarginBottom sets the bottom page margin alone, as [WithMarginTop]
+// sets the top one.
+func WithMarginBottom(points float64) MarginOption { return withMargin(css.Bottom, points) }
+
+// WithMarginLeft sets the left page margin alone, as [WithMarginTop] sets
+// the top one: in a document of mirrored margins, the inside one.
+func WithMarginLeft(points float64) MarginOption { return withMargin(css.Left, points) }
+
+// withMargin sets the page margin of side.
+func withMargin(side css.Side, points float64) MarginOption {
+	return marginOption(func(c *convertConfig) {
+		c.margins.Points[side], c.margins.Set[side] = points, true
 	})
 }
 
@@ -1304,10 +1361,39 @@ func WithBlankPages(keep bool) WordProcessingOption {
 // WithOnePagePerSheet lays each sheet of an XLSX, ODS or CSV source out on
 // one page the size of its content: the sheet's paper, scale and page
 // breaks are set aside. false, the default, cuts each sheet into pages by
-// its page setup. With [WithPaper] or [WithOrientation] the conversion
-// fails with [ErrInvalidConvertOptions]: the page takes its content's size.
+// its page setup. The page has no margins, header or footer: [WithMargins]
+// changes nothing. With [WithPaper], [WithOrientation] or [WithFitToPages]
+// the conversion fails with [ErrInvalidConvertOptions]: the page takes its
+// content's size.
 func WithOnePagePerSheet(one bool) SheetOption {
 	return sheetOption(func(c *convertConfig) { c.onePagePerSheet = one })
+}
+
+// WithFitToPages shrinks each sheet of an XLSX, ODS or CSV source until it
+// prints on at most wide pages across and tall pages down, 0 for as many as
+// it needs that way. It replaces the scale and the fit the file states, and
+// never enlarges a sheet past 100%. With both counts the smaller scale
+// applies. A negative count, both counts 0, or [WithOnePagePerSheet] fail
+// the conversion with [ErrInvalidConvertOptions].
+//
+// The sheet is fitted to what the paper, the margins, the repeated rows and
+// columns and the headings leave of each page.
+//
+//   - A manual page break is set aside in a direction that has a count,
+//     and starts a page in the other.
+//   - Each print range is fitted on its own and starts a page. Those of an
+//     XLSX sheet print at one scale, the smallest any of them needs.
+//   - A column wider than the page shrinks an XLSX sheet fitted across. In
+//     an ODS or CSV source it is cut at the margin, as LibreOffice Calc
+//     cuts it: Calc fits the count of pages alone.
+//
+// No sheet prints below a scale of 10%, the least of both applications. One
+// that would need less takes more pages than asked for, which
+// [models.ConvertReport.Warnings] reports.
+func WithFitToPages(wide, tall int) SheetOption {
+	return sheetOption(func(c *convertConfig) {
+		c.fitToPages, c.fitSet = office.PageFit{Wide: wide, Tall: tall}, true
+	})
 }
 
 // WithLocale formats the values of an Office source under locale, one of

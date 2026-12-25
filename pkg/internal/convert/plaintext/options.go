@@ -157,10 +157,10 @@ func (o Options) withDefaults() (Options, error) {
 		}
 	}
 	if o.MarginLeft+o.MarginRight >= o.PageWidth {
-		return o, fmt.Errorf("%w: left and right margins %v and %v leave no room on a page %v points wide", typeset.ErrInvalidOptions, o.MarginLeft, o.MarginRight, o.PageWidth)
+		return o, fmt.Errorf("%w: left and right margins %v and %v leave no room on a page %v points wide", typeset.ErrMarginsTooLarge, o.MarginLeft, o.MarginRight, o.PageWidth)
 	}
 	if o.MarginTop+o.MarginBottom >= o.PageHeight {
-		return o, fmt.Errorf("%w: top and bottom margins %v and %v leave no room on a page %v points high", typeset.ErrInvalidOptions, o.MarginTop, o.MarginBottom, o.PageHeight)
+		return o, fmt.Errorf("%w: top and bottom margins %v and %v leave no room on a page %v points high", typeset.ErrMarginsTooLarge, o.MarginTop, o.MarginBottom, o.PageHeight)
 	}
 	if o.TabWidth < 0 || o.TabWidth > maxTabWidth {
 		return o, fmt.Errorf("%w: tab width %d is not in [1, %d]", typeset.ErrInvalidOptions, o.TabWidth, maxTabWidth)

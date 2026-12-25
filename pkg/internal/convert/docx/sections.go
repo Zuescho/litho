@@ -62,10 +62,13 @@ type section struct {
 	margin         [4]float64
 	header, footer float64
 	gutter         float64
-	cols           int
-	colSpace       float64
-	colSep         bool
-	colTracks      []columnTrack
+	// asked tells the sides whose margin the caller gives
+	// ([section.applyMargins]).
+	asked     [4]bool
+	cols      int
+	colSpace  float64
+	colSep    bool
+	colTracks []columnTrack
 	// colWidth is the width of the one column a list of columns of
 	// different widths gives, in points, 0 for none.
 	colWidth float64
@@ -228,6 +231,7 @@ func (d *document) pageOf(e *ooxml.Element) *section {
 		s.readPage(e)
 		s.readColumns(e.Child(w, "cols"))
 	}
+	s.applyMargins(d.opts.Margins)
 	s.applyOptions(d.opts)
 	return s
 }
@@ -313,6 +317,7 @@ func (d *document) parseSection(e *ooxml.Element, prev *section) *section {
 		maps.Copy(s.footers, prev.footers)
 	}
 	if e == nil {
+		s.applyMargins(d.opts.Margins)
 		return s
 	}
 	s.readPage(e)
@@ -339,6 +344,8 @@ func (d *document) parseSection(e *ooxml.Element, prev *section) *section {
 	if s.gutter > 0 {
 		s.placeGutter(d.settings.gutterAtTop, e.Child(w, "rtlGutter") != nil && ooxml.Toggle(e.Child(w, "rtlGutter")))
 	}
+	// The page borders measured from the text follow its margins.
+	s.applyMargins(d.opts.Margins)
 	if v := e.Child(w, "vAlign"); v != nil {
 		s.align, s.spread = sectionAlign(attrOr(v, "val"))
 	}
@@ -427,16 +434,78 @@ func (s *section) placeGutter(atTop, rtl bool) {
 	s.gutter = 0
 }
 
+// applyMargins lays the margins a caller gives over the section's
+// ([office.Options.Margins]). Each is the distance to the text: a left one
+// takes the gutter's place with the margin's ([section.placeGutter] put a
+// gutter on another side in its margin), and a top or bottom one, zero or
+// more, ends the exact distance a negative margin states (17.6.11 pgMar),
+// so the text keeps clear of the header and the footer. With mirrored
+// margins (17.15.1.57 mirrorMargins) the left one is the inside margin, as
+// Word names it, and lies on the right of an even page.
+//
+// The columns of a list of columns of different widths keep their shares of
+// the new width, and the one column of a list of one no longer bounds it.
+func (s *section) applyMargins(m office.PageMargins) {
+	s.asked = m.Set
+	if !m.Across() && !m.Down() {
+		return
+	}
+	s.margin = m.Apply(s.margin)
+	if m.Set[css.Left] {
+		s.gutter = 0
+	}
+	if !m.Across() {
+		return
+	}
+	s.colWidth = 0
+	sum, gaps := 0.0, 0.0
+	for i, t := range s.colTracks {
+		sum += t.w
+		if i+1 < len(s.colTracks) {
+			gaps += t.space
+		}
+	}
+	if room := s.contentWidth() - gaps; sum > 0 && room > 0 {
+		for i := range s.colTracks {
+			s.colTracks[i].w = float64(s.colTracks[i].w * room / sum)
+		}
+	}
+}
+
+// checkRoom returns the error of margins the caller gives that leave the
+// text of section s, the number-th, less than [minPageArea]
+// ([office.NoRoomError]), the header and footer of its pages included once
+// they are measured; nil for margins that are all the file's.
+func (s *section) checkRoom() error {
+	where := fmt.Sprintf("section %d", s.index+1)
+	if left, right := s.margin[css.Left]+s.gutter, s.margin[css.Right]; (s.asked[css.Left] || s.asked[css.Right]) && left+right > s.width-minPageArea {
+		return office.NoRoomError(where, true, left, right, s.width)
+	}
+	if !s.asked[css.Top] && !s.asked[css.Bottom] {
+		return nil
+	}
+	for _, titlePage := range [2]bool{false, true} {
+		if titlePage && !s.titlePage {
+			continue
+		}
+		if top, bottom := s.bodyEdges(s.bandHeights(titlePage)); top+bottom > s.height-minPageArea {
+			return office.NoRoomError(where, false, top, bottom, s.height)
+		}
+	}
+	return nil
+}
+
 // applyOptions lays the conversion options over the section's page (see
 // office.Options.Paper): the paper size replaces the page size and its
 // orientation, landscape turns a portrait page.
 func (s *section) applyOptions(opts office.Options) {
 	s.width, s.height = opts.Paper(s.width, s.height)
-	// Margins never leave less than a minimal page area.
-	if s.margin[css.Left]+s.margin[css.Right]+s.gutter > s.width-minPageArea {
+	// Margins of the file never leave less than a minimal page area; those
+	// the caller gives fail the conversion ([section.checkRoom]).
+	if !opts.Margins.Across() && s.margin[css.Left]+s.margin[css.Right]+s.gutter > s.width-minPageArea {
 		s.margin[css.Left], s.margin[css.Right], s.gutter = 0, 0, 0
 	}
-	if math.Abs(s.margin[css.Top])+math.Abs(s.margin[css.Bottom]) > s.height-minPageArea {
+	if !opts.Margins.Down() && math.Abs(s.margin[css.Top])+math.Abs(s.margin[css.Bottom]) > s.height-minPageArea {
 		s.margin[css.Top], s.margin[css.Bottom] = 0, 0
 	}
 }

@@ -20,6 +20,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/convert/plaintext"
 	"github.com/gotenberg/litho/pkg/internal/convert/pptx"
 	"github.com/gotenberg/litho/pkg/internal/convert/xlsx"
+	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
@@ -100,6 +101,10 @@ func (k convertKind) name() string {
 //  3. A source that names none takes [WithDefaultPaper], else [models.PaperA4].
 //
 // [WithOrientation] then turns the pages that are not turned as it asks.
+//
+// The margins come last: [WithMargins] and its one-sided forms replace, side
+// by side, those of every page of a text document and of every sheet, and
+// [WithFitToPages] fits a sheet to the room they leave.
 //
 // # Output
 //
@@ -1074,20 +1079,19 @@ func (o *convertConfig) fallbackPaper() (float64, float64) {
 	return models.PaperA4.Width, models.PaperA4.Height
 }
 
-// margins returns the page margins: the caller's, else 2 cm a side.
-func (o *convertConfig) margins() (top, right, bottom, left float64) {
-	if o.marginsSet {
-		return o.marginTop, o.marginRight, o.marginBottom, o.marginLeft
-	}
+// pageMargins returns the page margins of a source without pages of its
+// own: the caller's, else 2 cm, side by side.
+func (o *convertConfig) pageMargins() (top, right, bottom, left float64) {
 	d := plaintext.DefaultMargin
-	return d, d, d, d
+	m := o.margins.Apply([4]float64{d, d, d, d})
+	return m[css.Top], m[css.Right], m[css.Bottom], m[css.Left]
 }
 
 // convertPlainText lays a text source out, handing its pages to sink as it
 // makes them. Its errors wrap the public sentinels themselves.
 func convertPlainText(ctx context.Context, src io.Reader, fonts *text.Fonts, o *convertConfig, maxBytes int64, maxPages int, sink typeset.PageSink) (*typeset.Document, error) {
 	w, h := o.turned(o.basePaper())
-	top, right, bottom, left := o.margins()
+	top, right, bottom, left := o.pageMargins()
 	doc, err := plaintext.Convert(ctx, src, fonts, plaintext.Options{
 		PageWidth:     w,
 		PageHeight:    h,
@@ -1125,7 +1129,7 @@ func convertHTML(ctx context.Context, src io.Reader, kind convertKind, fonts *te
 	if o.orientation != models.OrientationSource && w > h {
 		w, h = h, w
 	}
-	top, right, bottom, left := o.margins()
+	top, right, bottom, left := o.pageMargins()
 	opts := htmlconv.Options{
 		PageWidth:     w,
 		PageHeight:    h,
@@ -1213,6 +1217,8 @@ func convertOffice(ctx context.Context, src io.Reader, kind convertKind, fonts *
 		Portrait:          o.orientation == models.OrientationPortrait,
 		DefaultPageWidth:  dw,
 		DefaultPageHeight: dh,
+		Margins:           o.margins,
+		FitToPages:        o.fitToPages,
 		Password:          o.password,
 		OmitOutline:       o.omitOutline,
 		SinglePageSheets:  o.onePagePerSheet,

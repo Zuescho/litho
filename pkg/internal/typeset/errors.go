@@ -94,5 +94,9 @@ var (
 // re-exports it as pdf.ErrInvalidConvertOptions.
 var ErrInvalidOptions = errors.New("invalid conversion options")
 
+// ErrMarginsTooLarge is the [ErrInvalidOptions] of page margins that leave no
+// room for the content on a page.
+var ErrMarginsTooLarge = fmt.Errorf("%w: margins too large", ErrInvalidOptions)
+
 // errStreamDone is the error of a [Stream] used after it ended.
 var errStreamDone = errors.New("the stream is closed")

@@ -897,12 +897,19 @@ var (
 	// ErrInvalidConvertOptions is returned, wrapped in an error naming the
 	// option, by a [Conversion] when an option is out of range or two
 	// options exclude each other: a paper side outside 3 to 14,400 points,
-	// margins that leave no room on the page, a
-	// scale outside [0.1, 2], a media type other than print and screen, a
-	// base URL that is not absolute, a version a conversion does not write,
-	// a Markdown template that never calls toHTML, a sheet the workbook
-	// does not have, a single page asked with a page range.
+	// margins that leave no room on the page (also
+	// [ErrConvertMarginsTooLarge]), a scale outside [0.1, 2], a media type
+	// other than print and screen, a base URL that is not absolute, a version
+	// a conversion does not write, a Markdown template that never calls
+	// toHTML, a sheet the workbook does not have, a single page asked with a
+	// page range.
 	ErrInvalidConvertOptions = typeset.ErrInvalidOptions
+
+	// ErrConvertMarginsTooLarge is returned, wrapped in an error naming the
+	// margins and the page, by a [Conversion] whose [WithMargins], or one of
+	// its one-sided forms, leaves no room for the content on the paper or on a
+	// page of the source. It wraps [ErrInvalidConvertOptions].
+	ErrConvertMarginsTooLarge = typeset.ErrMarginsTooLarge
 
 	// ErrConversionReused is returned, wrapped, when a [Conversion] runs a
 	// second time: it reads its source once. Make a new one from a new
@@ -1296,6 +1303,7 @@ var invalidInputErrors = []error{
 	ErrTransparencyFlatteningRefused,
 	ErrInvalidLimits,
 	ErrInvalidConvertOptions,
+	ErrConvertMarginsTooLarge,
 	ErrConvertInputTooLarge,
 	ErrConvertMemoryBudget,
 	ErrConvertOutputTooLarge,

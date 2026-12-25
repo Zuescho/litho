@@ -304,6 +304,6 @@ func cellCorner(p *pagePlan, r, c int) (x, y float64) {
 	pb := pageBuilder{g: sp.g, p: p}
 	regs := pb.layoutRegions()
 	rg := regs[len(regs)-1]
-	ox, oy := cellsOrigin(sp, pb.dataW, pb.dataH)
-	return ox + float64(rg.left(sp.g, c, c)*sp.zoom), oy + float64(rg.y(sp.g, r)*sp.zoom)
+	ox, oy := cellsOrigin(p, pb.dataW, pb.dataH)
+	return ox + float64(rg.left(sp.g, c, c)*p.zoom()), oy + float64(rg.y(sp.g, r)*p.zoom())
 }
