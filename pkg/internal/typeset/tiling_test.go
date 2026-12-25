@@ -68,7 +68,7 @@ func TestWriteTiling_RepeatsTheCellWhereTheTransformPlacesIt(t *testing.T) {
 			t.Errorf("%s: pixel (%d, %d) = %v, want %v", c.what, c.x, c.y, img.At(c.x, c.y), c.want)
 		}
 	}
-	if n := bytes.Count(out, []byte("/PatternType 1")); n != 3 {
+	if n := bytes.Count(objects(t, out), []byte("/PatternType 1")); n != 3 {
 		t.Errorf("%d patterns, want one a fill", n)
 	}
 	if n := bytes.Count(inflated(t, out), []byte(" re")) + bytes.Count(inflated(t, out), []byte(" l\n")); n == 0 {
@@ -184,7 +184,7 @@ func TestWriteTiling_StepsBySomethingAtAnySize(t *testing.T) {
 		t.Fatalf("Validate: %v", err)
 	}
 	out := write(t, doc)
-	steps := regexp.MustCompile(`/[XY]Step ([-+0-9.eE]+)`).FindAllSubmatch(out, -1)
+	steps := regexp.MustCompile(`/[XY]Step ([-+0-9.eE]+)`).FindAllSubmatch(objects(t, out), -1)
 	if len(steps) != 2 {
 		t.Fatalf("%d steps written, want 2", len(steps))
 	}

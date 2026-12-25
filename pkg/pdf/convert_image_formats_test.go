@@ -149,6 +149,7 @@ func TestFromImage_KeepsTheFileOrTheDepthTheVersionHolds(t *testing.T) {
 			opts = append(opts, WithConvertVersion(tc.version))
 		}
 		_, data, _ := convertImageFile(t, tc.data, opts...)
+		data = objectsApart(t, data)
 		for _, s := range tc.holds {
 			if !bytes.Contains(data, []byte(s)) {
 				t.Errorf("%s: the PDF lacks %s", tc.name, s)
@@ -344,6 +345,7 @@ func TestFromImage_TagsAFigureWithTheFormatsDescription(t *testing.T) {
 		imagetest.PNGChunk{Type: "tEXt", Data: []byte("Title\x00Squares")},
 		imagetest.PNGChunk{Type: "tEXt", Data: []byte("Description\x00A grid of squares")})
 	_, data, _ := convertImageFile(t, described)
+	data = objectsApart(t, data)
 	if !bytes.Contains(data, []byte("/S /Figure")) || !bytes.Contains(data, []byte("A grid of squares")) || !bytes.Contains(data, []byte("Squares")) {
 		t.Error("the PNG's description and title are not the figure's and the document's")
 	}
@@ -353,7 +355,7 @@ func TestFromImage_TagsAFigureWithTheFormatsDescription(t *testing.T) {
 		t.Errorf("EXIF title: %v, %v", meta, err)
 	}
 	svg := []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><title>Two bars</title><rect width="20" height="20"/></svg>`)
-	if _, data, _ := convertImageFile(t, svg); !bytes.Contains(data, []byte("Two bars")) {
+	if _, data, _ := convertImageFile(t, svg); !bytes.Contains(objectsApart(t, data), []byte("Two bars")) {
 		t.Error("the SVG title is not the figure's description")
 	}
 	plain := encodePNG(t, testPicture(8, 8))
@@ -473,25 +475,25 @@ var imageSameBytes = []struct {
 	data func() []byte
 	want string
 }{
-	{"png", func() []byte { return encodePNGBytes(testPicture(31, 17)) }, "9b706a802b7eca145b253b622bfff2fb405dca30330b87f20b5210c9925e293c"},
+	{"png", func() []byte { return encodePNGBytes(testPicture(31, 17)) }, "1d876a990ff98c322d45dd4dc35175a8cca1ec8cb5c77e52298824ee2b4a230c"},
 	{"jpeg", func() []byte {
 		return imagetest.JPEG(testPicture(31, 17), imagetest.JPEGOptions{Components: 3, EXIF: imagetest.EXIF(imagetest.EXIFOptions{Orientation: 6})})
-	}, "6284c5b73eb478613187bee218d1c5098863b20f7ff08106e3fba9b098afd8b3"},
-	{"gif", func() []byte { return imagetest.AnimatedGIF() }, "b008937203c136397f9f65625178ee287bdc0747099efb69e6ebf317f690f8f5"},
+	}, "a1116a6afacf30850572a24945c2bfe9afd49675877513b1ef065220648e22f4"},
+	{"gif", func() []byte { return imagetest.AnimatedGIF() }, "f439d7f3d784a0dcc57763dee265ff318e699cb8c9a9982209372bb46b3c1bce"},
 	{"webp", func() []byte {
 		return imagetest.RIFFWebP(imagetest.Chunk{FourCC: "VP8 ", Body: imagetest.VP8(testPicture(31, 17))})
-	}, "fcec855e5197dfbc3d837825db0e4d13e5cee8eac99193fbba9bcd00e22fa544"},
-	{"bmp", func() []byte { return imagetest.BMP(testPicture(31, 17), 32, 300) }, "b252a92e6b79782323ffdc2e649e014884d943e45b44bc5563cb614c17b21333"},
+	}, "4336dfedbf37f0fcd928b95e837f76c8ceafe92834f1a90f5208b971dc3cc8b8"},
+	{"bmp", func() []byte { return imagetest.BMP(testPicture(31, 17), 32, 300) }, "4324ec84d5f2164140367440540e65c049e197aa50d4e0a43284a61dc73c95d7"},
 	{"tiff", func() []byte {
 		return imagetest.TIFF([]imagetest.TIFFPage{{Image: testPicture(31, 17), Compression: imagetest.TIFFLZW}, {Image: testPicture(9, 9), Compression: imagetest.TIFFDeflate}}, nil)
-	}, "f87f11222e8450441a0caf1a6fa3f08c8272805452f66f81211e53b006cdb1cf"},
-	{"jpeg 2000", func() []byte { return imagetest.JPX(testPicture(31, 17), imagetest.JPXOptions{}) }, "61a26141e8723b7af22b8a08e145bec263791ffb1f19f6af4d8ca0108b201f8e"},
+	}, "77b37feed0328f6930b630fe6cac61b4b61a786fe41e31a64d498e511af33f71"},
+	{"jpeg 2000", func() []byte { return imagetest.JPX(testPicture(31, 17), imagetest.JPXOptions{}) }, "9134a71344220b37c715c4130c40509f3c063453c5b8e966f64f17e418fb6b24"},
 	{"ico", func() []byte {
 		return imagetest.ICO(imagetest.ICOImage{Width: 16, Height: 16, Bits: 32, Data: imagetest.DIB(testPicture(16, 16), 32)})
-	}, "4e4175c377d2fdb78251b06d1ef0d9198efbd0f7c0a986179347b6d889e9b96c"},
+	}, "6c13b22f21acfc15c76554a7c5a5f690fffb76862b77f285d2e4d403caef6e2b"},
 	{"svg", func() []byte {
 		return []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60"><rect x="5" y="5" width="50" height="30" fill="#c33"/><text x="10" y="55" font-family="Liberation Sans" font-size="12">Pinned</text></svg>`)
-	}, "7f92c731ee6b80455d5aa5e92c13173916046ef5ceccc29f54551114e29735aa"},
+	}, "6278bed0c8fab7b010307572b042452be4d196f2794946f03b4627d194879ff5"},
 }
 
 func encodePNGBytes(img image.Image) []byte {

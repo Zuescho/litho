@@ -9,7 +9,6 @@ import (
 	"strconv"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
-	"github.com/gotenberg/litho/pkg/internal/filter"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
 )
 
@@ -202,7 +201,7 @@ func WriteXRefStream(ctx context.Context, w io.Writer, records []XRefRecord, tra
 		}
 	}
 
-	compressed, err := filter.ApplyEncodeFilter(data, "FlateDecode")
+	compressed, err := allocator.deflate.Deflate(data)
 	if err != nil {
 		return 0, fmt.Errorf("compressing xref stream: %w", err)
 	}

@@ -71,6 +71,7 @@ func semanticDoc(t *testing.T) (*typeset.Document, map[string]*typeset.StructEle
 
 func mustContain(t *testing.T, out []byte, wants ...string) {
 	t.Helper()
+	out = objects(t, out)
 	for _, w := range wants {
 		if !bytes.Contains(out, []byte(w)) {
 			t.Errorf("output lacks %q", w)
@@ -80,6 +81,7 @@ func mustContain(t *testing.T, out []byte, wants ...string) {
 
 func mustLack(t *testing.T, out []byte, wants ...string) {
 	t.Helper()
+	out = objects(t, out)
 	for _, w := range wants {
 		if bytes.Contains(out, []byte(w)) {
 			t.Errorf("output holds %q", w)
@@ -138,6 +140,37 @@ func TestWriteVersion14(t *testing.T) {
 	}
 }
 
+// TestWritePacksObjectsByVersion checks the form of the file at each
+// version: PDF 1.4 defines neither object streams nor cross-reference streams
+// and gets a cross-reference table, the later versions get both streams and no
+// table, and keep the catalog an object of its own.
+func TestWritePacksObjectsByVersion(t *testing.T) {
+	t.Parallel()
+	doc, _ := semanticDoc(t)
+	old := writeVersion(t, doc, typeset.Version14)
+	if bytes.Contains(old, []byte("/ObjStm")) || bytes.Contains(old, []byte("/Type /XRef")) || !bytes.Contains(old, []byte("\nxref\n0 ")) {
+		t.Error("the PDF 1.4 file has no cross-reference table, or holds an object or a cross-reference stream")
+	}
+	for _, v := range []typeset.Version{typeset.Version15, typeset.Version16, typeset.Version17, typeset.Version20} {
+		out := writeVersion(t, doc, v)
+		if !bytes.HasPrefix(out, []byte("%PDF-"+string(v))) {
+			t.Errorf("%s: header %q", v, out[:8])
+		}
+		if !bytes.Contains(out, []byte("/ObjStm")) || !bytes.Contains(out, []byte("/Type /XRef")) || bytes.Contains(out, []byte("\nxref\n")) {
+			t.Errorf("%s: the file holds a cross-reference table, or no object stream or cross-reference stream", v)
+		}
+		if bytes.Contains(out, []byte("/StructElem")) || !bytes.Contains(objects(t, out), []byte("/StructElem")) {
+			t.Errorf("%s: the structure elements are not in the object streams", v)
+		}
+		if !bytes.Contains(out, []byte("/Type /Catalog")) {
+			t.Errorf("%s: the catalog is not an object of its own", v)
+		}
+		if len(out) >= len(old) {
+			t.Errorf("%s: %d bytes, want fewer than the %d of PDF 1.4", v, len(out), len(old))
+		}
+	}
+}
+
 func TestWriteVersion17(t *testing.T) {
 	t.Parallel()
 	doc, _ := semanticDoc(t)
@@ -165,10 +198,10 @@ func TestWriteVersion20(t *testing.T) {
 	mustLack(t, out, "/S /BlockQuote", "/S /Code", "/S /Quote", "/Info ", "/RoleMap")
 	// The link and the outline entry go to the heading through a structure
 	// destination beside the explicit one.
-	if n := len(regexp.MustCompile(`/S /GoTo /SD \[\d+ 0 R /XYZ`).FindAll(out, -1)); n != 2 {
+	if n := len(regexp.MustCompile(`/S /GoTo /SD \[\d+ 0 R /XYZ`).FindAll(objects(t, out), -1)); n != 2 {
 		t.Errorf("%d go-to actions with a structure destination, want 2", n)
 	}
-	if n := len(regexp.MustCompile(`/NS \d+ 0 R`).FindAll(out, -1)); n != 15 {
+	if n := len(regexp.MustCompile(`/NS \d+ 0 R`).FindAll(objects(t, out), -1)); n != 15 {
 		t.Errorf("%d elements name the namespace, want all 15", n)
 	}
 	meta, err := open(t, out).Metadata(context.Background())
@@ -195,7 +228,7 @@ func TestWriteRoleMapsUnknownRoles(t *testing.T) {
 	for _, v := range []typeset.Version{typeset.Version14, typeset.Version17, typeset.Version20} {
 		out := writeVersion(t, doc, v)
 		mustContain(t, out, "/RoleMap << /Sidebar /NonStruct>>", "/S /Sidebar")
-		if v == typeset.Version20 && bytes.Contains(out, []byte("/S /Sidebar /Type /StructElem /NS")) {
+		if v == typeset.Version20 && bytes.Contains(objects(t, out), []byte("/S /Sidebar /Type /StructElem /NS")) {
 			t.Error("a role no namespace defines names the PDF 2.0 namespace")
 		}
 	}
@@ -309,7 +342,7 @@ func TestWriteVersion20NoteNamesItsCitation(t *testing.T) {
 	pg := letter(mark, body)
 	pg.Links = []typeset.Link{{Rect: typeset.Rect{X: 40, Y: 50, Width: 8, Height: 12}, Dest: &typeset.Dest{Page: 1, Elem: note}, Parent: link}}
 	doc := &typeset.Document{Metadata: typeset.Metadata{Title: "Notes", Lang: "en"}, Structure: root, Pages: []*typeset.Page{pg}}
-	out := string(writeVersion(t, doc, typeset.Version20))
+	out := string(objects(t, writeVersion(t, doc, typeset.Version20)))
 	fe := regexp.MustCompile(`(\d+) 0 obj\s*<<[^>]*?/Ref \[(\d+) 0 R\][^>]*?/S /FENote`).FindStringSubmatch(out)
 	if fe == nil {
 		t.Fatal("the FENote names no citation")
@@ -348,10 +381,10 @@ func TestWriteVersion20KeepsTableOfContents(t *testing.T) {
 	out := writeVersion(t, doc, typeset.Version20)
 	mustContain(t, out, "/S /TOC /Type /StructElem", "/S /TOCI /Type /StructElem", "/S /Caption", "/S /P")
 	mustLack(t, out, "/S /Div", "/S /TOC /Type /StructElem /NS", "/S /TOCI /Type /StructElem /NS", "/RoleMap")
-	if n := len(regexp.MustCompile(`/NS \d+ 0 R`).FindAll(out, -1)); n != 5 {
+	if n := len(regexp.MustCompile(`/NS \d+ 0 R`).FindAll(objects(t, out), -1)); n != 5 {
 		t.Errorf("%d elements name the PDF 2.0 namespace, want the Document, the Caption, the P, the Link and the H1", n)
 	}
-	if n := len(regexp.MustCompile(`/Ref \[\d+ 0 R\]`).FindAll(out, -1)); n != 1 {
+	if n := len(regexp.MustCompile(`/Ref \[\d+ 0 R\]`).FindAll(objects(t, out), -1)); n != 1 {
 		t.Errorf("%d /Ref entries, want the link's", n)
 	}
 	mustLack(t, writeVersion(t, doc, typeset.Version17), "/Ref ")
@@ -430,7 +463,7 @@ func TestStructureReadsContentInOrder(t *testing.T) {
 		Pages:     []*typeset.Page{letter(float, first, second)},
 	}
 	raw := write(t, doc)
-	if !bytes.Contains(raw, []byte("/K [1 0] /P")) {
+	if !bytes.Contains(objects(t, raw), []byte("/K [1 0] /P")) {
 		t.Error("the P does not list the text before the float it follows")
 	}
 	out := string(inflated(t, raw))
@@ -477,7 +510,7 @@ func TestWriteLayoutBBox(t *testing.T) {
 		Structure: &typeset.StructElem{Role: "Document", Lang: "en-US", Kids: []*typeset.StructElem{p, fig, tbl, split}},
 		Pages:     []*typeset.Page{letter(text, moved, border, cell, first), letter(second)},
 	}
-	out := string(write(t, doc))
+	out := string(objects(t, write(t, doc)))
 	boxes := regexp.MustCompile(`/BBox \[([^\]]*)\] /O /Layout`).FindAllStringSubmatch(out, -1)
 	if len(boxes) != 2 {
 		t.Fatalf("%d BBox attributes, want the Figure's and the one-page Table's: %q", len(boxes), boxes)
@@ -519,7 +552,7 @@ func TestWriteNoteIDs(t *testing.T) {
 		Pages:     []*typeset.Page{letter(texts...)},
 	}
 	for _, v := range []typeset.Version{typeset.Version17, typeset.Version20} {
-		out := string(writeVersion(t, doc, v))
+		out := string(objects(t, writeVersion(t, doc, v)))
 		if got := strings.Count(out, "/ID (note-"); got != 12 {
 			t.Errorf("%s: %d notes carry an ID, want 12", v, got)
 		}

@@ -109,7 +109,7 @@ func TestWriteFoldsGroupTranslations(t *testing.T) {
 	}
 	// So is the shading's: its coordinates are the page's too.
 	coords := regexp.MustCompile(`/Coords \[[^\]]*\]`)
-	if a, b := coords.Find(plain), coords.Find(far); a == nil || !bytes.Equal(a, b) {
+	if a, b := coords.Find(objects(t, plain)), coords.Find(objects(t, far)); a == nil || !bytes.Equal(a, b) {
 		t.Errorf("shading %s, want %s", b, a)
 	}
 	samePixels(t, render(t, open(t, plain), 1), render(t, open(t, far), 1), 8)

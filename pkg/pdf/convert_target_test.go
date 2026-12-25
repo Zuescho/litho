@@ -34,6 +34,59 @@ func TestConvert_WritesTheVersionAsked(t *testing.T) {
 	}
 }
 
+// TestConvert_ObjectStreamsFollowTheVersion checks that a conversion packs
+// its objects into object streams from PDF 1.5 up, that a file it packed takes
+// a signature in an update of the same form, and that a remediation to
+// PDF/A-1, which forbids cross-reference streams (ISO 19005-1, 6.1.4), leaves
+// neither them nor object streams.
+func TestConvert_ObjectStreamsFollowTheVersion(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	dir := convertFontDir(t)
+	src := strings.Repeat("A paragraph of text.\n\n", 60)
+	packs := func(data []byte) (objects, xref bool) {
+		return bytes.Contains(data, []byte(objStmMarker)), bytes.Contains(data, []byte("/Type /XRef"))
+	}
+	for version, want := range map[string]bool{"1.4": false, "1.5": true, "1.7": true, "2.0": true} {
+		data, _ := convertText(t, dir, src, WithConvertVersion(version))
+		if objects, xref := packs(data); objects != want || xref != want {
+			t.Errorf("version %s: object streams %v, cross-reference stream %v, want %v", version, objects, xref, want)
+		}
+	}
+
+	var signed bytes.Buffer
+	if _, err := NewPipeline().Convert(FromText(strings.NewReader(src), WithConvertFontDirs(dir))).Apply(func(_ context.Context, w *Writer) error {
+		w.Sign(newCMSTestSigner(t))
+		return nil
+	}).WriteTo(ctx, &signed); err != nil {
+		t.Fatalf("signing the conversion: %v", err)
+	}
+	if objects, xref := packs(signed.Bytes()); !objects || !xref {
+		t.Error("the signed file does not keep the conversion's object streams")
+	}
+	r, err := Open(ctx, bytes.NewReader(signed.Bytes()), int64(signed.Len()))
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer r.Close() //nolint:errcheck // test reader
+	if sigs, err := r.VerifySignatures(ctx, nil); err != nil || len(sigs) != 1 || !sigs[0].HashValid {
+		t.Errorf("VerifySignatures = %+v, %v, want one valid signature", sigs, err)
+	}
+
+	for _, profile := range []models.PDFAProfile{models.PDFA1a, models.PDFA1b} {
+		data, rep, err := convertAndRemediate(ctx, FromText(strings.NewReader(src), WithConvertFontDirs(dir)), "1.4", profile, "", "en", "Text")
+		if err != nil {
+			t.Fatalf("%s: %v", profile, err)
+		}
+		if len(rep.Residual) > 0 {
+			t.Errorf("%s: Residual = %v, want none", profile, rep.Residual)
+		}
+		if objects, xref := packs(data); objects || xref {
+			t.Errorf("%s: object streams %v, cross-reference stream %v, want neither", profile, objects, xref)
+		}
+	}
+}
+
 // TestConvert_ConformsToTheProfilesAsked checks that a conversion at the
 // version a profile builds on, remediated to that profile in a later
 // pipeline stage, validates at that profile, reports nothing left, and

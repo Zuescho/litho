@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"testing"
 
 	"github.com/gotenberg/litho/pkg/models"
 )
@@ -100,4 +101,27 @@ func convertAndRemediate(ctx context.Context, c *Conversion, version string, pdf
 		return err
 	}).WriteTo(ctx, &out, append([]WriteOption{WithFullRewrite(), WithVersion(version)}, opts...)...)
 	return out.Bytes(), report, err
+}
+
+// objectsApart returns the file data holds rewritten with every object
+// written on its own, outside the object streams a conversion packs them
+// into, so a test can search the dictionaries for what they hold and lack.
+func objectsApart(t *testing.T, data []byte) []byte {
+	t.Helper()
+	ctx := context.Background()
+	r, err := Open(ctx, bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer r.Close() //nolint:errcheck // test reader
+	w := NewWriter(r, WithFullRewrite())
+	defer w.Close() //nolint:errcheck // test writer
+	var out bytes.Buffer
+	if err := w.WriteTo(ctx, &out); err != nil {
+		t.Fatalf("rewriting: %v", err)
+	}
+	if bytes.Contains(out.Bytes(), []byte(objStmMarker)) {
+		t.Fatal("the rewritten file holds object streams")
+	}
+	return out.Bytes()
 }

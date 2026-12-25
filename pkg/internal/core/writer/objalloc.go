@@ -24,6 +24,10 @@ type ObjAllocator struct {
 	// keptCopyBytes counts the data of the streams [Copier] copied into the
 	// allocator whose loaders keep what they read (see [Copier.copyLoader]).
 	keptCopyBytes int64
+	// deflate compresses the object streams of the pending objects and the
+	// cross-reference stream of the file written from them: the passes run one
+	// after the other, and each would otherwise build a compressor.
+	deflate Deflater
 }
 
 // NewObjAllocator creates an allocator whose next object number starts after
