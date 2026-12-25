@@ -495,7 +495,7 @@ func (r *reader) spans(el *odf.Element) []sheet.Span {
 				add(sheet.Span{Field: sheet.FieldTime, Font: f})
 			case "file-name":
 				fd := sheet.FieldFile
-				if d := c.A(odf.NSText, "display"); d == "full" || d == "path" {
+				if c.A(odf.NSText, "display") == "full" {
 					fd = sheet.FieldPath
 				}
 				add(sheet.Span{Field: fd, Font: f})

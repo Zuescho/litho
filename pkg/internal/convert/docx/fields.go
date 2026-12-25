@@ -282,8 +282,26 @@ func (d *document) simpleField(s *story, rp resolvedPara, ps *css.Style, lineMul
 	d.inlines(s, rp, ps, lineMult, e, sink, depth+1)
 }
 
-// computeField returns the value of the date fields ([document.dateField])
-// and of the page fields in a header or footer, false for any other field
+// fileNameField returns what a FILENAME field (17.16.5) shows for the
+// name of the file ([office.Options.SourceFileName]), its case switch
+// applied; it is false without a name, for any other field, and for one whose \p
+// switch adds the folder: its cached result is the path on the machine the
+// document comes from.
+func (d *document) fileNameField(instr string) (string, bool) {
+	words := strings.Fields(instr)
+	if d.opts.SourceFileName == "" || len(words) == 0 || !strings.EqualFold(words[0], "FILENAME") {
+		return "", false
+	}
+	for _, sw := range words[1:] {
+		if strings.EqualFold(sw, `\p`) {
+			return "", false
+		}
+	}
+	return fieldCase(d.opts.SourceFileName, words), true
+}
+
+// computeField returns the value of the date fields ([document.dateField]),
+// of the file name field ([document.fileNameField]) and of the page fields in a header or footer, false for any other field
 // or outside one (17.16.5.43 PAGE, 17.16.5.38 NUMPAGES and 17.16.5.53
 // SECTIONPAGES, with their \* format switches, and 17.16.5.59 STYLEREF).
 // PAGE and NUMPAGES take the page number format of the section,
@@ -300,6 +318,9 @@ func (d *document) computeField(s *story, instr, lang string, locked bool) (stri
 		return "", false
 	}
 	if v, ok := d.dateField(instr, lang); ok {
+		return v, true
+	}
+	if v, ok := d.fileNameField(instr); ok {
 		return v, true
 	}
 	if s.fields == nil {

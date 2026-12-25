@@ -61,9 +61,9 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 
 // The page and cell defaults of a CSV import, Calc's Default page style
 // and Default cell style, with the page header turned off: Calc's default
-// header shows the sheet name, which a CSV takes from its file name, a
-// name the converter does not know (lok's LokGeometry.xba turns it off
-// alike, since there the name is the upload's file name).
+// header shows the sheet name, which a CSV takes from its file name. Excel
+// prints no header for a CSV, and lok's LokGeometry.xba turns Calc's off
+// alike.
 //
 // # Corpus evidence
 //
@@ -100,8 +100,9 @@ const fallbackYear = 2026
 
 // Read reads the CSV data into the spreadsheet model as Calc's import
 // reads it, in the encoding package textfile finds, with the warnings for
-// what it drops. Its fields end at any of opts.CSVSeparators, at the one
-// [detectSeparator] finds without them; opts.CSVKeepText reads
+// what it drops. Its fields end at any of opts.CSVSeparators, else at the one
+// the file names ([statedSeparator], whose line is no record either way), else
+// at the one [detectSeparator] finds; opts.CSVKeepText reads
 // every field as text, else a field that reads as a value is one
 // ([detect]). fonts measures the column widths; opts.PrintDate gives a
 // date without a year its year (the zero time: [fallbackYear]), and the
@@ -119,8 +120,13 @@ func Read(ctx context.Context, data []byte, fonts *text.Fonts, opts office.Optio
 	if err != nil {
 		return nil, nil, err
 	}
+	stated, content := statedSeparator(content)
 	seps := opts.CSVSeparators
-	if len(seps) == 0 {
+	switch {
+	case len(seps) > 0:
+	case stated != 0:
+		seps = []rune{stated}
+	default:
 		seps = []rune{detectSeparator(content)}
 	}
 	recs, lim, err := parse(ctx, content, newSeparators(seps))
@@ -154,10 +160,14 @@ func Read(ctx context.Context, data []byte, fonts *text.Fonts, opts office.Optio
 		Padding: [4]float64{cellPadding, cellPadding, cellPadding, cellPadding},
 		Format:  "General",
 	}
-	// Calc names the sheet after the file, which the converter does not
-	// know: the name of a new sheet stands in, for the outline.
+	// Calc and Excel name the sheet after the file, which the outline shows.
+	// The name of a new sheet stands in for a file without one.
+	name := office.FileStem(opts.SourceFileName)
+	if name == "" {
+		name = "Sheet1"
+	}
 	sh := &sheet.Sheet{
-		Name:               "Sheet1",
+		Name:               name,
 		DefaultColumnWidth: columnWidth,
 		DefaultRowHeight:   rowHeight,
 		Page:               page(opts.DefaultPage(sheet.FallbackWidth, sheet.FallbackHeight)),

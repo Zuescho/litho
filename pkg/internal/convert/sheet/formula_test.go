@@ -637,3 +637,42 @@ func TestFormula_ConcatenationPastACell(t *testing.T) {
 		t.Errorf("row 20: %v, want an error", got.Kind)
 	}
 }
+
+// TestFormula_CellFilename checks what CELL("filename") gives under each
+// application's rules, that its reference picks the sheet without being
+// read, and that it keeps its result without a file name.
+func TestFormula_CellFilename(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		formula, calc, excel string
+	}{
+		{`CELL("filename")`, "'budget.ods'#$S", "[budget.ods]S"},
+		{`of:=CELL("FILENAME";[$T.A1])`, "'budget.ods'#$T", "[budget.ods]T"},
+		{`CELL("filename",T!A1:A3)`, "'budget.ods'#$T", "[budget.ods]T"},
+		// The formula's own cell.
+		{`CELL("filename",D6)`, "'budget.ods'#$S", "[budget.ods]S"},
+		{`CELL("filename")&"!"`, "'budget.ods'#$S!", "[budget.ods]S!"},
+		{`CELL("filename",1+1)`, "", ""},
+		{`CELL("filename"`, "", ""},
+		{`CELL("address",A1)`, "", ""},
+	} {
+		for _, excel := range []bool{false, true} {
+			for _, name := range []string{"budget.ods", ""} {
+				doc := formulaDoc("1", "1", "1", tc.formula)
+				doc.ExcelRules, doc.Recalculated = excel, excel
+				b := newBuilder(context.Background(), doc, nil, office.Options{SourceFileName: name})
+				got := b.formulasOf(t, doc).Sheets[0].Rows[3].Cells[3].Value
+				want := Value{Kind: Text, Text: tc.calc}
+				if excel {
+					want.Text = tc.excel
+				}
+				if name == "" || want.Text == "" {
+					want = Value{Kind: Number, Number: -1}
+				}
+				if got != want {
+					t.Errorf("%s of %q, Excel %v: %+v, want %+v", tc.formula, name, excel, got, want)
+				}
+			}
+		}
+	}
+}

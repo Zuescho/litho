@@ -33,6 +33,7 @@ type convertConfig struct {
 	plainGlyphs     bool
 	derivedAltText  bool
 	date            time.Time
+	sourceFileName  string
 	defaultLang     string
 	version         string
 
@@ -457,6 +458,35 @@ func WithDerivedAltText(derived bool) ConvertOption {
 // stores none. The output never depends on the clock.
 func WithDate(t time.Time) ConvertOption {
 	return convertOption(func(c *convertConfig) { c.date = t })
+}
+
+// WithSourceFileName sets the name of the file src holds, such as
+// "budget.xlsx", which the fields of an Office or OpenDocument source that
+// show the name of their document take: src gives bytes alone. What precedes
+// the last slash or backslash is left out, so a path gives its file name and
+// never prints itself.
+//
+//   - XLSX: &F and &Z&F in a header or footer, and the function
+//     CELL("filename") where a formula is computed
+//     ([WithFormulaRecalculation]), which gives "[budget.xlsx]Sheet1".
+//   - ODS: the file name fields of a header or footer, and CELL("filename"),
+//     which gives "'budget.ods'#$Sheet1", as LibreOffice Calc writes it.
+//   - DOCX: the FILENAME fields that are not locked.
+//   - ODT and ODP: the file name fields that are not fixed.
+//   - CSV: the name of the sheet, "budget", which the outline shows.
+//
+// No field shows a folder the source does not store. In a text document or a
+// presentation, a field that shows the folder, with the file name or without
+// it, keeps the path the source stores, which its last application wrote. A
+// workbook stores none: &Z&F shows the name alone, and &Z nothing.
+//
+// Empty, the default, leaves every field showing what the source stores, or
+// nothing where it stores nothing, which
+// [models.ConvertReport.Warnings] reports for a header or a footer. The name
+// never becomes the title of the PDF, which stays the one the source states.
+// Other sources ignore it.
+func WithSourceFileName(name string) ConvertOption {
+	return convertOption(func(c *convertConfig) { c.sourceFileName = office.FileName(name) })
 }
 
 // WithDefaultLanguage sets the natural language of a source that names
@@ -1405,13 +1435,13 @@ func WithOnePagePerSheet(one bool) SheetOption {
 //     and starts a page in the other.
 //   - Each print range is fitted on its own and starts a page. Those of an
 //     XLSX sheet print at one scale, the smallest any of them needs.
-//   - A column wider than the page shrinks an XLSX sheet fitted across. In
-//     an ODS or CSV source it is cut at the margin, as LibreOffice Calc
-//     cuts it: Calc fits the count of pages alone.
+//   - A column wider than the page shrinks a sheet fitted across, and a row
+//     taller than it one fitted down. LibreOffice Calc, which fits the count
+//     of pages alone, cuts them at the edge of the page.
 //
 // No sheet prints below a scale of 10%, the least of both applications. One
-// that would need less takes more pages than asked for, which
-// [models.ConvertReport.Warnings] reports.
+// that would need less takes more pages than asked for, or is cut at the edge
+// of the page, which [models.ConvertReport.Warnings] reports.
 func WithFitToPages(wide, tall int) SheetOption {
 	return sheetOption(func(c *convertConfig) {
 		c.fitToPages, c.fitSet = office.PageFit{Wide: wide, Tall: tall}, true
@@ -1556,8 +1586,10 @@ func WithHiddenSheets(include bool) SpreadsheetOption {
 // fails the conversion with [ErrInvalidConvertOptions].
 //
 // A computed value depends on nothing outside the file but the date of
-// [WithDate], which TODAY and NOW read: without it, and for a formula that
-// reads a random number or another workbook, the stored value stands. litho
+// [WithDate], which TODAY and NOW read, and the name of
+// [WithSourceFileName], which CELL("filename") reads: without them, and for
+// a formula that reads a random number or another workbook, the stored value
+// stands. litho
 // computes the operators and the common functions, not all those of Excel: a
 // warning names the ones it met and left, whose cells keep their stored
 // values. Use [models.RecalculateNever] to print exactly what the file's last
@@ -1571,7 +1603,10 @@ func WithFormulaRecalculation(mode models.Recalculation) SpreadsheetOption {
 // comma, the semicolon, the tab or the bar the first 64 KiB of the file
 // show: a comma (RFC 4180, 2) unless another one splits more of the records
 // into as many fields, or splits them where the only commas are decimal
-// commas, as in "Foo;1,50;3". Name the separator of a file the first records
+// commas, as in "Foo;1,50;3". A first line that names the separator and
+// holds nothing else, as in sep=; which Excel reads and hides, wins over what
+// the records show and never prints, with this option or without: the
+// separators given here win over it. Name the separator of a file the first records
 // tell little of, or several for a file that mixes them. A separator
 // inside a quoted field is text. At most 8 separators, none of them a
 // double quote, a line break or U+FFFD, or the conversion fails with

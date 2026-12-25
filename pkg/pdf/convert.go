@@ -595,9 +595,10 @@ func spreadsheetConfig(opts []SpreadsheetOption) convertConfig {
 // 4180). It is read in the encoding [FromText] describes.
 //
 // The file is laid out as LibreOffice Calc prints it, a spreadsheet of one
-// sheet named Sheet1: its
-// fields split at the separators of [WithCSVSeparators], else at the one its
-// first records show, a comma, a semicolon, a tab or a bar, double quotes
+// sheet named after the file ([WithSourceFileName]), Sheet1 without a name: its
+// fields split at the separators of [WithCSVSeparators], else at the one a first
+// line sep=; names, which does not print, else at the one its first records
+// show, a comma, a semicolon, a tab or a bar, double quotes
 // enclosing a field that holds a separator, a quote or a line break, and,
 // unless [WithCSVTypeDetection] turns it off, a field that reads as a
 // number, a date or a time laid out as one, quoted or not.
@@ -1249,6 +1250,7 @@ func convertOffice(ctx context.Context, src io.Reader, kind convertKind, fonts *
 		SinglePage:        o.singlePage,
 		FittedLimit:       typeset.FittedPageLimit(version),
 		PrintDate:         o.date,
+		SourceFileName:    o.sourceFileName,
 		TrackedChanges:    o.trackedChanges,
 		Comments:          o.comments,
 		FormFields:        o.formFields,

@@ -460,3 +460,83 @@ func TestConvert_MixedScriptsStayWithinTheirMeasure(t *testing.T) {
 		t.Fatalf("converting: %v (peak %d)", err, mem.Peak())
 	}
 }
+
+// TestStatedSeparator checks which first lines name the separator of a CSV,
+// and that any other stays a record.
+func TestStatedSeparator(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, in string
+		want     rune
+		rest     string
+	}{
+		{"semicolon", "sep=;\r\na;b\r\n", ';', "a;b\r\n"},
+		{"line feed", "sep=,\na,b", ',', "a,b"},
+		{"carriage return", "sep=|\ra|b", '|', "a|b"},
+		{"tab", "sep=\t\na\tb", '\t', "a\tb"},
+		{"quotes", "\"sep=;\"\na;b", ';', "a;b"},
+		{"upper case", "SEP=;\na;b", ';', "a;b"},
+		{"beyond ASCII", "\"sep=𝄞\"\na", '𝄞', "a"},
+		{"nothing after it", "sep=;", ';', ""},
+		{"an empty line after it", "sep=;\n\na", ';', "\na"},
+		{"empty", "", 0, ""},
+		{"no separator", "sep=\na;b", 0, "sep=\na;b"},
+		{"a value", "sep=1\na;b", 0, "sep=1\na;b"},
+		{"a word", "sep=x\na", 0, "sep=x\na"},
+		{"a second field", "sep=;x\na;b", 0, "sep=;x\na;b"},
+		{"more separators", "sep=;;;\na;b", 0, "sep=;;;\na;b"},
+		{"a space before it", "sep= ;\na;b", 0, "sep= ;\na;b"},
+		{"a control character", "sep=\x01\na", 0, "sep=\x01\na"},
+		{"broken UTF-8", "sep=\xff\na", 0, "sep=\xff\na"},
+		{"a quote", "sep=\"\na", 0, "sep=\"\na"},
+		{"a later line", "a;b\nsep=;\n", 0, "a;b\nsep=;\n"},
+		{"a long line", "sep=;" + strings.Repeat("x", 100), 0, "sep=;" + strings.Repeat("x", 100)},
+	} {
+		if got, rest := statedSeparator(tc.in); got != tc.want || rest != tc.rest {
+			t.Errorf("%s: %q and %q, want %q and %q", tc.name, got, rest, tc.want, tc.rest)
+		}
+	}
+}
+
+// TestRead_StatedSeparator checks that the line that names the separator is
+// read in every encoding and prints in none, that the separators asked for
+// win over it, and that a file of that line alone is an empty sheet.
+func TestRead_StatedSeparator(t *testing.T) {
+	t.Parallel()
+	const src = "sep=#\r\nname#amount\r\nA,1#5\r\n"
+	utf16LE := []byte{0xFF, 0xFE}
+	for _, r := range src {
+		utf16LE = append(utf16LE, byte(r), 0)
+	}
+	for _, tc := range []struct {
+		name string
+		data []byte
+		seps []rune
+		want string
+	}{
+		{"UTF-8", []byte(src), nil, "name|amount/A,1|5"},
+		{"a byte order mark", []byte("\uFEFF" + src), nil, "name|amount/A,1|5"},
+		{"UTF-16", utf16LE, nil, "name|amount/A,1|5"},
+		{"the separators asked for", []byte(src), []rune{','}, "name#amount/A|1#5"},
+		{"the line alone", []byte("sep=;\n"), nil, ""},
+	} {
+		doc, _, err := Read(context.Background(), tc.data, nil, office.Options{CSVSeparators: tc.seps, CSVKeepText: true, SourceFileName: "week 12.v2.csv"})
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		var rows []string
+		for _, r := range doc.Sheets[0].Rows {
+			var cells []string
+			for _, c := range r.Cells {
+				cells = append(cells, c.Value.Text)
+			}
+			rows = append(rows, strings.Join(cells, "|"))
+		}
+		if got := strings.Join(rows, "/"); got != tc.want {
+			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
+		}
+		if got := doc.Sheets[0].Name; got != "week 12.v2" {
+			t.Errorf("%s: sheet %q, want the file's name without its extension", tc.name, got)
+		}
+	}
+}

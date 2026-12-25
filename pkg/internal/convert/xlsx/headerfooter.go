@@ -213,8 +213,8 @@ type hfParser struct {
 // &L, &C and &R start a part
 // (the centre one when the text starts with none), each part starting
 // from base, the Normal style's font; &P, &N, &A, &F, &Z, &D and &T are
-// the page, the page count, the sheet, the file name, the file path, the
-// date and the time (&Z&F reads as the path alone), a page number or
+// the page, the page count, the sheet, the file name, the folder, the
+// date and the time (&Z&F reads as one path), a page number or
 // count followed by a sign and digits moved by that number as Excel
 // prints it ([hfParser.counted]); &B, &I, &U, &E, &S,
 // &X and &Y toggle bold, italic, single and double underline, strike,
@@ -275,10 +275,12 @@ func parseHeaderFooter(s string, base sheet.Font, theme *ooxml.Theme) (parts [3]
 		case 'F':
 			p.field(sheet.FieldFile)
 		case 'Z':
-			p.field(sheet.FieldPath)
 			if i+2 < len(s) && s[i+1] == '&' && (s[i+2] == 'F' || s[i+2] == 'f') {
+				p.field(sheet.FieldPath)
 				i += 2
+				break
 			}
+			p.field(sheet.FieldFolder)
 		case 'D':
 			p.field(sheet.FieldDate)
 		case 'T':

@@ -1,6 +1,49 @@
 package csv
 
-import "strings"
+import (
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
+
+// sepPrefix opens the line in which a CSV names its separator.
+const sepPrefix = "sep="
+
+// statedSeparator returns the separator the first line of text names, and
+// the text after that line; 0 and text itself when the line names none.
+//
+// Excel reads a first line "sep=;" as the separator of the file and does not
+// show it: exports write it for the readers whose list separator is not
+// theirs. RFC 4180 has no such line. The line holds one character after the
+// equals sign and nothing else, in quotes or not, sep in any case. A letter
+// or a digit there is a value ("sep=1"), and so is a longer line ("sep=;x"):
+// both print.
+func statedSeparator(text string) (rune, string) {
+	line, rest := text, ""
+	if i := strings.IndexAny(text[:min(len(text), maxSepLine)], "\r\n"); i >= 0 {
+		line, rest = text[:i], text[i+1:]
+		if text[i] == '\r' {
+			rest = strings.TrimPrefix(rest, "\n")
+		}
+	} else if len(text) >= maxSepLine {
+		return 0, text
+	}
+	if n := len(line); n > 1 && line[0] == quote && line[n-1] == quote {
+		line = line[1 : n-1]
+	}
+	if len(line) <= len(sepPrefix) || !strings.EqualFold(line[:len(sepPrefix)], sepPrefix) {
+		return 0, text
+	}
+	r, size := utf8.DecodeRuneInString(line[len(sepPrefix):])
+	if len(sepPrefix)+size != len(line) || r == quote || r == utf8.RuneError || unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.IsControl(r) && r != '\t' {
+		return 0, text
+	}
+	return r, rest
+}
+
+// maxSepLine is the longest line [statedSeparator] reads with its line end,
+// in bytes: the prefix, two quotes and a character of up to four.
+const maxSepLine = len(sepPrefix) + 2 + utf8.UTFMax + 1
 
 // The bounds of the part of a file its separator is read from. Anti-DoS
 // guards, not spec-mandated: the first records tell a file's separator, and

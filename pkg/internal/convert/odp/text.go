@@ -974,11 +974,11 @@ func (r *reader) inline(el *odf.Element, tc *textCtx, rs runState, href string, 
 			}
 			w.raw(run)
 		case "file-name":
-			// The field shows the name of the file the document was opened
-			// from (ODF 1.3 Part 3, 7.3.6), which a conversion has none of:
-			// it prints the name the file stores, as the Writer and Word
-			// converters print theirs.
-			w.text(k.TextContent(), st, href)
+			t, ok := odf.FileName(k, r.sourceFileName)
+			if !ok {
+				t = k.TextContent()
+			}
+			w.text(t, st, href)
 		case "title":
 			w.raw(slides.Run{Text: k.TextContent(), Style: st, Href: href, Field: slides.FieldTitle})
 		case "author-name", "author-initials":

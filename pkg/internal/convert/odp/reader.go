@@ -120,6 +120,9 @@ type reader struct {
 	// the language of its text, else in the locale ([office.TextLocale]).
 	locale  models.Locale
 	docLang string
+	// sourceFileName is office.Options.SourceFileName, which the file name
+	// fields show ([odf.FileName]).
+	sourceFileName string
 }
 
 // fieldLocale returns the locale the date or time field of a run of

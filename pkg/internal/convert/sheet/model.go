@@ -995,11 +995,14 @@ const (
 	FieldPages
 	// FieldSheet is the sheet name.
 	FieldSheet
-	// FieldFile is the file name, which a converter does not know: it
-	// shows nothing.
+	// FieldFile is the file name, office.Options.SourceFileName, nothing
+	// without one.
 	FieldFile
-	// FieldPath is the file path, shown as FieldFile.
+	// FieldPath is the folder and the file name, shown as FieldFile.
 	FieldPath
+	// FieldFolder is the folder of the file, which a converter does not
+	// know: it shows nothing.
+	FieldFolder
 	// FieldTitle is the document title.
 	FieldTitle
 	// FieldDate is the print date.

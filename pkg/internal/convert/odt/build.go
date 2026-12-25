@@ -233,6 +233,9 @@ type builder struct {
 	// date is the conversion date, which the date and time fields that
 	// are not fixed show; zero for none.
 	date time.Time
+	// sourceFileName is office.Options.SourceFileName, which the file name
+	// fields show ([odf.FileName]).
+	sourceFileName string
 	// tocs are the tables of contents, regenerated once the layout
 	// placed the headings.
 	tocs []*toc
@@ -1620,6 +1623,13 @@ func (b *builder) inlineElement(c *odf.Element, t textState, out *[]*layout.Node
 			b.pageField(c, t, out, ws, depth)
 		case "date", "time":
 			if v, ok := b.dateField(c, t.langTag()); ok {
+				*out = append(*out, b.run(v, t))
+				ws.space = false
+				return
+			}
+			b.inline(c, t, out, ws, depth)
+		case "file-name":
+			if v, ok := odf.FileName(c, b.sourceFileName); ok {
 				*out = append(*out, b.run(v, t))
 				ws.space = false
 				return

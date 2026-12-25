@@ -98,6 +98,7 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 	}
 	b.changeMarks = marks
 	b.date = opts.PrintDate
+	b.sourceFileName = opts.SourceFileName
 	b.formFields = opts.FormFields
 	b.updateIndexes = opts.UpdateIndexes
 	b.single = opts.SinglePage

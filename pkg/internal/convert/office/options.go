@@ -96,6 +96,11 @@ type Options struct {
 	// saved for a presentation or a text document. It is the only date of a
 	// conversion: the output never depends on the clock.
 	PrintDate time.Time
+	// SourceFileName is the name of the source's file, extension included and
+	// folders left out ([FileName]), which the fields that show it take and
+	// the sheet of a CSV file is named after. Empty, each field shows what
+	// the file stores, or nothing where it stores nothing.
+	SourceFileName string
 	// TrackedChanges is how a text document prints the changes it tracks.
 	// Other documents ignore it.
 	TrackedChanges models.TrackedChanges

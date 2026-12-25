@@ -145,6 +145,9 @@ type formulaEval struct {
 	now time.Time
 	// locale picks the formats of their results.
 	locale models.Locale
+	// fileName is the name CELL("filename") gives, the conversion's
+	// ([office.Options.SourceFileName]); empty leaves it unevaluated.
+	fileName string
 }
 
 // newFormulaEval returns an evaluator over doc, which the formulas of its
@@ -431,6 +434,9 @@ type fparser struct {
 	// given marks the formula evalAt was given, not one of the cells it
 	// reads.
 	given bool
+	// placing gives a reference the place of its cells alone, unread
+	// ([fparser.refSheet]).
+	placing bool
 }
 
 // space skips white space.
@@ -742,6 +748,55 @@ func (p *fparser) name() (fval, bool) {
 	return p.a1Ref(sheet)
 }
 
+// cellInfo computes CELL("filename") and CELL("filename";reference), its
+// name read: the name of the file and that of the sheet of the reference, of
+// the formula without one, as each application writes them (ECMA-376 Part 1,
+// 18.17.7 CELL; ODF 1.3 Part 4, 6.13.3). Both put the folder first, which
+// the conversion does not know. It reads no cell: the reference may be the
+// formula's own cell. It is false for other information, without a file name,
+// and for a reference it does not read.
+//
+// # Corpus evidence
+//
+//   - probe, ods: LibreOffice 26.8.3.1 prints =CELL("filename") of the sheet
+//     Budget of "Report v2.fods" as 'Report v2.fods'#$Budget.
+func (p *fparser) cellInfo() (fval, bool) {
+	p.space()
+	if p.e.fileName == "" || p.pos >= len(p.src) || p.src[p.pos] != '"' {
+		return fval{}, false
+	}
+	info, ok := p.str()
+	if !ok || !strings.EqualFold(info.v.Text, "filename") {
+		return fval{}, false
+	}
+	s := p.sheet
+	if p.eat(",") || p.eat(";") {
+		if s, ok = p.refSheet(); !ok {
+			return fval{}, false
+		}
+	}
+	if !p.eat(")") || s < 0 || s >= len(p.e.doc.Sheets) || p.e.doc.Sheets[s] == nil {
+		return fval{}, false
+	}
+	name := p.e.doc.Sheets[s].Name
+	if p.e.doc.ExcelRules {
+		return fval{v: Value{Kind: Text, Text: "[" + p.e.fileName + "]" + name}}, true
+	}
+	return fval{v: Value{Kind: Text, Text: "'" + p.e.fileName + "'#$" + name}}, true
+}
+
+// refSheet reads a reference and returns the index of its sheet, not the
+// value of its cells.
+func (p *fparser) refSheet() (int, bool) {
+	p.placing = true
+	v, ok := p.primary()
+	p.placing = false
+	if !ok || v.rng == nil {
+		return 0, false
+	}
+	return v.rng.sheet, true
+}
+
 // external reports a quoted sheet name that names another workbook's
 // sheet ("[1]Sheet1", "C:\dir\[book.xlsx]Sheet1"): the formula grammar
 // brackets the workbook of an external reference (ECMA-376 Part 1,
@@ -774,7 +829,7 @@ func (p *fparser) a1Ref(s int) (fval, bool) {
 			return fval{}, false
 		}
 	}
-	return p.e.reference(s, r0, c0, r1, c1, p.depth), true
+	return p.reference(s, r0, c0, r1, c1), true
 }
 
 // cellRef reads one A1 cell reference, its relative parts moved by the
@@ -837,7 +892,7 @@ func (p *fparser) odfRef() (fval, bool) {
 	if s0 < 0 {
 		return fval{v: Value{Kind: Error, Text: errRef}}, true
 	}
-	return p.e.reference(s0, r0, c0, r1, c1, p.depth), true
+	return p.reference(s0, r0, c0, r1, c1), true
 }
 
 // odfAddress reads the address between an OpenFormula reference's
@@ -885,6 +940,15 @@ func odfAddress(body string, s, dr, dc int, sheetIndex func(string) int) (s0, r0
 	return s0, r0, c0, r1, c1, true
 }
 
+// reference returns the value of a reference as [formulaEval.reference]
+// does, its place alone when placing is set.
+func (p *fparser) reference(s, r0, c0, r1, c1 int) fval {
+	if p.placing && r0 >= 0 && c0 >= 0 && r1 >= 0 && c1 >= 0 {
+		return fval{rng: &frange{sheet: s}}
+	}
+	return p.e.reference(s, r0, c0, r1, c1, p.depth)
+}
+
 // reference returns the value of a reference: the cell's for one cell,
 // else the range.
 func (e *formulaEval) reference(s, r0, c0, r1, c1, depth int) fval {
@@ -904,6 +968,13 @@ func (e *formulaEval) reference(s, r0, c0, r1, c1, depth int) fval {
 // COUNT over numbers, ranges and booleans, as Calc does, text in a range
 // skipped, an error the result.
 func (p *fparser) call(fn string) (fval, bool) {
+	if fn == "CELL" {
+		start := p.pos
+		if v, ok := p.cellInfo(); ok {
+			return v, true
+		}
+		p.pos = start
+	}
 	var args []fval
 	if !p.eat(")") {
 		for {
@@ -1408,7 +1479,7 @@ func (b *builder) applyFormulas(doc *Document) (*Document, error) {
 		return doc, nil
 	}
 	e := newFormulaEval(b.ctx, doc)
-	e.whole = doc.Recalculated
+	e.whole, e.fileName = doc.Recalculated, b.opts.SourceFileName
 	if !doc.ExcelRules || e.whole {
 		e.now, e.locale = b.opts.PrintDate, b.opts.Locale
 	}

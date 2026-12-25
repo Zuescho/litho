@@ -103,7 +103,14 @@ func (b *builder) spanText(s Span, f hfFields) string {
 		}
 		return b.opts.PrintDate.Format("15:04:05")
 	case FieldFile, FieldPath:
-		b.warn(warn.PageSetupUnsupported, warn.Omitted, "the file name and path fields of headers and footers show nothing: the conversion has no file name")
+		// The folder of a path is the caller's to know: the name stands
+		// alone.
+		if b.opts.SourceFileName == "" {
+			b.warn(warn.PageSetupUnsupported, warn.Omitted, "the file name and path fields of headers and footers show nothing: the conversion has no file name")
+		}
+		return b.opts.SourceFileName
+	case FieldFolder:
+		b.warn(warn.PageSetupUnsupported, warn.Omitted, "the file path fields of headers and footers show nothing: the conversion knows no folder")
 		return ""
 	case FieldNone, FieldRestart:
 	}

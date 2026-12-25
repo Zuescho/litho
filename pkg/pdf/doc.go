@@ -254,7 +254,7 @@
 //   - Every conversion takes [ConvertOption]: [WithPaper],
 //     [WithDefaultPaper], [WithOrientation], [WithPageRanges],
 //     [WithOutline], [WithColorGlyphs], [WithDerivedAltText], [WithDate],
-//     [WithDefaultLanguage], [WithConvertVersion], [WithConvertFontDirs],
+//     [WithSourceFileName], [WithDefaultLanguage], [WithConvertVersion], [WithConvertFontDirs],
 //     [WithConvertLimits], [WithStrictLimits], [WithConvertLogger],
 //     [WithConvertTempDir].
 //   - A conversion of any source but a presentation or an image takes
