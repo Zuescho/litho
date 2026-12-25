@@ -594,6 +594,12 @@ var (
 	// content when it shows nothing else.
 	ErrAutoTagNothingToTag = tagging.ErrNothingToTag
 
+	// ErrAutoTagTooManyElements is what
+	// [github.com/gotenberg/litho/pkg/models.AutoTagReport.Skipped] wraps when
+	// [Writer.AutoTag] left the document alone because it would take more than
+	// 524,288 structure elements, which are 5,000 dense pages.
+	ErrAutoTagTooManyElements = tagging.ErrTooManyElements
+
 	// ErrAttachmentTreeIncomplete is returned by [Writer.WriteTo],
 	// [Split] and [Merge] when the document's /EmbeddedFiles name tree nests
 	// deeper than the attachment walk reads.
@@ -1254,6 +1260,7 @@ var invalidInputErrors = []error{
 	ErrAutoTagMarkedContent,
 	ErrAutoTagUnreadableContent,
 	ErrAutoTagNothingToTag,
+	ErrAutoTagTooManyElements,
 	ErrAttachmentTreeIncomplete,
 	ErrNameHoldsNull,
 	ErrRemediationBrokePDF,

@@ -34,8 +34,7 @@ type Result struct {
 	// Skipped is nil when AutoTag built a structure tree. Otherwise it is one
 	// of [ErrAlreadyTagged], [ErrMarkedContent], [ErrUnreadableContent] and
 	// [ErrNothingToTag], wrapped with the page it concerns when there is one,
-	// or says that the document takes more elements than AutoTag builds
-	// ([maxElements]).
+	// or [ErrTooManyElements], wrapped with the most AutoTag builds.
 	Skipped error
 	// Page is the 1-based page Skipped concerns, 0 when it concerns the
 	// document.
@@ -104,7 +103,7 @@ func autoTag(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Docu
 		pass.furniture = nil
 		root, plans, err = pass.classify(ctx, m, limit)
 	}
-	if errors.Is(err, errTooManyElements) {
+	if errors.Is(err, ErrTooManyElements) {
 		return Result{Skipped: err}, nil
 	}
 	if err != nil {
@@ -133,10 +132,6 @@ const maxElements = 1 << 19
 // dictionary, its entry among the pending objects, its span and its place in
 // the parent tree.
 const elementCost = 750
-
-// errTooManyElements reports a document past [maxElements]. It is a reason to
-// leave the document as it is, not a failure.
-var errTooManyElements = errors.New("the document takes too many structure elements")
 
 // Layout classifies the pages of a document one by one ([Layout.Page]), as
 // [Classify] does all of them. It holds what the first pass over the pages
@@ -403,7 +398,7 @@ func (p *Layout) page(ctx context.Context, pi int) (kids []*Element, reading *pa
 // page: the page's marked content, written from the reading its
 // classification made, which [emit] queues. A page the first pass found
 // nothing on is read again only for its plan, and not parsed. It then stops with
-// [errTooManyElements] once the elements pass limit, and counts in the pool of
+// [ErrTooManyElements] once the elements pass limit, and counts in the pool of
 // ctx what they take until they are written.
 //
 // The pages before the first that holds a structure element are planned to be
@@ -431,7 +426,7 @@ func (p *Layout) classify(ctx context.Context, m *marker, limit int) (*Element, 
 		}
 		n := countElements(kids)
 		if elements += n; elements > limit {
-			return nil, nil, fmt.Errorf("%w: more than %d", errTooManyElements, limit)
+			return nil, nil, fmt.Errorf("%w: more than %d", ErrTooManyElements, limit)
 		}
 		if err := limits.HoldMore(ctx, int64(n)*elementCost); err != nil {
 			return nil, nil, err

@@ -2081,7 +2081,7 @@ func (w *Writer) GenerateBookmarks(opts BookmarkGenerationOptions, mode models.B
 //   - One whose content cannot be read ([ErrAutoTagUnreadableContent]).
 //   - One with nothing to tag ([ErrAutoTagNothingToTag]).
 //   - One that would take more than 524,288 structure elements, which are
-//     5,000 dense pages. Skipped says so and wraps none of the errors above.
+//     5,000 dense pages ([ErrAutoTagTooManyElements]).
 //
 // A content stream several pages name, such as a letterhead, stays one stream
 // that they share, as long as they mark it alike.

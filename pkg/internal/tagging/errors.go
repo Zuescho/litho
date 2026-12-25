@@ -24,4 +24,8 @@ var (
 	// ErrNothingToTag reports a document none of whose pages draws text or an
 	// image the classifier places in a structure element.
 	ErrNothingToTag = errors.New("no page draws content to tag")
+
+	// ErrTooManyElements reports a document of more than [maxElements]
+	// elements. It is a reason to leave the document as it is, not a failure.
+	ErrTooManyElements = errors.New("the document takes too many structure elements")
 )

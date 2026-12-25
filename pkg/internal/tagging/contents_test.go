@@ -276,7 +276,7 @@ func TestAutoTag_LeavesADocumentOfTooManyElements(t *testing.T) {
 		t.Errorf("at the bound: skipped %v", res.Skipped)
 	}
 	res, queued := run(11)
-	if !errors.Is(res.Skipped, errTooManyElements) || res.Skipped.Error() != "the document takes too many structure elements: more than 11" {
+	if !errors.Is(res.Skipped, ErrTooManyElements) || res.Skipped.Error() != "the document takes too many structure elements: more than 11" {
 		t.Errorf("past the bound: skipped %v", res.Skipped)
 	}
 	if queued != 0 {
