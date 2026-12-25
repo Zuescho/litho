@@ -233,22 +233,32 @@ func (l *Lease) grow(ctx context.Context, n int64) error {
 // next, since it works on one page after another. Like [HoldMore], it does
 // nothing outside an operation and fails only when ctx ends first.
 func HoldContent(ctx context.Context, n int64) error {
+	return holdMost(ctx, n, func(l *Lease) *atomic.Int64 { return &l.content })
+}
+
+// HoldGlyphs is [HoldContent] for the glyphs extracted from one page.
+func HoldGlyphs(ctx context.Context, n int64) error {
+	return holdMost(ctx, n, func(l *Lease) *atomic.Int64 { return &l.glyphs })
+}
+
+// holdMost has the operation of ctx hold n bytes in all of what most counts.
+func holdMost(ctx context.Context, n int64, most func(*Lease) *atomic.Int64) error {
 	if n < residentGrain {
 		return nil
 	}
 	l, ok := ctx.Value(leaseKey{}).(*Lease)
-	if !ok || !l.document || n <= l.content.Load() {
+	if !ok || !l.document || n <= most(l).Load() {
 		return nil
 	}
 	return l.inTurn(ctx, func() error {
-		more := min(n, l.pool.size) - l.content.Load()
+		more := min(n, l.pool.size) - most(l).Load()
 		if more <= 0 {
 			return nil
 		}
 		if err := l.grow(ctx, more); err != nil {
 			return err
 		}
-		l.content.Add(more)
+		most(l).Add(more)
 		return nil
 	})
 }

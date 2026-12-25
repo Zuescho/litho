@@ -42,7 +42,9 @@ import (
 //   - An operation on a document (writing, merging, splitting, validating,
 //     remediating, redacting) takes what its objects need before it starts,
 //     by their number, and more for the pages with much content as it reads
-//     them. Reading the text of a page takes what its content needs.
+//     them. Reading the text of a page takes what its content and its glyphs
+//     need, and reading that of the document ([Reader.ExtractMarkdown],
+//     [Reader.GenerateBookmarks]) no more than its largest page does.
 //   - Drawing a page ([Reader.RenderPage], [WithOCREngine], flattening
 //     transparency) and working on a decoded picture (recompressing,
 //     redacting or converting its colours) take what their pixels need

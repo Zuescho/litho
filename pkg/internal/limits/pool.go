@@ -24,8 +24,8 @@ import (
 // ([Budget.Charge]); a decoded picture or a drawn page takes its bytes at
 // once ([HoldImage], [HoldPage]); an operation on PDF documents takes what
 // their objects need before it starts ([HoldDocuments]), and more as it goes
-// ([HoldMore], [HoldContent]). Leases are ordered by the arrival of the work,
-// and of the request it is for ([Place]), and four rules hold:
+// ([HoldMore], [HoldContent], [HoldGlyphs]). Leases are ordered by the arrival
+// of the work, and of the request it is for ([Place]), and four rules hold:
 //
 //   - A lease starts only when what it needs fits beside what is held, or
 //     when no other lease holds memory.
@@ -263,11 +263,11 @@ type Lease struct {
 
 	// turn is held by the goroutine of an operation on documents that asks for
 	// more memory, and guards asked, what the operation asked for in all but
-	// for [HoldMore] and [HoldContent], and the changes of content, what it
-	// asked the latter for.
-	turn    chan struct{}
-	asked   int64
-	content atomic.Int64
+	// for [HoldMore], [HoldContent] and [HoldGlyphs], and the changes of
+	// content and glyphs, what it asked the last two for.
+	turn            chan struct{}
+	asked           int64
+	content, glyphs atomic.Int64
 
 	// The fields below are guarded by pool.mu.
 

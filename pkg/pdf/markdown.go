@@ -70,48 +70,56 @@ func (r *Reader) ExtractMarkdown(ctx context.Context, pages []int, opts ...Extra
 		}
 	}
 
+	ctx, release, err := holdDocuments(ctx, updateCost, r.doc)
+	if err != nil {
+		return "", err
+	}
+	defer release()
+
 	pageMap := document.BuildPageMap(all)
 	read := make([]markdown.Page, len(selected))
 	for i, num := range selected {
-		if err := ctx.Err(); err != nil {
-			return "", err
-		}
-		read[i], err = r.markdownPage(ctx, all[num-1], num, pageMap, o)
-		if err != nil {
-			return "", fmt.Errorf("page %d: %w", num, err)
-		}
+		read[i] = markdown.Page{Page: all[num-1], Index: num - 1}
 	}
-
-	return markdown.Write(ctx, r.doc, read, markdown.Options{Artifacts: o.includeHidden || o.includeArtifacts})
+	recognized := make(map[*document.Page]string)
+	return markdown.Write(ctx, r.doc, read, func(ctx context.Context, i int) (markdown.Content, error) {
+		content, err := r.markdownPage(ctx, read[i].Page, pageMap, o, recognized)
+		if err != nil {
+			return markdown.Content{}, fmt.Errorf("page %d: %w", selected[i], err)
+		}
+		return content, nil
+	}, markdown.Options{Artifacts: o.includeHidden || o.includeArtifacts})
 }
 
-// markdownPage extracts what [markdown.Write] reads of page num.
-func (r *Reader) markdownPage(ctx context.Context, page *document.Page, num int, pageMap map[ast.PdfIndirectRef]int, o extractTextOpts) (markdown.Page, error) {
-	read := markdown.Page{Page: page, Index: num - 1}
+// markdownPage extracts what [markdown.Write] reads of page. recognized holds
+// what the OCR engine read, by page: a page read again does not go to the
+// engine again.
+func (r *Reader) markdownPage(ctx context.Context, page *document.Page, pageMap map[ast.PdfIndirectRef]int, o extractTextOpts, recognized map[*document.Page]string) (markdown.Content, error) {
+	var read markdown.Content
 
 	// The text is read from the bytes the layout's structure addresses, so a
 	// glyph is found by the offset of the operation that drew it.
 	data, err := tagging.PageContent(ctx, r.doc, page)
 	if err != nil {
-		return markdown.Page{}, err
+		return markdown.Content{}, err
 	}
 	ops, ranges, err := content.ParseStreamDataWithOffsets(ctx, data, content.WholeStream(), content.SplitGluedOperators())
 	if err != nil {
-		return markdown.Page{}, err
+		return markdown.Content{}, err
 	}
 	machine, config := r.textExtraction(page, o)
 	read.Shown, err = typography.ExtractShownText(ctx, r.doc, machine, page, ops, config)
 	if err != nil {
 		if errors.Is(err, typography.ErrFontNotFound) {
-			return markdown.Page{}, fmt.Errorf("text extraction halted: %w", ErrFontMissing)
+			return markdown.Content{}, fmt.Errorf("text extraction halted: %w", ErrFontMissing)
 		}
-		return markdown.Page{}, err
+		return markdown.Content{}, err
 	}
 	read.Ranges = ranges
 
 	annots, err := annotation.ExtractAnnotations(ctx, r.doc, page, pageMap)
 	if err != nil {
-		return markdown.Page{}, err
+		return markdown.Content{}, err
 	}
 	for _, a := range annots {
 		if a.Subtype == "Link" && a.URI != "" {
@@ -120,20 +128,25 @@ func (r *Reader) markdownPage(ctx context.Context, page *document.Page, num int,
 	}
 
 	if !showsOwnText(read.Shown) && r.ocr != nil {
+		if text, done := recognized[page]; done {
+			read.Recognized = text
+			return read, nil
+		}
 		pictures, err := r.drawnPictures(ctx, page, ops)
 		if err != nil {
-			return markdown.Page{}, err
+			return markdown.Content{}, err
 		}
 		scan, err := heuristics.RequiresOCR(ctx, pictures, boxToRect(page.ViewedBox()))
 		if err != nil {
-			return markdown.Page{}, err
+			return markdown.Content{}, err
 		}
 		if scan {
 			read.Recognized, err = r.runOCR(ctx, page, pictures, o.includeAnnotations)
 			if err != nil {
-				return markdown.Page{}, err
+				return markdown.Content{}, err
 			}
 		}
+		recognized[page] = read.Recognized
 	}
 	return read, nil
 }

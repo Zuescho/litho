@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -148,5 +149,102 @@ func TestReader_ExtractMarkdownSelectsPages(t *testing.T) {
 	}
 	if _, err := r.ExtractMarkdown(context.Background(), []int{3}); !errors.Is(err, ErrInvalidPageNumber) {
 		t.Errorf("ExtractMarkdown([3]) = %v, want ErrInvalidPageNumber", err)
+	}
+}
+
+// TestReader_ExtractMarkdownSelectsTables pins that a table on a page that is
+// not asked for leaves nothing behind, its empty cells included.
+func TestReader_ExtractMarkdownSelectsTables(t *testing.T) {
+	t.Parallel()
+	var table strings.Builder
+	for row := range 4 {
+		for col := range 3 {
+			fmt.Fprintf(&table, "BT /F1 10 Tf %d %d Td (r%dc%d) Tj ET\n", 72+col*150, 600-row*14, row, col)
+		}
+	}
+	const text = "BT /F1 12 Tf 72 700 Td (Some text) Tj ET"
+	src := buildPDF([]string{
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		"<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /Resources << /Font << /F1 5 0 R >> >> /MediaBox [0 0 612 792] >>",
+		"<< /Type /Page /Parent 2 0 R /Contents 6 0 R >>",
+		"<< /Type /Page /Parent 2 0 R /Contents 7 0 R >>",
+		"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+		fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", table.Len(), table.String()),
+		fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(text), text),
+	})
+	r, err := Open(t.Context(), bytes.NewReader(src), int64(len(src)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	both, err := r.ExtractMarkdown(t.Context(), nil)
+	if err != nil || !strings.Contains(both, "| r0c0 | r0c1 | r0c2 |") {
+		t.Fatalf("ExtractMarkdown = %q, %v; want the table", both, err)
+	}
+	got, err := r.ExtractMarkdown(t.Context(), []int{2})
+	if want := "Some text\n"; err != nil || got != want {
+		t.Errorf("ExtractMarkdown([2]) = %q, %v; want %q", got, err, want)
+	}
+}
+
+// pagesPDF returns a document of n untagged pages, each of lines lines of text.
+func pagesPDF(n, lines int) []byte {
+	var kids strings.Builder
+	bodies := []string{"<< /Type /Catalog /Pages 2 0 R >>", "", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"}
+	for p := range n {
+		var cs strings.Builder
+		for l := range lines {
+			fmt.Fprintf(&cs, "BT /F1 9 Tf 72 %d Td (line %d of page %d, which says a little more than that) Tj ET\n", 700-l%60*10, l, p)
+		}
+		fmt.Fprintf(&kids, "%d 0 R ", len(bodies)+1)
+		bodies = append(bodies,
+			fmt.Sprintf("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents %d 0 R >>", len(bodies)+2),
+			fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", cs.Len(), cs.String()))
+	}
+	bodies[1] = fmt.Sprintf("<< /Type /Pages /Kids [%s] /Count %d >>", kids.String(), n)
+	return buildPDF(bodies)
+}
+
+// TestReader_ExtractMarkdownHoldsOnePage pins that what an extraction takes
+// from the [MemoryPool] follows the largest page, not the number of pages.
+func TestReader_ExtractMarkdownHoldsOnePage(t *testing.T) {
+	t.Parallel()
+	held := func(pages int) int64 {
+		src := pagesPDF(pages, 300)
+		pool := NewMemoryPool(1 << 30)
+		ctx := ContextWithMemoryPool(t.Context(), pool)
+		r, err := Open(ctx, bytes.NewReader(src), int64(len(src)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Close()
+		stop, polled := make(chan struct{}), make(chan int64)
+		go func() {
+			var peak int64
+			for {
+				select {
+				case <-stop:
+					polled <- peak
+					return
+				default:
+					peak = max(peak, pool.Stats().Held)
+				}
+			}
+		}()
+		text, err := r.ExtractMarkdown(ctx, nil)
+		close(stop)
+		peak := <-polled
+		if err != nil || strings.Count(text, "line 7 of page") != pages {
+			t.Fatalf("%d pages: %d of them read, err %v", pages, strings.Count(text, "line 7 of page"), err)
+		}
+		return peak
+	}
+	// A page shows some 17,000 characters, about 6 MiB of glyphs.
+	one, twenty := held(1), held(20)
+	if one < 4<<20 {
+		t.Errorf("one page held %d bytes, want its glyphs counted", one)
+	}
+	if twenty > 2*one {
+		t.Errorf("20 pages held %d bytes, one page %d, want about the same", twenty, one)
 	}
 }

@@ -58,7 +58,7 @@ type Result struct {
 // which is known only once every page is read; and the second pass classifies
 // each page with its furniture and writes the page's marked content from that
 // one reading (see [pagePlan]), a page before the first that holds a
-// structure element excepted ([classifyPass.classify]). [emit] then numbers
+// structure element excepted ([Layout.classify]). [emit] then numbers
 // the structure elements and queues the marked content it was handed.
 func AutoTag(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document) (Result, error) {
 	tagged, err := alreadyTagged(ctx, alloc, doc)
@@ -99,10 +99,11 @@ func AutoTag(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Docu
 	return Result{Descriptions: descs}, nil
 }
 
-// classifyPass is what the first pass over a document's pages leaves for the
-// second: the furniture of each page, and the pages it found nothing to
-// classify on.
-type classifyPass struct {
+// Layout classifies the pages of a document one by one ([Layout.Page]), as
+// [Classify] does all of them. It holds what the first pass over the pages
+// leaves for the second: the furniture of each page, and the pages it found
+// nothing to classify on.
+type Layout struct {
 	alloc     *writer.ObjAllocator
 	doc       *document.Document
 	pages     []*document.Page
@@ -154,8 +155,8 @@ func markedContentPage(ctx context.Context, alloc *writer.ObjAllocator, doc *doc
 
 // firstPass reads every page once, in order, and finds the document's page
 // furniture ([furnitureScan]).
-func firstPass(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, pages []*document.Page) (*classifyPass, error) {
-	pass := &classifyPass{alloc: alloc, doc: doc, pages: pages, empty: make([]bool, len(pages))}
+func firstPass(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, pages []*document.Page) (*Layout, error) {
+	pass := &Layout{alloc: alloc, doc: doc, pages: pages, empty: make([]bool, len(pages))}
 	scan := newFurnitureScan()
 	for pi, pg := range pages {
 		if err := ctx.Err(); err != nil {
@@ -290,16 +291,47 @@ func alreadyTagged(ctx context.Context, alloc *writer.ObjAllocator, doc *documen
 // (graphics, and text the heuristic misses) is marked as an artifact by [Emit]
 // so the output stays fully marked.
 func Classify(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document) (*Element, error) {
-	pages, err := stagedPages(ctx, alloc, doc)
-	if err != nil {
-		return nil, err
-	}
-	pass, err := firstPass(ctx, alloc, doc, pages)
+	pass, err := ReadLayout(ctx, alloc, doc)
 	if err != nil {
 		return nil, err
 	}
 	root, _, err := pass.classify(ctx, false)
 	return root, err
+}
+
+// ReadLayout reads every page once, as alloc stages them (see [Classify]), and
+// returns the document's layout.
+func ReadLayout(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document) (*Layout, error) {
+	pages, err := stagedPages(ctx, alloc, doc)
+	if err != nil {
+		return nil, err
+	}
+	return firstPass(ctx, alloc, doc, pages)
+}
+
+// Page returns the elements [Classify] gives the page at the 0-based index pi,
+// in the order its tree holds them, none for a page whose content cannot be
+// read. No element reaches over two pages.
+func (p *Layout) Page(ctx context.Context, pi int) ([]*Element, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	kids, _, _ := p.page(ctx, pi)
+	return kids, nil
+}
+
+// page is [Layout.Page], with the reading the elements were classified from,
+// or the error it could not be read with. Both are nil for a page the first
+// pass found nothing on, which is not read again.
+func (p *Layout) page(ctx context.Context, pi int) (kids []*Element, reading *pageReading, err error) {
+	if p.empty[pi] {
+		return nil, nil, nil
+	}
+	reading, err = readPage(ctx, p.alloc, p.doc, p.pages[pi])
+	if err != nil {
+		return nil, nil, err
+	}
+	return p.classifyPage(ctx, reading, pi), reading, nil
 }
 
 // classify is the second pass of [Classify]: it reads each page the first
@@ -313,7 +345,7 @@ func Classify(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Doc
 // read again when they are marked ([pagePlan.reread]): until such a page is
 // met, the document may hold none, and [AutoTag] then marks nothing, so
 // marking them here would only cost the work.
-func (p *classifyPass) classify(ctx context.Context, plan bool) (*Element, []pagePlan, error) {
+func (p *Layout) classify(ctx context.Context, plan bool) (*Element, []pagePlan, error) {
 	root := &Element{Role: RoleDocument}
 	var plans []pagePlan
 	if plan {
@@ -326,15 +358,7 @@ func (p *classifyPass) classify(ctx context.Context, plan bool) (*Element, []pag
 		if err := ctx.Err(); err != nil {
 			return nil, nil, err
 		}
-		var reading *pageReading
-		var readErr error
-		var kids []*Element
-		if !p.empty[pi] {
-			reading, readErr = readPage(ctx, p.alloc, p.doc, page)
-			if readErr == nil {
-				kids = p.classifyPage(ctx, reading, pi)
-			}
-		}
+		kids, reading, readErr := p.page(ctx, pi)
 		root.Kids = append(root.Kids, kids...)
 		if !plan {
 			continue
@@ -362,7 +386,7 @@ func (p *classifyPass) classify(ctx context.Context, plan bool) (*Element, []pag
 // classifyPage classifies the content of page index pi that reading holds,
 // with the page's furniture, and returns its elements in the order the tree
 // holds them, nil when the content parses to no text block and no image.
-func (p *classifyPass) classifyPage(ctx context.Context, reading *pageReading, pi int) []*Element {
+func (p *Layout) classifyPage(ctx context.Context, reading *pageReading, pi int) []*Element {
 	page, furniture := p.pages[pi], p.furniture[pi]
 	blocks, images, err := reading.textBlocks(ctx, p.alloc, p.doc, page, furniture.splits)
 	if err != nil || (len(blocks) == 0 && len(images) == 0) {

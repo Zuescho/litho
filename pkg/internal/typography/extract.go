@@ -6,12 +6,14 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"unsafe"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/detmath"
 	"github.com/gotenberg/litho/pkg/internal/graphics"
 	"github.com/gotenberg/litho/pkg/internal/graphics/content"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/semantics"
 	"github.com/gotenberg/litho/pkg/internal/typography/encodings"
 	"github.com/gotenberg/litho/pkg/models"
@@ -843,7 +845,11 @@ func extractElements(ctx context.Context, doc *document.Document, machine *graph
 	machine.TextPageBox, machine.HasTextPageBox = textPageBox(page)
 	defer func() { machine.TextPageBox, machine.HasTextPageBox = savedBox, savedHas }()
 
-	estimatedCap := shownCodeBound(ops)
+	shown := shownCodes(ops)
+	if err := limits.HoldGlyphs(ctx, shown*record.glyphBytes()); err != nil {
+		return extraction{}, err
+	}
+	estimatedCap := elementCapacity(shown)
 	elements := make([]models.TextElement, 0, estimatedCap)
 	var origins []int
 	var originsPtr *[]int
@@ -921,7 +927,7 @@ func extractElements(ctx context.Context, doc *document.Document, machine *graph
 // it fills, so a page with little text grows none of them.
 const minElementCapacity = 64
 
-// maxElementCapacity bounds the capacity [shownCodeBound] gives the slices
+// maxElementCapacity bounds the capacity [elementCapacity] gives the slices
 // [extractElements] fills ahead of the glyphs they hold. Anti-DoS guard, not
 // spec-mandated: string operands whose codes place no glyph, under a font
 // that maps none of them, would otherwise reserve an element for every byte.
@@ -929,13 +935,12 @@ const minElementCapacity = 64
 // in a small size; a page past it still extracts, its slices grown by append.
 const maxElementCapacity = 1 << 15
 
-// shownCodeBound returns the capacity [extractElements] gives the slices it
-// fills: the bytes of the strings the page's own text-showing operators show,
-// within [minElementCapacity] and [maxElementCapacity]. Each glyph
-// [processText] places takes at least one byte of its string (ISO 32000-1,
-// 9.4.3), so the bytes bound the glyphs the page's operators place. A form
-// XObject's glyphs and an annotation's are not counted: their slices grow.
-func shownCodeBound(ops []content.Operation) int {
+// shownCodes returns the bytes of the strings the page's own text-showing
+// operators show. Each glyph [processText] places takes at least one byte of
+// its string (ISO 32000-1, 9.4.3), so the bytes bound the glyphs the page's
+// operators place. A form XObject's glyphs and an annotation's are not
+// counted.
+func shownCodes(ops []content.Operation) int64 {
 	n := 0
 	for _, op := range ops {
 		switch op.Operator {
@@ -962,11 +967,15 @@ func shownCodeBound(ops []content.Operation) int {
 				}
 			}
 		}
-		if n >= maxElementCapacity {
-			return maxElementCapacity
-		}
 	}
-	return max(n, minElementCapacity)
+	return int64(n)
+}
+
+// elementCapacity returns the capacity [extractElements] gives the slices it
+// fills for a page that shows codes bytes, within [minElementCapacity] and
+// [maxElementCapacity].
+func elementCapacity(codes int64) int {
+	return int(min(max(codes, minElementCapacity), maxElementCapacity)) // fits int: at most maxElementCapacity
 }
 
 // extractionRecord names what [extractElements] records beside the
@@ -986,6 +995,20 @@ type extractionRecord struct {
 	// annotations also reads the annotations' normal appearances
 	// ([extractAnnotationText]).
 	annotations bool
+}
+
+// glyphBytes returns what r records of one glyph takes.
+func (r extractionRecord) glyphBytes() int64 {
+	n := int64(unsafe.Sizeof(models.TextElement{}))
+	for _, parallel := range []bool{r.origins, r.fontRefs, r.pageOps} {
+		if parallel {
+			n += int64(unsafe.Sizeof(int(0)))
+		}
+	}
+	if r.runFonts {
+		n += int64(unsafe.Sizeof(runFont{}))
+	}
+	return n
 }
 
 // extraction is what [extractElements] returns: the elements and, parallel

@@ -2,8 +2,6 @@ package markdown
 
 import (
 	"context"
-	"slices"
-	"sort"
 
 	"github.com/gotenberg/litho/pkg/internal/compliance"
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
@@ -13,12 +11,12 @@ import (
 )
 
 // node is an element of the structure the writer reads: a structure element,
-// with its standard role, or, with no role, a piece of content holding
-// glyphs.
+// with its standard role, or, with no role, a piece of content.
 type node struct {
-	role   string
-	kids   []*node
-	glyphs []glyphRef
+	role string
+	kids []*node
+	// content is the content of a node with no role.
+	content *pageContent
 	// alt is the element's /Alt text.
 	alt string
 	// numbering is the /ListNumbering attribute of a list (ISO 32000-1,
@@ -26,10 +24,16 @@ type node struct {
 	numbering string
 }
 
-// glyphRef names a glyph: an index into the pages the writer reads, and one
-// into that page's [typography.ShownText.Elements].
-type glyphRef struct {
-	page, index int
+// pageContent names content of a page: a marked-content sequence, or the
+// operations that start within [start, end) of the page's content.
+type pageContent struct {
+	page int // the index of the page in the pages the writer reads
+	// mcid is the identifier of the marked-content sequence, -1 when start
+	// and end name the content.
+	mcid       int
+	start, end int
+	// shows reports whether the content draws a glyph, once its page is read.
+	shows bool
 }
 
 // roleArtifact marks page furniture [tagging.Classify] sets apart, a running
@@ -45,7 +49,7 @@ const maxRoleMapChain = 16
 // structTree builds the nodes of the document's structure tree, nil when it
 // has none. pageIndex maps a page reference to its index in the pages the
 // writer reads; content on any other page is left out.
-func structTree(ctx context.Context, doc *document.Document, pageIndex map[ast.PdfIndirectRef]int, glyphs *glyphIndex) (*node, error) {
+func structTree(ctx context.Context, doc *document.Document, pageIndex map[ast.PdfIndirectRef]int) (*node, error) {
 	catalog, err := document.ResolveCatalog(ctx, doc)
 	if err != nil || catalog == nil {
 		return nil, nil //nolint:nilerr // An unresolvable catalog is null (ISO 32000-1, 7.3.10): no structure tree.
@@ -57,7 +61,6 @@ func structTree(ctx context.Context, doc *document.Document, pageIndex map[ast.P
 	w := structWalker{
 		doc:       doc,
 		pageIndex: pageIndex,
-		glyphs:    glyphs,
 		roleMap:   roleMap(ctx, doc, root["RoleMap"]),
 		visited:   make(map[int]bool),
 	}
@@ -73,7 +76,6 @@ func structTree(ctx context.Context, doc *document.Document, pageIndex map[ast.P
 type structWalker struct {
 	doc       *document.Document
 	pageIndex map[ast.PdfIndirectRef]int
-	glyphs    *glyphIndex
 	roleMap   map[string]string
 	// visited holds the object numbers of the elements read: the structure
 	// tree is a tree (ISO 32000-1, 14.7.2), so one reached twice is
@@ -135,15 +137,12 @@ func (w *structWalker) element(ctx context.Context, dict ast.PdfDict, page, dept
 	return n
 }
 
-// content appends to parent the glyphs the marked-content sequence mcid holds
-// on page.
+// content appends to parent the marked-content sequence mcid of page.
 func (w *structWalker) content(parent *node, page, mcid int) {
-	if page < 0 {
+	if page < 0 || mcid < 0 {
 		return
 	}
-	if refs := w.glyphs.mcid(page, mcid); len(refs) > 0 {
-		parent.kids = append(parent.kids, &node{glyphs: refs})
-	}
+	parent.kids = append(parent.kids, &node{content: &pageContent{page: page, mcid: mcid}})
 }
 
 // pageOf returns the index of the page dict's /Pg names, or page when it
@@ -216,11 +215,9 @@ func listNumbering(ctx context.Context, doc *document.Document, a ast.PdfObject)
 	return ""
 }
 
-// classifiedTree converts the logical structure [tagging.Classify] derives
-// from the layout into nodes. docPage maps a 0-based page of the document to
-// its index in the pages the writer reads, -1 when the writer does not read
-// it.
-func classifiedTree(root *tagging.Element, docPage func(int) int, glyphs *glyphIndex) *node {
+// classifiedTree converts the elements [tagging.Layout] derives from the layout
+// of the page at index i into nodes.
+func classifiedTree(elements []*tagging.Element, i int) *node {
 	var convert func(e *tagging.Element) *node
 	convert = func(e *tagging.Element) *node {
 		// The /Alt of a figure the layout finds is a placeholder naming the
@@ -230,11 +227,8 @@ func classifiedTree(root *tagging.Element, docPage func(int) int, glyphs *glyphI
 			n.role = roleArtifact
 		}
 		if e.Span != nil {
-			page := docPage(e.Span.PageIndex)
 			for _, span := range append([]tagging.ContentSpan{*e.Span}, e.Continued...) {
-				if refs := glyphs.span(page, span.Start, span.End); len(refs) > 0 {
-					n.kids = append(n.kids, &node{glyphs: refs})
-				}
+				n.kids = append(n.kids, &node{content: &pageContent{page: i, mcid: -1, start: span.Start, end: span.End}})
 			}
 		}
 		for _, kid := range e.Kids {
@@ -242,73 +236,5 @@ func classifiedTree(root *tagging.Element, docPage func(int) int, glyphs *glyphI
 		}
 		return n
 	}
-	return convert(root)
-}
-
-// glyphIndex finds the glyphs of a page by marked-content identifier or by
-// the content bytes that drew them.
-type glyphIndex struct {
-	byMCID []map[int][]int
-	// byOffset holds, per page, the glyphs that sit at a byte offset of
-	// the content, sorted by that offset and then by index.
-	byOffset [][]offsetGlyph
-}
-
-type offsetGlyph struct {
-	offset, index int
-}
-
-func newGlyphIndex(pages []Page) *glyphIndex {
-	g := &glyphIndex{
-		byMCID:   make([]map[int][]int, len(pages)),
-		byOffset: make([][]offsetGlyph, len(pages)),
-	}
-	for p, page := range pages {
-		mcids := make(map[int][]int)
-		var offsets []offsetGlyph
-		for i, el := range page.Shown.Elements {
-			if el.MCID >= 0 {
-				mcids[el.MCID] = append(mcids[el.MCID], i)
-			}
-			if op := page.Shown.PageOps[i]; op >= 0 && op < len(page.Ranges) {
-				offsets = append(offsets, offsetGlyph{page.Ranges[op].Start, i})
-			}
-		}
-		sort.SliceStable(offsets, func(a, b int) bool { return offsets[a].offset < offsets[b].offset })
-		g.byMCID[p], g.byOffset[p] = mcids, offsets
-	}
-	return g
-}
-
-// mcid returns the glyphs of the marked-content sequence mcid on page.
-func (g *glyphIndex) mcid(page, mcid int) []glyphRef {
-	return refsOn(page, g.byMCID[page][mcid])
-}
-
-// span returns the glyphs drawn by the operations that start within [start,
-// end) of page's content, in content order. page is -1 for a page the writer
-// does not read.
-func (g *glyphIndex) span(page, start, end int) []glyphRef {
-	if page < 0 {
-		return nil
-	}
-	offsets := g.byOffset[page]
-	lo := sort.Search(len(offsets), func(i int) bool { return offsets[i].offset >= start })
-	var indices []int
-	for _, o := range offsets[lo:] {
-		if o.offset >= end {
-			break
-		}
-		indices = append(indices, o.index)
-	}
-	slices.Sort(indices)
-	return refsOn(page, indices)
-}
-
-func refsOn(page int, indices []int) []glyphRef {
-	refs := make([]glyphRef, len(indices))
-	for i, k := range indices {
-		refs[i] = glyphRef{page, k}
-	}
-	return refs
+	return convert(&tagging.Element{Role: tagging.RoleDocument, Kids: elements})
 }
