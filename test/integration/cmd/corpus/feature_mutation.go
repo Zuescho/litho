@@ -598,6 +598,11 @@ func (f *mutationFeature) checkQPDF(ctx context.Context, input, output []byte, p
 // and counts, which a rewrite renumbers without changing what is wrong.
 var qpdfDigits = regexp.MustCompile(`\d+`)
 
+// qpdfObjectStream matches where qpdf says an object is stored in an object
+// stream, "FILE object stream 5, object 9 0" for "FILE, object 9 0". A rewrite
+// moves objects in and out of them without changing what is wrong.
+var qpdfObjectStream = regexp.MustCompile(` object stream \d+, `)
+
 // qpdfCheck runs qpdf --check on data and returns the classes of warning and
 // error it reports, each message with its file name and every number
 // replaced. qpdf exits 0 when it finds nothing, 3 on warnings and 2 on errors;
@@ -645,6 +650,7 @@ func qpdfKinds(output, path string, exitErr *exec.ExitError) map[string]bool {
 			continue
 		}
 		line = strings.ReplaceAll(line, path, "FILE")
+		line = qpdfObjectStream.ReplaceAllString(line, ", ")
 		kinds[qpdfDigits.ReplaceAllString(line, "N")] = true
 	}
 	if exitErr != nil && len(kinds) == 0 {
