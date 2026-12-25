@@ -13,6 +13,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/writer"
+	"github.com/gotenberg/litho/pkg/internal/filter/dct"
 	"github.com/gotenberg/litho/pkg/internal/limits"
 )
 
@@ -145,10 +146,9 @@ func encodeImage(ctx context.Context, img image.Image) (*ImageSource, error) {
 // DCTDecode does not take, and one wrapping [ErrLimitExceeded] for a
 // picture past the pixels a source may hold.
 //
-// An Adobe-marked CMYK JPEG stores its samples inverted, which DCTDecode
-// hands on unchanged: it is not special-cased, so such a file renders as
-// its negative. A converter that meets one decodes it and encodes the
-// picture with [EncodeImage].
+// An Adobe-marked CMYK or YCCK JPEG stores its samples inverted, which
+// DCTDecode hands on unchanged ([dct.AdobeMarked]): its source has a layout
+// that inverts them back. A CMYK JPEG without the marker is read as it is.
 func JPEGImage(ctx context.Context, data []byte) (*ImageSource, error) {
 	cfg, err := jpeg.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
@@ -161,6 +161,9 @@ func JPEGImage(ctx context.Context, data []byte) (*ImageSource, error) {
 		return nil, err
 	}
 	src := &ImageSource{Width: cfg.Width, Height: cfg.Height, JPEG: data}
+	if cfg.ColorModel == color.CMYKModel && dct.AdobeMarked(data) {
+		src.Layout = &ImageLayout{Components: 4, Invert: true}
+	}
 	if err := keep(ctx, src); err != nil {
 		return nil, fmt.Errorf("reading JPEG: %w", err)
 	}
@@ -181,7 +184,7 @@ func (s *ImageSource) Decode(ctx context.Context) (image.Image, error) {
 	if err := checkPixels(s.Width, s.Height); err != nil {
 		return nil, err
 	}
-	if l := s.Layout; l != nil && !s.predicted && !l.indexed() && !l.cmyk() {
+	if l := s.Layout; l != nil && !s.predicted && !l.indexed() && !l.cmyk() && !l.adobe() {
 		return nil, fmt.Errorf("%w: a source with a layout is written, not decoded", ErrInvalidImage)
 	}
 	if s.page != nil {
@@ -370,6 +373,12 @@ func decodeIndexed(s *ImageSource, l *ImageLayout, img *image.NRGBA) error {
 // [ImageSource.Decode] converts as image/color does those of a JPEG.
 func (l *ImageLayout) cmyk() bool {
 	return l.Components == 4 && l.BitsPerComponent == 8 && !l.Invert && !l.JPX && l.AlphaBits == 0
+}
+
+// adobe reports whether l is the layout [JPEGImage] gives an Adobe-marked CMYK
+// JPEG, whose samples image/jpeg inverts back as it decodes them.
+func (l *ImageLayout) adobe() bool {
+	return l.Components == 4 && l.Invert && l.BitsPerComponent == 0 && !l.JPX && l.ICC == nil
 }
 
 // decodeCMYK decodes the CMYK samples of s ([ImageLayout.cmyk]) into img.

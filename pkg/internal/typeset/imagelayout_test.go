@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"image"
+	"image/color"
 	"testing"
 
 	"github.com/gotenberg/litho/internal/imagetest"
@@ -91,5 +92,58 @@ func TestJPXImage_WritesTheFileAsItIs(t *testing.T) {
 	}
 	if _, err := typeset.JPXImage(context.Background(), data, 6, 3, typeset.ImageLayout{Components: 1}); !errors.Is(err, typeset.ErrInvalidImage) {
 		t.Errorf("a size the file does not have: %v", err)
+	}
+}
+
+// TestJPEGImage_InvertsAdobeCMYK checks which four-component JPEGs are read
+// inverted: those with an Adobe marker, whose samples are stored inverted
+// whether their transform says CMYK or YCCK, and no other. The file is written
+// as it is, and a marked one decodes to its colours, as a picture with an
+// effect needs.
+func TestJPEGImage_InvertsAdobeCMYK(t *testing.T) {
+	t.Parallel()
+	ink := color.CMYK{C: 200, M: 40, Y: 90, K: 20}
+	img := image.NewCMYK(image.Rect(0, 0, 8, 8))
+	for i := range img.Pix {
+		img.Pix[i] = [4]byte{ink.C, ink.M, ink.Y, ink.K}[i%4]
+	}
+	cmyk := imagetest.JPEG(img, imagetest.JPEGOptions{Components: 4})
+	at := bytes.Index(cmyk, []byte("\xFF\xEE\x00\x0EAdobe"))
+	if at < 0 {
+		t.Fatal("the fixture has no Adobe segment")
+	}
+	ycck := bytes.Clone(cmyk)
+	ycck[at+15] = 2
+	unmarked := append(bytes.Clone(cmyk[:at]), cmyk[at+16:]...)
+	for _, tc := range []struct {
+		name     string
+		data     []byte
+		inverted bool
+	}{
+		{"Adobe CMYK", cmyk, true},
+		{"Adobe YCCK", ycck, true},
+		{"unmarked CMYK", unmarked, false},
+		{"RGB", imagetest.JPEG(img, imagetest.JPEGOptions{Components: 3}), false},
+	} {
+		src := jpegSource(t, tc.data)
+		out := write(t, &typeset.Document{Pages: []*typeset.Page{{Width: 10, Height: 10, Content: []typeset.Fragment{
+			&typeset.Image{Rect: typeset.Rect{Width: 10, Height: 10}, Source: src},
+		}}}})
+		if got := bytes.Contains(objects(t, out), []byte("/Decode [1 0 1 0 1 0 1 0]")); got != tc.inverted {
+			t.Errorf("%s: inverted %t, want %t", tc.name, got, tc.inverted)
+		}
+		if !bytes.Contains(out, tc.data) {
+			t.Errorf("%s: the PDF does not hold the file as it is", tc.name)
+		}
+	}
+
+	decoded, err := jpegSource(t, cmyk).Decode(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, ok := decoded.At(4, 4).(color.CMYK)
+	near := func(a, b uint8) bool { return max(a, b)-min(a, b) <= 3 }
+	if !ok || !near(got.C, ink.C) || !near(got.M, ink.M) || !near(got.Y, ink.Y) || !near(got.K, ink.K) {
+		t.Errorf("decoded to %v, want about %v", decoded.At(4, 4), ink)
 	}
 }

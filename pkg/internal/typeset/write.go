@@ -145,8 +145,6 @@ const defaultSpool = 4 << 20
 //   - An element's own content precedes its child elements in its /K: a
 //     producer that interleaves the two gives the content an element of
 //     its own.
-//   - An Adobe-marked CMYK JPEG made by [JPEGImage] is not inverted and
-//     renders as its negative; [JPEGLayout] inverts one.
 //   - Arrays sized by the document, the page tree's /Kids and the parent
 //     tree's /Nums, are flat and pass the 8191-element limit ISO 32000-1,
 //     Annex C advises for documents of over 4095 pages.

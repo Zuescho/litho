@@ -235,7 +235,7 @@ func (d *decoder) decodeSegments(ctx context.Context) error {
 				d.restartInterval = int(binary.BigEndian.Uint16(body))
 			}
 		case m == 0xEE:
-			if len(body) >= 12 && string(body[:5]) == "Adobe" {
+			if len(body) >= adobeSegmentBytes && string(body[:5]) == "Adobe" {
 				d.adobe, d.adobeTransform = true, body[11]
 			}
 		case m == 0xDA && d.checkOnly:
