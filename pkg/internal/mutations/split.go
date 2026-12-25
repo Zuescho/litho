@@ -225,7 +225,7 @@ func Split(ctx context.Context, doc *document.Document, allPages []*document.Pag
 		version = sourceVersion(doc)
 	}
 
-	return finishRewrite(ctx, dst, doc, alloc, trailer, version, xrefStream, compact, enc, "split output")
+	return finishRewrite(ctx, dst, []*document.Document{doc}, alloc, trailer, version, xrefStream, compact, enc, "split output")
 }
 
 // copyCatalogEntries copies select catalog-level entries that should survive

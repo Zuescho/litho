@@ -106,6 +106,7 @@ func convertAndRemediate(ctx context.Context, c *Conversion, version string, pdf
 // objectsApart returns the file data holds rewritten with every object
 // written on its own, outside the object streams a conversion packs them
 // into, so a test can search the dictionaries for what they hold and lack.
+// It asks for PDF 1.4, which has no object streams.
 func objectsApart(t *testing.T, data []byte) []byte {
 	t.Helper()
 	ctx := context.Background()
@@ -114,7 +115,7 @@ func objectsApart(t *testing.T, data []byte) []byte {
 		t.Fatalf("Open: %v", err)
 	}
 	defer r.Close() //nolint:errcheck // test reader
-	w := NewWriter(r, WithFullRewrite())
+	w := NewWriter(r, WithFullRewrite(), WithVersion("1.4"))
 	defer w.Close() //nolint:errcheck // test writer
 	var out bytes.Buffer
 	if err := w.WriteTo(ctx, &out); err != nil {

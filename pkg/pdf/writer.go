@@ -379,6 +379,15 @@ func WithXRefStream() WriteOption {
 // (ISO 32000-1, 7.5.7), which removes the per-object "N 0 obj"/"endobj"
 // overhead and compresses the dictionaries themselves.
 //
+// A full rewrite packs without it when a document it takes objects from does,
+// one source of a [Merge] or a [Compose] being enough, and writes the others
+// object by object. It writes every one object by object where the output
+// cannot hold object streams: it declares a version before PDF 1.5, that of
+// its sources or the one [WithVersion] asks for, it claims PDF/A-1 in its XMP
+// metadata or comes out of a remediation to it, or it keeps an encryption that
+// writes streams in the clear beside enciphered strings. The option asks for
+// packing whatever the sources are.
+//
 // It applies to the full-rewrite path only. An incremental update appends to
 // the original bytes and leaves their packing untouched, so the option has no
 // effect there. The document a Writer edits after a remediation that kept a

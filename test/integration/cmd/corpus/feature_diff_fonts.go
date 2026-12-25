@@ -28,9 +28,9 @@ var baseFontPattern = regexp.MustCompile(`/BaseFont\s*/([^\s/\[\]<>(){}%]+)`)
 
 // referenceFonts lists the faces a reference PDF's fonts name by their
 // /BaseFont (ISO 32000-1, 9.6 and 9.7), without the subset tag (9.6.4),
-// distinct and sorted. litho reads the file and rewrites it whole, which
-// writes every font dictionary outside an object stream, where the names
-// are read from.
+// distinct and sorted. litho reads the file and rewrites it whole at PDF 1.4,
+// which has no object streams, so every font dictionary is written where the
+// names are read from.
 func referenceFonts(ctx context.Context, path string) ([]string, error) {
 	data, err := os.ReadFile(path) //nolint:gosec // provisioned reference under the corpus testdata root
 	if err != nil {
@@ -41,7 +41,7 @@ func referenceFonts(ctx context.Context, path string) ([]string, error) {
 		return nil, fmt.Errorf("open: %w", err)
 	}
 	defer r.Close()
-	w := pdf.NewWriter(r, pdf.WithFullRewrite())
+	w := pdf.NewWriter(r, pdf.WithFullRewrite(), pdf.WithVersion("1.4"))
 	defer w.Close() //nolint:errcheck // Close removes temp files; a failure leaves one behind and changes no output
 	var out bytes.Buffer
 	if err := w.WriteTo(ctx, &out); err != nil {

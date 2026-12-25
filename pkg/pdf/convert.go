@@ -114,10 +114,8 @@ func (k convertKind) name() string {
 //
 // The file packs its objects into object streams, as [WithObjectStreams]
 // does, but at [WithConvertVersion] "1.4", which defines none (ISO 32000-1,
-// 7.5.7). A later stage that edits the file in an incremental update keeps
-// them. One that rewrites it in full, a merge, a split, an encryption or a
-// remediation, writes each object on its own unless it is given
-// WithObjectStreams.
+// 7.5.7). A later stage that rewrites the file keeps them where its output
+// can hold them.
 //
 // A document that needs more than 1,000,000 structure elements, such as a
 // CSV file of 950,000 fields, is written without tags. So is a spreadsheet
