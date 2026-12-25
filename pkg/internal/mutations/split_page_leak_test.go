@@ -97,7 +97,7 @@ func splitFirstTwoPages(t *testing.T, withBeads bool) []byte {
 	}
 
 	var out bytes.Buffer
-	if err := Split(ctx, doc, pages, []int{1, 2}, &out, "", false, CompactOptions{}, BookmarkConfig{Handling: models.BookmarkNone}, nil, nil); err != nil {
+	if err := Split(ctx, doc, NewSplitSource(doc, pages), []int{1, 2}, &out, "", false, CompactOptions{}, BookmarkConfig{Handling: models.BookmarkNone}, nil, nil); err != nil {
 		t.Fatalf("Split: %v", err)
 	}
 	return out.Bytes()

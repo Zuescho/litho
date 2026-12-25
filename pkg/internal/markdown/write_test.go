@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/gotenberg/litho/pkg/internal/graphics/content"
 	"github.com/gotenberg/litho/pkg/internal/typography"
 	"github.com/gotenberg/litho/pkg/models"
 )
@@ -17,28 +18,36 @@ func line(shown *typography.ShownText, text string, x, y float64) []int {
 		shown.Elements = append(shown.Elements, models.TextElement{
 			Text: string(r), X: x + float64(i)*6, Y: y, Width: 6, FontSize: 12, SpaceWidth: 3, MCID: -1,
 		})
-		shown.PageOps = append(shown.PageOps, -1)
+		shown.PageOps = append(shown.PageOps, len(shown.PageOps))
 	}
 	return indices
 }
 
-// leaf is a content node holding the glyphs at indices of page.
+// leaf is a content node holding the glyphs at indices of page, which follow
+// one another.
 func leaf(page int, indices []int) *node {
-	return &node{glyphs: refsOn(page, indices)}
+	return &node{content: &pageContent{page: page, mcid: -1, start: indices[0], end: indices[len(indices)-1] + 1}}
 }
 
 func el(role string, kids ...*node) *node {
 	return &node{role: role, kids: kids}
 }
 
-// write renders root over pages as [Write] does once it has a tree.
-func write(t *testing.T, pages []Page, root *node, opts Options) string {
+// rendered renders root over pages as [Write] does once it has a tree.
+func rendered(t *testing.T, pages []Content, root *node, opts Options) string {
 	t.Helper()
-	w := &writer{ctx: context.Background(), pages: pages, opts: opts, used: make([][]bool, len(pages))}
-	for i, p := range pages {
-		w.used[i] = make([]bool, len(p.Shown.Elements))
+	text, _, err := writeTree(t.Context(), len(pages), root, func(_ context.Context, i int) (Content, error) {
+		page := pages[i]
+		// Each glyph is drawn by an operation of its own, one byte long.
+		for k := range page.Shown.Elements {
+			page.Ranges = append(page.Ranges, content.ByteRange{Start: k, End: k + 1})
+		}
+		return page, nil
+	}, opts)
+	if err != nil {
+		t.Fatal(err)
 	}
-	return joinBlocks(w.withLeftovers(w.blocks(root)))
+	return text
 }
 
 // TestWriteMarksNestButNeverCross pins the inline marks: a mark inside
@@ -48,13 +57,13 @@ func TestWriteMarksNestButNeverCross(t *testing.T) {
 	t.Parallel()
 	var shown typography.ShownText
 	a := line(&shown, "use go_test now", 72, 700)
-	page := []Page{{Shown: shown}}
+	page := []Content{{Shown: shown}}
 	// The link covers "go_test", glyphs 4 to 10.
-	linked := []Page{{Shown: shown, Links: []Link{{Rect: [4]float64{97, 695, 137, 715}, URI: "https://go.dev"}}}}
+	linked := []Content{{Shown: shown, Links: []Link{{Rect: [4]float64{97, 695, 137, 715}, URI: "https://go.dev"}}}}
 
 	cases := []struct {
 		name  string
-		pages []Page
+		pages []Content
 		root  *node
 		want  string
 	}{
@@ -87,7 +96,7 @@ func TestWriteMarksNestButNeverCross(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			if got := write(t, c.pages, el("Document", c.root), Options{}); got != c.want {
+			if got := rendered(t, c.pages, el("Document", c.root), Options{}); got != c.want {
 				t.Errorf("got %q, want %q", got, c.want)
 			}
 		})
@@ -129,7 +138,7 @@ func TestWriteLists(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			if got := write(t, []Page{{Shown: c.shown}}, el("Document", c.root), Options{}); got != c.want {
+			if got := rendered(t, []Content{{Shown: c.shown}}, el("Document", c.root), Options{}); got != c.want {
 				t.Errorf("got %q, want %q", got, c.want)
 			}
 		})
@@ -146,15 +155,15 @@ func TestWriteKeepsTextTheStructureMisses(t *testing.T) {
 	line(&one, "Stray", 72, 600)
 	foot := line(&one, "Page 1", 72, 40)
 	p := line(&two, "Body", 72, 700)
-	pages := []Page{{Shown: one}, {Shown: two}}
+	pages := []Content{{Shown: one}, {Shown: two}}
 	root := func() *node {
 		return el("Document", el("H1", leaf(0, h)), el(roleArtifact, leaf(0, foot)), el("P", leaf(1, p)))
 	}
 
-	if got, want := write(t, pages, root(), Options{}), "# Title\n\nStray\n\nBody\n"; got != want {
+	if got, want := rendered(t, pages, root(), Options{}), "# Title\n\nStray\n\nBody\n"; got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
-	if got, want := write(t, pages, root(), Options{Artifacts: true}), "# Title\n\nPage 1\n\nStray\n\nBody\n"; got != want {
+	if got, want := rendered(t, pages, root(), Options{Artifacts: true}), "# Title\n\nPage 1\n\nStray\n\nBody\n"; got != want {
 		t.Errorf("with artifacts: got %q, want %q", got, want)
 	}
 }

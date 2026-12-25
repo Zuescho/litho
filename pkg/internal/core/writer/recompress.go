@@ -257,6 +257,11 @@ func planRecompression(
 		}
 		return planRecompressionByRows(ctx, pending, s, source, dec, width, height)
 	}
+	ctx, release, err := limits.HoldImage(ctx, width, height, limits.RecompressCost)
+	if err != nil {
+		return recompressionPlan{}, false, err
+	}
+	defer release()
 	if jpeg {
 		return planJPEG(ctx, s, source, dec)
 	}

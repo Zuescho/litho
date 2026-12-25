@@ -2,11 +2,13 @@ package compliance
 
 import (
 	"container/list"
+	"context"
 	"sync"
 	"unsafe"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/graphics/content"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 )
 
 // maxPageReadingBytes bounds the memory [pageReadings] keeps for the readings
@@ -134,6 +136,10 @@ func valueBytes(o ast.PdfObject) int64 {
 // A content [collectPageContexts] decoded is handed to it as a seed while it
 // fits, so that the first reading of a page parses the bytes the collection
 // decoded rather than decoding them again.
+//
+// A memory pool counts what it keeps: how much the pages of a document hold
+// parsed is not known before they are, so a run waits for it as it reads them
+// ([limits.HoldMore]).
 type pageReadings struct {
 	mu    sync.Mutex
 	byKey map[string]*list.Element
@@ -141,6 +147,39 @@ type pageReadings struct {
 	// back.
 	order list.List
 	held  int64
+	// pooled is the most held was, as the memory pool of the run counts it.
+	pooled int64
+}
+
+// pooledGrain is the least a run asks its memory pool for at once.
+const pooledGrain = 1 << 20
+
+// waitForRoom waits until the memory pool of ctx, if any, has room for what c
+// holds. A ctx that ends first fails the run, which looks at it by itself.
+func (c *pageReadings) waitForRoom(ctx context.Context) {
+	c.mu.Lock()
+	more := c.held - c.pooled
+	if more < pooledGrain {
+		c.mu.Unlock()
+		return
+	}
+	c.pooled += more // before the wait, so that no other goroutine asks for it
+	c.mu.Unlock()
+	if limits.HoldMore(ctx, more) != nil {
+		c.mu.Lock()
+		c.pooled -= more
+		c.mu.Unlock()
+	}
+}
+
+// releasePageReadings gives back what the memory pool of ctx counts for the
+// readings of the run of ctx, once the run ends.
+func releasePageReadings(ctx context.Context) {
+	set, _ := ctx.Value(sharedPageContentsKey{}).(*sharedPageContents)
+	set.readings.mu.Lock()
+	defer set.readings.mu.Unlock()
+	limits.GiveBack(ctx, set.readings.pooled)
+	set.readings.pooled = 0
 }
 
 // pageReading is one page's reading, made once while it stays in its
@@ -160,7 +199,8 @@ type pageReading struct {
 // seed hands data, the decoded content of the page read by key, to the
 // reading that parses it first, when no reading of key is kept and data fits
 // within [maxPageReadingBytes] beside what is kept.
-func (c *pageReadings) seed(key string, data []byte) {
+func (c *pageReadings) seed(ctx context.Context, key string, data []byte) {
+	defer c.waitForRoom(ctx)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.byKey[key] != nil || c.held+int64(len(data)) > maxPageReadingBytes {
@@ -176,7 +216,7 @@ func (c *pageReadings) seed(key string, data []byte) {
 
 // reading returns the reading of the page read by key, kept or made by read
 // from the seed handed over for it, nil for none.
-func (c *pageReadings) reading(key string, read func(seed []byte) partContent) partContent {
+func (c *pageReadings) reading(ctx context.Context, key string, read func(seed []byte) partContent) partContent {
 	c.mu.Lock()
 	var entry *pageReading
 	if el := c.byKey[key]; el != nil {
@@ -192,6 +232,7 @@ func (c *pageReadings) reading(key string, read func(seed []byte) partContent) p
 	c.mu.Unlock()
 
 	entry.once.Do(func() {
+		defer c.waitForRoom(ctx)
 		c.mu.Lock()
 		seed := entry.seed
 		entry.seed = nil

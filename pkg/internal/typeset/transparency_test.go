@@ -90,7 +90,7 @@ func TestGroupOpacityAsAWhole(t *testing.T) {
 		{60, 100, half, "transparency group, other square"},
 	})
 	for _, want := range []string{"/S /Transparency", "/Subtype /Form", "/Fm1 Do"} {
-		if !bytes.Contains(out, []byte(want)) && !bytes.Contains(inflated(t, out), []byte(want)) {
+		if !bytes.Contains(objects(t, out), []byte(want)) && !bytes.Contains(inflated(t, out), []byte(want)) {
 			t.Errorf("output lacks %s", want)
 		}
 	}
@@ -246,7 +246,7 @@ func TestBlendModes(t *testing.T) {
 		}
 		checkPixels(t, img, 2, checks)
 		for _, name := range []string{"Multiply", "ColorDodge", "Luminosity", "SoftLight"} {
-			if !bytes.Contains(out, []byte("/BM /"+name)) {
+			if !bytes.Contains(objects(t, out), []byte("/BM /"+name)) {
 				t.Errorf("output lacks /BM /%s", name)
 			}
 		}
@@ -324,7 +324,7 @@ func TestIsolatedAndKnockoutGroups(t *testing.T) {
 		{120, 75, want8(1, 0.5, 0.5), "knockout: red alone"},
 	})
 	for _, want := range []string{"/I true", "/K true"} {
-		if !bytes.Contains(out, []byte(want)) {
+		if !bytes.Contains(objects(t, out), []byte(want)) {
 			t.Errorf("output lacks %s", want)
 		}
 	}
@@ -357,7 +357,7 @@ func TestGroupSpace(t *testing.T) {
 		{75, 25, want8(1, 0.75, 0.75), "red in an RGB group"},
 	})
 	for _, want := range []string{"/CS /DeviceGray", "/CS /DeviceRGB"} {
-		if !bytes.Contains(out, []byte(want)) {
+		if !bytes.Contains(objects(t, out), []byte(want)) {
 			t.Errorf("output lacks %s", want)
 		}
 	}
@@ -408,7 +408,7 @@ func TestSoftMasks(t *testing.T) {
 	)
 	checkPixels(t, img, 3, checks)
 	for _, want := range []string{"/S /Luminosity", "/S /Alpha", "/SMask"} {
-		if !bytes.Contains(out, []byte(want)) {
+		if !bytes.Contains(objects(t, out), []byte(want)) {
 			t.Errorf("output lacks %s", want)
 		}
 	}
@@ -503,7 +503,7 @@ func TestTransparencyGroupOffPage(t *testing.T) {
 		&typeset.Group{Transparency: &typeset.TransparencyGroup{}},
 	}}
 	out, _ := writeRender(t, &typeset.Document{Pages: []*typeset.Page{page}})
-	if bytes.Contains(out, []byte("/Subtype /Form")) {
+	if bytes.Contains(objects(t, out), []byte("/Subtype /Form")) {
 		t.Error("a group that shows nothing writes a form")
 	}
 }
@@ -557,7 +557,7 @@ func TestTransparencyGroupTagged(t *testing.T) {
 	t.Parallel()
 	out := write(t, transparencyTagged(t))
 	for _, want := range []string{"/Stm", "/StructParents 1", "/StructParents 2", "/ParentTreeNextKey 3"} {
-		if !bytes.Contains(out, []byte(want)) {
+		if !bytes.Contains(objects(t, out), []byte(want)) {
 			t.Errorf("output lacks %s", want)
 		}
 	}
@@ -645,7 +645,7 @@ func TestTransparencyGroupSpoolKeepsTheBytes(t *testing.T) {
 	if !bytes.Equal(outs[0], outs[1]) {
 		t.Error("the spool changes the output")
 	}
-	if !bytes.Contains(outs[1], []byte("/StructParents 1")) {
+	if !bytes.Contains(objects(t, outs[1]), []byte("/StructParents 1")) {
 		t.Error("a spooled form lacks its /StructParents")
 	}
 }

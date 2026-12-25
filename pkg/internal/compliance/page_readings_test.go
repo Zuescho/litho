@@ -48,7 +48,7 @@ func TestPageReadings_HoldWithinTheBound(t *testing.T) {
 	var c pageReadings
 	reads := make(map[string]int)
 	read := func(key string) partContent {
-		return c.reading(key, func([]byte) partContent {
+		return c.reading(t.Context(), key, func([]byte) partContent {
 			reads[key]++
 			return quarter
 		})
@@ -73,17 +73,17 @@ func TestPageReadings_HoldWithinTheBound(t *testing.T) {
 
 	var s pageReadings
 	data := []byte("0 0 m 1 1 l S\n")
-	s.seed("a", data)
-	s.seed("b", make([]byte, maxPageReadingBytes))
+	s.seed(t.Context(), "a", data)
+	s.seed(t.Context(), "b", make([]byte, maxPageReadingBytes))
 	var gotSeed []byte
-	s.reading("a", func(seed []byte) partContent {
+	s.reading(t.Context(), "a", func(seed []byte) partContent {
 		gotSeed = seed
 		return partContent{}
 	})
 	if !bytes.Equal(gotSeed, data) {
 		t.Errorf("the reading of a seeded page got %q, want %q", gotSeed, data)
 	}
-	s.reading("b", func(seed []byte) partContent {
+	s.reading(t.Context(), "b", func(seed []byte) partContent {
 		if seed != nil {
 			t.Error("a seed past the bound was kept")
 		}

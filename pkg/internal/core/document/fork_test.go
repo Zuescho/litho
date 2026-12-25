@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
+	"github.com/gotenberg/litho/pkg/internal/core/xref"
 )
 
 // forkFields records what [Document.Fork] does with each field of [Document]:
@@ -24,12 +25,15 @@ var forkFields = map[string]string{
 	"size":                    "copied",
 	"Index":                   "copied",
 	"openedInfo":              "shared",
-	"xrefEntries":             "copied",
+	"xrefEntries":             "shared once the augmentation completed, copied before",
 	"objectCache":             "fresh",
 	"fontCache":               "fresh",
 	"cmapCache":               "fresh",
 	"objStmCache":             "fresh",
 	"objStmCacheBytes":        "fresh",
+	"resident":                "fresh",
+	"keptValues":              "fresh",
+	"keptStreams":             "fresh",
 	"fontProgCache":           "fresh",
 	"fontProgBytes":           "fresh",
 	"colorCache":              "fresh",
@@ -41,8 +45,9 @@ var forkFields = map[string]string{
 	"mu":                      "fresh",
 	"runMu":                   "fresh",
 	"xrefAugment":             "copied",
+	"objectStreams":           "shared",
 	"xrefAugmented":           "copied",
-	"xrefAdded":               "copied",
+	"xrefAdded":               "shared once the augmentation completed, copied before",
 	"openedEntries":           "fresh",
 	"xrefChanges":             "fresh",
 	"maxCacheSize":            "copied",
@@ -288,5 +293,26 @@ func TestForkStaged(t *testing.T) {
 	}
 	if dict, err := ResolveDict(ctx, d, added); err == nil && len(dict) > 0 {
 		t.Errorf("the parent reads %v, staged in its fork alone", dict)
+	}
+}
+
+// TestForkSharesWhetherObjectStreamsAreStored pins that a fork of a document
+// whose index is whole answers [Document.StoresObjectStreams] as the document
+// did, without reading the index again.
+func TestForkSharesWhetherObjectStreamsAreStored(t *testing.T) {
+	t.Parallel()
+
+	d := &Document{xrefEntries: map[int]xref.XRefEntry{1: {Type: xref.XRefTypeNormal}}}
+	if d.StoresObjectStreams() || d.Fork().objectStreams.Load() != nil {
+		t.Error("an index the augmentation may still write is answered for from a cache")
+	}
+
+	d.xrefEntries[2] = xref.XRefEntry{Type: xref.XRefTypeCompressed, ObjStmNum: 1}
+	d.xrefAugment.done.Store(true)
+	if !d.StoresObjectStreams() {
+		t.Error("a compressed entry is not found")
+	}
+	if known := d.Fork().objectStreams.Load(); known == nil || !*known {
+		t.Error("the fork reads the index again")
 	}
 }

@@ -53,11 +53,16 @@ var (
 	// warning.
 	ErrPictureTooLarge = errors.New("picture too large")
 
+	// ErrImageTooLarge reports an image past [models.Limits.MaxImagePixels].
+	// pkg/pdf re-exports it as pdf.ErrImageTooLarge.
+	ErrImageTooLarge = errors.New("image exceeds the pixel budget")
+
 	// ErrPictureLimit is returned, wrapped in an error naming the picture's
-	// size and the limit, for a picture past a limit of a conversion whose
+	// size and the limit, for a picture past the pixels of a conversion whose
 	// [Budget.SetStrict] forbids reading it reduced. It wraps
-	// [ErrInputTooLarge], so it stops the conversion ([Stops]).
-	ErrPictureLimit = fmt.Errorf("%w: picture past a limit", ErrInputTooLarge)
+	// [ErrInputTooLarge], so it stops the conversion ([Stops]), and
+	// [ErrImageTooLarge], which tells it from the other caps.
+	ErrPictureLimit = fmt.Errorf("%w: %w", ErrInputTooLarge, ErrImageTooLarge)
 )
 
 // Stops reports whether err ends a conversion wherever it surfaces: the

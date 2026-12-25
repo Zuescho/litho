@@ -51,7 +51,7 @@ func lithoAsPoppler(ctx context.Context, dir string, jobs []popplerJob) (string,
 		if err != nil {
 			return "", err
 		}
-		img, err := r.RenderPage(ctx, j.Page, pdf.WithRenderDPI(renderDPI))
+		img, err := drawPage(ctx, r, j.Page, pdf.WithRenderDPI(renderDPI))
 		_ = r.Close()
 		if err != nil {
 			return "", err

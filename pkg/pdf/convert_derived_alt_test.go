@@ -48,7 +48,7 @@ func TestConvert_DerivedAltText(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		img, err := r.RenderPage(t.Context(), 1, WithRenderDPI(36))
+		img, err := drawPage(t.Context(), r, 1, WithRenderDPI(36))
 		if err != nil {
 			t.Fatal(err)
 		}

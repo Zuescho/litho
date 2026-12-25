@@ -7,10 +7,10 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/typography/fontbuild"
 )
 
-// FuzzCollection feeds arbitrary bytes to [Faces], [ReadInfoAt] and
-// [ExtractFace], which read the font files of the directories a remediation
-// searches. The contract is crash-freedom, and an extracted face reads as a
-// program.
+// FuzzCollection feeds arbitrary bytes to [Faces], [ReadInfoAt],
+// [ExtractFace] and [ExtractShared], which read the font files of the
+// machine. The contract is crash-freedom, an extracted face reads as a
+// program, and faces extracted together are the ones extracted alone.
 func FuzzCollection(f *testing.F) {
 	valid := fontbuild.Collection(testProgram(0), collectionFace("TestSans", "Regular", 600))
 	f.Add(valid)
@@ -24,6 +24,19 @@ func FuzzCollection(f *testing.F) {
 		dirs, err := Faces(r, size)
 		if err != nil {
 			return
+		}
+		if shared, starts, err := ExtractShared(r, size, dirs, 1<<20); err == nil {
+			for i, at := range starts {
+				program := shared[at:]
+				alone, err := ExtractFace(r, size, dirs[i], 1<<20)
+				if err != nil {
+					continue // a face past the bound with padding alone
+				}
+				again, err := ExtractFace(bytes.NewReader(program), int64(len(program)), 0, 1<<20)
+				if err != nil || !bytes.Equal(again, alone) {
+					t.Errorf("the face at %d extracted with the others is not the one extracted alone: %v", dirs[i], err)
+				}
+			}
 		}
 		for _, dir := range dirs {
 			if info, err := ReadInfoAt(r, size, dir); err == nil {

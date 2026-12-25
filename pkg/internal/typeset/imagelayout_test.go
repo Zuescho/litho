@@ -40,11 +40,11 @@ func TestEncodeLayout_WritesTheImageDictionaryOfTheLayout(t *testing.T) {
 	}}}}
 	out := write(t, doc)
 	for _, want := range []string{"/Indexed", "/ICCBased", "/BitsPerComponent 2", "/BitsPerComponent 16", "/SMask", "/Mask [1 2]"} {
-		if !bytes.Contains(out, []byte(want)) {
+		if !bytes.Contains(objects(t, out), []byte(want)) {
 			t.Errorf("the PDF lacks %s", want)
 		}
 	}
-	if n := bytes.Count(out, []byte("/N 3")); n != 1 {
+	if n := bytes.Count(objects(t, out), []byte("/N 3")); n != 1 {
 		t.Errorf("%d profile streams, want one for both images", n)
 	}
 }
@@ -86,7 +86,7 @@ func TestJPXImage_WritesTheFileAsItIs(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := write(t, &typeset.Document{Pages: []*typeset.Page{{Width: 10, Height: 10, Content: []typeset.Fragment{&typeset.Image{Rect: typeset.Rect{Width: 5, Height: 3}, Source: src}}}}})
-	if !bytes.Contains(out, []byte("/JPXDecode")) || !bytes.Contains(out, data) {
+	if !bytes.Contains(objects(t, out), []byte("/JPXDecode")) || !bytes.Contains(out, data) {
 		t.Error("the JP2 file is not written as it is")
 	}
 	if _, err := typeset.JPXImage(context.Background(), data, 6, 3, typeset.ImageLayout{Components: 1}); !errors.Is(err, typeset.ErrInvalidImage) {

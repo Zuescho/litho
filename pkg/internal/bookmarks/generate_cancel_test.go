@@ -3,6 +3,7 @@ package bookmarks
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 )
 
@@ -12,7 +13,7 @@ import (
 // and the sources stop where it ends.
 func TestGenerate_EndedContextIsNoOutline(t *testing.T) {
 	t.Parallel()
-	input := Input{Pages: tiedSizePages()}
+	input := Input{Pages: slices.Values(tiedSizePages())}
 	live, err := Generate(context.Background(), input, Options{})
 	if err != nil || len(live) == 0 {
 		t.Fatalf("live context: %d bookmarks, err %v, want an outline", len(live), err)

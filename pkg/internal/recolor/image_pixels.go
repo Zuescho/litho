@@ -12,8 +12,10 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
+	"github.com/gotenberg/litho/pkg/internal/filter"
 	pdfimage "github.com/gotenberg/litho/pkg/internal/graphics/image"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/render/imgpaint"
 )
 
@@ -75,6 +77,11 @@ func (im *Images) convertPixels(ctx context.Context, label ast.PdfName, stream a
 	if past {
 		return im.convertPixelsByRows(ctx, label, stream, sp, resources, page, inline, w64, h64)
 	}
+	ctx, release, err := limits.HoldImage(ctx, w64, h64, limits.ReencodeCost)
+	if err != nil {
+		return stream, ImageUnchanged, err
+	}
+	defer release()
 	width, height := intconv.Clamp(w64), intconv.Clamp(h64)
 	dataMask, err := im.readSMaskInData(ctx, stream, width, height)
 	if err != nil {
@@ -221,15 +228,21 @@ func (im *Images) wholePastStreamBudget(w, h int64, comps, bpc int) bool {
 // pastBudget returns the error of an image of w x h pixels refused at the
 // pixel budget, why naming what keeps it from being read by rows. An image
 // within the pixel budget comes to be read by rows for the bytes it would
-// hold whole ([Images.wholePastStreamBudget]), and its error says so.
+// hold whole ([Images.wholePastStreamBudget]), and its error says so. The
+// error matches the one of the budget the caller can raise.
 func (im *Images) pastBudget(w, h int64, why string) error {
 	if why != "" {
 		why = ", " + why
 	}
-	if lim := im.doc.Limits(); w > 0 && h > 0 && w <= lim.MaxImagePixels/h {
-		return fmt.Errorf("%w: %dx%d pixels, held whole past the stream budget of %d bytes%s", ErrImageNotConverted, w, h, lim.MaxStreamBytes, why)
+	lim := im.doc.Limits()
+	switch {
+	case w <= 0 || h <= 0:
+		return fmt.Errorf("%w: %dx%d pixels%s", ErrImageNotConverted, w, h, why)
+	case w <= lim.MaxImagePixels/h:
+		return fmt.Errorf("%w: %w: %dx%d pixels held whole, more than %d bytes%s", ErrImageNotConverted, filter.ErrDecompressionBomb, w, h, lim.MaxStreamBytes, why)
+	default:
+		return fmt.Errorf("%w: %w: %dx%d is more than %d pixels%s", ErrImageNotConverted, filter.ErrImageTooLarge, w, h, lim.MaxImagePixels, why)
 	}
-	return fmt.Errorf("%w: %dx%d pixels, past the image budget of %d%s", ErrImageNotConverted, w, h, im.doc.Limits().MaxImagePixels, why)
 }
 
 // convertedDict returns a copy of dict describing converted samples of bpc
@@ -634,6 +647,11 @@ func (im *Images) convertJPXColour(ctx context.Context, label ast.PdfName, strea
 	if err != nil {
 		return stream, ImageUnchanged, err
 	}
+	ctx, release, err := limits.HoldImage(ctx, int64(width), int64(height), limits.ReencodeCost)
+	if err != nil {
+		return stream, ImageUnchanged, err
+	}
+	defer release()
 	dataMask, err := im.readSMaskInData(ctx, stream, width, height)
 	if err != nil {
 		return stream, ImageUnchanged, err

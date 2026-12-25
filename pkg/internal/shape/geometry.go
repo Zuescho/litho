@@ -229,7 +229,7 @@ func definition(g *Geometry) *Custom {
 	if g.Custom != nil {
 		return g.Custom
 	}
-	return presetTable[g.Preset]
+	return built(presetTable, g.Preset)
 }
 
 // Paths returns the outlines of g fitted to r, in paint order, with each

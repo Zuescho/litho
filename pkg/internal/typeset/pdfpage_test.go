@@ -141,7 +141,7 @@ func TestPDFPageImage_TakesOutMCIDs(t *testing.T) {
 	if bytes.Contains(flat, []byte("MCID")) || !bytes.Contains(flat, []byte("/Artifact BMC")) || bytes.Count(flat, []byte(" re f")) < 3 {
 		t.Errorf("content = %q, want no MCID, the artifact and three rectangles", flat)
 	}
-	if bytes.Contains(out, []byte("/StructParents")) {
+	if bytes.Contains(objects(t, out), []byte("/StructParents")) {
 		t.Error("the page's /StructParents reached the document")
 	}
 }

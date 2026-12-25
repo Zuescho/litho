@@ -74,10 +74,12 @@ func Compose(ctx context.Context, cfg ComposeConfig, dst io.Writer) error {
 	alloc := writer.NewObjAllocator(0)
 	version := cfg.Version
 	copiers := make([]*writer.Copier, len(cfg.Sources))
+	docs := make([]*document.Document, len(cfg.Sources))
 	for i, src := range cfg.Sources {
 		// Compared as numbers, as a merge compares them.
 		version = writer.AtLeastVersion(version, sourceVersion(src.Doc))
 		copiers[i] = writer.NewCopier(src.Doc, alloc)
+		docs[i] = src.Doc
 	}
 
 	type formKey struct{ source, page int }
@@ -158,5 +160,5 @@ func Compose(ctx context.Context, cfg ComposeConfig, dst io.Writer) error {
 		version = "1.4"
 	}
 	trailer := ast.PdfDict{"Root": catalogRef}
-	return finishRewrite(ctx, dst, cfg.Sources[0].Doc, alloc, trailer, version, cfg.XRefStream, cfg.Compact, newEncryption(cfg.Encrypt), "composed output")
+	return finishRewrite(ctx, dst, docs, alloc, trailer, version, cfg.XRefStream, cfg.Compact, newEncryption(cfg.Encrypt), "composed output")
 }

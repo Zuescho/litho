@@ -33,6 +33,11 @@ type ByteRange struct {
 	Start, End int
 }
 
+// contentCost is what the operations of a content take for each byte of it: 7
+// bytes in most of 62 files with pages of 20 kB of content or more, and 11 at
+// the most.
+const contentCost = 12
+
 // parseOperations is the shared tokenization loop used by both [ParseStreamData]
 // and [ParsePageContent]. It reads tokens from the parser, collecting operands
 // and emitting operations when an operator keyword is encountered. Inline
@@ -44,6 +49,9 @@ type ByteRange struct {
 // reads it, the parse ends where [endsReading] says, and reads the data of
 // inline images as [inlineImages] says. data is what the parser reads.
 func parseOperations(ctx context.Context, p *parser.Parser, o readOptions, data []byte, ranges *[]ByteRange, placer *violationPlacer) ([]Operation, error) {
+	if err := limits.HoldContent(ctx, int64(len(data))*contentCost); err != nil {
+		return nil, err
+	}
 	stops := o.readsAsVeraPDF()
 	ops := newOperationList(len(data))
 	tokenCount := 0
@@ -923,6 +931,15 @@ func ParsePageContent(ctx context.Context, doc *document.Document, node ast.PdfO
 	}
 
 	o := optionsOf(ctx, opts)
+	// What the content takes in the file is the least it decodes to: waiting
+	// here keeps the work that waits from holding decoded content.
+	var encoded int64
+	for _, s := range streams {
+		encoded += s.DataSize()
+	}
+	if err := limits.HoldContent(ctx, encoded*contentCost); err != nil {
+		return nil, err
+	}
 	limit := limits.MaxPageContentBytes(doc.Limits())
 	var allData []byte
 	for i, s := range streams {

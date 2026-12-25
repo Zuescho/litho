@@ -211,7 +211,7 @@ func (o *convertConfig) validateOffice() error {
 		return err
 	}
 	if o.locale != "" && !numfmt.Known(o.locale) {
-		return fmt.Errorf("%w: locale %q is not one of the Locale constants", ErrInvalidConvertOptions, warn.Shown(string(o.locale)))
+		return fmt.Errorf("%w: unknown locale %q: give a language and a region, such as en-US", ErrInvalidConvertOptions, warn.Shown(string(o.locale)))
 	}
 	if o.csvSeparatorSet {
 		if len(o.csvSeparators) == 0 || len(o.csvSeparators) > maxCSVSeparators {

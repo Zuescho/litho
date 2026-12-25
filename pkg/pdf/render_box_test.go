@@ -49,7 +49,7 @@ func TestRenderPageBox(t *testing.T) {
 		{"trim", []RenderOption{WithRenderBox(models.RenderTrimBox)}, image.Pt(90, 70), white},
 		{"art", []RenderOption{WithRenderBox(models.RenderArtBox)}, image.Pt(100, 80), white},
 	} {
-		img, err := r.RenderPage(ctx, 1, append(tc.opts, WithRenderDPI(72))...)
+		img, err := drawPage(ctx, r, 1, append(tc.opts, WithRenderDPI(72))...)
 		if err != nil {
 			t.Fatalf("%s: %v", tc.name, err)
 		}
@@ -60,7 +60,7 @@ func TestRenderPageBox(t *testing.T) {
 			t.Errorf("%s: pixel (2, 50) %v, want %v", tc.name, got, tc.left)
 		}
 	}
-	if _, err := r.RenderPage(ctx, 1, WithRenderBox(models.RenderBox(9))); !errors.Is(err, ErrInvalidRenderOptions) {
+	if _, err := drawPage(ctx, r, 1, WithRenderBox(models.RenderBox(9))); !errors.Is(err, ErrInvalidRenderOptions) {
 		t.Errorf("box 9: %v, want ErrInvalidRenderOptions", err)
 	}
 }
@@ -70,7 +70,7 @@ func TestRenderPageBox(t *testing.T) {
 func TestRenderPageBoxRotated(t *testing.T) {
 	t.Parallel()
 	r := openLimited(t, boxedPDF(90), models.Limits{})
-	img, err := r.RenderPage(context.Background(), 1, WithRenderDPI(72), WithRenderBox(models.RenderBleedBox))
+	img, err := drawPage(context.Background(), r, 1, WithRenderDPI(72), WithRenderBox(models.RenderBleedBox))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -51,6 +51,9 @@ type Parser struct {
 	// streamDecrypt, when set, picks the decryption of each stream from its
 	// dictionary in place of decryptFn (see [Parser.WithStreamDecryption]).
 	streamDecrypt func(ast.PdfDict) DecryptFunc
+	// streamKept, when set, is told what each stream keeps (see
+	// [Parser.WithStreamsKept]).
+	streamKept func(bytes int64)
 
 	// FormatViolations collects PDF format compliance issues (ISO 32000)
 	// detected during parsing. These violations apply to both PDF/A and
@@ -164,6 +167,14 @@ func NewParser(lex *lexer.Lexer) *Parser {
 // or less bounds nothing and charges nothing.
 func (p *Parser) WithObjectLimit(limit int64) *Parser {
 	p.heldLimit = limit
+	return p
+}
+
+// WithStreamsKept has the streams the parser builds call kept with the size
+// of their data when they read it, which they then keep (see
+// [ast.NewLazyStreamKept]). It may be called from any goroutine.
+func (p *Parser) WithStreamsKept(kept func(bytes int64)) *Parser {
+	p.streamKept = kept
 	return p
 }
 
@@ -1712,6 +1723,7 @@ func (p *Parser) newLazyStream(dict ast.PdfDict, src io.ReaderAt, offset, length
 		}
 		return buf, nil
 	}
+	streamKept := p.streamKept
 	var (
 		once      sync.Once
 		kept      atomic.Bool
@@ -1722,6 +1734,9 @@ func (p *Parser) newLazyStream(dict ast.PdfDict, src io.ReaderAt, offset, length
 		once.Do(func() {
 			cached, cachedErr = read(ctx)
 			kept.Store(true)
+			if streamKept != nil {
+				streamKept(length)
+			}
 		})
 		return cached, cachedErr
 	}, func(ctx context.Context) ([]byte, error) {
@@ -1731,7 +1746,7 @@ func (p *Parser) newLazyStream(dict ast.PdfDict, src io.ReaderAt, offset, length
 			return cached, cachedErr
 		}
 		return read(ctx)
-	})
+	}, kept.Load)
 }
 
 // streamUsesIdentityCryptFilter reports whether the stream dictionary's /Filter

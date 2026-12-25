@@ -49,14 +49,14 @@ func TestRenderPageReport(t *testing.T) {
 	// A page drawn as the file describes it reports nothing, and the image is
 	// the one RenderPage draws.
 	r := openLimited(t, renderPDF(), models.Limits{})
-	img, rep, err := r.RenderPageReport(ctx, 1, WithRenderDPI(72))
+	img, rep, err := drawPageReport(ctx, r, 1, WithRenderDPI(72))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if rep != (models.RenderReport{}) {
 		t.Errorf("report of an exact page = %+v, want zero", rep)
 	}
-	want, err := r.RenderPage(ctx, 1, WithRenderDPI(72))
+	want, err := drawPage(ctx, r, 1, WithRenderDPI(72))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func TestRenderPageReport(t *testing.T) {
 	}
 
 	r = openLimited(t, approximatedPDF(), models.Limits{})
-	img, rep, err = r.RenderPageReport(ctx, 1, WithRenderDPI(72))
+	img, rep, err = drawPageReport(ctx, r, 1, WithRenderDPI(72))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +79,7 @@ func TestRenderPageReport(t *testing.T) {
 	if rep != wantRep {
 		t.Errorf("report = %+v, want %+v", rep, wantRep)
 	}
-	want, err = r.RenderPage(ctx, 1, WithRenderDPI(72))
+	want, err = drawPage(ctx, r, 1, WithRenderDPI(72))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +88,7 @@ func TestRenderPageReport(t *testing.T) {
 	}
 
 	// Content left out by WithRenderContent is not drawn, so not reported.
-	_, rep, err = r.RenderPageReport(ctx, 1, WithRenderDPI(72), WithRenderContent(models.RenderPaths))
+	_, rep, err = drawPageReport(ctx, r, 1, WithRenderDPI(72), WithRenderContent(models.RenderPaths))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +120,7 @@ func TestRenderPageReportUnreadableGlyphs(t *testing.T) {
 			"/Ascent 500 /Descent 0 /CapHeight 500 /StemV 80 /FontFile2 7 0 R >>",
 		fmt.Sprintf("<< /Length %d /Length1 %d >>\nstream\n%s\nendstream", len(program), len(program), program),
 	}), models.Limits{})
-	_, rep, err := r.RenderPageReport(context.Background(), 1, WithRenderDPI(72))
+	_, rep, err := drawPageReport(context.Background(), r, 1, WithRenderDPI(72))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,19 +133,19 @@ func TestRenderPageReportErrors(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	r := openLimited(t, renderPDF(), models.Limits{})
-	if _, _, err := r.RenderPageReport(ctx, 2); !errors.Is(err, ErrInvalidPageNumber) {
+	if _, _, err := drawPageReport(ctx, r, 2); !errors.Is(err, ErrInvalidPageNumber) {
 		t.Errorf("page 2: %v, want ErrInvalidPageNumber", err)
 	}
-	if _, _, err := r.RenderPageReport(ctx, 1, WithRenderTarget(7)); !errors.Is(err, ErrInvalidRenderOptions) {
+	if _, _, err := drawPageReport(ctx, r, 1, WithRenderTarget(7)); !errors.Is(err, ErrInvalidRenderOptions) {
 		t.Errorf("bad target: %v, want ErrInvalidRenderOptions", err)
 	}
 	small := openLimited(t, renderPDF(), models.Limits{MaxRenderPixels: 5_000})
-	if _, _, err := small.RenderPageReport(ctx, 1, WithRenderDPI(73)); !errors.Is(err, ErrRenderTooLarge) {
+	if _, _, err := drawPageReport(ctx, small, 1, WithRenderDPI(73)); !errors.Is(err, ErrRenderTooLarge) {
 		t.Errorf("past MaxRenderPixels: %v, want ErrRenderTooLarge", err)
 	}
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
-	if _, _, err := r.RenderPageReport(cancelled, 1); !errors.Is(err, context.Canceled) {
+	if _, _, err := drawPageReport(cancelled, r, 1); !errors.Is(err, context.Canceled) {
 		t.Errorf("cancelled context: %v, want context.Canceled", err)
 	}
 }

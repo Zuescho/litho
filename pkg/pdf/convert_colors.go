@@ -394,6 +394,11 @@ func (w *Writer) ConvertColors(ctx context.Context, target ColorTarget, opts ...
 		return nil, fmt.Errorf("%w: JPEG quality %d, outside 1 to 100", ErrInvalidColorTarget, o.jpegQuality)
 	}
 
+	ctx, release, err := w.hold(ctx, rewriteCost)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	if err := w.promotePageTree(ctx); err != nil {
 		return nil, err
 	}

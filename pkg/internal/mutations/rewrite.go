@@ -31,8 +31,14 @@ import (
 type CompactOptions struct {
 	// PackObjectStreams packs eligible objects into /Type /ObjStm streams.
 	// The write engine forces a cross-reference stream when it packs, since
-	// a traditional table cannot name a compressed object.
+	// a traditional table cannot name a compressed object. Without it, a
+	// rewrite packs when a source does (see [keepsObjectStreams]).
 	PackObjectStreams bool
+	// unpacked keeps the packing of a source out of the output. The output of
+	// a PDF/A-1 remediation takes no object stream whatever version the caller
+	// has it declare, nor does one that keeps an encryption an object stream
+	// would undo.
+	unpacked bool
 	// DedupStreams merges byte-identical stream objects, repointing every
 	// reference at one survivor.
 	DedupStreams bool
@@ -77,9 +83,10 @@ func (c CompactOptions) passes(doc *document.Document) writer.CompactConfig {
 // runs the compaction passes, encrypts the pending objects, then writes dst.
 // The order is load-bearing, see [writer.Compact] and [applyEncryption], and
 // the three write paths, [FullRewrite], [Split] and [Merge], share it so that
-// they cannot drift. doc is the document the fonts and images are read under,
-// and what names the output in an error.
-func finishRewrite(ctx context.Context, dst io.Writer, doc *document.Document, alloc *writer.ObjAllocator, trailer ast.PdfDict, version string, xrefStream bool, compact CompactOptions, enc *Encryption, what string) error {
+// they cannot drift. sources are the documents the output takes objects from,
+// the first the one its fonts and images are read under, and what names the
+// output in an error.
+func finishRewrite(ctx context.Context, dst io.Writer, sources []*document.Document, alloc *writer.ObjAllocator, trailer ast.PdfDict, version string, xrefStream bool, compact CompactOptions, enc *Encryption, what string) error {
 	if compact.Log != nil {
 		*compact.Log = models.CompactionReport{}
 	}
@@ -92,10 +99,17 @@ func finishRewrite(ctx context.Context, dst io.Writer, doc *document.Document, a
 		if kept, keptDict, err = crypto.KeepEncryptor(enc.Keep); err != nil {
 			return fmt.Errorf("keeping the source's encryption: %w", err)
 		}
-		if compact.PackObjectStreams && kept.ObjectStreamsExposeStrings() {
-			return fmt.Errorf("keeping the source's encryption: %w: object streams under /StmF Identity would hold its enciphered strings in the clear", crypto.ErrUnsupportedEncryption)
+		if kept.ObjectStreamsExposeStrings() {
+			if compact.PackObjectStreams {
+				return fmt.Errorf("keeping the source's encryption: %w: object streams under /StmF Identity would hold its enciphered strings in the clear", crypto.ErrUnsupportedEncryption)
+			}
+			compact.unpacked = true
 		}
 	}
+	if !compact.PackObjectStreams && !compact.unpacked {
+		compact.PackObjectStreams = keepsObjectStreams(ctx, sources, alloc, trailer, version)
+	}
+	doc := sources[0]
 	if err := compact.subsetFonts(ctx, doc, alloc, trailer); err != nil {
 		return err
 	}
@@ -127,6 +141,38 @@ func finishRewrite(ctx context.Context, dst io.Writer, doc *document.Document, a
 		UseXRefStream: xrefStream,
 		Packed:        packed,
 	})
+}
+
+// objectStreamsVersion is the first PDF version that defines object streams
+// and the cross-reference streams that name their objects (ISO 32000-1, 7.5.7
+// and 7.5.8).
+const objectStreamsVersion = "1.5"
+
+// keepsObjectStreams reports whether a rewrite of sources that was not asked
+// to pack its objects packs them all the same: one of the sources stores
+// objects in object streams, and the output, whose catalog is pending in
+// alloc under trailer and whose header declares version, can hold them.
+//
+// Written object by object, such a source grows, a tagged one several times
+// over. One packed source among several is enough. The output declares the
+// latest version among them, so its readers read object streams already, and
+// packing never makes a file larger (see [writer.PackObjectStreams]).
+//
+// A source that packs its objects under an earlier version, or a caller that
+// asks for one, keeps that version instead. An output that claims PDF/A-1
+// keeps its cross-reference table: ISO 19005-1, 6.1.4 forbids the stream. The
+// claim is the output's and not a source's, since a merge carries the metadata
+// of its first source alone and an edit can replace it.
+func keepsObjectStreams(ctx context.Context, sources []*document.Document, alloc *writer.ObjAllocator, trailer ast.PdfDict, version string) bool {
+	if !writer.IsVersion(version) || writer.AtLeastVersion(version, objectStreamsVersion) != version {
+		return false
+	}
+	if !slices.ContainsFunc(sources, (*document.Document).StoresObjectStreams) {
+		return false
+	}
+	output := sources[0].ForkStaged(alloc.Pending())
+	output.Index.Trailer = trailer
+	return semantics.DeclaredPDFAPart(ctx, output) != 1
 }
 
 // subsetFonts runs the font subsetting pass c selects over the objects alloc
@@ -401,10 +447,14 @@ func FullRewrite(ctx context.Context, dst io.Writer, cfg FullRewriteConfig) erro
 		version = writer.AtLeastVersion(version, sourceVersion(src))
 	}
 
+	if cfg.RequiredVersion != "" && writer.AtLeastVersion(cfg.RequiredVersion, objectStreamsVersion) != cfg.RequiredVersion {
+		cfg.Compact.unpacked = true
+	}
+
 	// Decryption: the reader already decrypted all objects during resolution,
 	// and the copier copies the decrypted data. All that remains is to omit
 	// /Encrypt from the trailer, which the trailer built above never copies.
-	return finishRewrite(ctx, dst, doc, alloc, trailer, version, cfg.XRefStream, cfg.Compact, cfg.Encryption, "rewrite output")
+	return finishRewrite(ctx, dst, media.Docs, alloc, trailer, version, cfg.XRefStream, cfg.Compact, cfg.Encryption, "rewrite output")
 }
 
 // sourceVersion returns the version a rewrite of doc declares in its header

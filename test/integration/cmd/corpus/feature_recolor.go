@@ -414,7 +414,7 @@ func (r *recolorSourceRenders) render(ctx context.Context, src *pdf.Reader, opts
 	for page := 1; page <= min(pages, renderMaxPages); page++ {
 		// A source page that does not render leaves nothing to compare:
 		// that is the render cell's to report.
-		img, err := src.RenderPage(ctx, page, opts...)
+		img, err := drawPage(ctx, src, page, opts...)
 		if err != nil {
 			img = nil
 		}
@@ -549,7 +549,7 @@ func (f *recolorFeature) prepareJPEG(ctx context.Context, src *pdf.Reader, input
 		eval := recolorSpaceCheck(ctx, src, after, page)
 		var rendered image.Image
 		if eval.RenderError == "" {
-			if rendered, err = after.RenderPage(ctx, page, opts...); err != nil {
+			if rendered, err = drawPage(ctx, after, page, opts...); err != nil {
 				eval.RenderError = fmt.Sprintf("render: %v", err)
 			}
 		}
@@ -641,7 +641,7 @@ func (f *recolorFeature) newQPDFKinds(ctx context.Context, inputKinds qpdfClasse
 // checks against before into eval. It returns the rendering, nil when the
 // page did not render.
 func recolorRenderCheck(ctx context.Context, before image.Image, after *pdf.Reader, page int, opts []pdf.RenderOption, eval *recolorPageEval) image.Image {
-	converted, err := after.RenderPage(ctx, page, opts...)
+	converted, err := drawPage(ctx, after, page, opts...)
 	if err != nil {
 		eval.RenderError = fmt.Sprintf("render: %v", err)
 		return nil

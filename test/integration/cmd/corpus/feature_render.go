@@ -130,11 +130,21 @@ const renderFontsDir = "fonts"
 // pdftoppm draws.
 type pageRenderer func(ctx context.Context, r *pdf.Reader, page int, dpi float64, opts ...pdf.RenderOption) (image.Image, error)
 
+// drawPage returns the image [pdf.Reader.RenderPage] draws.
+func drawPage(ctx context.Context, r *pdf.Reader, page int, opts ...pdf.RenderOption) (image.Image, error) {
+	var img image.Image
+	err := r.RenderPage(ctx, page, func(drawn image.Image) error {
+		img = drawn
+		return nil
+	}, opts...)
+	return img, err
+}
+
 // lithoRenderPage is the render feature's hook into litho: [pdf.Reader.RenderPage]
 // over white, the background pdftoppm draws. Set to nil, every fixture
 // scores as skipped.
 var lithoRenderPage pageRenderer = func(ctx context.Context, r *pdf.Reader, page int, dpi float64, opts ...pdf.RenderOption) (image.Image, error) {
-	return r.RenderPage(ctx, page, append([]pdf.RenderOption{pdf.WithRenderDPI(dpi)}, opts...)...)
+	return drawPage(ctx, r, page, append([]pdf.RenderOption{pdf.WithRenderDPI(dpi)}, opts...)...)
 }
 
 // renderFeature renders the first pages of each PDF with litho and compares

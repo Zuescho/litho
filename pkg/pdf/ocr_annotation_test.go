@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"image"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/models"
@@ -147,5 +148,36 @@ func TestExtractMarkdown_OCRReadsAScanUnderAField(t *testing.T) {
 	md, err := r.ExtractMarkdown(ctx, nil, WithAnnotationText())
 	if err != nil || md != "SCAN\n\nAda\n" {
 		t.Errorf("ExtractMarkdown = %q, %v; want the recognized text, then the widget's", md, err)
+	}
+}
+
+// countingOCR counts the pictures it is given.
+type countingOCR struct{ asked atomic.Int64 }
+
+func (o *countingOCR) Extract(image.Image) (string, error) {
+	o.asked.Add(1)
+	return "SCAN", nil
+}
+
+// TestExtractMarkdown_OCRReadsAScanOnce pins that a scan goes to the engine
+// once in a document whose structure tree names content no page marks: its
+// pages are read again for their layout, and the engine is not asked again.
+func TestExtractMarkdown_OCRReadsAScanOnce(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	data := bytes.Replace(scanWithFieldPDF("[10 10 90 30]"), []byte("/AcroForm << /Fields [6 0 R] >>"),
+		[]byte("/StructTreeRoot << /K << /S /P /Pg 3 0 R /K 0 >> >>"), 1)
+	engine := &countingOCR{}
+	r, err := Open(ctx, bytes.NewReader(data), int64(len(data)), WithOCREngine(engine))
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer r.Close()
+	md, err := r.ExtractMarkdown(ctx, nil)
+	if err != nil || md != "SCAN\n" {
+		t.Errorf("ExtractMarkdown = %q, %v; want the recognized text", md, err)
+	}
+	if asked := engine.asked.Load(); asked != 1 {
+		t.Errorf("the engine was asked %d times, want once", asked)
 	}
 }

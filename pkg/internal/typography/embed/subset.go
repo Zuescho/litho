@@ -231,7 +231,7 @@ func (s *Subset) Write(ctx context.Context, alloc *writer.ObjAllocator, d *write
 
 	// The glyphs of the codes, renumbered by the subset; the identity when
 	// the program is embedded whole.
-	program := f.raw
+	var program []byte
 	remap := make(map[uint16]uint16, len(gids))
 	for _, gid := range gids {
 		remap[gid] = gid
@@ -244,6 +244,9 @@ func (s *Subset) Write(ctx context.Context, alloc *writer.ObjAllocator, d *write
 		return ctx.Err()
 	default:
 		logger.Debug("text font: subsetting the TrueType program failed, embedding it whole", "err", err)
+		if program, err = f.whole(); err != nil {
+			return err
+		}
 	}
 	cidToGID := make([]uint16, len(s.entries)+1)
 	widths := make(map[uint16]uint16, len(s.entries))

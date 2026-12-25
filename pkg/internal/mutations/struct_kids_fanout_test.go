@@ -67,7 +67,7 @@ func TestStructWalks_SharedKArrayFanOut(t *testing.T) {
 		}},
 		{"structPrune.kids", func(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator) error {
 			p := newStructPrune(alloc, doc, func(ref ast.PdfIndirectRef) bool { return ref.ObjectNum == 3 }, nil, true)
-			p.kids(ctx, shared, false, 0)
+			p.kids(ctx, 0, shared, false, 0)
 			if !p.memo[6].drop {
 				return fmt.Errorf("the P marking content on the removed page stays")
 			}

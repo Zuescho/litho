@@ -1,10 +1,27 @@
 package bookmarks
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/models"
 )
+
+func histogramOf(elements []models.TextElement) sizeHistogram {
+	h := make(sizeHistogram)
+	for _, el := range elements {
+		h.add(el)
+	}
+	return h
+}
+
+// fromFontSize generates bookmarks from the font sizes of pages.
+func fromFontSize(t *testing.T, pages []PageTextElements) []models.Bookmark {
+	t.Helper()
+	opts := Options{}
+	opts.applyDefaults()
+	return generateFromFontSize(t.Context(), readPages(t.Context(), slices.Values(pages), opts), opts)
+}
 
 func TestDetectBodyFontSize(t *testing.T) {
 	elements := []models.TextElement{
@@ -14,7 +31,7 @@ func TestDetectBodyFontSize(t *testing.T) {
 		{Text: "Another heading", FontSize: 24},
 		{Text: "Final body line", FontSize: 10},
 	}
-	body := detectBodyFontSize(elements)
+	body := histogramOf(elements).bodySize()
 	if body != 10 {
 		t.Errorf("body size: got %f, want 10", body)
 	}
@@ -107,9 +124,7 @@ func TestGenerateFromFontSize_SimpleHeadings(t *testing.T) {
 		},
 	}
 
-	opts := Options{}
-	opts.applyDefaults()
-	bookmarks := GenerateFromFontSize(t.Context(), pages, opts)
+	bookmarks := fromFontSize(t, pages)
 
 	if len(bookmarks) < 1 {
 		t.Fatalf("expected at least 1 bookmark, got %d", len(bookmarks))
@@ -140,9 +155,7 @@ func TestGenerateFromFontSize_NoHeadings(t *testing.T) {
 			},
 		},
 	}
-	opts := Options{}
-	opts.applyDefaults()
-	bookmarks := GenerateFromFontSize(t.Context(), pages, opts)
+	bookmarks := fromFontSize(t, pages)
 	if len(bookmarks) != 0 {
 		t.Errorf("expected no bookmarks, got %d", len(bookmarks))
 	}

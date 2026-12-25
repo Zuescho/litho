@@ -2,17 +2,19 @@ package text
 
 import (
 	"bytes"
+	"runtime"
 	"sync"
 	"testing"
 )
 
-// TestFace_TypesetEvictsPastTheByteCap locks the bound of the typesetFace
-// programs: past it the least recently used one leaves, the one just read
-// stays, and a program that left is read again, equal to the first.
+// TestFace_TypesetEvictsPastTheByteCap locks the bound of the cached
+// programs: past it the least recently used one leaves and the one just read
+// stays. A program that left stays the one its holders share, is freed once
+// they let it go, and is read again, equal to the first.
 func TestFace_TypesetEvictsPastTheByteCap(t *testing.T) {
 	t.Parallel()
 	f := newTestFonts(t, sansFamily()...)
-	f.maxTypeset = 1
+	f.maxLoadedBytes = 1
 	bold := style()
 	bold.Weight = 700
 	regular, heavy := f.Match(style()), f.Match(bold)
@@ -26,22 +28,42 @@ func TestFace_TypesetEvictsPastTheByteCap(t *testing.T) {
 	if _, err := heavy.Typeset(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	f.mu.Lock()
-	evicted, kept, held := regular.typesetFace == nil, heavy.typesetFace != nil, f.typesetBytes
-	f.mu.Unlock()
-	if !evicted || !kept {
+	if evicted, kept := !cachedImage(t, regular), cachedImage(t, heavy); !evicted || !kept {
 		t.Errorf("evicted %v, kept %v: want the older program out and the newer in", evicted, kept)
 	}
-	if held != int64(len(heavy.typesetFace.Program)) {
-		t.Errorf("cache holds %d bytes, want the last program's %d", held, len(heavy.typesetFace.Program))
+	f.mu.Lock()
+	held := f.loadedBytes
+	f.mu.Unlock()
+	if held != heavy.group.size {
+		t.Errorf("cache holds %d bytes, want the last program's %d", held, heavy.group.size)
+	}
+	if again, _ := regular.Typeset(t.Context()); again != first { // the first call succeeded on the same file
+		t.Error("a program a document holds is read again after it left the cache")
+	}
+	key, program := first.Key, bytes.Clone(first.Program)
+	first = nil
+	for range 100 {
+		if runtime.GC(); regular.group.live.Value() == nil {
+			break
+		}
+	}
+	if regular.group.live.Value() != nil {
+		t.Fatal("a program nothing holds stays in memory")
 	}
 	back, err := regular.Typeset(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if back == first || back.Key != first.Key || !bytes.Equal(back.Program, first.Program) {
-		t.Error("a program read again differs, or was never evicted")
+	if back.Key != key || !bytes.Equal(back.Program, program) {
+		t.Error("a program read again differs")
 	}
+}
+
+// cachedImage reports whether the index caches the image of fc.
+func cachedImage(t *testing.T, fc *Face) bool {
+	t.Helper()
+	img := fc.group.live.Value()
+	return img != nil && img.cached.Load()
 }
 
 // TestFace_TypesetConcurrent typesets and lays out with the faces of one
@@ -50,7 +72,7 @@ func TestFace_TypesetEvictsPastTheByteCap(t *testing.T) {
 func TestFace_TypesetConcurrent(t *testing.T) {
 	t.Parallel()
 	f := newTestFonts(t, sansFamily()...)
-	f.maxTypeset = 1
+	f.maxLoadedBytes = 1
 	f.maxLoaded = 1
 	bold, italic := style(), style()
 	bold.Weight = 700
@@ -82,5 +104,42 @@ func TestFace_TypesetConcurrent(t *testing.T) {
 	close(errs)
 	for e := range errs {
 		t.Error(e)
+	}
+}
+
+// faceCharge returns what a conversion that draws with fc, alone in its
+// file, is charged for it.
+func faceCharge(fc *Face) int64 { return fc.group.size + fc.parsedCost }
+
+// TestFonts_TrimKeepsWhatIsUsed pins that a trim drops the least recently
+// used of what the cache alone keeps, down to the room given, and leaves
+// alone what a conversion holds: dropping it frees nothing.
+func TestFonts_TrimKeepsWhatIsUsed(t *testing.T) {
+	t.Parallel()
+	f := newTestFonts(t, sansFamily()...)
+	bold, italic := style(), style()
+	bold.Weight, italic.Italic = 700, true
+	faces := []*Face{f.Match(style()), f.Match(bold), f.Match(italic)}
+	var used *fontImage
+	for i, fc := range faces {
+		if _, err := fc.Typeset(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			used = fc.group.live.Value()
+		}
+	}
+	isUsed := func(key any) bool { return key == any(used) }
+	room := faces[2].group.size
+	if left := f.Trim(room, isUsed); left != room {
+		t.Errorf("the cache keeps %d bytes in %d", left, room)
+	}
+	for i, want := range []bool{true, false, true} {
+		if got := cachedImage(t, faces[i]); got != want {
+			t.Errorf("face %d cached: %t, want %t", i, got, want)
+		}
+	}
+	if left := f.Trim(0, isUsed); left != 0 || !cachedImage(t, faces[0]) || cachedImage(t, faces[2]) {
+		t.Errorf("the cache keeps %d bytes in none", left)
 	}
 }

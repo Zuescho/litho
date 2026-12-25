@@ -114,7 +114,7 @@ func (p *pageCtx) reading(ctx context.Context) partContent {
 	case set == nil || p.readKey == "":
 		r = p.read(ctx, nil)
 	default:
-		r = set.readings.reading(p.readKey, func(seed []byte) partContent { return p.read(ctx, seed) })
+		r = set.readings.reading(ctx, p.readKey, func(seed []byte) partContent { return p.read(ctx, seed) })
 	}
 	if holds {
 		held.read, held.made = r, true
@@ -294,7 +294,7 @@ func collectPageContexts(ctx context.Context, doc *document.Document, catalog as
 			contentUnreadable: contentErr != nil,
 		}
 		if set != nil && len(contentBytes) > 0 {
-			set.readings.seed(key, contentBytes)
+			set.readings.seed(ctx, key, contentBytes)
 			if ok && contentErr == nil && set.plainPages[key] == nil {
 				if set.plainPages == nil {
 					set.plainPages = make(map[string]*pageCtx)

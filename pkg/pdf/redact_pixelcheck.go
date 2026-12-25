@@ -327,14 +327,16 @@ func (cp *redactCheckPage) checkInside(
 	if err != nil {
 		return &RedactionPixelError{Page: pageNum, Err: err}
 	}
+	holding := newPixelCounts(cp.w, cp.h)
+	for _, r := range cp.regions {
+		holding.addBox(heldPixels(r))
+	}
 	any := false
-	for y := range cp.h {
-		for x := range cp.w {
-			if cp.regionInside(x, y) >= 0 {
-				within.A[y*cp.w+x] = 1
-				any = true
-			}
-		}
+	if err := holding.each(ctx, func(p int) {
+		within.A[p] = 1
+		any = true
+	}); err != nil {
+		return err
 	}
 	if !any {
 		return nil
@@ -357,24 +359,40 @@ func (cp *redactCheckPage) checkInside(
 	if err != nil {
 		return &RedactionPixelError{Page: pageNum, Err: fmt.Errorf("rendering the redacted page's images over black: %w", err)}
 	}
-	leaks := make([]pixelBounds, len(regions))
-	for y := range cp.h {
-		for x := range cp.w {
-			ri := cp.regionInside(x, y)
-			if ri < 0 {
-				continue
-			}
-			i := 3 * (y*cp.w + x)
-			if rgbDelta(full[i:i+3], images[i:i+3]) > redactCheckSelfTolerance ||
-				max(onBlack[i], onBlack[i+1], onBlack[i+2]) > redactCheckDarkLevel {
-				leaks[ri].add(x, y)
-			}
+	leaked := false
+	for p, held := range within.A {
+		if held == 0 {
+			continue
 		}
+		i := 3 * p
+		if rgbDelta(full[i:i+3], images[i:i+3]) > redactCheckSelfTolerance ||
+			max(onBlack[i], onBlack[i+1], onBlack[i+2]) > redactCheckDarkLevel {
+			leaked = true
+			continue
+		}
+		within.A[p] = 0
 	}
-	for ri, l := range leaks {
-		if l.n > 0 {
-			return &RedactionPixelError{Page: pageNum, Region: regions[ri].Rect, Inside: l.n, Where: cp.userBox(l)}
+	if !leaked {
+		return nil
+	}
+	// within now marks the leaks alone, and the first region holding one names
+	// them. Counting each through sums keeps a page of many regions from
+	// reading the same pixels once per region.
+	sums := newPixelSums(within)
+	for ri, r := range cp.regions {
+		x0, y0, x1, y1 := heldPixels(r)
+		if sums.count(x0, y0, x1, y1) == 0 {
+			continue
 		}
+		var l pixelBounds
+		for y := max(y0, 0); y < min(y1, cp.h); y++ {
+			for x := max(x0, 0); x < min(x1, cp.w); x++ {
+				if within.A[y*cp.w+x] != 0 {
+					l.add(x, y)
+				}
+			}
+		}
+		return &RedactionPixelError{Page: pageNum, Region: regions[ri].Rect, Inside: l.n, Where: cp.userBox(l)}
 	}
 	return nil
 }
@@ -392,10 +410,19 @@ func (cp *redactCheckPage) checkOutside(
 	budget int64,
 	pageNum int,
 ) error {
+	// The outside check reads the pixels clear of every dilated region and of
+	// every removed glyph.
+	met := newPixelCounts(cp.w, cp.h)
+	for _, r := range cp.regions {
+		met.addBox(metPixels(r))
+	}
+	if err := met.each(ctx, func(p int) { cp.excluded.A[p] = 1 }); err != nil {
+		return err
+	}
 	var changed []int
 	for y := range cp.h {
 		for x := range cp.w {
-			if !cp.outside(x, y) {
+			if cp.excluded.A[y*cp.w+x] != 0 {
 				continue
 			}
 			i := 3 * (y*cp.w + x)
@@ -453,27 +480,114 @@ func (cp *redactCheckPage) checkOutside(
 	return &RedactionPixelError{Page: pageNum, Outside: diff.n, Where: cp.userBox(diff)}
 }
 
-// regionInside returns the index of the first region whose eroded box holds
-// the pixel at (x, y) whole, or -1.
-func (cp *redactCheckPage) regionInside(x, y int) int {
-	for i, r := range cp.regions {
-		e := growBox(r, -redactCheckMargin)
-		if float64(x) >= e[0] && float64(x+1) <= e[2] && float64(y) >= e[1] && float64(y+1) <= e[3] {
-			return i
-		}
-	}
-	return -1
+// heldPixels returns the pixels the eroded box of the device region r holds
+// whole, as [x0 y0 x1 y1).
+func heldPixels(r [4]float64) (x0, y0, x1, y1 int) {
+	e := growBox(r, -redactCheckMargin)
+	return pixelBox([4]float64{math.Ceil(e[0]), math.Ceil(e[1]), math.Floor(e[2]), math.Floor(e[3])})
 }
 
-// outside reports whether the outside check reads the pixel at (x, y): clear
-// of every dilated region and every removed glyph.
-func (cp *redactCheckPage) outside(x, y int) bool {
-	for _, r := range cp.regions {
-		if boxMeetsPixel(growBox(r, redactCheckMargin), x, y) {
-			return false
+// metPixels returns the pixels sharing area with the device box r dilated by
+// the margin, as [x0 y0 x1 y1).
+func metPixels(r [4]float64) (x0, y0, x1, y1 int) {
+	e := growBox(r, redactCheckMargin)
+	return pixelBox([4]float64{math.Floor(e[0]), math.Floor(e[1]), math.Ceil(e[2]), math.Ceil(e[3])})
+}
+
+// pixelBox converts the whole coordinates of b to ints, holding each one past
+// any raster to a bound no conversion overflows on. A box with a non-number
+// reaches no pixel.
+func pixelBox(b [4]float64) (x0, y0, x1, y1 int) {
+	const far = 1 << 30
+	var out [4]int
+	for i, v := range b {
+		if math.IsNaN(v) {
+			return 0, 0, 0, 0
+		}
+		out[i] = int(min(max(v, -far), far))
+	}
+	return out[0], out[1], out[2], out[3]
+}
+
+// pixelCounts counts the boxes covering each pixel of a w x h raster, at a
+// cost that grows with the boxes plus the pixels rather than their product: a
+// box adds four corners, and one walk over the raster sums them.
+type pixelCounts struct {
+	w, h int
+	d    []int32
+}
+
+func newPixelCounts(w, h int) *pixelCounts {
+	return &pixelCounts{w: w, h: h, d: make([]int32, (w+1)*(h+1))} // fits int: w x h is a raster within MaxRenderPixels
+}
+
+// addBox counts the box [x0 y0 x1 y1), clamped to the raster.
+func (c *pixelCounts) addBox(x0, y0, x1, y1 int) {
+	x0, y0, x1, y1 = max(x0, 0), max(y0, 0), min(x1, c.w), min(y1, c.h)
+	if x0 >= x1 || y0 >= y1 {
+		return
+	}
+	row := c.w + 1
+	c.d[y0*row+x0]++
+	c.d[y0*row+x1]--
+	c.d[y1*row+x0]--
+	c.d[y1*row+x1]++
+}
+
+// each calls f with the index y*w+x of every pixel a box covers, row after
+// row, and stops with the error of ctx once it is done. It consumes c.
+func (c *pixelCounts) each(ctx context.Context, f func(p int)) error {
+	row := c.w + 1
+	for y := range c.h {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		var run int32
+		for x := range c.w {
+			run += c.d[y*row+x]
+			total := run
+			if y > 0 {
+				total += c.d[(y-1)*row+x]
+			}
+			c.d[y*row+x] = total
+			if total > 0 {
+				f(y*c.w + x)
+			}
 		}
 	}
-	return cp.excluded.A[y*cp.w+x] == 0 // fits int: y < cp.h; cp.w*cp.h <= MaxRenderPixels, NewMask at line 269
+	return nil
+}
+
+// pixelSums holds, for each pixel, how many marked ones lie above and left.
+type pixelSums struct {
+	w, h int
+	s    []int32
+}
+
+func newPixelSums(m *surface.Mask) *pixelSums {
+	row := m.Width + 1
+	sums := &pixelSums{w: m.Width, h: m.Height, s: make([]int32, row*(m.Height+1))} // fits int: a mask is within MaxRenderPixels
+	for y := range m.Height {
+		var run int32
+		for x := range m.Width {
+			if m.A[y*m.Width+x] != 0 {
+				run++
+			}
+			sums.s[(y+1)*row+x+1] = sums.s[y*row+x+1] + run
+		}
+	}
+	return sums
+}
+
+// count returns the marked pixels of the box [x0 y0 x1 y1), clamped to the
+// raster.
+func (s *pixelSums) count(x0, y0, x1, y1 int) int32 {
+	x0, y0, x1, y1 = max(x0, 0), max(y0, 0), min(x1, s.w), min(y1, s.h)
+	if x0 >= x1 || y0 >= y1 {
+		return 0
+	}
+	row := s.w + 1
+	return s.s[y1*row+x1] - s.s[y0*row+x1] - s.s[y1*row+x0] + s.s[y0*row+x0]
 }
 
 // exclude marks the pixels the device box b meets as excluded from the

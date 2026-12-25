@@ -121,7 +121,7 @@ func TestPNGImage_KeepsTheScanlines(t *testing.T) {
 			}
 			equalPixels(t, got, want)
 			out := write(t, &typeset.Document{Pages: []*typeset.Page{letter(&typeset.Image{Rect: typeset.Rect{X: 10, Y: 10, Width: 61, Height: 37}, Source: src})}})
-			if !bytes.Contains(out, []byte("/Predictor 15")) {
+			if !bytes.Contains(objects(t, out), []byte("/Predictor 15")) {
 				t.Error("the image names no PNG predictor")
 			}
 			images, err := open(t, out).ExtractImages(context.Background(), 1)

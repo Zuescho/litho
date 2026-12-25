@@ -3,7 +3,9 @@ package writer
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"math"
 	"sort"
 	"strconv"
 
@@ -116,22 +118,15 @@ func PackObjectStreams(ctx context.Context, alloc *ObjAllocator, trailer ast.Pdf
 	sort.Ints(candidates)
 
 	var placements []PackedObject
-	var d Deflater
 	for start := 0; start < len(candidates); {
 		if err := ctx.Err(); err != nil {
 			return nil, fmt.Errorf("packing object streams: %w", err)
 		}
 		end := min(start+maxObjStmObjects, len(candidates))
 
-		placed, consumed, err := writeOneObjStm(ctx, &d, alloc, pending, candidates[start:end])
+		placed, consumed, err := writeOneObjStm(ctx, alloc, pending, candidates[start:end])
 		if err != nil {
 			return nil, err
-		}
-		if consumed == 0 {
-			// One object larger than the payload bound stays unpacked
-			// rather than stalling the loop.
-			start++
-			continue
 		}
 		placements = append(placements, placed...)
 		start += consumed
@@ -141,66 +136,34 @@ func PackObjectStreams(ctx context.Context, alloc *ObjAllocator, trailer ast.Pdf
 
 // writeOneObjStm builds one object stream from as many of batch as fit within
 // [maxObjStmPayload], removes those objects from pending, and reports their
-// placements along with the number consumed. d compresses the stream.
-//
-// # Corpus evidence
-//
-//   - All corpora: two ~1 KB files of five objects each came out 42 bytes
-//     LARGER packed, because the stream dictionary and Flate header cost more
-//     than the "N 0 obj"/"endobj" wrappers they replace. The never-worse size
-//     check declines such a batch.
+// placements along with the number consumed. An object larger than the bound
+// takes a stream of its own.
 func writeOneObjStm(
 	ctx context.Context,
-	d *Deflater,
 	alloc *ObjAllocator,
 	pending map[int]ast.PdfObject,
 	batch []int,
 ) (placed []PackedObject, consumed int, err error) {
-	var header, bodies bytes.Buffer
-
+	var b objStmBatch
 	for _, objNum := range batch {
-		var body bytes.Buffer
-		if _, err := Serialize(ctx, &body, pending[objNum]); err != nil {
-			return nil, 0, fmt.Errorf("serializing object %d for its object stream: %w", objNum, err)
+		limit := maxObjStmPayload
+		if len(b.nums) == 0 {
+			limit = math.MaxInt
 		}
-		if bodies.Len()+body.Len() > maxObjStmPayload && consumed > 0 {
+		err := b.add(ctx, objNum, pending[objNum], limit)
+		if errors.Is(err, errObjStmFull) {
 			break
 		}
-		// Each header pair is the object number and the body's offset from
-		// /First, so the offset is measured against the bodies written so
-		// far and never against the header that precedes them.
-		header.WriteString(strconv.Itoa(objNum))
-		header.WriteByte(' ')
-		header.WriteString(strconv.Itoa(bodies.Len()))
-		header.WriteByte(' ')
-		bodies.Write(body.Bytes())
-		// Objects are whitespace-delimited inside the payload: without a
-		// separator two adjacent numeric objects lex as a single token.
-		bodies.WriteByte('\n')
-		consumed++
+		if err != nil {
+			return nil, 0, err
+		}
 	}
-	if consumed == 0 {
-		return nil, 0, nil
-	}
-
-	// Built into a fresh slice rather than by appending to header.Bytes(),
-	// which aliases the buffer's own storage and would write the bodies into
-	// its spare capacity.
-	payload := make([]byte, 0, header.Len()+bodies.Len())
-	payload = append(payload, header.Bytes()...)
-	payload = append(payload, bodies.Bytes()...)
-
-	compressed, err := d.Deflate(payload)
+	consumed = len(b.nums)
+	stream, ok, err := b.stream(&alloc.deflate)
 	if err != nil {
-		return nil, 0, fmt.Errorf("object stream: %w", err)
+		return nil, 0, err
 	}
-
-	// Decline a batch that packing would not shrink. On a small batch the
-	// stream dictionary and Flate header can cost more than the
-	// "N 0 obj"/"endobj" wrappers they replace. Growth is the regression this
-	// packing exists to remove, so never-worse matters more than packing
-	// everything: those objects stay pending and are written directly.
-	if len(compressed)+objStmFixedOverhead >= directCost(batch[:consumed], bodies.Len()) {
+	if !ok {
 		// Report the objects actually judged, not the whole batch: the
 		// payload bound can stop the loop early, and claiming the rest were
 		// consumed would leave objects this call never looked at unpacked
@@ -208,18 +171,10 @@ func writeOneObjStm(
 		// the packing, never the object.
 		return nil, consumed, nil
 	}
-
-	dict := ast.PdfDict{
-		"Type":   ast.PdfName("ObjStm"),
-		"N":      ast.PdfInt(consumed),
-		"First":  ast.PdfInt(header.Len()),
-		"Length": ast.PdfInt(len(compressed)),
-		"Filter": ast.PdfName("FlateDecode"),
-	}
-	streamRef := alloc.Alloc(ast.NewStream(dict, compressed))
+	streamRef := alloc.Alloc(stream)
 
 	placed = make([]PackedObject, 0, consumed)
-	for i, objNum := range batch[:consumed] {
+	for i, objNum := range b.nums {
 		delete(pending, objNum)
 		placed = append(placed, PackedObject{
 			ObjNum:      objNum,
@@ -228,4 +183,119 @@ func writeOneObjStm(
 		})
 	}
 	return placed, consumed, nil
+}
+
+// errObjStmFull stops the serialization of an object that would take the
+// bodies of an [objStmBatch] past the bound [objStmBatch.add] was given.
+var errObjStmFull = errors.New("object stream full")
+
+// objStmBodies holds the serialized objects of an [objStmBatch]. It takes
+// limit bytes and refuses the write that would pass them, so an object is
+// never held whole to learn that it does not fit.
+type objStmBodies struct {
+	bytes.Buffer
+	limit int
+}
+
+func (b *objStmBodies) Write(p []byte) (int, error) {
+	if len(p) > b.limit-b.Len() {
+		return 0, errObjStmFull
+	}
+	return b.Buffer.Write(p)
+}
+
+func (b *objStmBodies) WriteString(s string) (int, error) {
+	if len(s) > b.limit-b.Len() {
+		return 0, errObjStmFull
+	}
+	return b.Buffer.WriteString(s)
+}
+
+// objStmBatch gathers the objects of one object stream (ISO 32000-1, 7.5.7).
+// Its zero value is an empty batch.
+type objStmBatch struct {
+	// nums are the numbers of the objects, and starts where the body of each
+	// begins in bodies.
+	nums   []int
+	starts []int
+	bodies objStmBodies
+}
+
+// add serializes obj, the object numbered objNum, at the end of the batch. It
+// fails with [errObjStmFull], and leaves the batch as it was, when the bodies
+// would then hold more than limit bytes.
+func (b *objStmBatch) add(ctx context.Context, objNum int, obj ast.PdfObject, limit int) error {
+	start := b.bodies.Len()
+	b.bodies.limit = limit
+	if _, err := Serialize(ctx, &b.bodies, obj); err != nil {
+		b.bodies.Truncate(start)
+		return fmt.Errorf("serializing object %d for its object stream: %w", objNum, err)
+	}
+	// Objects are whitespace-delimited inside the payload: without a
+	// separator two adjacent numeric objects lex as a single token.
+	b.bodies.WriteByte('\n')
+	b.nums = append(b.nums, objNum)
+	b.starts = append(b.starts, start)
+	return nil
+}
+
+// body returns the serialized object at index i. It is valid until the batch
+// next changes.
+func (b *objStmBatch) body(i int) []byte {
+	end := b.bodies.Len()
+	if i+1 < len(b.starts) {
+		end = b.starts[i+1]
+	}
+	return b.bodies.Bytes()[b.starts[i] : end-1] // the separator aside
+}
+
+// reset empties the batch and keeps its storage.
+func (b *objStmBatch) reset() {
+	b.nums, b.starts = b.nums[:0], b.starts[:0]
+	b.bodies.Reset()
+}
+
+// stream returns the object stream of the batch, compressed by d, and reports
+// whether packing shrinks its objects: a batch it does not shrink is written
+// directly.
+//
+// # Corpus evidence
+//
+//   - All corpora: two ~1 KB files of five objects each came out 42 bytes
+//     LARGER packed, because the stream dictionary and Flate header cost more
+//     than the "N 0 obj"/"endobj" wrappers they replace. The never-worse size
+//     check declines such a batch.
+func (b *objStmBatch) stream(d *Deflater) (ast.PdfStream, bool, error) {
+	// Each header pair is the object number and the body's offset from
+	// /First, so the offset is measured against the bodies alone and never
+	// against the header that precedes them.
+	const pair = len("1234567 1234567 ")
+	payload := make([]byte, 0, len(b.nums)*pair+b.bodies.Len()) // fits int: at most maxObjStmObjects pairs beside bytes already held
+	for i, objNum := range b.nums {
+		payload = append(strconv.AppendInt(payload, int64(objNum), 10), ' ')
+		payload = append(strconv.AppendInt(payload, int64(b.starts[i]), 10), ' ')
+	}
+	first := len(payload)
+	payload = append(payload, b.bodies.Bytes()...)
+
+	compressed, err := d.Deflate(payload)
+	if err != nil {
+		return ast.PdfStream{}, false, fmt.Errorf("object stream: %w", err)
+	}
+
+	// Decline a batch that packing would not shrink. On a small batch the
+	// stream dictionary and Flate header can cost more than the
+	// "N 0 obj"/"endobj" wrappers they replace. Growth is the regression this
+	// packing exists to remove, so never-worse matters more than packing
+	// everything.
+	if len(compressed)+objStmFixedOverhead >= directCost(b.nums, b.bodies.Len()) {
+		return ast.PdfStream{}, false, nil
+	}
+	return ast.NewStream(ast.PdfDict{
+		"Type":   ast.PdfName("ObjStm"),
+		"N":      ast.PdfInt(len(b.nums)),
+		"First":  ast.PdfInt(first),
+		"Length": ast.PdfInt(len(compressed)),
+		"Filter": ast.PdfName("FlateDecode"),
+	}, compressed), true, nil
 }

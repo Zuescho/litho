@@ -28,7 +28,7 @@ func TestWithCanvasBackground_DropsEconomyBackgrounds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	img, err := r.RenderPage(ctx, 1, WithRenderDPI(72))
+	img, err := drawPage(ctx, r, 1, WithRenderDPI(72))
 	if err != nil {
 		t.Fatal(err)
 	}

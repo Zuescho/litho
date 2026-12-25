@@ -27,13 +27,15 @@ func (s *pageSink) Page(context.Context, *typeset.Page) error { s.pages++; retur
 // a text box drawn on each of the pages it crosses lays all its lines out
 // on each, and a page that leaves out the lines it does not show gives
 // their charge back, so a conversion that hands its pages over holds
-// nothing of the text's runs once it ends, only the structure element the
-// text has on each page, which lives until the document is written: a box
+// nothing of the text's runs once it ends, only its font and the structure
+// element the text has on each page, which live until the document is
+// written: a box
 // whose text the text stack charges, one drawn by a function that charges
 // its runs as it lays them out ([Drawing.Draw]), and one that draws its
 // runs from a cache, laying out nothing after the first page.
 func TestConvert_ShapeTextHeldByThePagesItShows(t *testing.T) {
 	fonts := pinnedFonts(t)
+	face := faceCharge(t, fonts, "Liberation Sans")
 	held := func(lines int, mode string) (int64, int) {
 		charged := mode == "charged as drawn"
 		var cache []typeset.Fragment
@@ -80,8 +82,8 @@ func TestConvert_ShapeTextHeldByThePagesItShows(t *testing.T) {
 		if pages < 4 {
 			t.Fatalf("%d pages, want the box across 4 or more", pages)
 		}
-		if want := empty + int64(pages)*structElemCost; got != want {
-			t.Errorf("%s: %d bytes held after the conversion, want %d: what the box holds without text and the element of its text on each of %d pages", mode, got, want, pages)
+		if want := empty + face + int64(pages)*structElemCost; got != want {
+			t.Errorf("%s: %d bytes held after the conversion, want %d: what the box holds without text, its font and the element of its text on each of %d pages", mode, got, want, pages)
 		}
 	}
 }

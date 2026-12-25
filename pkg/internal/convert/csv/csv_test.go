@@ -360,16 +360,20 @@ func TestParity_Gotenberg(t *testing.T) {
 // TestShape_GivesBackTheItems checks that measuring a cell's text keeps
 // no charge for the shaped paragraph it drops: text whose script changes
 // at every character holds an item a character or so, charged past those
-// its characters pay for.
+// its characters pay for. The fonts it draws with stay charged, once.
 func TestShape_GivesBackTheItems(t *testing.T) {
 	fonts := fixtureFonts(t)
 	ctx, mem, done := budget.WithBudget(context.Background(), models.Limits{})
 	defer done()
+	if _, ok := shape(ctx, fonts, "a中1あ", screenPPEM); !ok {
+		t.Fatal("the text did not shape")
+	}
+	faces := mem.Held()
 	if _, ok := shape(ctx, fonts, strings.Repeat("a中1あ", 200), screenPPEM); !ok {
 		t.Fatal("the text did not shape")
 	}
-	if held := mem.Held(); held != 0 {
-		t.Errorf("measuring the text left %d bytes charged", held)
+	if held := mem.Held(); held != faces {
+		t.Errorf("measuring the text left %d bytes charged past the fonts' %d", held-faces, faces)
 	}
 }
 

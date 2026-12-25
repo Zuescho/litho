@@ -14,9 +14,9 @@ import (
 
 // maxConvertFontIndexes bounds the font indexes [convertFonts] keeps, one per
 // list of directories. Anti-DoS guard, not spec-mandated: an index holds up
-// to 256 MiB of parsed fonts and font programs, so a caller cycling through
-// directory lists must not pile them up. A service converts with one list, the system
-// directories or its own, and rarely with more than two.
+// to 256 MiB of font programs and their parsed forms, so a caller cycling
+// through directory lists must not pile them up. A service converts with one
+// list, the system directories or its own, and rarely with more than two.
 const maxConvertFontIndexes = 4
 
 // errFontIndexAbandoned stands for an index whose build stopped without a
@@ -123,6 +123,24 @@ func buildConvertFontIndex(ctx context.Context, logger *slog.Logger, key string,
 	}
 	e.fonts, e.err = fonts, nil
 	return fonts, nil
+}
+
+// trimConvertFonts drops the fonts the indexes keep between conversions past
+// room bytes together, those of the oldest index first (see
+// limits.TrimFunc).
+func trimConvertFonts(room int64, used func(key any) bool) {
+	convertFontCache.RLock()
+	defer convertFontCache.RUnlock()
+	for _, key := range slices.Backward(convertFontCache.order) {
+		e := convertFontCache.entries[key]
+		select {
+		case <-e.ready:
+			if e.fonts != nil {
+				room = max(room-e.fonts.Trim(room, used), 0)
+			}
+		default: // still building: it keeps no font yet
+		}
+	}
 }
 
 // dropConvertFontIndex removes e from the cache when it is still the entry of

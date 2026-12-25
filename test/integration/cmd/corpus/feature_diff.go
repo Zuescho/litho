@@ -841,7 +841,7 @@ func drawDiffPage(ctx context.Context, r *pdf.Reader, p int, hide bool) (image.I
 	if hide {
 		opts = append(opts, pdf.WithRenderContent(models.RenderAllContent&^models.RenderAnnotations))
 	}
-	return r.RenderPage(ctx, p, opts...)
+	return drawPage(ctx, r, p, opts...)
 }
 
 // openReference opens the provisioned reference PDF at path for drawing.

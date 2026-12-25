@@ -243,6 +243,11 @@ func (w *Writer) FlattenTransparency(ctx context.Context, opts ...FlattenOption)
 		return nil, fmt.Errorf("%w: JPEG quality %d, outside 1 to 100", ErrInvalidFlattenOptions, o.jpegQuality)
 	}
 
+	ctx, release, err := w.hold(ctx, rewriteCost)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	// The renderer reads the document, not the edits queued on it, so
 	// those are written out first.
 	undo, err := w.materialize(ctx, "FlattenTransparency")

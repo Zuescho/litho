@@ -266,7 +266,7 @@ func (fc *Face) MetricsFor(style Style) Metrics {
 		return m
 	}
 	if style.settings().SizeAdjust.Value > 0 {
-		return fc.Metrics(style.Size * adjustFactor(&style, fc, fc.parsedFace()))
+		return fc.Metrics(style.Size * adjustFactor(&style, fc, fc.parsedFace(nil)))
 	}
 	return fc.Metrics(style.Size)
 }

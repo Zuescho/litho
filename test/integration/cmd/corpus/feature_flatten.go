@@ -596,11 +596,11 @@ func runesWithin(a, b string) bool {
 // lithoPair compares litho's renderings of page in src and after, and
 // returns the source's, nil when it does not render.
 func lithoPair(ctx context.Context, src, after *pdf.Reader, page int, opts []pdf.RenderOption) (*pageResult, image.Image) {
-	before, err := src.RenderPage(ctx, page, opts...)
+	before, err := drawPage(ctx, src, page, opts...)
 	if err != nil {
 		return &pageResult{Page: page, GoldenError: err.Error()}, nil
 	}
-	got, err := after.RenderPage(ctx, page, opts...)
+	got, err := drawPage(ctx, after, page, opts...)
 	if err != nil {
 		return &pageResult{Page: page, Error: err.Error()}, before
 	}

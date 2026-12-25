@@ -22,11 +22,11 @@ func TestRenderPage_OverprintSimulation(t *testing.T) {
 		"<< /Type /ExtGState /OP true /OPM 1 >>",
 	}), models.Limits{})
 	ctx := context.Background()
-	plain, err := r.RenderPage(ctx, 1, WithRenderDPI(72))
+	plain, err := drawPage(ctx, r, 1, WithRenderDPI(72))
 	if err != nil {
 		t.Fatal(err)
 	}
-	simulated, err := r.RenderPage(ctx, 1, WithRenderDPI(72), WithOverprintSimulation())
+	simulated, err := drawPage(ctx, r, 1, WithRenderDPI(72), WithOverprintSimulation())
 	if err != nil {
 		t.Fatal(err)
 	}

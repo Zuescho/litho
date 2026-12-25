@@ -56,7 +56,7 @@ func TestWriteGlyphsOffTheBaselineAndClusters(t *testing.T) {
 	t.Parallel()
 	const (
 		wantContent = "d7db3ea80bf22b9ce0230a29e4ce8307a62d3290e4fdd35406d596dac04b1bdc"
-		wantFile    = "8164186db8db0ae83806dd10829f8d910a996b050c45c7764ba613c5400d742d"
+		wantFile    = "51b0794cd6d5100995bc59298cbc21629245ecba22f80994ab05bfe70af0ea70"
 		wantText    = "975d7ae343e9b81ed06060cb78a7fd490095bffc8003178e810b50202de7ae0a"
 	)
 	builds := map[string]func(run *typeset.Text, gids map[string]uint16, gs []placed){

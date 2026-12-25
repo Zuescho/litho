@@ -2,14 +2,11 @@ package text
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"log/slog"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 
@@ -59,29 +56,22 @@ const maxFontWalkEntries = 1 << 18
 // thousand faces, and every face costs its footprint, about a kilobyte.
 const maxIndexFaces = 1 << 14
 
-// maxLoadedFaces bounds the parsed fonts a [Fonts] keeps loaded; the least
-// recently used one leaves first. Memory guard, not spec-mandated: a
-// document uses a handful of faces (a body face, its bold and italic, a
-// monospace face, a fallback or two), so a few dozen cover a mix of
-// documents laid out concurrently, and a face that left is parsed again on
-// its next use.
-const maxLoadedFaces = 32
+// maxLoadedImages bounds the font images ([fontImage]) a [Fonts] keeps
+// loaded between conversions; the least recently used one leaves first.
+// Memory guard, not spec-mandated: a document uses a handful of faces (a
+// body face, its bold and italic, a monospace face, a fallback or two), so a
+// few dozen cover a mix of documents laid out concurrently, and an image
+// that left is read again on its next use.
+const maxLoadedImages = 32
 
-// maxLoadedFaceBytes bounds the table bytes of the fonts a [Fonts] keeps
-// loaded, which their parsed form roughly weighs, at
-// [limits.MaxLoadedFontBytes]; the least recently used
-// one leaves first, but the font just loaded always stays. Memory guard, not
-// spec-mandated: a Latin face weighs well under 1 MiB and a pan-CJK face
-// about 20 MiB, so six CJK faces fit beside the Latin ones.
-const maxLoadedFaceBytes int64 = limits.MaxLoadedFontBytes
-
-// maxTypesetBytes bounds the programs [Face.Typeset] keeps for the faces
-// of a [Fonts]; the least recently used one leaves first, but the program
-// just read always stays. Memory guard, not spec-mandated: a Latin program
-// weighs well under 1 MiB and a CJK one about 16 MiB, so a document's faces
-// fit many times over. A program that left is read again on its next use,
-// and a document that drew with it keeps it until it is written.
-const maxTypesetBytes int64 = 128 << 20
+// maxLoadedImageBytes bounds the bytes of the images a [Fonts] keeps loaded
+// and of the fonts parsed from them, at [limits.MaxLoadedFontBytes] each;
+// the least recently used image leaves first, but the one just loaded always
+// stays. Memory guard, not spec-mandated: a Latin face weighs a few MiB with
+// its parsed form and a pan-CJK file 20 to 30 MiB, so eight CJK files fit. A
+// conversion holds what it draws with whether it stays here or not, and is
+// charged for it ([Fonts.hold]).
+const maxLoadedImageBytes int64 = 2 * limits.MaxLoadedFontBytes
 
 // maxFallbackLoads bounds the faces one per-character fallback loads to
 // check that their cmap really maps the character. Anti-DoS guard, not
@@ -98,10 +88,12 @@ var fontExtensions = []string{".ttf", ".otf", ".ttc", ".otc"}
 // out text with them.
 //
 // The index keeps a small footprint per face: its names, aspect, vertical
-// metrics and character coverage. A face's font program is parsed from its
-// file on first use by [Fonts.Layout] and kept in a bounded
-// least-recently-used cache, so the memory a Fonts holds grows with the
-// faces documents use, not with the faces installed.
+// metrics and character coverage. A face's font program is read from its
+// file on first use by [Fonts.Layout], once for the faces of a collection
+// that share their outlines, and kept in a bounded least-recently-used
+// cache, so the memory a Fonts holds grows with the faces documents use, not
+// with the faces installed. A conversion that draws with a face holds it
+// until it ends, and its memory budget is charged for it.
 //
 // Build one with [NewFonts]; the zero value is not usable. A Fonts is safe
 // for concurrent use once [NewFonts] returns: the footprints are read-only,
@@ -133,28 +125,22 @@ type Fonts struct {
 	// index records none (see [Fonts.Recording]).
 	subs *Substitutions
 
-	// maxLoaded and maxLoadedBytes are [maxLoadedFaces] and
-	// [maxLoadedFaceBytes]; tests lower them.
+	// maxLoaded and maxLoadedBytes are [maxLoadedImages] and
+	// [maxLoadedImageBytes]; tests lower them.
 	maxLoaded      int
 	maxLoadedBytes int64
 
-	// maxTypeset is [maxTypesetBytes]; tests lower it.
-	maxTypeset int64
-
-	// mu guards the font, loadErr, prev and next fields of every face and
-	// the cache list and totals below, and the typesetFace, err, cprev and
-	// cnext fields of every face and the typesetFace list.
+	// mu guards the loadErr field of every face, the fields of the images
+	// their comment names, and the cache list and totals below.
 	mu          sync.Mutex
-	lruHead     *Face
-	lruTail     *Face
+	lruHead     *fontImage
+	lruTail     *fontImage
 	loaded      int
 	loadedBytes int64
 
-	typesetHead, typesetTail *Face
-	typesetBytes             int64
-
-	// kits holds the [shapingKit] of finished layout calls for later ones;
-	// an overlay uses its base's.
+	// kits holds the [shapingKit] of finished layout calls for later ones.
+	// An overlay hands its kits on to its base's, for other conversions,
+	// and keeps here those that hold an image the base does not cache.
 	kits sync.Pool
 }
 
@@ -180,11 +166,21 @@ const maxKitFaces = 32
 // it sits here to keep a [layoutState] within its size class.
 type shapingKit struct {
 	shaper shaping.HarfbuzzShaper
-	faces  map[*Face]*font.Face
-	seg    shaping.Segmenter
+	faces  map[*Face]kitFace
+	// borrowed is set on a kit another call, of any conversion, handed
+	// back: it may hold images this conversion does not draw with.
+	borrowed bool
+	seg      shaping.Segmenter
 	// plans holds the shaping plans the shaper has cached, by what
 	// HarfBuzz builds one for ([shapingKit.shape]).
 	plans map[planKey]struct{}
+}
+
+// kitFace is a go-text face of a kit and the image its font reads, which it
+// keeps in memory; img is nil for an instance of a variable face.
+type kitFace struct {
+	*font.Face
+	img *fontImage
 }
 
 // planKey is what HarfBuzz caches a shaping plan by: the face, the
@@ -233,22 +229,48 @@ func (k *shapingKit) shape(in shaping.Input) shaping.Output {
 }
 
 // takeKit returns a kit for one layout call: one a finished call handed
-// back, or a new one.
+// back, or a new one. A kit that waited while the cache dropped one of its
+// images is dropped too: this conversion would hold an image it may not
+// draw with, and is not charged for.
 func (f *Fonts) takeKit() *shapingKit {
-	pool := &f.kits
 	if f.base != nil {
-		pool = &f.base.kits
+		if k, ok := f.kits.Get().(*shapingKit); ok {
+			return k
+		}
 	}
-	if k, ok := pool.Get().(*shapingKit); ok {
+	if k, ok := f.sharedKits().Get().(*shapingKit); ok && k.cached() {
+		k.borrowed = true
 		return k
 	}
-	return &shapingKit{faces: make(map[*Face]*font.Face)}
+	return &shapingKit{faces: make(map[*Face]kitFace)}
+}
+
+// sharedKits returns the kits every conversion on the index f shares takes
+// from.
+func (f *Fonts) sharedKits() *sync.Pool {
+	if f.base != nil {
+		return &f.base.kits
+	}
+	return &f.kits
+}
+
+// cached reports whether the index caches every image k holds.
+func (k *shapingKit) cached() bool {
+	for _, kf := range k.faces {
+		if kf.img != nil && !kf.img.cached.Load() {
+			return false
+		}
+	}
+	return true
 }
 
 // releaseKit hands k back for a later call. The call that held it is
 // over: nothing it returned holds a go-text face. The instances of
 // variable faces the call drew leave the kit, which a later conversion may
-// take: an instance belongs to its conversion.
+// take: an instance belongs to its conversion. So does an image the index
+// does not cache, a document's own font or one of more than the cache
+// holds: a kit that holds one stays with its conversion, or is dropped when
+// it may hold others the conversion is not charged for.
 func (f *Fonts) releaseKit(k *shapingKit) {
 	k.seg = shaping.Segmenter{}
 	if len(k.faces) > maxKitFaces {
@@ -261,11 +283,13 @@ func (f *Fonts) releaseKit(k *shapingKit) {
 			delete(k.faces, fc)
 		}
 	}
-	pool := &f.kits
-	if f.base != nil {
-		pool = &f.base.kits
+	if k.cached() {
+		f.sharedKits().Put(k)
+		return
 	}
-	pool.Put(k)
+	if !k.borrowed {
+		f.kits.Put(k)
+	}
 }
 
 // Face is one indexed font face: its footprint, and the font program to
@@ -314,32 +338,31 @@ type Face struct {
 	// number, which ranks faces of last resort (see [compareLastResort]).
 	revision uint32
 	coverage []runeRange
-	// size is the sum of the face's table lengths.
-	size int64
+	// group is the faces of the file read with this one, and parsedCost
+	// what the face costs a conversion beside their bytes.
+	group      *imageGroup
+	parsedCost int64
 	// colour holds the colour glyph tables of the face, [colourBitmaps]
 	// and [colourLayers], 0 for a face that draws in one colour.
 	colour uint8
 
-	// font, loadErr, prev and next are guarded by the index's mutex.
-	font       *font.Font
-	loadErr    error
-	prev, next *Face
+	// loadErr says why the face does not load; the index's mutex guards
+	// it.
+	loadErr error
 
-	// idx is the index the face belongs to, which bounds its typesetFace
-	// program; nil for a document face, which keeps its program once read.
+	// idx is the index the face belongs to, which caches its image; nil
+	// for a document face, which keeps its own.
 	idx *Fonts
-	// once guards typesetFace and err for a document face; the index's mutex
-	// guards them, cprev and cnext for an indexed one.
-	once         sync.Once
-	typesetFace  *typeset.Face
-	err          error
-	cprev, cnext *Face
+	// typesetFace is the program a document face embeds.
+	typesetFace *typeset.Face
 
 	// pinned is the parsed font of a document face, loaded once by
 	// [LoadFace] or [Fonts.LocalFace] and never evicted; doc holds its
-	// @font-face descriptors. Both are nil for an indexed face.
+	// @font-face descriptors. Both are nil for an indexed face. img is
+	// the image pinned reads, nil for an instance of a variable face.
 	pinned *font.Font
 	doc    *FaceDescriptor
+	img    *fontImage
 	// features are the shaper's form of the features of doc, nil for
 	// none.
 	features []shaping.FontFeature
@@ -453,9 +476,8 @@ func newIndex(logger *slog.Logger, open openFunc) *Fonts {
 		logger:         logger,
 		open:           open,
 		byFamily:       make(map[string][]*Face),
-		maxLoaded:      maxLoadedFaces,
-		maxLoadedBytes: maxLoadedFaceBytes,
-		maxTypeset:     maxTypesetBytes,
+		maxLoaded:      maxLoadedImages,
+		maxLoadedBytes: maxLoadedImageBytes,
 	}
 }
 
@@ -635,22 +657,21 @@ func (fc *Face) DeclaredFamily() string {
 // Key returns the face's identity: its file path, "#", and its index in the
 // file, 0 for a file holding one program.
 func (fc *Face) Key() string {
-	return fc.src.path + "#" + strconv.Itoa(fc.index)
+	return fc.src.key(fc.index)
 }
 
-// Typeset returns the face as a [typeset.Face]: one sfnt program and
+// Typeset returns the face as a [typeset.Face]: its sfnt program and
 // [Face.Key] as its dedup key.
 //
-// The first call reads the program from the face's file, extracting a face
-// of a collection into a program of its own, and the [typeset.Face] keeps
-// it: the backend embeds it. The index keeps the programs of its faces in a
-// cache bounded by bytes, least recently used out first, so calls return
-// the same pointer while the program stays cached and a new one, equal but
-// for its address, after it left; the backend embeds faces by [Face.Key],
-// so runs drawn with either share one font. A document face keeps its
-// program for its lifetime. The caller must not modify the program.
-// [NewFonts] indexes only faces it can extract, so the error, returned
-// again on every call, means the file changed or vanished since.
+// The first call reads the program from the face's file, a face of a
+// collection with the faces that share its outlines, and charges it to the
+// budget ctx carries. Calls return the same pointer while a conversion or
+// the index's cache holds the program, and a new one, equal but for its
+// address, after; the backend embeds faces by [Face.Key], so runs drawn with
+// either share one font. A document face keeps its program for its
+// lifetime. The caller must not modify the program. [NewFonts] indexes only
+// faces it can extract, so an error other than the budget's refusal,
+// returned again on every call, means the file changed or vanished since.
 //
 // ctx's error stops a call before it reads the file, and is never kept:
 // the face reads again on the next call. The read itself is one read of
@@ -660,127 +681,16 @@ func (fc *Face) Typeset(ctx context.Context) (*typeset.Face, error) {
 		return nil, err
 	}
 	if fc.idx == nil {
-		fc.once.Do(func() {
-			fc.typesetFace, fc.err = fc.readTypeset()
-		})
-		return fc.typesetFace, fc.err
+		return fc.typesetFace, nil
 	}
 	if fc.varBase != nil {
 		return fc.varBase.Typeset(ctx)
 	}
-	return fc.idx.typesetOf(fc)
-}
-
-// readTypeset reads the face's program as a [typeset.Face].
-func (fc *Face) readTypeset() (*typeset.Face, error) {
-	program, err := fc.readProgram()
+	img, err := fc.idx.hold(limits.BudgetFrom(ctx), fc)
 	if err != nil {
 		return nil, fmt.Errorf("reading the program of face %s: %w", fc.Key(), err)
 	}
-	return &typeset.Face{Program: program, Key: fc.Key()}, nil
-}
-
-// typesetOf returns the typeset program of fc, a face of f, from the cache
-// or read from its file. The file is read without holding f.mu.
-func (f *Fonts) typesetOf(fc *Face) (*typeset.Face, error) {
-	f.mu.Lock()
-	if fc.err != nil || fc.typesetFace != nil {
-		if fc.typesetFace != nil {
-			f.touchTypesetLocked(fc)
-		}
-		cf, err := fc.typesetFace, fc.err
-		f.mu.Unlock()
-		return cf, err
-	}
-	f.mu.Unlock()
-
-	cf, err := fc.readTypeset()
-
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if fc.typesetFace != nil {
-		// Another call read it meanwhile; both read the same bytes.
-		f.touchTypesetLocked(fc)
-		return fc.typesetFace, nil
-	}
-	if err != nil {
-		if fc.err == nil {
-			fc.err = err
-		}
-		return nil, fc.err
-	}
-	fc.typesetFace = cf
-	fc.cprev, fc.cnext = nil, f.typesetHead
-	if f.typesetHead != nil {
-		f.typesetHead.cprev = fc
-	}
-	f.typesetHead = fc
-	if f.typesetTail == nil {
-		f.typesetTail = fc
-	}
-	f.typesetBytes += int64(len(cf.Program))
-	for f.typesetTail != fc && f.typesetBytes > f.maxTypeset {
-		old := f.typesetTail
-		f.unlinkTypesetLocked(old)
-		f.typesetBytes -= int64(len(old.typesetFace.Program))
-		old.typesetFace = nil
-	}
-	return cf, nil
-}
-
-// touchTypesetLocked moves fc to the front of the typesetFace list. f.mu is
-// held.
-func (f *Fonts) touchTypesetLocked(fc *Face) {
-	if f.typesetHead == fc {
-		return
-	}
-	f.unlinkTypesetLocked(fc)
-	fc.cprev, fc.cnext = nil, f.typesetHead
-	if f.typesetHead != nil {
-		f.typesetHead.cprev = fc
-	}
-	f.typesetHead = fc
-	if f.typesetTail == nil {
-		f.typesetTail = fc
-	}
-}
-
-// unlinkTypesetLocked removes fc from the typesetFace list. f.mu is held.
-func (f *Fonts) unlinkTypesetLocked(fc *Face) {
-	if fc.cprev != nil {
-		fc.cprev.cnext = fc.cnext
-	} else {
-		f.typesetHead = fc.cnext
-	}
-	if fc.cnext != nil {
-		fc.cnext.cprev = fc.cprev
-	} else {
-		f.typesetTail = fc.cprev
-	}
-	fc.cprev, fc.cnext = nil, nil
-}
-
-// readProgram reads the face's program from its file.
-func (fc *Face) readProgram() ([]byte, error) {
-	file, size, err := fc.src.open(fc.src.path)
-	if err != nil {
-		return nil, err
-	}
-	defer file.Close() // read-only file: Close reports nothing a read did not
-	if fc.src.collection {
-		if size > maxFontCollectionBytes {
-			return nil, fmt.Errorf("collection of %d bytes past the %d-byte bound", size, maxFontCollectionBytes)
-		}
-		return truetype.ExtractFace(file, size, fc.dir, maxFontFileBytes)
-	}
-	if size > maxFontFileBytes {
-		return nil, fmt.Errorf("program of %d bytes past the %d-byte bound", size, maxFontFileBytes)
-	}
-	program := make([]byte, size)
-	if _, err := file.ReadAt(program, 0); err != nil && !errors.Is(err, io.EOF) {
-		return nil, err
-	}
-	return program, nil
+	return img.typeset(fc.index), nil
 }
 
 // Covers reports whether the face's cmap maps r. It answers from the

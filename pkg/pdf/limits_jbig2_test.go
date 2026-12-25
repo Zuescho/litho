@@ -40,7 +40,7 @@ func TestLimits_JBIG2MaskBoundedByBytes(t *testing.T) {
 		t.Helper()
 		r := openLimited(t, data, models.Limits{MaxImagePixels: maxImagePixels})
 		defer r.Close()
-		img, err := r.RenderPage(context.Background(), 1, WithRenderDPI(72))
+		img, err := drawPage(context.Background(), r, 1, WithRenderDPI(72))
 		if err != nil {
 			t.Fatalf("RenderPage under %d pixels: %v", maxImagePixels, err)
 		}

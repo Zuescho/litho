@@ -52,29 +52,17 @@ func pagesAt(pages []*document.Page, indices []int) []*document.Page {
 // them, and the structure it carries, nil unless marking is bakeTagged (see
 // [newStructSource]).
 //
-// outside holds the object numbers of the pages of doc the output leaves out,
-// nil when it takes them all. Destinations into them are cut, and every
+// outside tells the object numbers of the pages of doc the output leaves out.
+// Destinations into them are cut, and every
 // destination given by name is made explicit (see [pageDestOverrides]). A
 // form field keeps only the widgets of pages (see [fieldKidOverrides]), so the
 // copy of a field that a round of pages named again carries lists the widgets
 // of that round, and no widget another copy of its page holds. The signed signatures of
 // pages are drawn into them (see [bakeSignedSignatures]).
-func pageCopyPlan(ctx context.Context, doc *document.Document, allPages, pages []*document.Page, outside map[int]bool, marking bakeMarking) (map[int]ast.PdfObject, *structSource, error) {
+func pageCopyPlan(ctx context.Context, doc *document.Document, allPages, pages []*document.Page, outside func(int) bool, marking bakeMarking) (map[int]ast.PdfObject, *structSource, error) {
 	overrides := pageCopyOverrides(pages)
-	pageDestOverrides(ctx, doc, pages, outside, overrides)
-	if elsewhere := unselectedPages(allPages, pages); len(elsewhere) > 0 {
-		if srcCatalog, err := document.ResolveCatalog(ctx, doc); err == nil && srcCatalog != nil {
-			dropped := droppedPageAnnots(ctx, nil, doc, allPages, elsewhere)
-			// The truncation flag is dropped here on purpose. A copy goes
-			// outward from the pages it takes, so a page it leaves is not
-			// reachable from what it copies however deep the field tree
-			// runs; measured across chain depths well past the bound, split
-			// and insert never carried the excluded page. Only delete, which
-			// rewrites whatever the catalog reaches, has to refuse.
-			fieldOverrides, _ := fieldKidOverrides(ctx, nil, doc, srcCatalog.Dict, dropped)
-			maps.Copy(overrides, fieldOverrides)
-		}
-	}
+	pageDestOverrides(ctx, doc, pages, outside, newDestNames(doc), overrides)
+	maps.Copy(overrides, leftOutFieldOverrides(ctx, doc, allPages, pages))
 	overrides, err := bakeSignedSignatures(ctx, doc, pages, overrides, marking)
 	if err != nil {
 		return nil, nil, err
@@ -82,7 +70,7 @@ func pageCopyPlan(ctx context.Context, doc *document.Document, allPages, pages [
 	if marking != bakeTagged {
 		return overrides, nil, nil
 	}
-	structs, overrides, err := newStructSource(ctx, doc, overrides, pages)
+	structs, overrides, err := newStructSource(ctx, doc, overrides, pages, nil)
 	if err != nil {
 		return nil, nil, err
 	}

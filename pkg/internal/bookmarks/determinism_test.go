@@ -26,7 +26,7 @@ func TestDetectBodyFontSizeTieTakesTheSmallerSize(t *testing.T) {
 		elements = append(elements, p.Elements...)
 	}
 	for range 200 {
-		if got := detectBodyFontSize(elements); got != 12 {
+		if got := histogramOf(elements).bodySize(); got != 12 {
 			t.Fatalf("body size: got %v, want 12", got)
 		}
 	}
@@ -37,14 +37,12 @@ func TestDetectBodyFontSizeTieTakesTheSmallerSize(t *testing.T) {
 // Two sizes in a Go map come out in either order, so 200 runs that agree
 // without a deterministic tie break have a chance of 2^-199.
 func TestGenerateFromFontSizeIsDeterministic(t *testing.T) {
-	opts := Options{}
-	opts.applyDefaults()
-	first, err := json.Marshal(GenerateFromFontSize(t.Context(), tiedSizePages(), opts))
+	first, err := json.Marshal(fromFontSize(t, tiedSizePages()))
 	if err != nil {
 		t.Fatal(err)
 	}
 	for i := range 200 {
-		got, err := json.Marshal(GenerateFromFontSize(t.Context(), tiedSizePages(), opts))
+		got, err := json.Marshal(fromFontSize(t, tiedSizePages()))
 		if err != nil {
 			t.Fatal(err)
 		}

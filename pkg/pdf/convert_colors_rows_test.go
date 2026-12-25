@@ -40,7 +40,8 @@ func rgbImagePDF(t *testing.T, w, h int) []byte {
 // TestConvertColors_ConvertsAnImagePastThePixelBudgetByRows pins that an
 // image past MaxImagePixels is converted, a row at a time, to the bytes it
 // converts to under a larger budget, where it was refused; and that one
-// whose converted samples pass MaxStreamBytes is still refused.
+// whose converted samples pass MaxStreamBytes is still refused, by an error that
+// names the budget to raise.
 func TestConvertColors_ConvertsAnImagePastThePixelBudgetByRows(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -70,7 +71,7 @@ func TestConvertColors_ConvertsAnImagePastThePixelBudgetByRows(t *testing.T) {
 	if report.ConvertedImages != 1 || !bytes.Equal(rows, whole) {
 		t.Errorf("past the pixel budget: %d images, same bytes %t; want 1, true", report.ConvertedImages, bytes.Equal(rows, whole))
 	}
-	if _, _, err := convert(models.Limits{MaxImagePixels: w * h / 10, MaxStreamBytes: w*h*4 - 1}); !errors.Is(err, ErrColorConversionRefused) {
-		t.Errorf("converted samples past the stream budget: %v, want ErrColorConversionRefused", err)
+	if _, _, err := convert(models.Limits{MaxImagePixels: w * h / 10, MaxStreamBytes: w*h*4 - 1}); !errors.Is(err, ErrColorConversionRefused) || !errors.Is(err, ErrImageTooLarge) {
+		t.Errorf("converted samples past the stream budget: %v, want ErrColorConversionRefused and ErrImageTooLarge", err)
 	}
 }

@@ -265,6 +265,7 @@ What each fixture plants, the rules each must and must not fire, and the diverge
 | `annotstraddle_2b.pdf` | PDF/A-2b     | An annotation across the regions; a removed one's pop-up, reply  |
 | `fartext_1b.pdf`       | PDF/A-1b     | Content placed past the real limit; clamps that would move it    |
 | `symbolenc_2b.pdf`     | PDF/A-2b     | Symbolic TrueType fonts that state a base encoding               |
+| `blanknotdef_2b.pdf`   | PDF/A-2b     | Text layers of scans, in CFF programs that hold `.notdef` alone  |
 
 ### Must-not-fire controls
 
@@ -540,6 +541,7 @@ violation but is exempt, so a firing is a false positive.
 | `sharedtag_ua1`                           | pages 1, 2: a marked form shared content draws once, before and after  | ISO 14289-1, 7.20 t2         |
 | `sharedclose_ua1`                         | pages 1, 2: a marked form shared content draws once, before and after  | ISO 14289-1, 7.20 t2         |
 | `ttnoenc_2b`                              | `N3110`, `N10`, `N30`: no `/Encoding`, a (1,0) or (3,0) subtable       | ISO 19005-2, 6.2.11.4.1 t2   |
+| `blanknotdef_2b`                          | `S1`: glyphs its program lacks, shown in mode 3                        | ISO 19005-2, 6.2.11.4.1 t2   |
 
 Verified counts at the home profile: `6.2.11.5` fires exactly once on
 `complex_2b` (the rendered `T3A` glyph, not the unrendered `T3B` one) on both
@@ -553,7 +555,7 @@ veraPDF agree exactly on the set in every cell except those marked `*`, which
 are covered under [Known divergences](#known-divergences).
 
 veraPDF 1.30.3 adds ISO 14289-2 `6.1/1` (the file version shall be 2.0), and
-litho with it. At PDF/UA-2 it fails on the 214 fixtures whose header and
+litho with it. At PDF/UA-2 it fails on the 217 fixtures whose header and
 catalog `/Version` do not make the version 2.0, on both tools, and the counts
 above include it. A section below that lists a fixture's PDF/UA-2 findings as
 measured on veraPDF 1.30.2 lists them without it.
@@ -576,6 +578,7 @@ measured on veraPDF 1.30.2 lists them without it.
 | `baretree_2b.pdf`      | 4    | 1    | 3    | 0    | 1    | 4    | 1    | 2    | 4   | 4    | 5    | 7    | 7    |
 | `blankblack_2b.pdf`    | 4    | 1    | 3    | 0    | 1    | 4    | 1    | 2    | 4   | 4    | 5    | 6    | 7    |
 | `blankkeys_ua1.pdf`    | 6    | 6    | 5    | 5    | 5    | 5    | 5    | 5    | 4   | 4    | 5    | 1    | 5    |
+| `blanknotdef_2b.pdf`   | 6    | 4    | 7    | 5    | 5    | 7    | 5    | 5    | 6   | 6    | 7    | 9    | 10   |
 | `blendcs_4.pdf`        | 7    | 5    | 7    | 5    | 5    | 7    | 5    | 5    | 4   | 4    | 5    | 6    | 6    |
 | `blendspace_2b.pdf`    | 9    | 6    | 4    | 1    | 2    | 5    | 2    | 3    | 5   | 5    | 6    | 6    | 7    |
 | `boxorigin_2b.pdf`     | 4    | 1    | 3    | 0    | 1    | 4    | 1    | 2    | 4   | 4    | 5    | 5    | 6    |
@@ -2042,8 +2045,8 @@ states version 5.0, an ICC.2 profile ISO 32000-1, 8.6.5.5, Table 67 and ISO
 32000-2 do not list, so litho reads no colour through it and paints
 DeviceCMYK through its built-in profile, and the page matches poppler.
 
-**The pages the `render` cell leaves mismatched.** Rendered at 72 dpi, 38 pages
-of 31 fixtures differ from the poppler 26.09.0 goldens beyond the cell's
+**The pages the `render` cell leaves mismatched.** Rendered at 72 dpi, 39 pages
+of 32 fixtures differ from the poppler 26.09.0 goldens beyond the cell's
 tolerance. 22 pages of 17 fixtures differ by more than 1% of the page. Each of
 those differences is adjudicated, and none is a litho defect left open:
 
@@ -10433,6 +10436,39 @@ default and aggressive, both tools report `S5`'s t3 alone, plus `6.3.7/1` and
 `.notdef` glyph for `S2`'s code `41` in those outputs: a `/Differences`-only
 dictionary names the codes it lists alone, and veraPDF reads the others from the
 program.
+
+### `blanknotdef_2b.pdf`
+
+Acrobat and Adobe Scan write the text layer of a scan in `HiddenHorzOCR`, a
+CID-keyed CFF program of one glyph, `.notdef`, whose charstring is a bare
+`endchar`. Every CID the layer shows references `.notdef`, which ISO 19005-2,
+6.2.11.8 forbids in any text rendering mode. Where `.notdef` draws nothing, a
+blank glyph for each CID gives the program what the text shows and changes no
+pixel, in any mode. Two corpus documents hold such a program, `govdocs/pdf`
+`thread_200_200565.pdf` and `pdfjs` `issue12963.pdf`. Every font shows CIDs `65`
+and `66`, of declared widths 600 and 550, and maps them to `A` and `B`:
+
+| Font | Program                       | Mode |
+| ---- | ----------------------------- | ---- |
+| `S1` | `.notdef` is a bare `endchar` | 3    |
+| `S2` | the same object as `S1`       | 0    |
+| `SB` | `.notdef` draws a box         | 0    |
+
+veraPDF 1.30.3 and litho report the same rule set and the same counts in all
+thirteen cells. The `.notdef` rule fires six times, twice a font; the
+missing-glyph and width rules four times each, since both exempt mode 3. PDF/A-1
+allows `.notdef`: of the three it states the last two, `6.3.5/1` and `6.3.6/1`.
+
+Remediation adds the two glyphs to the program `S1` and `S2` share, at the
+declared widths, and leaves `SB` alone: a blank glyph would erase the boxes the
+page shows. At all thirteen profiles the output extracts the same text and draws
+the same pixels, and both tools report on it the same rules and counts: of the
+font rules, `SB`'s two `.notdef` references, its two missing glyphs and one
+width.
+
+The `render` cell mismatches the page: litho draws `SB`'s boxes, since ISO
+32000-1, 9.7.6.3 shows glyph 0 for a CID the program lacks. poppler 26.11.0 and
+macOS 27.0 draw nothing for such a CID, and draw the box for CID 0 itself.
 
 ## Scope
 

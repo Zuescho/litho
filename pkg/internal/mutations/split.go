@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
@@ -12,9 +13,10 @@ import (
 	"github.com/gotenberg/litho/pkg/models"
 )
 
-// Split extracts the specified 1-based pages from a document into a new PDF
-// written to dst. Pages are included in the order given; duplicates are allowed,
-// each a page of its own (see [pageRanks] and [shareRepeatedPages]).
+// Split extracts the specified 1-based pages of src into a new PDF written to
+// dst. doc is the document of src as this split reads it, a fork of its own.
+// Pages are included in the order given; duplicates are allowed, each a page of
+// its own (see [pageRanks] and [shareRepeatedPages]).
 // bookmarkCfg controls how bookmarks are produced for the output.
 //
 // A non-nil enc encrypts the output, under a new handler or the source's own
@@ -28,11 +30,12 @@ import (
 // Letter, what a viewer drew, when none does (see [document.MediaBoxDefault]).
 // The sizes come from the whole of doc, not the pages the split keeps: a split
 // of the one page missing its media box from an A4 document is an A4 page.
-func Split(ctx context.Context, doc *document.Document, allPages []*document.Page, pages []int, dst io.Writer, version string, xrefStream bool, compact CompactOptions, bookmarkCfg BookmarkConfig, enc *Encryption, mediaBoxFallback ast.PdfArray) error {
+func Split(ctx context.Context, doc *document.Document, src *SplitSource, pages []int, dst io.Writer, version string, xrefStream bool, compact CompactOptions, bookmarkCfg BookmarkConfig, enc *Encryption, mediaBoxFallback ast.PdfArray) error {
 	if len(pages) == 0 {
 		return fmt.Errorf("no pages specified")
 	}
-	media := &document.MediaBoxDefault{Docs: []*document.Document{doc}, Fallback: mediaBoxFallback}
+	media := &document.MediaBoxDefault{Sizes: src.mediaBoxes, Fallback: mediaBoxFallback}
+	allPages := src.pages
 
 	// Validate page numbers.
 	for _, p := range pages {
@@ -49,7 +52,7 @@ func Split(ctx context.Context, doc *document.Document, allPages []*document.Pag
 		keptIndices[i] = pageNum - 1
 		selected[i] = allPages[pageNum-1]
 	}
-	removed := removedPageSet(allPages, keptIndices)
+	kept := pageObjectNums(selected)
 
 	// Each page is copied once for each time pages names it, the first
 	// namings of every page by one copier and each later round by one of its
@@ -68,11 +71,11 @@ func Split(ctx context.Context, doc *document.Document, allPages []*document.Pag
 	var firstStructs *structSource
 	for rank, indices := range pageRanks(selected) {
 		rankPages := pagesAt(selected, indices)
-		overrides, structs, err := pageCopyPlan(ctx, doc, allPages, rankPages, removed, bakeTagged)
+		overrides, late, structs, err := src.copyPlan(ctx, doc, rankPages, kept)
 		if err != nil {
 			return err
 		}
-		c := writer.NewCopier(doc, alloc)
+		c := writer.NewCopier(doc, alloc).WithLateOverrides(late)
 		if len(overrides) > 0 {
 			c.WithOverrides(overrides)
 		}
@@ -133,20 +136,38 @@ func Split(ctx context.Context, doc *document.Document, allPages []*document.Pag
 
 	// Copy catalog-level entries that should survive split.
 	copyCatalogEntries(ctx, doc, copier, catalogDict)
-	if labels, ok := splitPageLabels(ctx, alloc, doc, len(allPages), pageRefs, keptIndices); ok {
+	sourceLabels, err := src.pageLabels(ctx)
+	if err != nil {
+		return err
+	}
+	if labels, ok := splitPageLabels(alloc, sourceLabels, pageRefs, keptIndices); ok {
 		catalogDict["PageLabels"] = labels
 	}
 
 	// Re-attach the interactive form to whichever fields kept a widget.
+	form, err := src.formIndex(ctx)
+	if err != nil {
+		return err
+	}
 	srcCatalogRef, hasSrcCatalog := CatalogRef(ctx, doc)
 	if catalogDict2, err := document.ResolveDict(ctx, doc, srcCatalogRef); hasSrcCatalog && err == nil && catalogDict2 != nil {
+		if form.dict != nil {
+			// The form is read already, and its /Fields can be as long as the
+			// document.
+			catalogDict2 = maps.Clone(catalogDict2)
+			catalogDict2["AcroForm"] = form.dict
+		}
 		srcs := []acroFormSource{{Doc: doc, Catalog: catalogDict2, Copier: copier}}
 		rebuildAcroForm(ctx, alloc, pageRefs, srcs, catalogDict)
 		if err := rebuildEmbeddedFiles(ctx, alloc, srcs, catalogDict); err != nil {
 			return err
 		}
 	}
-	rebuildDestinations(ctx, alloc, []destSource{{doc: doc, copier: copier, pages: pageObjectNums(selected)}}, catalogDict)
+	dests, err := src.destTables(ctx)
+	if err != nil {
+		return err
+	}
+	rebuildDestinations(ctx, alloc, []destSource{{doc: doc, copier: copier, pages: kept, tables: dests}}, catalogDict)
 
 	// After every copy from the source, whose content may name structure keys
 	// the tree has to carry or, from a round copied without its structure,
@@ -168,7 +189,7 @@ func Split(ctx context.Context, doc *document.Document, allPages []*document.Pag
 	// each item can open the structure element it names (see
 	// [outlineTargets]).
 	if bookmarkCfg.Handling != models.BookmarkNone {
-		newBookmarks, err := resolveSplitBookmarks(ctx, doc, allPages, pages, bookmarkCfg)
+		newBookmarks, err := resolveSplitBookmarks(ctx, doc, src, pages, bookmarkCfg)
 		if err != nil {
 			doc.Logger.Debug("resolving split bookmarks failed",
 				slog.Any("err", err),
@@ -225,7 +246,7 @@ func Split(ctx context.Context, doc *document.Document, allPages []*document.Pag
 		version = sourceVersion(doc)
 	}
 
-	return finishRewrite(ctx, dst, doc, alloc, trailer, version, xrefStream, compact, enc, "split output")
+	return finishRewrite(ctx, dst, []*document.Document{doc}, alloc, trailer, version, xrefStream, compact, enc, "split output")
 }
 
 // copyCatalogEntries copies select catalog-level entries that should survive

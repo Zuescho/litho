@@ -19,7 +19,7 @@ import (
 // colourGlyphsWant pins the SHA-256 of the conversion
 // [TestConvert_SameBytesWithColourGlyphs] writes, as
 // [TestConvert_SameBytesOnEveryMachine] pins its cases.
-const colourGlyphsWant = "877b8289cdd33ffefbfd494cbcc7289db516eee83b5cf5fa637a7fc175515835"
+const colourGlyphsWant = "1a3f2a09c359393a0eabbd2b389f03da40a6dcbe2f32925e78fceebfb8e6b398"
 
 // colourGlyphFonts writes into a new directory the sans face of
 // testdata/fonts and two colour faces built for the test: "Pin Emoji", a
@@ -111,7 +111,7 @@ func TestConvert_SameBytesWithColourGlyphs(t *testing.T) {
 	if _, err := FromHTML(strings.NewReader(colourGlyphsSource), WithConvertFontDirs(fonts)).WriteTo(t.Context(), &out); err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Contains(out.Bytes(), []byte("/Subtype /Type3")) {
+	if !bytes.Contains(objectsApart(t, out.Bytes()), []byte("/Subtype /Type3")) {
 		t.Error("no Type 3 font: the colour glyphs are not drawn as such")
 	}
 	sum := sha256.Sum256(out.Bytes())
@@ -138,8 +138,9 @@ func TestConvert_ColorGlyphsOff(t *testing.T) {
 		return out.Bytes(), rep
 	}
 	plain, rep := convert(WithColorGlyphs(false))
+	apart := objectsApart(t, plain)
 	for _, mark := range []string{"/Subtype /Type3", "/Subtype /Image"} {
-		if bytes.Contains(plain, []byte(mark)) {
+		if bytes.Contains(apart, []byte(mark)) {
 			t.Errorf("the file holds %s: a colour glyph was written", mark)
 		}
 	}

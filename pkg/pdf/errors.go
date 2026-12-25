@@ -589,8 +589,16 @@ var (
 	// [github.com/gotenberg/litho/pkg/models.AutoTagReport.Skipped] wraps when
 	// [Writer.AutoTag] left the document alone because no page draws text or
 	// an image it places in a structure element. Text drawn only inside form
-	// XObjects counts as none: AutoTag does not descend into them.
+	// XObjects counts as none: AutoTag does not descend into them. Running
+	// headers and footers count as none beside such text, and as the document's
+	// content when it shows nothing else.
 	ErrAutoTagNothingToTag = tagging.ErrNothingToTag
+
+	// ErrAutoTagTooManyElements is what
+	// [github.com/gotenberg/litho/pkg/models.AutoTagReport.Skipped] wraps when
+	// [Writer.AutoTag] left the document alone because it would take more than
+	// 524,288 structure elements, which are 5,000 dense pages.
+	ErrAutoTagTooManyElements = tagging.ErrTooManyElements
 
 	// ErrAttachmentTreeIncomplete is returned by [Writer.WriteTo],
 	// [Split] and [Merge] when the document's /EmbeddedFiles name tree nests
@@ -974,7 +982,8 @@ var (
 	// produce more than
 	// [github.com/gotenberg/litho/pkg/models.Limits.MaxStreamBytes] bytes: by
 	// [Reader.DecodeImage] and an image's Decode function alongside
-	// [ErrImageNotDecodable], and by the Open function of an image or an
+	// [ErrImageNotDecodable], by [Writer.ConvertColors] alongside
+	// [ErrColorConversionRefused], and by the Open function of an image or an
 	// embedded file.
 	ErrStreamTooLarge = filter.ErrDecompressionBomb
 
@@ -1018,10 +1027,13 @@ var (
 	// or the JPEG, JPEG 2000 or JBIG2 data it holds, declares more than
 	// [github.com/gotenberg/litho/pkg/models.Limits.MaxImagePixels] allows, or
 	// its decoded samples take more than four bytes a pixel of that budget; by
-	// an image's Open function when that data does;
+	// an image's Open function when that data does; wrapped alongside
+	// [ErrColorConversionRefused], by [Writer.ConvertColors] for an image it
+	// cannot convert within that budget;
 	// and, wrapped alongside [ErrInvalidImage], by [Writer.WriteTo] for a PNG
 	// given to [Writer.StampImage] whose header states more pixels than that
-	// cap.
+	// cap. A conversion under [WithStrictLimits] returns it, wrapped
+	// alongside [ErrConvertInputTooLarge], for a picture past the cap.
 	ErrImageTooLarge = pdfimage.ErrImageTooLarge
 
 	// ErrSchematronRuleSkipped is returned by [Reader.ValidateFacturX]
@@ -1248,6 +1260,7 @@ var invalidInputErrors = []error{
 	ErrAutoTagMarkedContent,
 	ErrAutoTagUnreadableContent,
 	ErrAutoTagNothingToTag,
+	ErrAutoTagTooManyElements,
 	ErrAttachmentTreeIncomplete,
 	ErrNameHoldsNull,
 	ErrRemediationBrokePDF,

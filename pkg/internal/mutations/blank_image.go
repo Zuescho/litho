@@ -18,6 +18,7 @@ import (
 	pdfimage "github.com/gotenberg/litho/pkg/internal/graphics/image"
 	"github.com/gotenberg/litho/pkg/internal/heuristics"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 )
 
 // maskEntries are the image dictionary entries that say which samples are
@@ -228,6 +229,13 @@ func blankImage(
 	if err != nil {
 		return 0, nil, err
 	}
+	width, _ := document.ResolveInt(ctx, doc, stream.Dict["Width"])
+	height, _ := document.ResolveInt(ctx, doc, stream.Dict["Height"])
+	ctx, release, err := limits.HoldImage(ctx, int64(width), int64(height), limits.ReencodeCost)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer release()
 
 	dest := ref.ObjectNum
 	if private {

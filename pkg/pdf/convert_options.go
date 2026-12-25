@@ -487,9 +487,12 @@ func WithConvertVersion(version string) ConvertOption {
 // after its first conversion is not seen. A few lists are kept at a time; a
 // conversion with a new list past them drops the oldest. Indexing the
 // system directories of a desktop takes seconds. An index keeps about a
-// kilobyte a face, and the faces conversions draw with: up to 128 MiB of
-// parsed fonts and 128 MiB of font programs, the least recently used
-// leaving first.
+// kilobyte a face, and the fonts conversions drew with: up to 256 MiB of
+// font programs and their parsed forms, the least recently used leaving
+// first, and sooner when a [MemoryPool] needs the room. A conversion holds
+// the fonts it draws with until it ends, those that left the index too, and
+// its memory budget is charged for them
+// ([models.Limits.MaxConvertMemoryBytes]).
 func WithConvertFontDirs(dirs ...string) ConvertOption {
 	dirs = slices.Clone(dirs)
 	return convertOption(func(c *convertConfig) { c.fontDirs = dirs })
@@ -516,8 +519,8 @@ func WithConvertLimits(l models.Limits) ConvertOption {
 // the same warning (see [Conversion]).
 //
 // Under it, a picture past MaxImagePixels fails the conversion with an
-// error wrapping [ErrConvertInputTooLarge] that names the picture's size and
-// the limit, and a picture whose decoded pixels pass
+// error wrapping [ErrConvertInputTooLarge] and [ErrImageTooLarge] that names
+// the picture's size and the limit, and a picture whose decoded pixels pass
 // MaxConvertMemoryBytes is decoded whole, so the budget refuses it with
 // [ErrConvertMemoryBudget]. A document past the structure elements fails
 // with an error wrapping [ErrConvertInputTooLarge], a spreadsheet mostly
@@ -662,7 +665,9 @@ func WithBaseURL(u string) HTMLOption {
 // source names, stylesheets, images and fonts, through client, each read up
 // to the caps of [WithResources]. The caller's client decides what the
 // document may reach: its transport, its timeouts and its redirects. nil,
-// the default, leaves every such reference out with a warning.
+// the default, leaves every such reference out with a warning. Each URL is
+// fetched once a conversion, and again when a [MemoryPool] stops the
+// conversion to start it again.
 func WithHTTPClient(client *http.Client) HTMLOption {
 	return htmlOption(func(c *convertConfig) { c.httpClient = client })
 }

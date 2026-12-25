@@ -18,6 +18,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/heuristics"
 	"github.com/gotenberg/litho/pkg/internal/imagetiles"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 )
 
 // lossyFormLevels is how many form XObjects [EncodeBlankedPhotographs] puts
@@ -188,6 +189,11 @@ func encodeBlankedPhotograph(ctx context.Context, alloc *writer.ObjAllocator, do
 	if !wOK || !hOK || w <= 0 || h <= 0 || bpc != 8 {
 		return keep("it is no 8-bit picture")
 	}
+	ctx, release, err := limits.HoldImage(ctx, int64(w), int64(h), limits.ReencodeCost)
+	if err != nil {
+		return false, err
+	}
+	defer release()
 	samples, err := doc.DecodeStream(ctx, stream)
 	if err != nil {
 		return false, fmt.Errorf("decoding the blanked samples: %w", err)

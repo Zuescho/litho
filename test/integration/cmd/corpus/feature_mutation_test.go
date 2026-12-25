@@ -630,10 +630,11 @@ func TestQPDFKinds(t *testing.T) {
 	warned := "checking " + path + "\nWARNING: " + path + ", object 15 0 at offset 1747: this widget annotation is not reachable\n" +
 		"qpdf: operation succeeded with warnings\n"
 	renumbered := strings.ReplaceAll(warned, "15 0 at offset 1747", "9 0 at offset 20")
-	a, b := qpdfKinds(warned, path, nil), qpdfKinds(renumbered, path, nil)
+	packed := strings.ReplaceAll(warned, path+", object", path+" object stream 4, object")
+	a, b, c := qpdfKinds(warned, path, nil), qpdfKinds(renumbered, path, nil), qpdfKinds(packed, path, nil)
 	want := "WARNING: FILE, object N N at offset N: this widget annotation is not reachable"
-	if len(a) != 1 || !a[want] || len(b) != 1 || !b[want] {
-		t.Errorf("warned output: kinds %v and %v, want the one class %q", a, b, want)
+	if len(a) != 1 || !a[want] || len(b) != 1 || !b[want] || len(c) != 1 || !c[want] {
+		t.Errorf("warned output: kinds %v, %v and %v, want the one class %q", a, b, c, want)
 	}
 
 	fatal := "qpdf: " + path + ": invalid password\n"

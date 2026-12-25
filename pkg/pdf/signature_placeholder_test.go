@@ -275,7 +275,7 @@ func samePage(t *testing.T, want, got *Reader) {
 	t.Helper()
 	var pages [2]image.Image
 	for i, r := range []*Reader{want, got} {
-		page, err := r.RenderPage(t.Context(), 1)
+		page, err := drawPage(t.Context(), r, 1)
 		if err != nil {
 			t.Fatalf("RenderPage: %v", err)
 		}

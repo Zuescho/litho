@@ -1,8 +1,6 @@
 package text
 
 import (
-	"bytes"
-
 	"github.com/go-text/typesetting/font"
 	"github.com/go-text/typesetting/font/opentype"
 
@@ -31,7 +29,7 @@ func (o *Outlines) Face(cf *typeset.Face) *font.Face {
 	}
 	// The text stack shaped the run with this program, so it parses; one
 	// that does not draws no outline, as a face without outlines.
-	f, err := font.ParseTTF(bytes.NewReader(cf.Program))
+	f, err := font.ParseTTF(opentype.NewSlicedResource(cf.Program))
 	if err != nil || f.Upem() == 0 {
 		f = nil
 	}

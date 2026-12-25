@@ -85,12 +85,12 @@ func TestStream_WritesPastTheElementCapWithoutTags(t *testing.T) {
 				t.Errorf("warnings %+v, want the missing tags first", warnings)
 			}
 			for _, key := range []string{"/StructTreeRoot", "/MarkInfo", "/StructParent", "/StructElem", "/Tabs"} {
-				if bytes.Contains(want, []byte(key)) {
+				if bytes.Contains(objects(t, want), []byte(key)) {
 					t.Errorf("%s: the untagged file holds %s", v, key)
 				}
 			}
 			for _, key := range []string{"/Outlines", "/Subtype /Link", "/Subtype /Widget", "/Subtype /Text", "/DisplayDocTitle"} {
-				if !bytes.Contains(want, []byte(key)) {
+				if !bytes.Contains(objects(t, want), []byte(key)) {
 					t.Errorf("%s: the untagged file lacks %s", v, key)
 				}
 			}
@@ -107,10 +107,10 @@ func TestStream_WritesPastTheElementCapWithoutTags(t *testing.T) {
 		}
 	}
 	// A selection decides on the elements of the pages it keeps.
-	if out, warnings := write(typeset.Version17, 0, all-1, -1, []int{2, 3}); !bytes.Contains(out, []byte("/StructTreeRoot")) || len(warnings) != 3 {
+	if out, warnings := write(typeset.Version17, 0, all-1, -1, []int{2, 3}); !bytes.Contains(objects(t, out), []byte("/StructTreeRoot")) || len(warnings) != 3 {
 		t.Errorf("two pages of five, within the cap, lost their tags: %+v", warnings)
 	}
-	if out, _ := write(typeset.Version17, 0, all, -1, nil); !bytes.Contains(out, []byte("/StructTreeRoot")) {
+	if out, _ := write(typeset.Version17, 0, all, -1, nil); !bytes.Contains(objects(t, out), []byte("/StructTreeRoot")) {
 		t.Error("a tree at the cap lost its tags")
 	}
 }
@@ -242,7 +242,7 @@ func TestStream_UntagsWhenTheEndPassesTheBudget(t *testing.T) {
 			return fileIdent.ReplaceAll(out.Bytes(), nil)
 		}
 		want, got := write(false), write(true)
-		if !bytes.Equal(got, want) || bytes.Contains(got, []byte("/StructParent")) {
+		if !bytes.Equal(got, want) || bytes.Contains(objects(t, got), []byte("/StructParent")) {
 			t.Errorf("%s: %d bytes, not the %d of the file untagged from its first page", v, len(got), len(want))
 		}
 	}

@@ -54,7 +54,7 @@ func renderDrawnAnnot(t *testing.T, data []byte) (image.Image, int) {
 		t.Fatalf("Open: %v", err)
 	}
 	defer r.Close()
-	img, rep, err := r.RenderPageReport(ctx, 1, WithRenderDPI(72))
+	img, rep, err := drawPageReport(ctx, r, 1, WithRenderDPI(72))
 	if err != nil {
 		t.Fatalf("RenderPageReport: %v", err)
 	}

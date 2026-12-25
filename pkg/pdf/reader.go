@@ -286,6 +286,7 @@ type Reader struct {
 	// of the first one that ran to its end (see [Reader.resolvePages]).
 	pagesMu   sync.Mutex
 	pages     atomic.Pointer[resolvedPages]
+	split     splitCache         // what the splits of the document share
 	ciiSchema *xsd.Schema        // non-nil when WithCIISchemas was set
 	schSchema *schematron.Schema // non-nil when WithSchematron was set
 	schPhase  string             // phase argument to WithSchematron
@@ -304,24 +305,27 @@ type Reader struct {
 }
 
 // Close releases any resources held by the [Reader]. When the Reader
-// was created via [OpenFile], Close closes the underlying file. For
-// Readers created via [Open], Close is a no-op.
+// was created via [OpenFile], Close closes the underlying file. A
+// [MemoryPool] the Reader was opened under stops counting the document.
 func (r *Reader) Close() error {
+	r.doc.Resident().Close()
 	if r.closer != nil {
 		return r.closer.Close()
 	}
 	return nil
 }
 
-// ClearCache releases the in-memory object cache, font cache, and memoized
-// page tree. This is useful in batch-processing scenarios where a single
-// Reader is used to extract data from many pages sequentially and the caller
-// wants to bound memory usage between pages. The caches are transparently
-// rebuilt on the next access.
+// ClearCache releases the in-memory object cache, font cache, memoized page
+// tree, and what the calls to [Split] share of the document. This is useful in
+// batch-processing scenarios where a single Reader is used to extract data from
+// many pages sequentially and the caller wants to bound memory usage between
+// pages. The caches are transparently rebuilt on the next access.
 //
 // ClearCache must not be called concurrently with other Reader methods.
 func (r *Reader) ClearCache() {
 	r.pages.Store(nil)
+	r.split.source.Store(nil)
+	r.split.signatures.Store(nil)
 	r.doc.ClearCaches()
 }
 
@@ -353,19 +357,24 @@ func WithUncheckedReport(dst *[]models.Unchecked) ValidateOption {
 	}
 }
 
-// uncheckedRun returns ctx ready for a validation run under opts, and the
-// function that stores, once the run returned without an error, what it did
-// not check where [WithUncheckedReport] asks for it.
-func uncheckedRun(ctx context.Context, opts []ValidateOption) (context.Context, func()) {
+// beginValidation waits until the [MemoryPool] of ctx has room for a validation
+// of r. It returns ctx ready for a run under opts, the function that stores,
+// once the run returned without an error, what it did not check where
+// [WithUncheckedReport] asks for it, and the function that ends the hold.
+func (r *Reader) beginValidation(ctx context.Context, opts []ValidateOption) (_ context.Context, store, release func(), err error) {
 	var o validateOpts
 	for _, opt := range opts {
 		opt(&o)
 	}
+	ctx, release, err = holdDocuments(ctx, checkCost, r.doc)
+	if err != nil {
+		return nil, nil, nil, err
+	}
 	if o.unchecked == nil {
-		return ctx, func() {}
+		return ctx, func() {}, release, nil
 	}
 	ctx, entries := compliance.WithUncheckedLedger(ctx)
-	return ctx, func() { *o.unchecked = entries() }
+	return ctx, func() { *o.unchecked = entries() }, release, nil
 }
 
 // ValidatePDFA audits the document against a specific PDF/A profile,
@@ -383,7 +392,11 @@ func uncheckedRun(ctx context.Context, opts []ValidateOption) (context.Context, 
 // checking.
 func (r *Reader) ValidatePDFA(ctx context.Context, profile models.PDFAProfile, opts ...ValidateOption) (_ []error, err error) {
 	defer recoverToError(r.logger(), "Reader.ValidatePDFA", &err)
-	ctx, store := uncheckedRun(ctx, opts)
+	ctx, store, release, err := r.beginValidation(ctx, opts)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	errs, err := compliance.ValidatePDFA(ctx, r.doc, profile)
 	if err != nil {
 		return nil, err
@@ -397,7 +410,11 @@ func (r *Reader) ValidatePDFA(ctx context.Context, profile models.PDFAProfile, o
 // document passes. It lists them as [Reader.ValidatePDFA] does.
 func (r *Reader) ValidatePDFUA(ctx context.Context, profile models.PDFUAProfile, opts ...ValidateOption) (_ []error, err error) {
 	defer recoverToError(r.logger(), "Reader.ValidatePDFUA", &err)
-	ctx, store := uncheckedRun(ctx, opts)
+	ctx, store, release, err := r.beginValidation(ctx, opts)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	errs, err := compliance.ValidatePDFUA(ctx, r.doc, profile)
 	if err != nil {
 		return nil, err
@@ -415,7 +432,11 @@ func (r *Reader) ValidatePDFUA(ctx context.Context, profile models.PDFUAProfile,
 // add the PDF Declaration WTPDF requires of its own.
 func (r *Reader) ValidateWTPDF(ctx context.Context, profile models.WTPDFProfile, opts ...ValidateOption) (_ []error, err error) {
 	defer recoverToError(r.logger(), "Reader.ValidateWTPDF", &err)
-	ctx, store := uncheckedRun(ctx, opts)
+	ctx, store, release, err := r.beginValidation(ctx, opts)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	errs, err := compliance.ValidateWTPDF(ctx, r.doc, profile)
 	if err != nil {
 		return nil, err
@@ -436,7 +457,11 @@ func (r *Reader) ValidateWTPDF(ctx context.Context, profile models.WTPDFProfile,
 // does not carry.
 func (r *Reader) ValidatePDFAReport(ctx context.Context, profile models.PDFAProfile, opts ...ValidateOption) (_ []models.Violation, err error) {
 	defer recoverToError(r.logger(), "Reader.ValidatePDFAReport", &err)
-	ctx, store := uncheckedRun(ctx, opts)
+	ctx, store, release, err := r.beginValidation(ctx, opts)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	errs, err := compliance.ValidatePDFA(ctx, r.doc, profile)
 	if err != nil {
 		return nil, err
@@ -450,7 +475,11 @@ func (r *Reader) ValidatePDFAReport(ctx context.Context, profile models.PDFAProf
 // binary.
 func (r *Reader) ValidatePDFUAReport(ctx context.Context, profile models.PDFUAProfile, opts ...ValidateOption) (_ []models.Violation, err error) {
 	defer recoverToError(r.logger(), "Reader.ValidatePDFUAReport", &err)
-	ctx, store := uncheckedRun(ctx, opts)
+	ctx, store, release, err := r.beginValidation(ctx, opts)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	errs, err := compliance.ValidatePDFUA(ctx, r.doc, profile)
 	if err != nil {
 		return nil, err
@@ -463,7 +492,11 @@ func (r *Reader) ValidatePDFUAReport(ctx context.Context, profile models.PDFUAPr
 // Every WTPDF violation is [models.SeverityFatal]: conformance is binary.
 func (r *Reader) ValidateWTPDFReport(ctx context.Context, profile models.WTPDFProfile, opts ...ValidateOption) (_ []models.Violation, err error) {
 	defer recoverToError(r.logger(), "Reader.ValidateWTPDFReport", &err)
-	ctx, store := uncheckedRun(ctx, opts)
+	ctx, store, release, err := r.beginValidation(ctx, opts)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	errs, err := compliance.ValidateWTPDF(ctx, r.doc, profile)
 	if err != nil {
 		return nil, err
@@ -498,7 +531,11 @@ func (r *Reader) ValidateWTPDFReport(ctx context.Context, profile models.WTPDFPr
 // evaluate is an advisory, whatever the limits, and is not repeated there.
 func (r *Reader) ValidateFacturX(ctx context.Context, opts ...ValidateOption) (_ []error, err error) {
 	defer recoverToError(r.logger(), "Reader.ValidateFacturX", &err)
-	ctx, store := uncheckedRun(ctx, opts)
+	ctx, store, release, err := r.beginValidation(ctx, opts)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	errs, err := compliance.ValidateFacturX(ctx, r.doc, r.facturXValidateOpts(ctx)...)
 	if err != nil {
 		return nil, err
@@ -680,7 +717,11 @@ func (r *Reader) ValidateZUGFeRD(ctx context.Context, version models.ZUGFeRDVers
 	if !version.IsValid() {
 		return nil, fmt.Errorf("%w: %q", ErrInvalidZUGFeRDVersion, version)
 	}
-	ctx, store := uncheckedRun(ctx, opts)
+	ctx, store, release, err := r.beginValidation(ctx, opts)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	errs, err := compliance.ValidateZUGFeRD(ctx, r.doc, version, r.facturXValidateOpts(ctx)...)
 	if err != nil {
 		return nil, err
@@ -721,7 +762,9 @@ func Open(ctx context.Context, r io.ReaderAt, size int64, opts ...OpenOption) (_
 		o.schSchema = schSchema
 	}
 
-	doc, err := document.NewDocument(ctx, r, size, o.logger, document.WithLimits(lim))
+	doc, err := openCounted(ctx, func() int64 { return document.OpeningBytes(r, size) }, func() (*document.Document, error) {
+		return document.NewDocument(ctx, r, size, o.logger, document.WithLimits(lim))
+	})
 	if err != nil {
 		switch {
 		case errors.Is(err, document.ErrMissingHeader):
@@ -732,6 +775,11 @@ func Open(ctx context.Context, r io.ReaderAt, size int64, opts ...OpenOption) (_
 			return nil, fmt.Errorf("failed to open PDF document: %w", err)
 		}
 	}
+	defer func() {
+		if err != nil {
+			doc.Resident().Close()
+		}
+	}()
 
 	if doc.IsEncrypted {
 		if !doc.Authenticated && !doc.AdoptSecurityHandler(o.handler) {
@@ -1136,10 +1184,16 @@ func (r *Reader) extractText(ctx context.Context, pageNum int, parse pageOperati
 		return "", err
 	}
 
+	var ops []content.Operation
 	if parse == nil {
-		parse = r.parsePageOperations
+		var release func()
+		ctx, ops, release, err = r.readPage(ctx, targetPage)
+		if err == nil {
+			defer release()
+		}
+	} else {
+		ops, err = parse(ctx, targetPage)
 	}
-	ops, err := parse(ctx, targetPage)
 	if err != nil {
 		return "", err
 	}
@@ -1478,7 +1532,8 @@ func (o BookmarkGenerationOptions) validate() error {
 }
 
 // buildBookmarkInput prepares the data needed by the bookmarks package:
-// resolved pages, page ref → page number map, and per-page text elements.
+// resolved pages, page ref → page number map, and per-page text elements,
+// extracted as the package reads them.
 func (r *Reader) buildBookmarkInput(ctx context.Context) (bookmarks.Input, error) {
 	resolvedPages, err := r.resolvePages(ctx)
 	if err != nil {
@@ -1486,27 +1541,25 @@ func (r *Reader) buildBookmarkInput(ctx context.Context) (bookmarks.Input, error
 	}
 
 	pageRefToNum := make(map[ast.PdfIndirectRef]int, len(resolvedPages))
-	pageTexts := make([]bookmarks.PageTextElements, 0, len(resolvedPages))
-
 	for i, p := range resolvedPages {
-		pageNum := i + 1
-		pageRefToNum[p.Ref] = pageNum
-
-		elements, err := r.ExtractTextElements(ctx, pageNum)
-		if err != nil {
-			// Skip pages that fail to extract; don't abort the whole operation.
-			continue
-		}
-		pageTexts = append(pageTexts, bookmarks.PageTextElements{
-			PageNum:  pageNum,
-			Elements: elements,
-		})
+		pageRefToNum[p.Ref] = i + 1
 	}
 
 	return bookmarks.Input{
 		Doc:          r.doc,
 		PageRefToNum: pageRefToNum,
-		Pages:        pageTexts,
+		Pages: func(yield func(bookmarks.PageTextElements) bool) {
+			for i := range resolvedPages {
+				elements, err := r.ExtractTextElements(ctx, i+1)
+				if err != nil {
+					// Skip pages that fail to extract; don't abort the whole operation.
+					continue
+				}
+				if !yield(bookmarks.PageTextElements{PageNum: i + 1, Elements: elements}) {
+					return
+				}
+			}
+		},
 	}, nil
 }
 
@@ -1638,10 +1691,11 @@ func (r *Reader) ExtractTables(ctx context.Context, pageNum int) (_ []models.Tab
 		return nil, err
 	}
 
-	ops, err := content.ParsePageContent(ctx, r.doc, targetPage.Dict, content.SplitGluedOperators())
+	ctx, ops, release, err := r.readPage(ctx, targetPage)
 	if err != nil {
 		return nil, err
 	}
+	defer release()
 
 	// Extract text elements via the graphics state machine.
 	machine := graphics.NewMachine(boxToRect(targetPage.CropBox))
@@ -2123,10 +2177,11 @@ func (r *Reader) ExtractTextElements(ctx context.Context, pageNum int) (_ []mode
 		return nil, err
 	}
 
-	ops, err := content.ParsePageContent(ctx, r.doc, targetPage.Dict, content.SplitGluedOperators())
+	ctx, ops, release, err := r.readPage(ctx, targetPage)
 	if err != nil {
 		return nil, err
 	}
+	defer release()
 
 	machine := graphics.NewMachine(boxToRect(targetPage.CropBox))
 	machine.IgnoreOCVisibility = true
@@ -2251,10 +2306,11 @@ func (r *Reader) ExtractLines(ctx context.Context, pageNum int) (_ []models.Line
 		return nil, err
 	}
 
-	ops, err := content.ParsePageContent(ctx, r.doc, targetPage.Dict, content.SplitGluedOperators())
+	_, ops, release, err := r.readPage(ctx, targetPage)
 	if err != nil {
 		return nil, err
 	}
+	defer release()
 
 	return graphics.ExtractLines(ops), nil
 }

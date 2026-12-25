@@ -378,6 +378,15 @@ func WithXRefStream() WriteOption {
 // (ISO 32000-1, 7.5.7), which removes the per-object "N 0 obj"/"endobj"
 // overhead and compresses the dictionaries themselves.
 //
+// A full rewrite packs without it when a document it takes objects from does,
+// one source of a [Merge] or a [Compose] being enough, and writes the others
+// object by object. It writes every one object by object where the output
+// cannot hold object streams: it declares a version before PDF 1.5, that of
+// its sources or the one [WithVersion] asks for, it claims PDF/A-1 in its XMP
+// metadata or comes out of a remediation to it, or it keeps an encryption that
+// writes streams in the clear beside enciphered strings. The option asks for
+// packing whatever the sources are.
+//
 // It applies to the full-rewrite path only. An incremental update appends to
 // the original bytes and leaves their packing untouched, so the option has no
 // effect there. The document a Writer edits after a remediation that kept a
@@ -2071,6 +2080,11 @@ func (w *Writer) GenerateBookmarks(opts BookmarkGenerationOptions, mode models.B
 //     cross the existing sequences ([ErrAutoTagMarkedContent]).
 //   - One whose content cannot be read ([ErrAutoTagUnreadableContent]).
 //   - One with nothing to tag ([ErrAutoTagNothingToTag]).
+//   - One that would take more than 524,288 structure elements, which are
+//     5,000 dense pages ([ErrAutoTagTooManyElements]).
+//
+// A content stream several pages name, such as a letterhead, stays one stream
+// that they share, as long as they mark it alike.
 //
 // Marked content includes the /Artifact sequence a stamp wraps its content in.
 // Queue AutoTag before a stamp to tag the document.
@@ -2890,6 +2904,11 @@ func (w *Writer) RemediatePDFA(ctx context.Context, profile models.PDFAProfile, 
 // flattening starts from the document as it was before the drawing, the
 // invisible paint left out.
 func (w *Writer) remediateFlattening(ctx context.Context, target remediationTarget, tol models.RegressionTolerance, revalidate func(context.Context, *Reader) ([]error, error), run remediationRun, bakes bool) (*models.RemediationReport, error) {
+	ctx, release, err := w.hold(ctx, rewriteCost)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	undoDrop, undoBake := func() {}, func() {}
 	var dropLines, bakedLines []string
 	if bakes {
@@ -3924,6 +3943,11 @@ func (w *Writer) remediate(
 	if target.xrefStreamClause != "" && w.defaults.writesXRefStream() {
 		return nil, fmt.Errorf("%w (%s): %s given to NewWriter before Writer.%s", ErrPDFA1ForbidsObjectStreams, target.xrefStreamClause, w.defaults.xrefStreamOption(), target.method)
 	}
+	ctx, release, err := w.hold(ctx, rewriteCost)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	if target.begin != nil {
 		target.begin()
 	}
@@ -4940,6 +4964,15 @@ func (w *Writer) WriteTo(ctx context.Context, dst io.Writer, opts ...WriteOption
 		opts = append(slices.Clone(opts), WithFullRewrite())
 		cfg.fullRewrite = true
 	}
+	cost := updateCost
+	if cfg.fullRewrite || w.signsARewrite() || w.rewritesUnderKeptEncryption(cfg) {
+		cost = rewriteCost
+	}
+	ctx, release, err := w.hold(ctx, cost)
+	if err != nil {
+		return err
+	}
+	defer release()
 	steps := w.signingSteps()
 	var first *signingStep
 	if len(steps) > 0 {
@@ -5685,32 +5718,30 @@ func Split(ctx context.Context, src *Reader, pages []int, dst io.Writer, opts ..
 		}
 	}
 
+	ctx, release, err := holdCopies(ctx, src.doc)
+	if err != nil {
+		return err
+	}
+	defer release()
 	// The split reads a copy of src's document, so the logger it swaps in, and
 	// whatever the copy caches, stays out of src, which other goroutines may be
 	// reading. Swapping the logger on src itself raced every one of them.
-	src = src.fork()
 	if err := refuseWithoutKey(src.doc); err != nil {
 		return err
 	}
+	shared, err := src.splitSource(ctx)
+	if err != nil {
+		return err
+	}
+	// The new file drops every signature of the source.
+	dropped := src.droppedBySplit(ctx)
+	src = shared.reader.fork()
 	if cfg.logger != nil {
 		src.doc.Logger = cfg.logger
 	}
 	src.doc.Logger.Debug("split started",
 		slog.Int("pages", len(pages)),
 	)
-	// A page the copy writes directly in /Kids is numbered there, so the split
-	// reaches it as it reaches any other (see [Writer.promotePageTree]).
-	if err := src.doc.PromoteDirectKids(ctx); err != nil {
-		return fmt.Errorf("numbering the source pages written in /Kids: %w", err)
-	}
-
-	allPages, err := src.resolvePages(ctx)
-	if err != nil {
-		return fmt.Errorf("resolving source pages: %w", err)
-	}
-
-	// The new file drops every signature of the source.
-	dropped := droppedSignaturesOf(ctx, src.doc)
 	if err := cfg.refuseDropping(dropped); err != nil {
 		return err
 	}
@@ -5718,7 +5749,7 @@ func Split(ctx context.Context, src *Reader, pages []int, dst io.Writer, opts ..
 	version := cfg.version
 	bookmarkCfg := buildSplitBookmarkConfig(src, cfg.bookmarks)
 	storeCompaction := cfg.recordCompaction()
-	if err := mutations.Split(ctx, src.doc, allPages, pages, dst, version, cfg.xrefStream, cfg.compactOptions(), bookmarkCfg, cfg.outputEncryption(src.keptEncryption()), cfg.pageSize); err != nil {
+	if err := mutations.Split(ctx, src.doc, shared.document, pages, dst, version, cfg.xrefStream, cfg.compactOptions(), bookmarkCfg, cfg.outputEncryption(src.keptEncryption()), cfg.pageSize); err != nil {
 		// Translate at the boundary so a caller can match with errors.Is
 		// without importing pkg/internal.
 		if errors.Is(err, mutations.ErrAttachmentTreeIncomplete) {
@@ -5795,6 +5826,15 @@ func Merge(ctx context.Context, sources []*Reader, dst io.Writer, opts ...WriteO
 		}
 	}
 
+	docs := make([]*document.Document, len(sources))
+	for i, src := range sources {
+		docs[i] = src.doc
+	}
+	ctx, release, err := holdCopies(ctx, docs...)
+	if err != nil {
+		return err
+	}
+	defer release()
 	// The merge reads a copy of each source's document, for the reason Split
 	// does. A Reader passed twice is copied twice, and each copy reads it
 	// alone.
@@ -5836,7 +5876,6 @@ func Merge(ctx context.Context, sources []*Reader, dst io.Writer, opts ...WriteO
 	}
 
 	// The new file drops every signature of every source.
-	docs := make([]*document.Document, len(sources))
 	for i, src := range sources {
 		docs[i] = src.doc
 	}

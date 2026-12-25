@@ -16,12 +16,16 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/typography"
 )
 
-// Page is one page the writer reads, as the caller extracted it.
+// Page is one page the writer reads.
 type Page struct {
 	// Page is the page of the document.
 	Page *document.Page
 	// Index is its 0-based index in the document's page tree.
 	Index int
+}
+
+// Content is what the writer reads of one page, as the caller extracted it.
+type Content struct {
 	// Shown is the text the page shows, extracted from the operations
 	// [tagging.PageContent] holds.
 	Shown typography.ShownText
@@ -51,55 +55,108 @@ type Options struct {
 	Artifacts bool
 }
 
+// Reader extracts the content of the page at index i of those [Write] was given.
+type Reader func(ctx context.Context, i int) (Content, error)
+
 // Write returns the Markdown of pages, which are in document order. A
 // document whose structure tree reaches the glyphs of pages is read through
-// it, and any other through the structure [tagging.Classify] derives from the
+// it, and any other through the structure [tagging.Layout] derives from the
 // layout.
-func Write(ctx context.Context, doc *document.Document, pages []Page, opts Options) (string, error) {
-	glyphs := newGlyphIndex(pages)
+//
+// A page's glyphs outweigh its text a hundred times, so Write holds those of
+// one page at a time: it settles from the structure which content makes up each
+// block, then reads the pages in order, each once wherever the structure places
+// its content, and keeps their text alone ([passage]). The pages are read again
+// only when nothing comes of that: for the layout, when the structure tree marks
+// content but reaches no glyph, and for the page furniture, when the layout
+// gives no other text. An error of read is returned as it is.
+func Write(ctx context.Context, doc *document.Document, pages []Page, read Reader, opts Options) (string, error) {
 	pageIndex := make(map[ast.PdfIndirectRef]int, len(pages))
 	for i, p := range pages {
 		pageIndex[p.Page.Ref] = i
 	}
 
-	root, err := structTree(ctx, doc, pageIndex, glyphs)
+	root, err := structTree(ctx, doc, pageIndex)
 	if err != nil {
 		return "", err
 	}
-	if !reachesGlyphs(root) {
-		classified, err := tagging.Classify(ctx, nil, doc)
+	if marksContent(root) {
+		text, reached, err := writeTree(ctx, len(pages), root, read, opts)
+		if err != nil || reached {
+			return text, err
+		}
+	}
+	return writeLayout(ctx, doc, pages, read, opts)
+}
+
+// writeTree renders root, whose content may name any of the pages, and reports
+// whether it reaches a glyph of them.
+func writeTree(ctx context.Context, pages int, root *node, read Reader, opts Options) (text string, reached bool, err error) {
+	w := newWriter(ctx, pages, opts)
+	body := w.blocks(root)
+	for i := range pages {
+		reaches, err := w.readPage(i, read)
+		if err != nil {
+			return "", false, err
+		}
+		reached = reached || reaches
+	}
+	text = joinBlocks(w.withLeftovers(body()))
+	if err := ctx.Err(); err != nil {
+		return "", false, err
+	}
+	return text, reached, nil
+}
+
+// writeLayout renders the structure the layout of pages gives. The running
+// heads and feet of a document that shows nothing else are its content.
+func writeLayout(ctx context.Context, doc *document.Document, pages []Page, read Reader, opts Options) (string, error) {
+	layout, err := tagging.ReadLayout(ctx, nil, doc)
+	if err != nil {
+		return "", fmt.Errorf("reading the layout: %w", err)
+	}
+	text, err := writeElements(ctx, layout, pages, read, opts)
+	if err != nil || text != "" {
+		return text, err
+	}
+	kept, err := layout.KeepFurniture(ctx)
+	if err != nil {
+		return "", fmt.Errorf("reading the layout: %w", err)
+	}
+	if !kept {
+		return "", nil
+	}
+	return writeElements(ctx, layout, pages, read, opts)
+}
+
+// writeElements renders the elements of layout. None reaches over two pages, so
+// each page is classified, read and written before the next.
+func writeElements(ctx context.Context, layout *tagging.Layout, pages []Page, read Reader, opts Options) (string, error) {
+	w := newWriter(ctx, len(pages), opts)
+	var body []block
+	for i, p := range pages {
+		elements, err := layout.Page(ctx, p.Index)
 		if err != nil {
 			return "", fmt.Errorf("reading the layout: %w", err)
 		}
-		docPage := make(map[int]int, len(pages))
-		for i, p := range pages {
-			docPage[p.Index] = i
+		blocks := w.blocks(classifiedTree(elements, i))
+		if _, err := w.readPage(i, read); err != nil {
+			return "", err
 		}
-		root = classifiedTree(classified, func(index int) int {
-			if i, ok := docPage[index]; ok {
-				return i
-			}
-			return -1
-		}, glyphs)
+		body = append(body, blocks()...)
 	}
-
-	w := &writer{ctx: ctx, pages: pages, opts: opts, used: make([][]bool, len(pages))}
-	for i, p := range pages {
-		w.used[i] = make([]bool, len(p.Shown.Elements))
-	}
-	body := w.blocks(root)
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
 	return joinBlocks(w.withLeftovers(body)), nil
 }
 
-// reachesGlyphs reports whether the tree holds a glyph.
-func reachesGlyphs(n *node) bool {
+// marksContent reports whether the tree names content.
+func marksContent(n *node) bool {
 	if n == nil {
 		return false
 	}
-	return len(n.glyphs) > 0 || slices.ContainsFunc(n.kids, reachesGlyphs)
+	return n.content != nil || slices.ContainsFunc(n.kids, marksContent)
 }
 
 // block is a Markdown block and the index of the page its first glyph sits
@@ -109,13 +166,28 @@ type block struct {
 	page int
 }
 
-// writer renders nodes as Markdown blocks. Each glyph is written once: used
-// marks those written, and those set aside as furniture.
+// blocksFunc returns the blocks of an element once the pages are read. What
+// makes one asks for the text the blocks hold ([writer.passage]), in the order
+// the document reads, and what it returns writes them.
+type blocksFunc func() []block
+
+// noBlocks is the [blocksFunc] of an element that writes nothing.
+func noBlocks() []block { return nil }
+
+// writer renders nodes as Markdown blocks. It is made for one call of [Write]
+// and holds its ctx.
 type writer struct {
-	ctx   context.Context
-	pages []Page
-	opts  Options
-	used  [][]bool
+	ctx  context.Context
+	opts Options
+	// visits holds, per page, what the blocks ask of it, in the order the
+	// document reads. Each glyph is written once, by the first that asks.
+	visits [][]visit
+	// left holds, per page, the blocks of the text none asked for.
+	left [][]block
+}
+
+func newWriter(ctx context.Context, pages int, opts Options) *writer {
+	return &writer{ctx: ctx, opts: opts, visits: make([][]visit, pages), left: make([][]block, pages)}
 }
 
 // headingLevels maps the heading roles to a Markdown heading level (ISO
@@ -164,9 +236,9 @@ func holdsBlock(n *node) bool {
 }
 
 // blocks renders n.
-func (w *writer) blocks(n *node) []block {
+func (w *writer) blocks(n *node) blocksFunc {
 	if w.ctx.Err() != nil {
-		return nil
+		return noBlocks
 	}
 	if level, ok := headingLevels[n.role]; ok && !holdsBlock(n) {
 		return w.textBlock(n, strings.Repeat("#", level)+" ")
@@ -176,8 +248,8 @@ func (w *writer) blocks(n *node) []block {
 		if w.opts.Artifacts {
 			return w.textBlock(n, "")
 		}
-		w.markUsed(n)
-		return nil
+		w.leaveOut(n)
+		return noBlocks
 	case paragraphRoles[n.role] && !holdsBlock(n):
 		return w.textBlock(n, "")
 	case n.role == "L":
@@ -185,14 +257,19 @@ func (w *writer) blocks(n *node) []block {
 	case n.role == "Table":
 		return w.table(n)
 	case n.role == "Figure" && n.alt != "":
-		w.markUsed(n)
-		return []block{{text: "![" + escapeInline(collapse(n.alt)) + "]()", page: firstPage(n)}}
-	case n.role == "BlockQuote":
-		var out []block
-		for _, b := range w.container(n) {
-			out = append(out, block{text: prefixLines(b.text, "> ", ">"), page: b.page})
+		w.leaveOut(n)
+		return func() []block {
+			return []block{{text: "![" + escapeInline(collapse(n.alt)) + "]()", page: firstPage(n)}}
 		}
-		return out
+	case n.role == "BlockQuote":
+		quoted := w.container(n)
+		return func() []block {
+			blocks := quoted()
+			for i := range blocks {
+				blocks[i].text = prefixLines(blocks[i].text, "> ", ">")
+			}
+			return blocks
+		}
 	}
 	return w.container(n)
 }
@@ -200,12 +277,12 @@ func (w *writer) blocks(n *node) []block {
 // container renders the kids of n in order. Content and inline elements
 // between two blocks form a paragraph, and so does each kid that holds no
 // block.
-func (w *writer) container(n *node) []block {
+func (w *writer) container(n *node) blocksFunc {
 	var pending []*node
-	var blocks []block
+	var parts []blocksFunc
 	flush := func() {
 		if len(pending) > 0 {
-			blocks = append(blocks, w.textBlock(&node{kids: pending}, "")...)
+			parts = append(parts, w.textBlock(&node{kids: pending}, ""))
 			pending = nil
 		}
 	}
@@ -215,66 +292,103 @@ func (w *writer) container(n *node) []block {
 			pending = append(pending, kid)
 		case !isBlock(kid) && !holdsBlock(kid):
 			flush()
-			blocks = append(blocks, w.textBlock(kid, "")...)
+			parts = append(parts, w.textBlock(kid, ""))
 		default:
 			flush()
-			blocks = append(blocks, w.blocks(kid)...)
+			parts = append(parts, w.blocks(kid))
 		}
 	}
 	flush()
-	return blocks
+	return func() []block {
+		blocks := make([]block, 0, len(parts))
+		for _, part := range parts {
+			blocks = append(blocks, part()...)
+		}
+		return blocks
+	}
 }
 
 // textBlock renders the content of n as one block led by prefix, none when
 // it reads as no text.
-func (w *writer) textBlock(n *node, prefix string) []block {
-	text, page := w.inline(n)
-	if text == "" {
-		return nil
+func (w *writer) textBlock(n *node, prefix string) blocksFunc {
+	p := w.passage(n)
+	return func() []block {
+		text, page := p.inline()
+		if text == "" {
+			return nil
+		}
+		if prefix == "" {
+			text = escapeLineStart(text)
+		}
+		return []block{{text: prefix + text, page: page}}
 	}
-	if prefix == "" {
-		text = escapeLineStart(text)
-	}
-	return []block{{text: prefix + text, page: page}}
+}
+
+// listItem is an item of a list: its label and its blocks.
+type listItem struct {
+	label  string
+	blocks []block
 }
 
 // list renders an L element (ISO 32000-1, 14.8.4.3.3).
-func (w *writer) list(n *node) []block {
-	ordered, orderedKnown := numberingOrdered(n.numbering)
-	type item struct {
-		label  string
-		blocks []block
+func (w *writer) list(n *node) blocksFunc {
+	// part is what one kid of the list holds.
+	type part struct {
+		nested bool
+		label  *passage
+		blocks blocksFunc
 	}
-	var items []item
+	parts := make([]part, 0, len(n.kids))
 	for _, kid := range n.kids {
-		if kid.role == "L" && len(items) > 0 {
-			// A list set straight in a list continues the item before it.
-			last := &items[len(items)-1]
-			last.blocks = append(last.blocks, w.list(kid)...)
+		if kid.role == "L" {
+			parts = append(parts, part{nested: true, blocks: w.list(kid)})
 			continue
 		}
-		it := item{}
+		var it part
 		rest := &node{role: "LBody"}
-		for _, part := range itemParts(kid) {
-			if part.role == "Lbl" && it.label == "" {
-				it.label, _ = w.inline(part)
+		for _, p := range itemParts(kid) {
+			if p.role == "Lbl" && it.label == nil {
+				it.label = w.passage(p)
 				continue
 			}
-			rest.kids = append(rest.kids, part)
+			rest.kids = append(rest.kids, p)
 		}
 		if holdsBlock(rest) {
 			it.blocks = w.container(rest)
 		} else {
 			it.blocks = w.textBlock(rest, "")
 		}
-		if len(it.blocks) > 0 || it.label != "" {
-			items = append(items, it)
-		}
+		parts = append(parts, it)
 	}
+	return func() []block {
+		var items []listItem
+		for _, p := range parts {
+			if p.nested && len(items) > 0 {
+				// A list set straight in a list continues the item before it.
+				last := &items[len(items)-1]
+				last.blocks = append(last.blocks, p.blocks()...)
+				continue
+			}
+			var it listItem
+			if p.label != nil {
+				it.label, _ = p.label.inline()
+			}
+			it.blocks = p.blocks()
+			if len(it.blocks) > 0 || it.label != "" {
+				items = append(items, it)
+			}
+		}
+		return listBlocks(n.numbering, items)
+	}
+}
+
+// listBlocks writes items as one block, none without an item. numbering is the
+// list's /ListNumbering, "" when it states none.
+func listBlocks(numbering string, items []listItem) []block {
 	if len(items) == 0 {
 		return nil
 	}
-
+	ordered, orderedKnown := numberingOrdered(numbering)
 	if !orderedKnown {
 		if items[0].label != "" {
 			ordered = orderedLabel.MatchString(unescape(items[0].label))
@@ -355,11 +469,17 @@ var (
 	leadingDigits = regexp.MustCompile(`[0-9]{1,9}`)
 )
 
+// tableCell is a cell of a row: an element, or content set straight in the
+// row, which is a cell only when it shows a glyph.
+type tableCell struct {
+	node *node
+	text *passage
+}
+
 // table renders a Table element as a GitHub Flavored Markdown table, its
 // first row the header row.
-func (w *writer) table(n *node) []block {
-	var rows [][]string
-	page := -1
+func (w *writer) table(n *node) blocksFunc {
+	var rows [][]tableCell
 	var collect func(*node)
 	collect = func(n *node) {
 		for _, kid := range n.kids {
@@ -367,20 +487,38 @@ func (w *writer) table(n *node) []block {
 				collect(kid)
 				continue
 			}
-			var row []string
-			for _, cell := range kid.kids {
-				text, p := w.inline(cell)
-				if page < 0 {
-					page = p
-				}
-				row = append(row, strings.ReplaceAll(text, "|", `\|`))
+			row := make([]tableCell, len(kid.kids))
+			for i, cell := range kid.kids {
+				row[i] = tableCell{node: cell, text: w.passage(cell)}
 			}
-			if len(row) > 0 {
-				rows = append(rows, row)
-			}
+			rows = append(rows, row)
 		}
 	}
 	collect(n)
+	return func() []block { return tableBlocks(rows) }
+}
+
+// tableBlocks writes the rows of a table as one block, none when no row has a
+// cell.
+func tableBlocks(cells [][]tableCell) []block {
+	var rows [][]string
+	page := -1
+	for _, cells := range cells {
+		var row []string
+		for _, cell := range cells {
+			if c := cell.node.content; c != nil && !c.shows {
+				continue
+			}
+			text, p := cell.text.inline()
+			if page < 0 {
+				page = p
+			}
+			row = append(row, strings.ReplaceAll(text, "|", `\|`))
+		}
+		if len(row) > 0 {
+			rows = append(rows, row)
+		}
+	}
 	if len(rows) == 0 {
 		return nil
 	}
@@ -408,22 +546,11 @@ func (w *writer) table(n *node) []block {
 	return []block{{text: strings.TrimSuffix(sb.String(), "\n"), page: page}}
 }
 
-// markUsed marks the glyphs of n written, so they are not kept as text the
-// structure does not reach.
-func (w *writer) markUsed(n *node) {
-	for _, g := range n.glyphs {
-		w.used[g.page][g.index] = true
-	}
-	for _, kid := range n.kids {
-		w.markUsed(kid)
-	}
-}
-
 // firstPage returns the page of the first glyph n holds, -1 when it holds
-// none.
+// none, once the pages are read.
 func firstPage(n *node) int {
-	if len(n.glyphs) > 0 {
-		return n.glyphs[0].page
+	if n.content != nil && n.content.shows {
+		return n.content.page
 	}
 	for _, kid := range n.kids {
 		if p := firstPage(kid); p >= 0 {
@@ -441,8 +568,8 @@ func (w *writer) withLeftovers(body []block) []block {
 	var out []block
 	next := 0
 	flushThrough := func(page int) {
-		for ; next <= page && next < len(w.pages); next++ {
-			out = append(out, w.leftovers(next)...)
+		for ; next <= page && next < len(w.left); next++ {
+			out = append(out, w.left[next]...)
 		}
 	}
 	for _, b := range body {
@@ -451,27 +578,27 @@ func (w *writer) withLeftovers(body []block) []block {
 		}
 		out = append(out, b)
 	}
-	flushThrough(len(w.pages) - 1)
+	flushThrough(len(w.left) - 1)
 	return out
 }
 
-// leftovers returns a paragraph for each line of the text no block of page
-// holds.
-func (w *writer) leftovers(page int) []block {
+// leftovers returns a paragraph for each line of the text of page index i
+// that no block holds: the glyphs of page that used does not mark.
+func (w *writer) leftovers(i int, page Content, used []bool) []block {
 	var indices []int
-	for i, used := range w.used[page] {
-		if !used {
-			indices = append(indices, i)
+	for k, u := range used {
+		if !u {
+			indices = append(indices, k)
 		}
 	}
-	text := w.pages[page].Recognized
+	text := page.Recognized
 	if len(indices) > 0 {
-		text = strings.TrimRight(text+"\n"+w.pages[page].Shown.TextOf(w.ctx, indices), "\n")
+		text = strings.TrimRight(text+"\n"+page.Shown.TextOf(w.ctx, indices), "\n")
 	}
 	var out []block
 	for line := range strings.SplitSeq(text, "\n") {
 		if line = collapse(line); line != "" {
-			out = append(out, block{text: escapeLineStart(escapeInline(line)), page: page})
+			out = append(out, block{text: escapeLineStart(escapeInline(line)), page: i})
 		}
 	}
 	return out

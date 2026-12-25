@@ -81,11 +81,11 @@ func TestRenderPageCMYK(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	r := openLimited(t, cmykRenderPDF(), models.Limits{})
-	img, err := r.RenderPage(ctx, 1, WithRenderDPI(72), WithRenderColorModel(models.RenderCMYK))
+	img, err := drawPage(ctx, r, 1, WithRenderDPI(72), WithRenderColorModel(models.RenderCMYK))
 	if err != nil {
 		t.Fatal(err)
 	}
-	rgb, err := r.RenderPage(ctx, 1, WithRenderDPI(72))
+	rgb, err := drawPage(ctx, r, 1, WithRenderDPI(72))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +121,7 @@ func TestRenderPageCMYKBackground(t *testing.T) {
 	})
 	r := openLimited(t, data, models.Limits{})
 	for _, bg := range []color.Color{color.White, color.Transparent, nil} {
-		img, err := r.RenderPage(ctx, 1, WithRenderDPI(72), WithRenderColorModel(models.RenderCMYK), WithRenderBackground(bg))
+		img, err := drawPage(ctx, r, 1, WithRenderDPI(72), WithRenderColorModel(models.RenderCMYK), WithRenderBackground(bg))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -141,7 +141,7 @@ func TestRenderPageCMYKProfile(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := openLimited(t, cmykRenderPDF(), models.Limits{})
-	img, err := r.RenderPage(ctx, 1, WithRenderDPI(72), WithRenderColorModel(models.RenderCMYK), WithRenderCMYKProfile(profile))
+	img, err := drawPage(ctx, r, 1, WithRenderDPI(72), WithRenderColorModel(models.RenderCMYK), WithRenderCMYKProfile(profile))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +171,7 @@ func TestRenderPageCMYKOutputIntent(t *testing.T) {
 		fmt.Sprintf("<< /N 4 /Length %d >>\nstream\n%s\nendstream", len(profile), profile),
 	})
 	r := openLimited(t, data, models.Limits{})
-	img, err := r.RenderPage(ctx, 1, WithRenderDPI(72), WithRenderColorModel(models.RenderCMYK))
+	img, err := drawPage(ctx, r, 1, WithRenderDPI(72), WithRenderColorModel(models.RenderCMYK))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,7 +192,7 @@ func TestRenderPageCMYKRefusals(t *testing.T) {
 		"RGB profile":     {WithRenderColorModel(models.RenderCMYK), WithRenderCMYKProfile(icc.SRGBProfile())},
 		"profile for RGB": {WithRenderCMYKProfile(icc.CMYKPrinterProfile())},
 	} {
-		if _, err := r.RenderPage(ctx, 1, opts...); !errors.Is(err, ErrInvalidRenderOptions) {
+		if _, err := drawPage(ctx, r, 1, opts...); !errors.Is(err, ErrInvalidRenderOptions) {
 			t.Errorf("%s: %v, want ErrInvalidRenderOptions", name, err)
 		}
 	}
@@ -209,7 +209,7 @@ func TestRenderPageCMYKDeterministic(t *testing.T) {
 	done := make(chan int)
 	for i := range imgs {
 		go func() {
-			imgs[i], errs[i] = r.RenderPage(ctx, 1, WithRenderDPI(50), WithRenderColorModel(models.RenderCMYK))
+			imgs[i], errs[i] = drawPage(ctx, r, 1, WithRenderDPI(50), WithRenderColorModel(models.RenderCMYK))
 			done <- i
 		}()
 	}

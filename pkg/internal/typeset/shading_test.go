@@ -66,10 +66,10 @@ func TestWriteShading_PaintsAxialAndRadial(t *testing.T) {
 	}
 	// One shading shared by two paths is one object; a hard edge is a
 	// stitching bound, not a zero-width segment.
-	if n := bytes.Count(out, []byte("/ShadingType 2")); n != 1 {
+	if n := bytes.Count(objects(t, out), []byte("/ShadingType 2")); n != 1 {
 		t.Errorf("%d axial shading objects, want 1", n)
 	}
-	if !bytes.Contains(out, []byte("/Bounds [0.5]")) {
+	if !bytes.Contains(objects(t, out), []byte("/Bounds [0.5]")) {
 		t.Errorf("no single bound at 0.5 in\n%s", out)
 	}
 }
@@ -101,7 +101,7 @@ func TestWriteShading_TranslucentStopsMask(t *testing.T) {
 			t.Errorf("%s pixel (%d, %d) = %v, want %v", c.what, c.x, c.y, img.At(c.x, c.y), c.want)
 		}
 	}
-	if !bytes.Contains(out, []byte("/Luminosity")) {
+	if !bytes.Contains(objects(t, out), []byte("/Luminosity")) {
 		t.Error("no luminosity soft mask written")
 	}
 }
@@ -158,10 +158,10 @@ func TestWriteShading_PaintsConic(t *testing.T) {
 			t.Errorf("%s pixel (%d, %d) = %v, want %v", c.what, c.x, c.y, img.At(c.x, c.y), c.want)
 		}
 	}
-	if !bytes.Contains(out, []byte("/ShadingType 1")) || !bytes.Contains(out, []byte("/FunctionType 4")) || !bytes.Contains(out, []byte("{exch atan 360 div")) {
+	if !bytes.Contains(objects(t, out), []byte("/ShadingType 1")) || !bytes.Contains(objects(t, out), []byte("/FunctionType 4")) || !bytes.Contains(objects(t, out), []byte("{exch atan 360 div")) {
 		t.Errorf("no function-based shading with a calculator function in\n%s", out)
 	}
-	if !bytes.Contains(out, []byte("/Luminosity")) {
+	if !bytes.Contains(objects(t, out), []byte("/Luminosity")) {
 		t.Error("no luminosity soft mask for the translucent stop")
 	}
 }

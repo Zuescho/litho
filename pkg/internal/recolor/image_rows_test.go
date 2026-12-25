@@ -6,7 +6,6 @@ import (
 	"errors"
 	"runtime"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
@@ -142,8 +141,8 @@ func TestConvertPixelsByRows_RefusesWhatItCannotStream(t *testing.T) {
 		"stream budget": {newTestPage(w, h, imageStream(w, h, familyRGB, 8, gradient(w, h, 3, 8), nil)), models.Limits{MaxImagePixels: 100, MaxStreamBytes: w*h*4 - 1}},
 	} {
 		outcome, err, _ := c.p.convertUnder(t, c.lim)
-		if outcome != ImageUnchanged || !errors.Is(err, ErrImageNotConverted) || !strings.Contains(err.Error(), "past the image budget") {
-			t.Errorf("%s: %v, %v; want unchanged, ErrImageNotConverted", name, outcome, err)
+		if outcome != ImageUnchanged || !errors.Is(err, ErrImageNotConverted) || !errors.Is(err, filter.ErrImageTooLarge) {
+			t.Errorf("%s: %v, %v; want unchanged, ErrImageNotConverted and ErrImageTooLarge", name, outcome, err)
 		}
 	}
 	outcome, err, _ := newTestPage(w, h, imageStream(w, h, familyRGB, 8, gradient(w, h, 3, 8), nil)).convertUnder(t, models.Limits{MaxImagePixels: 100, MaxStreamBytes: w * h * 4})
@@ -193,7 +192,7 @@ func TestConvertPixels_HoldsNoWholeImagePastTheStreamBudget(t *testing.T) {
 	runtime.ReadMemStats(&before)
 	outcome, err, _ := p.convertUnder(t, models.Limits{MaxStreamBytes: 1 << 20})
 	runtime.ReadMemStats(&after)
-	if outcome != ImageUnchanged || !errors.Is(err, ErrImageNotConverted) || !strings.Contains(err.Error(), "held whole past the stream budget") {
+	if outcome != ImageUnchanged || !errors.Is(err, ErrImageNotConverted) || !errors.Is(err, filter.ErrDecompressionBomb) {
 		t.Errorf("%v, %v; want unchanged, ErrImageNotConverted past the stream budget", outcome, err)
 	}
 	if n := after.TotalAlloc - before.TotalAlloc; n > 1<<20 {

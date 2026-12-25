@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-22T11:13:03Z",
+  "captured_at": "2026-12-25T12:34:09Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -75562,7 +75562,7 @@
     "litho/pdf": {
       "features": {
         "compliance": {
-          "matched": 3367,
+          "matched": 3380,
           "mismatched": 0,
           "skipped": 0,
           "metrics": {
@@ -75570,19 +75570,19 @@
           }
         },
         "determinism": {
-          "matched": 2849,
+          "matched": 2860,
           "mismatched": 0,
-          "skipped": 518,
+          "skipped": 520,
           "metrics": {
             "nondeterministic": 0,
-            "render_pages_checked": 394,
+            "render_pages_checked": 395,
             "render_pages_nondeterministic": 0
           }
         },
         "flatten": {
           "matched": 37,
           "mismatched": 1,
-          "skipped": 221,
+          "skipped": 222,
           "metrics": {
             "annotations_left": 1,
             "flatten_failed": 0,
@@ -75601,12 +75601,12 @@
           }
         },
         "mutate-autotag": {
-          "matched": 3363,
-          "mismatched": 4,
+          "matched": 3379,
+          "mismatched": 1,
           "skipped": 0,
           "metrics": {
             "pages_wrong": 0,
-            "promise_broken": 3,
+            "promise_broken": 0,
             "qpdf_failed": 0,
             "reopen_failed": 0,
             "ruleset_changed": 1,
@@ -75615,7 +75615,7 @@
           }
         },
         "mutate-encrypt": {
-          "matched": 3367,
+          "matched": 3380,
           "mismatched": 0,
           "skipped": 0,
           "metrics": {
@@ -75629,7 +75629,7 @@
           }
         },
         "mutate-flatten": {
-          "matched": 3367,
+          "matched": 3380,
           "mismatched": 0,
           "skipped": 0,
           "metrics": {
@@ -75643,7 +75643,7 @@
           }
         },
         "mutate-pages": {
-          "matched": 3367,
+          "matched": 3380,
           "mismatched": 0,
           "skipped": 0,
           "metrics": {
@@ -75657,7 +75657,7 @@
           }
         },
         "mutate-redact": {
-          "matched": 2639,
+          "matched": 2652,
           "mismatched": 0,
           "skipped": 728,
           "metrics": {
@@ -75671,7 +75671,7 @@
           }
         },
         "mutate-sign": {
-          "matched": 3367,
+          "matched": 3380,
           "mismatched": 0,
           "skipped": 0,
           "metrics": {
@@ -75688,7 +75688,7 @@
           }
         },
         "mutate-stamp": {
-          "matched": 3367,
+          "matched": 3380,
           "mismatched": 0,
           "skipped": 0,
           "metrics": {
@@ -75702,7 +75702,7 @@
           }
         },
         "recolor": {
-          "matched": 243,
+          "matched": 244,
           "mismatched": 2,
           "skipped": 14,
           "metrics": {
@@ -75718,7 +75718,7 @@
             "jpeg_pages_checked": 1,
             "jpeg_saved_kib": 1,
             "out_of_target": 0,
-            "pages_checked": 368,
+            "pages_checked": 369,
             "qpdf_failed": 0,
             "recolor_failed": 0,
             "recolor_refused": 0,
@@ -75727,7 +75727,7 @@
           }
         },
         "redact-render": {
-          "matched": 259,
+          "matched": 260,
           "mismatched": 0,
           "skipped": 0,
           "metrics": {
@@ -75755,64 +75755,64 @@
             "redaction_incomplete": 2,
             "redaction_refused": 125,
             "render_failed": 0,
-            "scenarios_run": 733
+            "scenarios_run": 736
           }
         },
         "remediation": {
-          "matched": 1566,
-          "mismatched": 1801,
+          "matched": 1567,
+          "mismatched": 1813,
           "skipped": 0,
           "metrics": {
             "disagreement": 11,
-            "fully_fixed": 1566,
-            "fully_fixed_stated": 213,
-            "litho_fixed": 16354,
-            "litho_post": 3506,
-            "litho_pre": 19860,
+            "fully_fixed": 1567,
+            "fully_fixed_stated": 214,
+            "litho_fixed": 16400,
+            "litho_post": 3542,
+            "litho_pre": 19942,
             "litho_regressed": 0,
             "parse_failed": 0,
-            "verapdf_fixed": 16335,
-            "verapdf_post": 3495,
-            "verapdf_pre": 19830,
+            "verapdf_fixed": 16381,
+            "verapdf_post": 3531,
+            "verapdf_pre": 19912,
             "verapdf_regressed": 0
           }
         },
         "remediation-aggressive": {
-          "matched": 1665,
-          "mismatched": 1702,
+          "matched": 1666,
+          "mismatched": 1714,
           "skipped": 0,
           "metrics": {
             "disagreement": 11,
-            "fully_fixed": 1665,
-            "fully_fixed_stated": 219,
-            "litho_fixed": 16840,
-            "litho_post": 3020,
-            "litho_pre": 19860,
+            "fully_fixed": 1666,
+            "fully_fixed_stated": 220,
+            "litho_fixed": 16886,
+            "litho_post": 3056,
+            "litho_pre": 19942,
             "litho_regressed": 0,
             "parse_failed": 0,
-            "verapdf_fixed": 16821,
-            "verapdf_post": 3009,
-            "verapdf_pre": 19830,
+            "verapdf_fixed": 16867,
+            "verapdf_post": 3045,
+            "verapdf_pre": 19912,
             "verapdf_regressed": 0
           }
         },
         "remediation-pair": {
           "matched": 109,
-          "mismatched": 150,
+          "mismatched": 151,
           "skipped": 0,
           "metrics": {
             "disagreement": 1,
             "fully_fixed": 109,
             "fully_fixed_stated": 88,
-            "litho_post": 572,
-            "litho_pre": 2889,
+            "litho_post": 577,
+            "litho_pre": 2903,
             "parse_failed": 0,
-            "verapdf_post": 571
+            "verapdf_post": 576
           }
         },
         "render": {
           "matched": 227,
-          "mismatched": 31,
+          "mismatched": 32,
           "skipped": 1,
           "metrics": {
             "pages_match": 353,
@@ -75821,12 +75821,12 @@
           }
         },
         "text": {
-          "matched": 251,
+          "matched": 252,
           "mismatched": 0,
           "skipped": 8,
           "metrics": {
-            "chars_match": 251,
-            "words_match": 251
+            "chars_match": 252,
+            "words_match": 252
           }
         }
       }
