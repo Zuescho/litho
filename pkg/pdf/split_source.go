@@ -53,6 +53,8 @@ func (r *Reader) splitSource(ctx context.Context) (*splitSource, error) {
 	if err := src.doc.AugmentXRef(ctx); err != nil {
 		return nil, fmt.Errorf("completing the cross-reference index: %w", err)
 	}
+	// Every split asks this of its source, and a fork answers as src does.
+	src.doc.StoresObjectStreams()
 	// A fork leaves behind the objects these walks cached.
 	src = src.fork()
 	found := &splitSource{reader: src, document: mutations.NewSplitSource(src.doc, pages)}

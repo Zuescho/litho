@@ -1206,6 +1206,30 @@ func (d *Document) XRefEntriesSnapshot() map[int]xref.XRefEntry {
 	return out
 }
 
+// StoresObjectStreams reports whether the document stores an object in an
+// object stream (ISO 32000-1, 7.5.8.3, Table 18). It reads the index once when
+// the augmentation completed, and a fork made afterwards does not read it again
+// (see [Document.Fork]).
+func (d *Document) StoresObjectStreams() bool {
+	if known := d.objectStreams.Load(); known != nil {
+		return *known
+	}
+	settled := d.xrefAugment.done.Load()
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	stores := false
+	for _, entry := range d.xrefEntries {
+		if entry.Type == xref.XRefTypeCompressed {
+			stores = true
+			break
+		}
+	}
+	if settled {
+		d.objectStreams.Store(&stores)
+	}
+	return stores
+}
+
 // AugmentXRef runs the raw-byte augmentation of the cross-reference index now
 // rather than at the first lookup that misses. It runs to completion at most
 // once per Document, so a call after a run completed does nothing and returns

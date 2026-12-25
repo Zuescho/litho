@@ -252,6 +252,10 @@ type Document struct {
 	// undefinedRefs caches [Document.UndefinedReferences] once a walk ran
 	// to the end; nil until then. The value is never modified once stored.
 	undefinedRefs atomic.Pointer[UndefinedReferences]
+
+	// objectStreams caches [Document.StoresObjectStreams] once the
+	// augmentation completed, which nothing writes the index after.
+	objectStreams atomic.Pointer[bool]
 }
 
 // ComplianceMode reports whether parser-level format violation

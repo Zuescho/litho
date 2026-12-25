@@ -84,6 +84,7 @@ func (d *Document) Fork() *Document {
 	}
 	if done {
 		f.xrefAugment.done.Store(true)
+		f.objectStreams.Store(d.objectStreams.Load())
 	}
 	// The fork reads the page tree d reads, promoted kids included. The map
 	// is never modified once stored, so both documents share it.

@@ -11,7 +11,6 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/core/writer"
-	"github.com/gotenberg/litho/pkg/internal/core/xref"
 	"github.com/gotenberg/litho/pkg/internal/crypto"
 	"github.com/gotenberg/litho/pkg/internal/fontsubset"
 	"github.com/gotenberg/litho/pkg/internal/semantics"
@@ -168,23 +167,12 @@ func keepsObjectStreams(ctx context.Context, sources []*document.Document, alloc
 	if !writer.IsVersion(version) || writer.AtLeastVersion(version, objectStreamsVersion) != version {
 		return false
 	}
-	if !slices.ContainsFunc(sources, storesObjectStreams) {
+	if !slices.ContainsFunc(sources, (*document.Document).StoresObjectStreams) {
 		return false
 	}
 	output := sources[0].ForkStaged(alloc.Pending())
 	output.Index.Trailer = trailer
 	return semantics.DeclaredPDFAPart(ctx, output) != 1
-}
-
-// storesObjectStreams reports whether doc stores an object in an object
-// stream (ISO 32000-1, 7.5.8.3, Table 18).
-func storesObjectStreams(doc *document.Document) bool {
-	for _, entry := range doc.XRefEntries() {
-		if entry.Type == xref.XRefTypeCompressed {
-			return true
-		}
-	}
-	return false
 }
 
 // subsetFonts runs the font subsetting pass c selects over the objects alloc
