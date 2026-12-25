@@ -1146,9 +1146,8 @@ func convertHTML(ctx context.Context, src io.Reader, kind convertKind, fonts *te
 		Landscape: landscape,
 		// Without a caller's paper, the document's @page size is the
 		// page (CSS Paged Media 3, 7.1): the default paper only stands in
-		// for a page that names none. A single page keeps the paper it
-		// measures.
-		PreferCSSPageSize:     !o.paperSet && !o.singlePage,
+		// for a page that names none.
+		PreferCSSPageSize:     !o.paperSet,
 		Scale:                 o.scale,
 		SinglePage:            o.singlePage,
 		FittedLimit:           typeset.FittedPageLimit(version),

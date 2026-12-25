@@ -133,6 +133,46 @@ func TestConvert_SinglePage(t *testing.T) {
 			DefaultPageWidth, 100, 1,
 		},
 		{
+			"an @page size keeps its height around short content", `<style>@page{size:300pt 200pt;margin:10pt}</style><div style="height:50pt"></div>`,
+			Options{PreferCSSPageSize: true},
+			300, 200, 1,
+		},
+		{
+			"an @page size grows with taller content", `<style>@page{size:300pt 200pt;margin:10pt}</style><div style="height:150pt"></div><div style="break-before:page;height:450pt"></div>`,
+			Options{PreferCSSPageSize: true},
+			300, 620, 1,
+		},
+		{
+			"an @page size keeps its height at a scale", `<style>@page{size:300pt 200pt;margin:10pt}</style><div style="height:50pt"></div>`,
+			Options{PreferCSSPageSize: true, Scale: 0.5},
+			300, 200, 0.5,
+		},
+		{
+			"an @page size grows with content shrunk to its width", `<style>@page{size:300pt 200pt;margin:0}</style><div style="width:400pt;height:400pt"></div>`,
+			Options{PreferCSSPageSize: true},
+			300, 300, 0.75,
+		},
+		{
+			"the @page size of the first named page sets the page", `<style>@page wide{size:400pt 100pt;margin:0} body{page:wide}</style><div style="height:40pt"></div>`,
+			Options{PreferCSSPageSize: true},
+			400, 100, 1,
+		},
+		{
+			"an @page orientation turns the paper and keeps no height", `<style>@page{size:landscape;margin:0}</style><div style="height:40pt"></div>`,
+			Options{PreferCSSPageSize: true},
+			DefaultPageHeight, 40, 1,
+		},
+		{
+			"an @page size a vertical document outgrows sideways", `<style>@page{size:300pt 200pt;margin:10pt} html{writing-mode:vertical-rl}</style><div style="width:450pt"></div>`,
+			Options{PreferCSSPageSize: true},
+			470, 200, 1,
+		},
+		{
+			"an @page size keeps its width around a short vertical document", `<style>@page{size:300pt 200pt;margin:10pt} html{writing-mode:vertical-rl}</style><div style="width:50pt"></div>`,
+			Options{PreferCSSPageSize: true},
+			300, 200, 1,
+		},
+		{
 			"past the 14,400 points of Annex C.2", `<div style="height:20000pt"></div>`,
 			Options{},
 			DefaultPageWidth, 20000, 1,
@@ -320,5 +360,15 @@ func TestConvert_SinglePageGrowsSidewaysInAVerticalMode(t *testing.T) {
 		if pg := cut.Pages[0]; len(cut.Pages) != 1 || !near6(pg.Width, 15000) || strings.Contains(pageText(pg), "theend") || !singleCutWarned(cut) {
 			t.Errorf("%s: page %vx%v past the bound, cut warned %v; want 15000 wide, cut and warned", mode, pg.Width, pg.Height, singleCutWarned(cut))
 		}
+	}
+}
+
+// TestConvert_SinglePageOnAnExplicitPaperKeepsTheOption holds that an @page
+// size changes nothing of the single page of a paper the caller imposed.
+func TestConvert_SinglePageOnAnExplicitPaperKeepsTheOption(t *testing.T) {
+	t.Parallel()
+	doc := conv(t, `<style>@page{size:300pt 200pt;margin:0}</style><body style="margin:0"><div style="height:50pt"></div>`, Options{SinglePage: true})
+	if pg := doc.Pages[0]; !near6(pg.Width, DefaultPageWidth) || !near6(pg.Height, 50) {
+		t.Errorf("page %vx%v, want %vx50", pg.Width, pg.Height, DefaultPageWidth)
 	}
 }

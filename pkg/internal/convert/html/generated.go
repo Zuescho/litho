@@ -474,8 +474,8 @@ func (b *builder) generate(ctx context.Context, n *dom.Node, ps *css.Style) []*l
 		}
 		segs = nil
 	}
-	paged := func(it css.ContentItem, start int) {
-		if (it.Text == pageCounter || it.Text == pagesCounter) && !cut {
+	paged := func(it css.ContentItem, start int, defined bool) {
+		if (it.Text == pageCounter || it.Text == pagesCounter || b.band && it.Text == lastPageCounter && !defined) && !cut {
 			segs = append(segs, pagedText{start: start, end: sb.Len(), item: it})
 		}
 	}
@@ -492,7 +492,8 @@ func (b *builder) generate(ctx context.Context, n *dom.Node, ps *css.Style) []*l
 			}
 		case css.ItemCounter:
 			v := 0
-			if in := c.innermost(it.Text); in != nil {
+			in := c.innermost(it.Text)
+			if in != nil {
 				v = in.value
 			} else {
 				// counter() of a counter not in scope instantiates it at 0
@@ -501,10 +502,11 @@ func (b *builder) generate(ctx context.Context, n *dom.Node, ps *css.Style) []*l
 			}
 			start := sb.Len()
 			write(counterText(b.counterStyles, it.Style, it.StyleName, v))
-			paged(it, start)
+			paged(it, start, in != nil)
 		case css.ItemCounters:
 			vals := c.values(it.Text)
-			if len(vals) == 0 {
+			defined := len(vals) > 0
+			if !defined {
 				_ = c.instantiate(it.Text, 0, false)
 				vals = []int{0}
 			}
@@ -515,7 +517,7 @@ func (b *builder) generate(ctx context.Context, n *dom.Node, ps *css.Style) []*l
 				}
 				write(counterText(b.counterStyles, it.Style, it.StyleName, v))
 			}
-			paged(it, start)
+			paged(it, start, defined)
 		case css.ItemOpenQuote, css.ItemCloseQuote, css.ItemNoOpenQuote, css.ItemNoCloseQuote:
 			write(b.quote(n, ps, it.Kind))
 		case css.ItemImage:

@@ -16,7 +16,10 @@ import (
 // ([unbroken]). The layout trims the first page to the content it holds
 // plus its top and bottom margins (layout.Options.FitFirstPage), and that
 // page is written. The page keeps the width of the first page's box: the
-// paper's in its orientation, or its @page size's.
+// paper's in its orientation, or its @page size's. An @page size that sets
+// the page ([Options.PreferCSSPageSize]) also keeps its height where the
+// content is shorter: the document names its page, and only content that
+// does not fit it makes it grow.
 //
 // Chromium's single page, as Gotenberg prints it, takes its height from
 // the document laid out on a screen 800 CSS pixels wide, then prints it on

@@ -185,6 +185,9 @@ func (o *convertConfig) validateHTML() error {
 	if o.firstPageNumberSet && (o.firstPageNumber < minFirstPageNumber || o.firstPageNumber > maxFirstPageNumber) {
 		return fmt.Errorf("%w: first page number %d is not in [%d, %d]", ErrInvalidConvertOptions, o.firstPageNumber, minFirstPageNumber, maxFirstPageNumber)
 	}
+	if err := o.checkBandPages(); err != nil {
+		return err
+	}
 	if o.markdownTemplateSet && o.markdownTemplate == "" {
 		return fmt.Errorf("%w: an empty Markdown template never calls toHTML", ErrInvalidConvertOptions)
 	}

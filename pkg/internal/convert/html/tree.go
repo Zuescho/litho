@@ -131,6 +131,9 @@ type builder struct {
 	// omitBackgrounds clears the backgrounds of the html and body
 	// elements ([Options.OmitBackgrounds]).
 	omitBackgrounds bool
+	// band builds the document of a band, whose generated content reads
+	// [lastPageCounter].
+	band bool
 	// derivedAlt describes the images their markup does not
 	// ([Options.DerivedAltText]).
 	derivedAlt bool

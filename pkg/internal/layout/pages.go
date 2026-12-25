@@ -250,7 +250,8 @@ func (e *engine) overflowRight(rb *box) float64 {
 
 // fittedHeight returns the height of the content the first page shows,
 // from the top of its page area, for [Options.FitFirstPage], at most the
-// area's height and at least one point: the slice of the flow the page
+// area's height and at least one point, or the initial containing block's
+// height under [Options.FittedFillsViewport]: the slice of the flow the page
 // shows, then its footnote and note areas, which stack under and over that
 // slice inside the area (CSS GCPM 3, 3.4). A box that ends on the first page
 // counts with its bottom margin, one the cut crosses for its descendants
@@ -325,7 +326,11 @@ func (e *engine) fittedHeight(rb *box, d *ditem) float64 {
 		}
 	}
 	walk(d, math.Inf(-1), math.Inf(1))
-	return min(max(clamp(bottom)+notes, 1), areaH)
+	least := 1.0
+	if e.opts.FittedFillsViewport {
+		least = max(least, e.icbHeight())
+	}
+	return min(max(clamp(bottom)+notes, least), areaH)
 }
 
 // fitFixed lays the fixed boxes of a first page fitted to its content

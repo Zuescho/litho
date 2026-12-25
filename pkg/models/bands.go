@@ -15,7 +15,9 @@ import "slices"
 // one block, as wide as the page area, whose content is HTML. That block
 // sits in the margin as the page-margin box @top-center or @bottom-center
 // would, made as wide as the page area (CSS Paged Media 3, 5.3), centred
-// vertically in the margin; the page's other page-margin boxes of that
+// vertically in the margin unless FillMargin, and drawn at the size its
+// styles give whatever [github.com/gotenberg/litho/pkg/pdf.WithScale] makes
+// of the source; the page's other page-margin boxes of that
 // margin are not drawn. Its text, images and links are those of the source:
 // the source's fonts, its @font-face fonts included, draw it, its relative
 // URLs resolve as the source's do and its links to #id reach the source's
@@ -24,14 +26,16 @@ import "slices"
 //
 // In the band's content, generated content shows the page: counter(page)
 // and counter(pages) are the page's number and the page count,
-// string(name) the named string the page shows as a page-margin box does
-// (CSS GCPM 3, 1.1.2), and string(document-title) the source's title before
-// any element sets that string. target-counter(), target-counters() and
-// target-text() read the source's elements (CSS Generated Content 3, 6),
-// a page number as the layout that draws the page places its element; a
-// URL that names no element of the source generates nothing, with a
-// warning. A band has no date and no URL of its own: the caller writes
-// them into HTML.
+// counter(last-page) the number of the last page, which is the page count
+// until [github.com/gotenberg/litho/pkg/pdf.WithFirstPageNumber] or an @page
+// rule numbers the pages otherwise, string(name) the named string the page
+// shows as a page-margin box does (CSS GCPM 3, 1.1.2), and
+// string(document-title) the source's title before any element sets that
+// string. target-counter(), target-counters() and target-text() read the
+// source's elements (CSS Generated Content 3, 6), a page number as the
+// layout that draws the page places its element; a URL that names no
+// element of the source generates nothing, with a warning. A band has no
+// date and no URL of its own: the caller writes them into HTML.
 //
 // A band adds no outline entry: its headings and its elements with a
 // bookmark-level repeat on every page it is drawn on and have no place in
@@ -56,25 +60,53 @@ type PageBand struct {
 	// Pages selects the pages the band is drawn on. The zero value selects
 	// every page.
 	Pages PageSet `json:"pages"`
+	// PageRanges selects the pages the band is drawn on by a page range
+	// specification, as [github.com/gotenberg/litho/pkg/pdf.ParsePageRanges]
+	// reads it: "2-", "odd,!1" or "!last". Empty, the default, selects every
+	// page; with Pages, the band is drawn on the pages both select. Pages
+	// count from 1 in the document, whatever number they show and whatever
+	// pages [github.com/gotenberg/litho/pkg/pdf.WithPageRanges] writes.
+	//
+	// The specification is written before the page count is known: a page
+	// past the last one, or a specification that selects no page, draws the
+	// band on none of them and is no error. One that does not read fails
+	// the conversion with
+	// [github.com/gotenberg/litho/pkg/pdf.ErrInvalidConvertOptions], which
+	// also wraps [github.com/gotenberg/litho/pkg/pdf.ErrInvalidPageRange].
+	PageRanges string `json:"pageRanges"`
 	// GrowMargin sets what a band taller than its margin does. false, the
 	// default, keeps the page margin the source and the options give: the
 	// band overflows it, over the page area or off the page, and the
-	// conversion reports a warning. true grows the margin of each page to
-	// the band's height when the band is taller, and keeps it otherwise:
-	// the page area of that page starts below the header, or ends above
-	// the footer.
+	// conversion reports a warning. true grows the margin of the pages that
+	// show the band to the height of the tallest the band is on one of them:
+	// the page area of those pages starts below the header, or ends above
+	// the footer. A page that does not show the band keeps its margin. A
+	// header and a footer that leave the page no page area fail the
+	// conversion with
+	// [github.com/gotenberg/litho/pkg/pdf.ErrInvalidConvertOptions].
 	//
 	// With true the document is laid out once with its own margins, the band
-	// measured on each page, and once more with the grown margins, which it
-	// keeps even where a page then shows another band; a band still taller
-	// than its margin is reported as a warning. It costs a second layout of
-	// the document, about as long as the first, when a band is taller than its
-	// margin, and nothing otherwise. A document whose cross-references read a
-	// page lays itself out again until their numbers stand, at most four
-	// times, before the margins grow and again after: eight layouts at most.
-	// With [github.com/gotenberg/litho/pkg/pdf.WithSinglePage] the page grows
-	// by what its margins grow.
+	// measured on each page, and once more with the grown margins. It costs
+	// that second layout, about as long as the first, when a band is taller
+	// than its margin, and nothing otherwise. A grown margin may add pages:
+	// when the band then shows on a page that did not grow, as a band of the
+	// last page may, that page grows too, and the page that was the last
+	// keeps its room; two more layouts at most. A document whose
+	// cross-references read a page lays itself out again until their numbers
+	// stand, at most four times, each time the margins grow. With
+	// [github.com/gotenberg/litho/pkg/pdf.WithSinglePage] the page grows by
+	// what its margins grow.
 	GrowMargin bool `json:"growMargin"`
+	// FillMargin makes the band's block as wide as the page and as tall as
+	// the margin the options or an @page rule give, at the edge of the page,
+	// in place of a block as wide as the page area and as tall as its
+	// content, centred in the margin: a height of 100% in HTML is the height
+	// of the margin. With GrowMargin, the block keeps that height when the
+	// margin grows, by what of its content passes the block above and below:
+	// its text, its floats and its boxes with their margins, but not an
+	// absolutely positioned or fixed box, such as a watermark over the page,
+	// nor what a box clips.
+	FillMargin bool `json:"fillMargin"`
 	// IgnoreDocumentStyles styles the band's document with the engine's
 	// default style sheet, the <style> elements of HTML and CSS alone. false,
 	// the default, applies the source's style sheets first, the user

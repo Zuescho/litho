@@ -379,6 +379,11 @@ type Options struct {
 	// document out on one page this way, on a box as tall as a single
 	// page may be.
 	FitFirstPage bool
+	// FittedFillsViewport, with FitFirstPage, keeps the page area of the
+	// first page at least as tall as the initial containing block: content
+	// taller than it makes the page taller, content shorter leaves the page
+	// its height.
+	FittedFillsViewport bool
 	// FittedLimit, when positive, lays out pages sized from their content:
 	// a page box side may pass the 14,400 points of ISO 32000-1, Annex
 	// C.2 up to it, and every page is [typeset.Page.Fitted]. The converter
@@ -624,6 +629,8 @@ type Options struct {
 	ChargedStyle func(st *css.Style) bool
 	// MeasureContainers asks for [Result.Containers].
 	MeasureContainers bool
+	// OverflowOf are the Node.ID [Result.FlowOverflow] measures.
+	OverflowOf []string
 	// PageColor fills every page, its whole sheet, before anything else
 	// is painted on it: the canvas surface a converter's colour scheme
 	// gives (CSS Color Adjustment 1, 2.2). Transparent fills nothing.
@@ -850,6 +857,12 @@ type Result struct {
 	// pages or columns has one inline size, the one it is laid out at in
 	// its first fragment (CSS Conditional 5, 6.1).
 	Containers map[*Node][2]float64
+	// FlowOverflow maps each ID of [Options.OverflowOf] whose first box was
+	// laid out to how far, in points, the content in flow in that box passes
+	// its border box above and below: its lines, its floats and its boxes
+	// with their margins, without an absolutely positioned or fixed box nor
+	// what a box inside clips.
+	FlowOverflow map[string][2]float64
 
 	// mem is the budget the glyph runs of Pages are charged to, held what
 	// they are charged ([Result.Release]).

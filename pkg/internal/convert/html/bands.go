@@ -34,12 +34,13 @@ import (
 // not in the band's document.
 //
 // Its counter(page) and counter(pages) show the page's number and the
-// page count, string() the page's named string as a page-margin box shows
-// it (CSS GCPM 3, 1.1.2), its cross-references the source's elements (CSS
-// Generated Content 3, 6), a page as the layout being painted places it,
-// and its links keep their annotations. Its content is an artifact, and
-// its headings and bookmark-level add no outline entry: they repeat on
-// every page it shows on.
+// page count, counter(last-page) the number of the last page, string() the
+// page's named string as a page-margin box shows it (CSS GCPM 3, 1.1.2),
+// its cross-references the source's elements (CSS Generated Content 3, 6),
+// a page as the layout being painted places it, and its links keep their
+// annotations. Its content is an artifact, and its headings and
+// bookmark-level add no outline entry: they repeat on every page it shows
+// on.
 type Band struct {
 	// Footer draws the band in the bottom margin, false in the top one.
 	Footer bool
@@ -51,8 +52,17 @@ type Band struct {
 	CSS string
 	// Pages selects the pages; the zero value selects every page.
 	Pages models.PageSet
+	// Selects, when not nil, reports whether the band shows on page n,
+	// counted from 1, of a document of pages pages: the band shows on the
+	// pages both it and Pages select.
+	Selects func(n, pages int) bool
 	// Room is how the band makes room for itself.
 	Room Room
+	// Fill makes the band's element as wide as the page and as tall as the
+	// margin the page names, so that a percentage of its height resolves
+	// against that margin, at the edge of the page. What of its content in
+	// flow passes it makes it taller for Room.
+	Fill bool
 	// Isolated styles the band's document without the source's style
 	// sheets: the source's @font-face fonts still draw its text, and its
 	// resources still load.
@@ -66,12 +76,18 @@ const (
 	// RoomMargin keeps the page margin: a band taller than the margin
 	// overflows it, with a warning. It is the zero value.
 	RoomMargin Room = iota
-	// RoomContent grows the margin of each page to the band's height
-	// when the band is taller: the document is laid out once with the
-	// margins it names, each page's band measured, and once more with
-	// the grown margins, which it keeps.
+	// RoomContent grows the margin of the pages that show the band to the
+	// band's height when the band is taller: the document is laid out once
+	// with the margins it names, each page's band measured, and once more
+	// with the grown margins. See [prepared.makeRoom] for the band whose
+	// pages depend on the page count.
 	RoomContent
 )
+
+// maxRoomLayouts is how many times a document is laid out with margins grown
+// by [RoomContent]: 3. The last one gives the room to every page (see
+// [prepared.pageBox]), so no band is left without it.
+const maxRoomLayouts = 3
 
 // MaxBands caps [Options.Bands]: 64. Anti-DoS guard, not spec-mandated:
 // each band is styled and built once and each page picks its band among
@@ -182,7 +198,12 @@ const (
 // as Chromium lays out its header and footer templates, horizontal on the
 // pages of a vertical document too (an important declaration of the user
 // agent wins over the author's, CSS Cascade 4, 6.2).
-const bandBaseCSS = bandElement + " { display: block } html, body { writing-mode: horizontal-tb !important }"
+//
+// A band keeps its size whatever the scale of the content and the shrink of
+// a document wider than its page area, as Chromium's header and footer
+// templates do: %g is the factor the page is laid out larger by, and drawn
+// smaller by (see [printSetup]).
+const bandBaseCSS = bandElement + " { display: block; zoom: %g } html, body { writing-mode: horizontal-tb !important }"
 
 // bandBoxCSS makes the page-margin boxes a band takes as wide as the page
 // area (CSS Page 3, 5.3.2.2: a definite width; the boxes beside take what
@@ -209,10 +230,32 @@ type bandState struct {
 	// elements (CSS Generated Content 3, 6).
 	use  css.TargetUse
 	refs []targetRef
-	// need is the tallest the band's box was measured on a page of the
-	// first layout, in points of the page: the margin RoomContent gives
-	// it.
+	// need is the tallest the band's box was measured on a page, in points
+	// of the page: the margin RoomContent gives it.
 	need float64
+	// lastPage reports a band that shows [lastPageCounter].
+	lastPage bool
+}
+
+// selects reports whether the band shows on the page info names, a right
+// page when right, of a document whose page count is pages.
+func (s *bandState) selects(info layout.PageInfo, right bool, pages int) bool {
+	if f := s.band.Selects; f != nil && !f(info.Index+1, pages) {
+		return false
+	}
+	return selects(s.terms, info, right, pages)
+}
+
+// readsLastPage reports a gcpmState whose text shows [lastPageCounter].
+func (g *gcpmState) readsLastPage() bool {
+	for _, segs := range g.paged {
+		for _, sg := range segs {
+			if sg.item.Text == lastPageCounter && sg.item.Kind != css.ItemNamedString {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // bandEnv is what building the bands of a document reads of it.
@@ -224,6 +267,8 @@ type bandEnv struct {
 	res    *resources
 	c      *collector
 	opts   css.ComputeOptions
+	// factor is the layout's points per point of the page.
+	factor float64
 }
 
 // buildBands builds the bands of env.o and the styles of the page-margin
@@ -247,7 +292,7 @@ func buildBands(ctx context.Context, env bandEnv, root *css.Style) ([]*bandState
 		// bug, not an invalid input.
 		return nil, boxes, nil, fmt.Errorf("the band boxes did not cascade")
 	}
-	base, err := css.Parse(ctx, []byte(bandBaseCSS), css.ParseOptions{})
+	base, err := css.Parse(ctx, fmt.Appendf(nil, bandBaseCSS, env.factor), css.ParseOptions{})
 	if err != nil {
 		return nil, boxes, nil, fmt.Errorf("parsing the band element's style: %w", err)
 	}
@@ -317,7 +362,7 @@ func (s *bandState) build(ctx context.Context, env bandEnv, base *css.Stylesheet
 	bb := &builder{
 		computed: computed, res: env.res, scan: sc, media: env.media,
 		warned: map[string]bool{}, omitBackgrounds: env.o.OmitBackgrounds,
-		counterStyles: r.CounterStyles(),
+		counterStyles: r.CounterStyles(), band: true,
 	}
 	root, err := bb.buildRoot(ctx, sc.root)
 	if err != nil {
@@ -325,7 +370,13 @@ func (s *bandState) build(ctx context.Context, env bandEnv, base *css.Stylesheet
 	}
 	layout.ShareStyles(ctx, root, nil)
 	s.node = findBand(root)
+	if s.node != nil && b.Fill {
+		st := *s.node.Style
+		st.Height = css.Dimension{Kind: css.Percent, Value: 1}
+		s.node.Style = &st
+	}
 	s.gcpm = &bb.gcpm
+	s.lastPage = s.gcpm.readsLastPage()
 	s.use, s.refs = r.TargetUse(), bb.targets.refs
 	for _, w := range computed.Warnings() {
 		warns = append(warns, typeset.Warning{Code: w.Code, Effect: w.Effect, Message: displayURL(w.Message)})
@@ -423,7 +474,7 @@ func (p *prepared) bandsOn(info layout.PageInfo, pages int) [2]*bandState {
 		if s.band.Footer {
 			edge = 1
 		}
-		if picked[edge] || !selects(s.terms, info, right, pages) {
+		if picked[edge] || !s.selects(info, right, pages) {
 			continue
 		}
 		picked[edge] = true
@@ -444,6 +495,11 @@ func (p *prepared) bandBox(s *bandState, edge, index, pages int, pb layout.PageB
 	}
 	st := p.bandBoxes[edge]
 	mb := &marginBox{which: which, st: st, cb: containingBlock(which, pb), band: s}
+	if s.band.Fill {
+		// The margin runs from one side of the page to the other, its
+		// corners included.
+		mb.cb.X, mb.cb.Width = 0, pb.Width
+	}
 	p.bandPages(s)
 	n := s.node
 	if len(s.gcpm.paged) > 0 {
@@ -511,10 +567,20 @@ func (p *prepared) bandPages(s *bandState) {
 // content shown on the page of index, one of pages, whose page area's top
 // is top, writes there: the counters as [prepared.counterText] gives them
 // in the box styled box, a named string as the page shows it (CSS GCPM 3,
-// 1.1.2).
+// 1.1.2), and [lastPageCounter] the page counter of the last page unless the
+// page context has a counter of that name.
 func (p *prepared) pageText(box *css.Style, index, pages int, top float64) func(css.ContentItem) string {
 	counters := p.counterText(box, index, pages)
 	return func(it css.ContentItem) string {
+		if it.Text == lastPageCounter && it.Kind != css.ItemNamedString && p.b != nil {
+			if _, ok := p.pageCounters(index)[lastPageCounter]; !ok {
+				last := pages - 1
+				if p.o.SinglePage {
+					last = 0
+				}
+				return counterValues(p.b.counterStyles, it, []int{p.pageValue(last)})
+			}
+		}
 		if it.Kind != css.ItemNamedString {
 			return counters(it)
 		}
@@ -545,7 +611,7 @@ func (p *prepared) namedString(name string, pick css.PagePick, index int, top fl
 }
 
 // warnBand records a band whose content is taller than its box: in the
-// margin the band keeps, or past the room its first layout measured.
+// margin the band keeps, or past the room it was given.
 func (p *prepared) warnBand(mb *marginBox) {
 	round := func(v float64) float64 { return math.Round(v*100) / 100 }
 	f := p.setup.factor
@@ -553,27 +619,29 @@ func (p *prepared) warnBand(mb *marginBox) {
 		mb.band.band.edgeName(), round(mb.contentH/f), round(mb.y.size/f)))
 }
 
-// needRoom records the room the band of mb took on a page of the first
-// layout, in points of the page.
+// needRoom records the room the band of mb takes on a page, in points of the
+// page.
 func (p *prepared) needRoom(mb *marginBox) {
-	if p.room.pages > 0 || mb.band.band.Room != RoomContent {
+	if mb.band.band.Room != RoomContent {
 		return
 	}
 	mb.band.need = max(mb.band.need, (mb.contentH+mb.y.m1+mb.y.m2+mb.y.bp)/p.setup.factor)
 }
 
-// roomState is the second layout [RoomContent] asks for: pages is the
-// page count of the first layout, which tells the last page, 0 before the
-// second layout.
+// roomState is what the margins [RoomContent] grows depend on: pages are the
+// page counts of the layouts so far, which tell the last page, none before a
+// margin grows, and all gives the room to every page.
 type roomState struct {
-	pages int
+	pages []int
+	all   bool
 }
 
-// roomed reports a page of the first layout, whose page count is pages,
-// whose margin a band of [RoomContent] grows.
+// roomed reports whether a band of [RoomContent] is taller than its margin on
+// a page of the last layout, whose page count is pages.
 func (p *prepared) roomed(pages int) bool {
 	for _, info := range p.infos {
-		if p.grown(info, pages).Margin != p.pages.box(info).Margin {
+		used, want := p.pageBox(info).Margin, p.grown(info, pages).Margin
+		if want[css.Top] > used[css.Top] || want[css.Bottom] > used[css.Bottom] {
 			return true
 		}
 	}
@@ -583,46 +651,95 @@ func (p *prepared) roomed(pages int) bool {
 // grown returns the page box of the page info names, in points of the
 // page, its top and bottom margins grown to the room of the bands of
 // [RoomContent] that would show on it in a document whose page count is
-// pages.
+// pages. A page that shows no band keeps its margins.
 func (p *prepared) grown(info layout.PageInfo, pages int) layout.PageBox {
 	pb := p.pages.box(info)
 	for edge, s := range p.bandsOn(info, pages) {
-		if s == nil || s.band.Room != RoomContent {
-			continue
+		if s != nil {
+			s.grow(&pb, edge)
 		}
-		side := css.Top
-		if edge == 1 {
-			side = css.Bottom
-		}
-		pb.Margin[side] = max(pb.Margin[side], s.need)
 	}
 	return pb
 }
 
-// pageBox returns the page box of the page info names, in points of the
-// page: the one its @page rules give it, its margins grown in the second
-// layout of [RoomContent].
-func (p *prepared) pageBox(info layout.PageInfo) layout.PageBox {
-	if p.room.pages == 0 {
-		return p.pages.box(info)
+// grow grows the margin of pb at edge, 0 for the top and 1 for the bottom, to
+// the room of s.
+func (s *bandState) grow(pb *layout.PageBox, edge int) {
+	side := edgeSide(edge)
+	if s.band.Room == RoomContent && s.need > pb.Margin[side]+overflowSlack {
+		pb.Margin[side] = s.need
 	}
-	return p.grown(info, p.room.pages)
 }
 
-// growRoom readies the second layout of [RoomContent] after a first one
-// whose page count is pages: every page box goes through
-// [prepared.pageBox], and the state the first layout's pages left is
-// cleared. The second layout keeps the grown margins even where a page
-// then shows another band: the layouts are two, never more.
+// pageBox returns the page box of the page info names, in points of the
+// page: the one its @page rules give it, its margins grown by [RoomContent]
+// to the largest room any layout so far asked for on that page. The page
+// keeps the margins its @page rules give where the grown ones leave no page
+// area.
+func (p *prepared) pageBox(info layout.PageInfo) layout.PageBox {
+	pb := p.pages.box(info)
+	out := pb
+	for _, n := range p.room.pages {
+		g := p.grown(info, n)
+		out.Margin[css.Top] = max(out.Margin[css.Top], g.Margin[css.Top])
+		out.Margin[css.Bottom] = max(out.Margin[css.Bottom], g.Margin[css.Bottom])
+	}
+	if p.room.all {
+		for _, s := range p.bands {
+			edge := 0
+			if s.band.Footer {
+				edge = 1
+			}
+			s.grow(&out, edge)
+		}
+	}
+	if !p.hasArea(out) {
+		return pb
+	}
+	return out
+}
+
+// hasArea reports whether the margins of pb leave a page area: on a single
+// page, which grows to its content, on the tallest one there may be.
+func (p *prepared) hasArea(pb layout.PageBox) bool {
+	if p.o.SinglePage {
+		pb.Height = p.o.fittedLimit()
+	}
+	return fits(pb)
+}
+
+// growRoom readies the next layout of [RoomContent] after one whose page
+// count is pages: every page box goes through [prepared.pageBox], and the
+// state that layout's pages left is cleared.
 func (p *prepared) growRoom(pages int) {
-	p.room.pages = pages
+	p.room.pages = append(p.room.pages, pages)
+	p.room.all = len(p.room.pages) == maxRoomLayouts
 	p.layout.PageFor = func(info layout.PageInfo) layout.PageBox { return p.setup.layoutBox(p.pageBox(info)) }
 	p.resetPages()
 }
 
+// checkRoom returns an error wrapping [typeset.ErrInvalidOptions] when the
+// grown margins of a page of the last layout, whose page count is pages, leave
+// no page area: the document would have no room under its header.
+func (p *prepared) checkRoom(pages int) error {
+	for _, info := range p.infos {
+		pb := p.grown(info, pages)
+		if p.hasArea(pb) {
+			continue
+		}
+		if p.o.SinglePage {
+			pb.Height = p.o.fittedLimit()
+		}
+		round := func(v float64) float64 { return math.Round(v*100) / 100 }
+		return fmt.Errorf("%w: the header and the footer leave no room for the document: the page is %v points tall, its top margin %v points and its bottom margin %v points",
+			typeset.ErrInvalidOptions, round(pb.Height), round(pb.Margin[css.Top]), round(pb.Margin[css.Bottom]))
+	}
+	return nil
+}
+
 // warnOverflowOnce records the warning of content overflowing its box
-// the first time it is met. The second layout of [RoomContent] drops the
-// first's.
+// the first time it is met. A new layout drops the warnings of the one
+// before it.
 func (p *prepared) warnOverflowOnce(msg string) {
 	s := p.pages
 	if s.seen[msg] {

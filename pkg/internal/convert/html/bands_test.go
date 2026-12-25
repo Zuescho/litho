@@ -494,3 +494,49 @@ func TestBands_NoQuirkyValues(t *testing.T) {
 		t.Errorf("body text at x %v, want 73.5", b.x)
 	}
 }
+
+// TestBands_LastPage holds counter(last-page) in a band: the number of the
+// last page as the page counter gives it, under a counter style, on every
+// page and in the first layout of [RoomContent] as in the second; the
+// source's own content has no such counter, and a counter of that name the
+// page context or the band sets wins.
+func TestBands_LastPage(t *testing.T) {
+	t.Parallel()
+	css := `b::after { content: "<" counter(page) "/" counter(last-page) "/" counter(pages) ">" }`
+	for _, tt := range []struct {
+		name string
+		src  string
+		band Band
+		o    Options
+		want []string
+	}{
+		{"numbered from 1", "", Band{CSS: css}, Options{}, []string{"<1/3/3>", "<2/3/3>", "<3/3/3>"}},
+		{"numbered from 11", "", Band{CSS: css}, Options{PageCounterStart: 10}, []string{"<11/13/3>", "<12/13/3>", "<13/13/3>"}},
+		{"numbered from 0", "", Band{CSS: css}, Options{PageCounterStart: -1}, []string{"<0/2/3>", "<1/2/3>", "<2/2/3>"}},
+		{"grown margins", "", Band{CSS: css + " b { display: block; height: 90pt }", Room: RoomContent}, Options{PageCounterStart: 10}, []string{"<11/13/3>", "<12/13/3>", "<13/13/3>"}},
+		{"an @page rule numbers the pages", "<style>@page { counter-increment: page 2 }</style>", Band{CSS: css}, Options{}, []string{"<2/6/3>", "<4/6/3>", "<6/6/3>"}},
+		{"a counter of the page context wins", "<style>@page { counter-increment: last-page 5 }</style>", Band{CSS: css}, Options{}, []string{"<1/5/3>", "<2/10/3>", "<3/15/3>"}},
+		{"a counter of the band wins", "", Band{CSS: css + " b { counter-reset: last-page 9 }"}, Options{}, []string{"<1/9/3>", "<2/9/3>", "<3/9/3>"}},
+		{"roman", "", Band{CSS: `b::after { content: "<" counter(last-page, lower-roman) ">" }`}, Options{PageCounterStart: 1}, []string{"<iv>", "<iv>", "<iv>"}},
+		{"a single page", "", Band{CSS: css}, Options{PageCounterStart: 10, SinglePage: true}, []string{"<11/11/1>"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			o := bandOptions(Band{HTML: "<b></b>", CSS: tt.band.CSS, Room: tt.band.Room})
+			o.PageCounterStart, o.SinglePage = tt.o.PageCounterStart, tt.o.SinglePage
+			doc := convertDoc(t, tt.src+threePages, o)
+			if len(doc.Pages) != len(tt.want) {
+				t.Fatalf("%d pages, want %d", len(doc.Pages), len(tt.want))
+			}
+			for i, want := range tt.want {
+				if !hasText(doc.Pages[i], want) {
+					t.Errorf("page %d does not read %q", i+1, want)
+				}
+			}
+		})
+	}
+	doc := convertDoc(t, `<style>p::after { content: "<" counter(last-page) ">" }</style><p>x</p>`, bandOptions())
+	if !hasText(doc.Pages[0], "<0>") {
+		t.Error("counter(last-page) of the source is not an undefined counter")
+	}
+}

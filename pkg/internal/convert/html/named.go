@@ -3,6 +3,7 @@ package html
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	dom "golang.org/x/net/html"
@@ -173,6 +174,8 @@ func (p *prepared) setupPages(ctx context.Context, r *css.Resolver) {
 			}
 			p.b.targets.anchors = a
 		}
+	}
+	if p.b != nil && (p.b.targets.use.Any || slices.ContainsFunc(p.bands, func(s *bandState) bool { return s.lastPage })) {
 		turns := p.layout.Paginated
 		p.layout.Paginated = func(infos []layout.PageInfo) {
 			if turns != nil {
@@ -186,8 +189,8 @@ func (p *prepared) setupPages(ctx context.Context, r *css.Resolver) {
 		return
 	}
 	p.layout.MarginContent = func(info layout.PageInfo, pages int) []typeset.Fragment {
-		// The page counters and a second layout of RoomContent read the
-		// pages laid out.
+		// The page counters and the room of RoomContent read the pages
+		// laid out.
 		p.infos = append(p.infos, info)
 		return p.marginContent(ctx, info, pages)
 	}

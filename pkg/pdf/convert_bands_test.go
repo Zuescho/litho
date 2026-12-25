@@ -185,3 +185,80 @@ func TestConvert_BandCrossReferenceWithFirstPageNumber(t *testing.T) {
 		}
 	}
 }
+
+// TestConvert_BandPageRanges holds PageBand.PageRanges: the grammar of
+// ParsePageRanges resolved against the pages the document lays out on, a
+// page past the last one drawing no band rather than failing, the pages
+// counted from 1 whatever their number and whatever pages are written, and
+// the text of a page at the same place with the band and without it.
+func TestConvert_BandPageRanges(t *testing.T) {
+	t.Parallel()
+	fonts := convertFontDir(t)
+	for _, tt := range []struct {
+		ranges string
+		pages  models.PageSet
+		opts   []HTMLOption
+		want   string
+	}{
+		{"", models.PageSet{}, nil, "111"},
+		{"1", models.PageSet{}, nil, "100"},
+		{"2-", models.PageSet{}, nil, "011"},
+		{"-2", models.PageSet{}, nil, "110"},
+		{"odd", models.PageSet{}, nil, "101"},
+		{"EVEN", models.PageSet{}, nil, "010"},
+		{"last", models.PageSet{}, nil, "001"},
+		{"!1", models.PageSet{}, nil, "011"},
+		{"! last", models.PageSet{}, nil, "110"},
+		{"!1,!last", models.PageSet{}, nil, "010"},
+		{"!2,1-3", models.PageSet{}, nil, "101"},
+		{"3,1", models.PageSet{}, nil, "101"},
+		{"7", models.PageSet{}, nil, "000"},
+		{"4-", models.PageSet{}, nil, "000"},
+		{"1-9", models.PageSet{}, nil, "111"},
+		{"1-3,!1-3", models.PageSet{}, nil, "000"},
+		{"2-", models.PagesFrom(3), nil, "001"},
+		{"2", models.PageSet{}, []HTMLOption{WithFirstPageNumber(2)}, "010"},
+		{"2-", models.PageSet{}, []HTMLOption{WithPageRanges("2-3")}, "11"},
+		{"1", models.PageSet{}, []HTMLOption{WithPageRanges("2-3")}, "00"},
+		{"!1", models.PageSet{}, []HTMLOption{WithSinglePage(true)}, "0"},
+	} {
+		data, _ := convertHTMLTest(t, fonts, bandPages, append(tt.opts,
+			WithMargins(72, 36, 72, 36),
+			WithHeader(models.PageBand{HTML: "HEAD", PageRanges: tt.ranges, Pages: tt.pages}))...)
+		var got strings.Builder
+		for _, text := range bandTexts(t, data) {
+			if strings.Contains(text, "HEAD") {
+				got.WriteByte('1')
+			} else {
+				got.WriteByte('0')
+			}
+		}
+		if got.String() != tt.want {
+			t.Errorf("%q: header on pages %s, want %s", tt.ranges, got.String(), tt.want)
+		}
+	}
+	for _, spec := range []string{" ", ",", "0", "3-1", "1-last", "!!1", "a", "99999999999"} {
+		_, err := FromHTML(strings.NewReader(bandPages), WithConvertFontDirs(fonts),
+			WithFooter(models.PageBand{HTML: "x", PageRanges: spec})).WriteTo(context.Background(), &bytes.Buffer{})
+		if !errors.Is(err, ErrInvalidConvertOptions) || !errors.Is(err, ErrInvalidPageRange) || !strings.Contains(err.Error(), "footer") {
+			t.Errorf("%q: err %v, want ErrInvalidConvertOptions and ErrInvalidPageRange, naming the footer", spec, err)
+		}
+	}
+}
+
+// TestPageSelector_LongSpecification holds that a specification of many parts
+// is resolved once: its cost does not grow with the parts times the pages.
+func TestPageSelector_LongSpecification(t *testing.T) {
+	t.Parallel()
+	const pages = 10_000
+	selects := pageSelector(strings.Repeat("1-,odd,!2,", 100_000) + "last")
+	n := 0
+	for p := 1; p <= pages; p++ {
+		if selects(p, pages) {
+			n++
+		}
+	}
+	if n != pages-1 {
+		t.Errorf("%d pages selected, want every page but the second", n)
+	}
+}

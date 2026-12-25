@@ -152,6 +152,17 @@ func pageBox(ctx context.Context, r *css.Resolver, o Options, sel css.PageSelect
 	return box, warns, nil
 }
 
+// statesPageSize reports whether the @page rules give the first page, of the
+// page type name, a size of its own (CSS Page 3, 5.1): an orientation alone
+// turns the paper and states none.
+func statesPageSize(ctx context.Context, r *css.Resolver, name string) (bool, error) {
+	ps, err := r.Page(ctx, css.PageSelector{Name: name, First: true, Right: true, Index: 1})
+	if err != nil {
+		return false, err
+	}
+	return ps.Width > 0 && ps.Height > 0, nil
+}
+
 // areaOf returns the size of the page area of b, its size less its
 // margins.
 func areaOf(b layout.PageBox) (float64, float64) {

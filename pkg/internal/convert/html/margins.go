@@ -31,6 +31,11 @@ const (
 	pagesCounter = "pages"
 )
 
+// lastPageCounter is the counter of a band that shows the number of the last
+// page: the value the page counter takes there, which differs from the page
+// count once the first page is not numbered 1. CSS names no such counter.
+const lastPageCounter = "last-page"
+
 // marginAxis is one dimension of a page-margin box: the used start and
 // end margins, the used size of its content box, and its border and
 // padding along the dimension.
@@ -55,6 +60,11 @@ type marginBox struct {
 	minW, maxW, contentH float64
 	// band is the band the box shows, nil for a box of the @page rules.
 	band *bandState
+	// fill is the height of the block of a band of [Band.Fill], which its
+	// percentages resolve against: the margin before [RoomContent] grows
+	// it. over is how far the content passes it above and below.
+	fill float64
+	over [2]float64
 }
 
 // The page sides a page-margin box belongs to.
@@ -278,7 +288,9 @@ func (p *prepared) marginContent(ctx context.Context, info layout.PageInfo, page
 		side, pos := marginSide(which)
 		if edge := sideEdge(side); edge >= 0 && bands[edge] != nil {
 			if pos == 1 {
-				boxes = append(boxes, p.bandBox(bands[edge], edge, info.Index, pages, pb))
+				mb := p.bandBox(bands[edge], edge, info.Index, pages, pb)
+				mb.fill = p.setup.layoutBox(p.pages.box(info)).Margin[edgeSide(edge)]
+				boxes = append(boxes, mb)
 			}
 			continue
 		}
@@ -327,6 +339,32 @@ func sideEdge(side int) int {
 		return 1
 	}
 	return -1
+}
+
+// filled reports a box that shows a band of [Band.Fill].
+func (mb *marginBox) filled() bool { return mb.band != nil && mb.band.band.Fill }
+
+// fillTop returns the top of the block of a band of [Band.Fill] in its margin.
+// The block keeps the height the margin had before it grew, and so draws as it
+// does in that margin: at the edge of the page, moved away from it by what the
+// content passes that edge once the margin has the room.
+func (mb *marginBox) fillTop() float64 {
+	if mb.y.size <= mb.fill {
+		return 0
+	}
+	if mb.band.band.Footer {
+		return mb.y.size - mb.fill - mb.over[1]
+	}
+	return mb.over[0]
+}
+
+// edgeSide returns the page margin of a band edge, 0 for the top and 1 for the
+// bottom.
+func edgeSide(edge int) css.Side {
+	if edge == 1 {
+		return css.Bottom
+	}
+	return css.Top
 }
 
 // overflowSlack is how far a page-margin box's content may pass its box
@@ -512,7 +550,7 @@ func (p *prepared) measureVariable(ctx context.Context, boxes []*marginBox) erro
 	if len(root.Children) == 0 {
 		return nil
 	}
-	ext, err := p.measure(ctx, root)
+	ext, _, err := p.measure(ctx, root)
 	if err != nil {
 		return err
 	}
@@ -537,10 +575,16 @@ func (p *prepared) measureVariable(ctx context.Context, boxes []*marginBox) erro
 // width, for its vertical alignment.
 func (p *prepared) measureHeights(ctx context.Context, boxes []*marginBox) error {
 	root := measureRoot()
+	var fills []string
 	for _, mb := range boxes {
-		root.Children = append(root.Children, probeNode(mb, probeID(mb, "h"), mb.x.size))
+		n := probeNode(mb, probeID(mb, "h"), mb.x.size)
+		if mb.filled() {
+			n.Style.Height = css.Pts(mb.fill)
+			fills = append(fills, n.ID)
+		}
+		root.Children = append(root.Children, n)
 	}
-	ext, err := p.measure(ctx, root)
+	ext, over, err := p.measure(ctx, root, fills...)
 	if err != nil {
 		return err
 	}
@@ -548,13 +592,17 @@ func (p *prepared) measureHeights(ctx context.Context, boxes []*marginBox) error
 		if r, ok := ext[probeID(mb, "h")]; ok {
 			mb.contentH = r.Height
 		}
+		if o, ok := over[probeID(mb, "h")]; ok {
+			mb.over = o
+			mb.contentH += o[0] + o[1]
+		}
 	}
 	return nil
 }
 
 // measure lays root out on a measuring page and returns the extents of its
-// boxes.
-func (p *prepared) measure(ctx context.Context, root *layout.Node) (map[string]typeset.Rect, error) {
+// boxes and how far the content of those of the IDs over overflows them.
+func (p *prepared) measure(ctx context.Context, root *layout.Node, over ...string) (map[string]typeset.Rect, map[string][2]float64, error) {
 	res, err := layout.Layout(ctx, wrapRoot(root), p.fonts, layout.Options{
 		Page: layout.PageBox{Width: measureSide, Height: measureSide},
 		Lang: p.layout.Lang, Fallback: p.layout.Fallback,
@@ -562,12 +610,13 @@ func (p *prepared) measure(ctx context.Context, root *layout.Node) (map[string]t
 		PixelFontMetrics: p.layout.PixelFontMetrics, BrowserRules: p.layout.BrowserRules,
 		FeatureValues: p.layout.FeatureValues,
 		PaletteValues: p.layout.PaletteValues,
+		OverflowOf:    over,
 	})
 	defer res.Release()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return res.Extents, nil
+	return res.Extents, res.FlowOverflow, nil
 }
 
 // paintMargins lays the boxes out at their used positions on a page of
@@ -590,8 +639,13 @@ func (p *prepared) paintMargins(ctx context.Context, boxes []*marginBox, pb layo
 		inner.Position = css.Static
 		// vertical-align places the content in the box as in a table cell
 		// (CSS Page 3, 5, the page-margin box defaults).
-		switch free := mb.y.size - mb.contentH; mb.st.VerticalAlign.Kind { //nolint:exhaustive // the other values align to the top
+		free := mb.y.size - mb.contentH
+		switch mb.st.VerticalAlign.Kind { //nolint:exhaustive // the other values align to the top
 		case css.Middle:
+			if mb.filled() {
+				inner.Height, inner.Margin[css.Top] = css.Pts(mb.fill), css.Pts(mb.fillTop())
+				break
+			}
 			inner.Margin[css.Top] = css.Pts(free / 2)
 		case css.AlignBottom:
 			inner.Margin[css.Top] = css.Pts(free)

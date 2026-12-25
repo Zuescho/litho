@@ -876,11 +876,14 @@ func WithFooter(band models.PageBand) HTMLOption {
 // WithFirstPageNumber numbers the first page of an HTML or Markdown source n,
 // and the pages after it on from there: the page counter that counter(page)
 // shows in a [models.PageBand] and in a page-margin box starts at n (CSS Paged
-// Media 3, 6.1). 1 is the default. The document's @page rules that reset,
-// increment or set the page counter apply on top of it. n lies in [0, 2^30];
-// any other value fails the conversion with [ErrInvalidConvertOptions]. It
-// numbers nothing else: [WithPageRanges], [models.PageRange] and
-// [models.PagesFrom] count pages from 1 whatever their number.
+// Media 3, 6.1). 1 is the default. counter(pages) stays the page count (CSS
+// Paged Media 3, 6.1), and counter(last-page) of a band is the number of the
+// last page: three pages numbered from 11 read "11/13" with it, "11/3"
+// without. The document's @page rules that reset, increment or set the page
+// counter apply on top of it. n lies in [0, 2^30]; any other value fails the
+// conversion with [ErrInvalidConvertOptions]. It numbers nothing else:
+// [WithPageRanges], the Pages and the PageRanges of a [models.PageBand] count
+// pages from 1 whatever their number.
 func WithFirstPageNumber(n int) HTMLOption {
 	return htmlOption(func(c *convertConfig) { c.firstPageNumber, c.firstPageNumberSet = n, true })
 }
@@ -917,7 +920,10 @@ func WithFirstPageNumber(n int) HTMLOption {
 // The page is as wide as the paper in its orientation, or as an @page
 // size, and as tall as the document laid out on it, in one column at the
 // width of its page area, plus the top and bottom margins: nothing is left
-// out for wrapping, and a short document makes a short page. [WithScale]
+// out for wrapping, and a short document makes a short page. An @page size
+// sets the page as it does without the option: [WithPaper] overrides it,
+// [WithDefaultPaper] gives way to it. A page it sets is never shorter than
+// that size, and grows when the content is taller. [WithScale]
 // and the shrink to fit of a document wider than its page area apply as
 // they do on the pages, and the height follows the content they lay out.
 // Below a scale of 1 the content is laid out within the page size limit,

@@ -257,3 +257,45 @@ func TestWithSinglePage_TallPageUnderTheProfiles(t *testing.T) {
 		}
 	}
 }
+
+// TestWithSinglePage_KeepsThePageSizeOfTheDocument holds the single page of
+// an HTML and a Markdown source whose @page rule names a size: as wide as it,
+// never shorter, taller when the content is, everything on it; a paper of
+// [WithPaper] takes its place, one of [WithDefaultPaper] does not.
+func TestWithSinglePage_KeepsThePageSizeOfTheDocument(t *testing.T) {
+	t.Parallel()
+	fonts := WithConvertFontDirs(convertFontDir(t))
+	style := WithUserStylesheet(`@page { size: 100mm 50mm; margin: 5mm } p { break-after: page }`)
+	letter := WithDefaultPaper(models.PaperLetter)
+	const mm = 72 / 25.4
+	for _, tt := range []struct {
+		name  string
+		src   *Conversion
+		width float64
+		tall  bool
+	}{
+		{"short HTML", FromHTML(strings.NewReader("<p>theend</p>"), fonts, style, letter, WithSinglePage(true)), 100 * mm, false},
+		{"tall HTML", FromHTML(strings.NewReader(strings.Repeat("<p>x</p>", 40)+"<p>theend</p>"), fonts, style, letter, WithSinglePage(true)), 100 * mm, true},
+		{"tall Markdown", FromMarkdown(strings.NewReader(strings.Repeat("x\n\n", 40)+"theend"), fonts, style, WithSinglePage(true)), 100 * mm, true},
+		{"tall HTML on a paper", FromHTML(strings.NewReader(strings.Repeat("<p>x</p>", 40)+"<p>theend</p>"), fonts, style, WithPaper(models.PaperLetter), WithSinglePage(true)), 612, true},
+	} {
+		var out bytes.Buffer
+		if _, err := tt.src.WriteTo(context.Background(), &out); err != nil {
+			t.Fatalf("%s: WriteTo: %v", tt.name, err)
+		}
+		r, err := Open(context.Background(), bytes.NewReader(out.Bytes()), int64(out.Len()))
+		if err != nil {
+			t.Fatalf("%s: Open: %v", tt.name, err)
+		}
+		n, _ := r.PageCount(context.Background())
+		pg, _ := r.Page(context.Background(), 1)
+		text, _ := r.ExtractText(context.Background(), 1)
+		r.Close()
+		if n != 1 || !strings.Contains(text, "theend") {
+			t.Errorf("%s: %d pages, the first reading %q; want one page with everything on it", tt.name, n, text)
+		}
+		if math.Abs(pg.Width-tt.width) > 0.01 || tt.tall != (pg.Height > 50*mm+0.01) || pg.Height < 50*mm-0.01 {
+			t.Errorf("%s: page %v x %v", tt.name, pg.Width, pg.Height)
+		}
+	}
+}

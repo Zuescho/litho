@@ -139,6 +139,9 @@ func layout(ctx context.Context, root *Node, fonts *text.Fonts, opts Options) (*
 	if opts.MeasureContainers {
 		res.Containers = containers(rb)
 	}
+	if len(opts.OverflowOf) > 0 {
+		res.FlowOverflow = flowOverflow(rb, opts.OverflowOf)
+	}
 	e.links(res, links, used)
 	typeset.PruneTree(e.root, used)
 	dropPrunedDests(e.root, res)

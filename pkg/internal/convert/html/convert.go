@@ -114,7 +114,7 @@ func convertChecked(ctx context.Context, src io.Reader, fonts *text.Fonts, o Opt
 	if res, err = layOutTargets(ctx, lay, p, res); err != nil {
 		return nil, err
 	}
-	if p.roomed(len(res.Pages)) {
+	for n := 0; n < maxRoomLayouts && p.roomed(len(res.Pages)); n++ {
 		if p, err = p.makeRoom(ctx, doc, len(res.Pages)); err != nil {
 			return nil, err
 		}
@@ -147,12 +147,19 @@ func convertChecked(ctx context.Context, src io.Reader, fonts *text.Fonts, o Opt
 	return out, nil
 }
 
-// makeRoom readies the second layout of [RoomContent] after a first one
-// whose page count is pages (see [prepared.growRoom]). A single page grows
+// makeRoom readies the next layout of [RoomContent] after one whose page
+// count is pages (see [prepared.growRoom]), or returns an error when the
+// bands leave the document no room. A grown margin may add pages, and move
+// the last one: a band shown by the page count, on the last page or on every
+// page but it, may then show on a page whose margin did not grow, and that
+// page's margin grows too, in one more layout. A single page grows
 // by what its margins grow, so the page area keeps the height the content
 // measured: the document is prepared again on the taller paper, the bands
 // keeping the room they measured.
 func (p *prepared) makeRoom(ctx context.Context, doc *dom.Node, pages int) (*prepared, error) {
+	if err := p.checkRoom(pages); err != nil {
+		return nil, err
+	}
 	if !p.o.SinglePage || len(p.infos) == 0 {
 		p.growRoom(pages)
 		return p, nil
@@ -259,8 +266,8 @@ type prepared struct {
 	// in order, nil when no @page rule turns a page.
 	turns []css.PageTurn
 	// bands are the bands of the options, in order, bandBoxes the styles
-	// of the page-margin boxes they take, top then bottom, and room the
-	// second layout of RoomContent.
+	// of the page-margin boxes they take, top then bottom, and room what
+	// the margins RoomContent grows depend on.
 	bands     []*bandState
 	bandBoxes [2]*css.Style
 	room      roomState
@@ -478,7 +485,7 @@ func prepareDoc(ctx context.Context, doc *dom.Node, o Options, fonts *text.Fonts
 
 	// The bands are built first: the source's builder records what their
 	// cross-references read at their targets.
-	env := bandEnv{o: o, scan: scan, sheets: bandSheets, media: media, res: res, c: c, opts: computeOpts}
+	env := bandEnv{o: o, scan: scan, sheets: bandSheets, media: media, res: res, c: c, opts: computeOpts, factor: setup.factor}
 	bands, bandBoxes, bandWarns, err := buildBands(ctx, env, rootStyle)
 	if err != nil {
 		return nil, err
@@ -567,6 +574,11 @@ func prepareDoc(ctx context.Context, doc *dom.Node, o Options, fonts *text.Fonts
 	}
 	if setup.fitted > 0 {
 		p.layout.ViewportHeight = singleViewport(media)
+		if o.PreferCSSPageSize && o.frame == nil {
+			if p.layout.FittedFillsViewport, err = statesPageSize(ctx, resolver, firstName); err != nil {
+				return nil, err
+			}
+		}
 	}
 	if o.frame == nil {
 		// A frame's document has no pages: its @page rules apply to none.

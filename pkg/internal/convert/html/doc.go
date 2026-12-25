@@ -191,8 +191,9 @@
 // box @top-center or @bottom-center, made as wide as the page area, of the
 // pages it selects, in the place of the page-margin boxes of its margin.
 // [RoomContent] lays the document out a second time with the margins grown
-// to the bands' heights; with cross-references that read a page, the
-// layouts that settle them run before and after it, at most eight
+// to the bands' heights, and at most twice more while a band shown by the
+// page count reaches a page without its room; with cross-references that
+// read a page, the layouts that settle them run in each, at most sixteen
 // layouts in all.
 //
 // # Printing
