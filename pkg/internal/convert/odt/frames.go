@@ -582,7 +582,7 @@ func (b *builder) inlineFrame(c *odf.Element, out *[]*layout.Node, ws *wsState, 
 		for _, k := range kids {
 			office.LinkedBox(k)
 		}
-		*out = append(*out, b.placedLink(b.node(&layout.Node{Kind: layout.Element, Style: baseStyle(), Href: c.A(odf.NSXLink, "href"), Role: "Link", Children: kids})))
+		*out = append(*out, b.placedLink(b.node(&layout.Node{Kind: layout.Element, Style: baseStyle(), Href: b.pkg.LinkTarget(c.A(odf.NSXLink, "href")), Role: "Link", Children: kids})))
 		return
 	}
 	if b.duplicateFrame(c) {

@@ -510,7 +510,7 @@ func (tb *textBuilder) inline(el *odf.Element, f *sheet.Font, depth int) {
 			tb.inline(c, tb.r.spanFont(tb.base, f, c.A(odf.NSText, "style-name")), depth+1)
 		case c.Is(odf.NSText, "a"):
 			if tb.href == "" {
-				tb.href = c.A(odf.NSXLink, "href")
+				tb.href = tb.r.pkg.LinkTarget(c.A(odf.NSXLink, "href"))
 			}
 			link := tb.link
 			tb.link = true

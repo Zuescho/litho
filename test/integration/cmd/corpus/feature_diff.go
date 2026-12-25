@@ -213,7 +213,7 @@ type diffGolden struct {
 	formUnread bool
 	// uploaded marks a reference LibreOffice wrote through Gotenberg's
 	// route, whose links to files name the folder the route saved the
-	// upload in ([statedLink]).
+	// upload in ([relativeLink]).
 	uploaded bool
 }
 
@@ -1114,8 +1114,8 @@ func tokenF1(golden, got string) float64 {
 // golden link that leads nowhere (see [diffLink.dead]) is not one to carry,
 // and the pieces a reference writes one link in count once (see
 // [continuesLink]).
-// uploaded reads each golden link as the link its source states
-// ([statedLink]), for a reference LibreOffice wrote through Gotenberg's
+// uploaded reads each golden link relative to the document
+// ([relativeLink]), for a reference LibreOffice wrote through Gotenberg's
 // route.
 func linkRecall(golden []diffLink, pages []diffLithoPage, uploaded bool) float64 {
 	have := make(map[string]int)
@@ -1131,7 +1131,7 @@ func linkRecall(golden []diffLink, pages []diffLithoPage, uploaded bool) float64
 			continue
 		}
 		if uploaded {
-			l = statedLink(l)
+			l = relativeLink(l)
 		}
 		if slices.ContainsFunc(counted, l.continuesLink) {
 			continue
@@ -1188,15 +1188,15 @@ var (
 // uuidPattern is a UUID as Gotenberg names its folders and uploads.
 const uuidPattern = `[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`
 
-// statedLink returns the link of a LibreOffice reference as its source
-// states it. An OpenDocument link to another file is relative to the
-// package, the document itself taken as a folder (ODF 1.3, part 3, 19.910
-// xlink:href): "../x" names x beside the document.
+// relativeLink returns the link of a LibreOffice reference relative to the
+// folder of its document, as litho writes it. An OpenDocument link to
+// another file is relative to the package, the document itself taken as a
+// folder (ODF 1.3, part 3, 19.910 xlink:href): "../x" names x beside the
+// document.
 // LibreOffice resolves such a link against the URL of the file it
 // converts, and through Gotenberg's route that file is the upload, so the
-// reference's link names the route's folders where litho writes the
-// relative path the source states. A target in the upload's folder reads
-// as "../" and its path below it, one beside that folder as "../../" and
+// reference's link names the route's folders. A target in the upload's
+// folder reads as its path below it, one beside that folder as "../" and
 // its path, and the upload itself as a link inside the document, to its
 // first page: the reference links the document itself where its source
 // names a place in it LibreOffice cannot resolve. Any other link is
@@ -1225,7 +1225,7 @@ const uuidPattern = `[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 //     read file:///tmp/<working>/<upload folder>/<upload>.ods; litho/ods
 //     sheet-selection: "#Data.A1", a cell of a hidden sheet, reads the
 //     same.
-func statedLink(l diffLink) diffLink {
+func relativeLink(l diffLink) diffLink {
 	m := uploadLinkPattern.FindStringSubmatch(l.URI)
 	if m == nil {
 		return l
@@ -1236,9 +1236,9 @@ func statedLink(l diffLink) diffLink {
 	case ok && uploadFolderPattern.MatchString(folder) && uploadFilePattern.MatchString(below):
 		l.URI, l.DestPage = "", 1
 	case ok && uploadFolderPattern.MatchString(folder):
-		l.URI = "../" + below
+		l.URI = below
 	default:
-		l.URI = "../../" + rest
+		l.URI = "../" + rest
 	}
 	return l
 }

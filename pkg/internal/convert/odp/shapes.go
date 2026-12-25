@@ -71,7 +71,7 @@ func (r *reader) shape(el *odf.Element, pc *pageCtx, depth int, href string) []*
 		var out []*slides.Shape
 		for _, k := range el.Children {
 			if !k.IsText() {
-				out = append(out, r.shape(k, pc, depth+1, el.A(odf.NSXLink, "href"))...)
+				out = append(out, r.shape(k, pc, depth+1, r.pkg.LinkTarget(el.A(odf.NSXLink, "href")))...)
 			}
 		}
 		return out
@@ -110,7 +110,7 @@ func (r *reader) shape(el *odf.Element, pc *pageCtx, depth int, href string) []*
 	r.shapes++
 	jump := r.eventJump(el, pc)
 	if h := eventHref(el); h != "" && jump == 0 {
-		href = h
+		href = r.pkg.LinkTarget(h)
 	}
 	var s *slides.Shape
 	switch el.Name.Local {

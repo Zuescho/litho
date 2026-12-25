@@ -942,7 +942,7 @@ func (r *reader) inline(el *odf.Element, tc *textCtx, rs runState, href string, 
 			if !sub.colored {
 				sub.style.Color, sub.auto = linkColor, false
 			}
-			r.inline(k, tc, sub, k.A(odf.NSXLink, "href"), w, depth+1)
+			r.inline(k, tc, sub, r.pkg.LinkTarget(k.A(odf.NSXLink, "href")), w, depth+1)
 		case "s":
 			n, err := intconv.Atoi(k.A(odf.NSText, "c"))
 			if err != nil || n < 1 {

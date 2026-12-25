@@ -472,7 +472,7 @@ func TestLinkRecall(t *testing.T) {
 	}
 }
 
-// TestLinkRecall_ReadsUploadLinksAsTheSourceStatesThem locks the reading of
+// TestLinkRecall_ReadsUploadLinksRelativeToTheDocument locks the reading of
 // a LibreOffice reference's links into the folders Gotenberg's route saves
 // the upload in: litho's relative links, and its link to the first page for
 // the upload itself, match them; a Chromium or Microsoft reference keeps its
@@ -499,8 +499,7 @@ func TestLinkRecall_CountsALinkWrittenInPiecesOnce(t *testing.T) {
 	}
 }
 
-// URIs as written.
-func TestLinkRecall_ReadsUploadLinksAsTheSourceStatesThem(t *testing.T) {
+func TestLinkRecall_ReadsUploadLinksRelativeToTheDocument(t *testing.T) {
 	t.Parallel()
 
 	const (
@@ -514,15 +513,15 @@ func TestLinkRecall_ReadsUploadLinksAsTheSourceStatesThem(t *testing.T) {
 		litho     diffLink
 		want      diffLink
 	}{
-		{"beside the working folder", diffLink{Page: 1, URI: working + "Desktop/%23folder/test.ods#Sheet2.B10"}, diffLink{Page: 1, URI: "../../Desktop/%23folder/test.ods#Sheet2.B10"}, diffLink{Page: 1, URI: "../../Desktop/%23folder/test.ods#Sheet2.B10"}},
-		{"in the upload's folder", diffLink{Page: 2, URI: working + folder + "documentfoundation.org"}, diffLink{Page: 2, URI: "../documentfoundation.org"}, diffLink{Page: 2, URI: "../documentfoundation.org"}},
+		{"beside the working folder", diffLink{Page: 1, URI: working + "Desktop/%23folder/test.ods#Sheet2.B10"}, diffLink{Page: 1, URI: "../Desktop/%23folder/test.ods#Sheet2.B10"}, diffLink{Page: 1, URI: "../Desktop/%23folder/test.ods#Sheet2.B10"}},
+		{"in the upload's folder", diffLink{Page: 2, URI: working + folder + "documentfoundation.org"}, diffLink{Page: 2, URI: "documentfoundation.org"}, diffLink{Page: 2, URI: "documentfoundation.org"}},
 		{"the upload itself", diffLink{Page: 1, URI: working + folder + upload}, diffLink{Page: 1, DestPage: 1}, diffLink{Page: 1, DestPage: 1}},
-		{"the upload with a fragment", diffLink{Page: 1, URI: working + folder + upload + "#Sheet2.A1"}, diffLink{Page: 1, DestPage: 1}, diffLink{Page: 1, URI: "../" + upload + "#Sheet2.A1"}},
+		{"the upload with a fragment", diffLink{Page: 1, URI: working + folder + upload + "#Sheet2.A1"}, diffLink{Page: 1, DestPage: 1}, diffLink{Page: 1, URI: upload + "#Sheet2.A1"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if got := statedLink(tc.reference); got.key() != tc.want.key() {
-				t.Errorf("statedLink(%q) = %q, want %q", tc.reference.URI, got.key(), tc.want.key())
+			if got := relativeLink(tc.reference); got.key() != tc.want.key() {
+				t.Errorf("relativeLink(%q) = %q, want %q", tc.reference.URI, got.key(), tc.want.key())
 			}
 			pages := []diffLithoPage{{links: []diffLink{tc.litho}}, {links: []diffLink{tc.litho}}}
 			want := 1.0
@@ -538,8 +537,8 @@ func TestLinkRecall_ReadsUploadLinksAsTheSourceStatesThem(t *testing.T) {
 		})
 	}
 	for _, uri := range []string{"https://gotenberg.dev/", "file:///tmp/report.ods", "file:///tmp/not-a-uuid/x.ods", "file://server/share/doc.xlsx"} {
-		if got := statedLink(diffLink{Page: 1, URI: uri}); got.URI != uri || got.DestPage != 0 {
-			t.Errorf("statedLink(%q) = %+v, want it unchanged", uri, got)
+		if got := relativeLink(diffLink{Page: 1, URI: uri}); got.URI != uri || got.DestPage != 0 {
+			t.Errorf("relativeLink(%q) = %+v, want it unchanged", uri, got)
 		}
 	}
 }

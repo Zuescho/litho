@@ -1923,7 +1923,7 @@ func (b *builder) plainStyle() *css.Style {
 // link appends a text:a (ODF 1.3, Part 3, 6.1.8): its content as a link
 // to xlink:href, a "#name" reference staying inside the document.
 func (b *builder) link(c *odf.Element, t textState, out *[]*layout.Node, ws *wsState, depth int) {
-	href := c.A(odf.NSXLink, "href")
+	href := b.pkg.LinkTarget(c.A(odf.NSXLink, "href"))
 	t = b.spanText(t, c.A(odf.NSText, "style-name"))
 	var kids []*layout.Node
 	b.inline(c, t, &kids, ws, depth)
