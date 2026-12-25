@@ -131,20 +131,21 @@ func (b *pageBuilder) build() ([]typeset.Fragment, []typeset.Link, *typeset.Stru
 	}
 	lay := func(height float64) (*layout.Result, error) {
 		return layout.Layout(b.ctx, table, b.fonts, layout.Options{
-			Page:     layout.PageBox{Width: max(b.dataW, 1), Height: height},
-			Lang:     b.lang,
-			Fallback: b.fallback(),
-			MaxPages: maxSubPages,
-			Logger:   b.opts.Logger,
+			Page:        layout.PageBox{Width: max(b.dataW, 1), Height: height},
+			FittedLimit: b.layoutLimit(),
+			Lang:        b.lang,
+			Fallback:    b.fallback(),
+			MaxPages:    maxSubPages,
+			Logger:      b.opts.Logger,
 		})
 	}
 	height := b.layoutHeight()
 	res, err := lay(height)
-	if errors.Is(err, limits.ErrTooManyPages) && height < maxSide {
+	if errors.Is(err, limits.ErrTooManyPages) && height < b.layoutLimit() {
 		// Wrapped text far taller than its row runs on past the pages
 		// the cells' page leaves out; its cell clips it, so a page as tall
 		// as the layout takes holds it and draws nothing more.
-		res, err = lay(maxSide)
+		res, err = lay(b.layoutLimit())
 	}
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("sheet %s: %w", quote(b.g.sh.Name), err)
@@ -193,14 +194,23 @@ func (b *pageBuilder) build() ([]typeset.Fragment, []typeset.Link, *typeset.Stru
 // page leaves out; each region's box clips what runs past it, so the room
 // draws nothing more. A page that needs no room is the data area, and
 // so is its page-area clip. Of wrapped text only the lines Excel keeps of
-// a top-aligned cell are measured. The height stops at maxSide, the
-// largest the layout takes.
+// a top-aligned cell are measured. The height stops at the layout's limit
+// ([pageBuilder.layoutLimit]).
 func (b *pageBuilder) layoutHeight() float64 {
 	h := max(b.dataH, 1)
 	if b.textBottom > h+epsilon {
-		h = min(math.Ceil(b.textBottom)+1, maxSide)
+		h = min(math.Ceil(b.textBottom)+1, b.layoutLimit())
 	}
 	return h
+}
+
+// layoutLimit returns the longest side of the page the cells are laid out
+// on: that of a page sized from its content for a sheet on one page.
+func (b *pageBuilder) layoutLimit() float64 {
+	if b.p.sp.single {
+		return b.opts.FittedPageLimit()
+	}
+	return maxSide
 }
 
 // maxSubPages caps the pages of a layout call that lays out one page.

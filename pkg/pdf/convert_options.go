@@ -592,7 +592,8 @@ func WithConvertTempDir(dir string) ConvertOption {
 //     margins the left one is the inside margin, the right one the outside.
 //   - [FromXLSX], [FromODS], [FromCSV]: the margins replace those of every
 //     sheet that prints, whatever its scale. A sheet fitted to pages is
-//     fitted to the room they leave. [WithOnePagePerSheet] sets them aside.
+//     fitted to the room they leave. With [WithOnePagePerSheet], the
+//     margins the options set go around the cells, and the page grows.
 //
 // A side no option sets keeps the margin of an Office source or, in a CSV
 // file, the 2 cm of LibreOffice.
@@ -1361,10 +1362,13 @@ func WithBlankPages(keep bool) WordProcessingOption {
 // WithOnePagePerSheet lays each sheet of an XLSX, ODS or CSV source out on
 // one page the size of its content: the sheet's paper, scale and page
 // breaks are set aside. false, the default, cuts each sheet into pages by
-// its page setup. The page has no margins, header or footer: [WithMargins]
-// changes nothing. With [WithPaper], [WithOrientation] or [WithFitToPages]
-// the conversion fails with [ErrInvalidConvertOptions]: the page takes its
-// content's size.
+// its page setup. The page has no header or footer, and no margins but those
+// of [WithMargins] and its one-sided forms, which make it larger. It passes
+// the 14,400 points of ISO 32000-1, Annex C.2 when the content does, as the
+// page of [WithSinglePage]: the rows and the columns past the longest single
+// page are left out, and the conversion reports a warning. With
+// [WithPaper], [WithOrientation] or [WithFitToPages] the conversion fails
+// with [ErrInvalidConvertOptions]: the page takes its content's size.
 func WithOnePagePerSheet(one bool) SheetOption {
 	return sheetOption(func(c *convertConfig) { c.onePagePerSheet = one })
 }

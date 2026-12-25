@@ -532,7 +532,7 @@ func (b *builder) planSheet(i int, sh *Sheet) (*sheetPlan, error) {
 	}
 	margin := sh.Page.Margin
 	if !sp.single {
-		// A page the size of its content has no margins.
+		// Those of a page the size of its content are added to it below.
 		margin, sp.asked = b.opts.Margins.Apply(margin), b.opts.Margins.Set
 	}
 	if b.doc.ExcelRules && sh.Page.Headings {
@@ -575,12 +575,16 @@ func (b *builder) planSheet(i int, sh *Sheet) (*sheetPlan, error) {
 		}
 		if len(sp.pages) > 0 {
 			// LibreOffice's SinglePageSheets export sizes the page to the
-			// printed cells alone: no margins, no header or footer.
-			w, h := sp.singleSize()
-			sp.margin = [4]float64{}
-			sp.width = math.Min(w, office.MaxPageSide)
-			sp.height = math.Min(h, office.MaxPageSide)
+			// printed cells alone, without the file's margins, header or
+			// footer. The margins the caller asks for go around the cells.
 			sp.pages = sp.pages[:1]
+			limit := b.opts.FittedPageLimit()
+			if sp.cutSingle(limit) {
+				b.warnings = append(b.warnings, office.SinglePageCut(limit))
+			}
+			if err := sp.growSingle(b.opts.Margins.Apply([4]float64{}), limit); err != nil {
+				return nil, err
+			}
 		}
 		sp.full = int64(len(sp.pages))
 	}
@@ -628,7 +632,7 @@ func (b *builder) renderPage(p *pagePlan, first bool, total int) (*typeset.Page,
 	}
 	z := p.zoom()
 	ox, oy := cellsOrigin(p, pb.dataW, pb.dataH)
-	pg := &typeset.Page{Width: sp.width, Height: sp.height}
+	pg := &typeset.Page{Width: sp.width, Height: sp.height, Fitted: sp.single}
 	if !sp.single {
 		pg.Content = append(pg.Content, b.margins(p, first, p.number, total, sp.width, sp.height)...)
 	}

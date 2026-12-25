@@ -1237,3 +1237,54 @@ func (sp *sheetPlan) singleSize() (float64, float64) {
 	}
 	return math.Max(w, 1), math.Max(h, 1)
 }
+
+// cutSingle leaves out the rows and the columns of the sheet's one page past
+// limit, the longest side of a page sized from its content, and reports
+// whether it left any out.
+func (sp *sheetPlan) cutSingle(limit float64) bool {
+	p := sp.pages[0]
+	w, h := 0.0, 0.0
+	if sp.g.sh.Page.Headings {
+		w, h = sp.g.headW, sp.g.headH
+	}
+	// last returns the last line of b that ends within the limit, the
+	// first line at least.
+	last := func(b band, size float64, of func(int) float64) int {
+		for i := b.first; i <= b.last; i++ {
+			if size += of(i); size > limit && i > b.first {
+				return i - 1
+			}
+		}
+		return b.last
+	}
+	col, row := last(p.cols, w, sp.g.layoutColWidth), last(p.rows, h, sp.g.layoutRowHeight)
+	cut := col < p.cols.last || row < p.rows.last
+	p.cols.last, p.rows.last = col, row
+	return cut
+}
+
+// growSingle sizes the sheet's one page to its content and the margins
+// around it. The margins shrink to keep the page within limit, the longest
+// side of a page sized from its content: they never cut the content. Margins
+// that would take the longest page of a paper alone fail
+// ([office.NoRoomError]).
+func (sp *sheetPlan) growSingle(margin [4]float64, limit float64) error {
+	where := "sheet " + quote(sp.g.sh.Name)
+	if margin[css.Left]+margin[css.Right] >= office.MaxPageSide {
+		return office.NoRoomError(where, true, margin[css.Left], margin[css.Right], office.MaxPageSide)
+	}
+	if margin[css.Top]+margin[css.Bottom] >= office.MaxPageSide {
+		return office.NoRoomError(where, false, margin[css.Top], margin[css.Bottom], office.MaxPageSide)
+	}
+	grow := func(size float64, before, after css.Side) float64 {
+		if room, both := math.Max(limit-size, 0), margin[before]+margin[after]; both > room {
+			margin[before] *= room / both
+			margin[after] *= room / both
+		}
+		return math.Min(size+margin[before]+margin[after], limit)
+	}
+	w, h := sp.singleSize()
+	sp.width, sp.height = grow(w, css.Left, css.Right), grow(h, css.Top, css.Bottom)
+	sp.margin = margin
+	return nil
+}

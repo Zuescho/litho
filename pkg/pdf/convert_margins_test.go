@@ -493,20 +493,62 @@ func TestConvert_MarginsKeepThePageLimit(t *testing.T) {
 	}
 }
 
-// TestConvert_OnePagePerSheetSetsMarginsAside checks that a sheet on one
-// page of its own has the same bytes with and without margins.
-func TestConvert_OnePagePerSheetSetsMarginsAside(t *testing.T) {
+// TestConvert_OnePagePerSheetGrowsByMargins checks that the margins the
+// options set go around a sheet on one page of its own, that the file's
+// count for nothing, and that a margin as long as the largest page fails.
+func TestConvert_OnePagePerSheetGrowsByMargins(t *testing.T) {
 	t.Parallel()
-	conv := func(opts ...SpreadsheetOption) []byte {
-		var out bytes.Buffer
-		opts = append(opts, WithConvertFontDirs(convertFontDir(t)), WithOnePagePerSheet(true))
-		if _, err := FromODS(strings.NewReader(marginODS(letterSetup(), "")), opts...).WriteTo(context.Background(), &out); err != nil {
-			t.Fatal(err)
-		}
-		return out.Bytes()
-	}
-	if !bytes.Equal(conv(WithMargins(400, 400, 400, 400)), conv()) {
-		t.Error("the margins change a sheet laid out on one page")
+	for name, from := range map[string]func(...SpreadsheetOption) *Conversion{
+		"xlsx": func(opts ...SpreadsheetOption) *Conversion {
+			return FromXLSX(bytes.NewReader(marginXLSX(t, letterSetup(), "")), opts...)
+		},
+		"ods": func(opts ...SpreadsheetOption) *Conversion {
+			return FromODS(strings.NewReader(marginODS(letterSetup(), "")), opts...)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			conv := func(opts ...SpreadsheetOption) *Conversion {
+				return from(append(opts, WithConvertFontDirs(convertFontDir(t)), WithOnePagePerSheet(true))...)
+			}
+			box := func(c *Conversion) (w, h float64) {
+				t.Helper()
+				var out bytes.Buffer
+				if _, err := c.WriteTo(context.Background(), &out); err != nil {
+					t.Fatal(err)
+				}
+				r, err := Open(context.Background(), bytes.NewReader(out.Bytes()), int64(out.Len()))
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer r.Close()
+				size, err := r.Page(context.Background(), 1)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return size.Width, size.Height
+			}
+			w, h := box(conv())
+			gotW, gotH := box(conv(WithMargins(10, 20, 30, 40)))
+			if math.Abs(gotW-w-60) > 0.01 || math.Abs(gotH-h-40) > 0.01 {
+				t.Errorf("a page of %v by %v, want %v by %v", gotW, gotH, w+60, h+40)
+			}
+			plain, moved := placedWords(t, conv()), placedWords(t, conv(WithMargins(10, 20, 30, 40)))
+			if len(plain) != 1 || len(moved) != 1 || len(plain[0]) != len(moved[0]) {
+				t.Fatalf("%d and %d pages, want one of the same words", len(plain), len(moved))
+			}
+			for i, was := range plain[0] {
+				if is := moved[0][i]; math.Abs(is.x-was.x-40) > 0.01 || math.Abs(is.y-was.y-10) > 0.01 {
+					t.Fatalf("%q moves from %v, %v to %v, %v, want 40 right and 10 down", was.text, was.x, was.y, is.x, is.y)
+				}
+			}
+			var out bytes.Buffer
+			for _, opt := range []MarginOption{WithMarginLeft(14400), WithMarginTop(1e300)} {
+				if _, err := conv(opt).WriteTo(context.Background(), &out); !errors.Is(err, ErrConvertMarginsTooLarge) || out.Len() != 0 {
+					t.Errorf("error %v with %d bytes, want ErrConvertMarginsTooLarge and none", err, out.Len())
+				}
+			}
+		})
 	}
 }
 
@@ -607,5 +649,55 @@ func TestConvert_FitToPagesPrintRanges(t *testing.T) {
 	xlsx := placedWords(t, FromXLSX(bytes.NewReader(marginXLSX(t, letterSetup(), "S!$A$1:$L$5,S!$A$11:$B$20")), fonts, fit))
 	if len(xlsx) != 2 || xlsx[0][0].size > 8 || xlsx[1][0].size != xlsx[0][0].size {
 		t.Errorf("xlsx: %d pages of %+v and %+v, want one small scale", len(xlsx), xlsx[0][0], xlsx[len(xlsx)-1][0])
+	}
+}
+
+// TestConvert_OnePagePerSheetTall pins that a sheet taller than 14,400 points
+// stays whole on its page, and that a PDF 1.4 file, whose numbers stop at
+// 32,767, leaves out the rows past it with a warning.
+func TestConvert_OnePagePerSheetTall(t *testing.T) {
+	var csv strings.Builder
+	for i := range 3000 {
+		fmt.Fprintf(&csv, "row%d\n", i+1)
+	}
+	for _, tc := range []struct {
+		version string
+		height  float64
+		last    int
+		warns   bool
+	}{
+		{"1.7", 38500, 3000, false},
+		{"1.4", 32767, 2559, true},
+	} {
+		t.Run(tc.version, func(t *testing.T) {
+			var out bytes.Buffer
+			c := FromCSV(strings.NewReader(csv.String()), WithConvertFontDirs(convertFontDir(t)), WithOnePagePerSheet(true), WithMargins(50, 0, 50, 0), WithConvertVersion(tc.version))
+			rep, err := c.WriteTo(t.Context(), &out)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := slices.ContainsFunc(rep.Warnings, func(w models.ConvertWarning) bool { return strings.Contains(w.Message, "the tallest single page") }); got != tc.warns {
+				t.Errorf("a warning of rows left out: %v, want %v (%v)", got, tc.warns, rep.Warnings)
+			}
+			r, err := Open(t.Context(), bytes.NewReader(out.Bytes()), int64(out.Len()))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer r.Close()
+			pg, err := r.Page(t.Context(), 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if math.Abs(pg.Height-tc.height) > 1 {
+				t.Errorf("a page %v high, want %v", pg.Height, tc.height)
+			}
+			text, err := r.ExtractText(t.Context(), 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if last, past := fmt.Sprintf("row%d", tc.last), fmt.Sprintf("row%d", tc.last+1); !strings.Contains(text, last) || strings.Contains(text, past) {
+				t.Errorf("the last row is not %s", last)
+			}
+		})
 	}
 }
