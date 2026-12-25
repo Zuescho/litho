@@ -817,15 +817,13 @@ func (sp *sheetPlan) lastHolding(ctx context.Context, a Range, rows, cols []band
 // (ScPrintFunc::CalcZoom): a bisection over whole percents, then for a
 // sheet fitted to a width alone 2% less when that saves a page down.
 // Under Excel's rules the width fitted holds the print titles beside the
-// columns of every page, the first one's too, and a manual break adds no
-// page to those the sheet asks for: Excel ignores manual breaks on a
-// sheet it fits to pages.
+// columns of every page, the first one's too. A manual break adds no page
+// to those the sheet asks for: neither application follows one in a
+// direction it fits.
 //
 // A fit the caller asks for ([office.Options.FitToPages]) differs from one
-// the file states in two ways. A manual break adds no page to it under
-// Calc's rules either, where a file's counts are raised to the pages its
-// breaks make. And under Excel's rules, whose scale is the page's room over
-// the sheet's width, a column or a row larger than the page shrinks the
+// the file states under Excel's rules, whose scale is the page's room over
+// the sheet's width: a column or a row larger than the page shrinks the
 // sheet too, where Calc counts pages alone and cuts it at the margin. ctx's
 // error stops it.
 //
@@ -851,7 +849,6 @@ func (sp *sheetPlan) lastHolding(ctx context.Context, a Range, rows, cols []band
 //     one page across in LibreOffice, prints on one page at 100%, cut at
 //     the margin.
 func (sp *sheetPlan) zoomFor(ctx context.Context, a Range) (int, error) {
-	ps := &sp.g.sh.Page
 	if sp.single {
 		return 100, nil
 	}
@@ -861,16 +858,6 @@ func (sp *sheetPlan) zoomFor(ctx context.Context, a Range) (int, error) {
 	nW, nH := max(sp.fitW, 0), max(sp.fitH, 0)
 	if nW == 0 && nH == 0 {
 		return 100, nil
-	}
-	if !sp.g.doc.ExcelRules && !sp.fitted {
-		nW = max(nW, len(ps.ColumnBreaks)+1)
-		nH = max(nH, len(ps.RowBreaks)+1)
-	}
-	if sp.fitW == 0 {
-		nW = 0
-	}
-	if sp.fitH == 0 {
-		nH = 0
 	}
 	whole := sp.fitted && sp.g.doc.ExcelRules
 	var err error
@@ -930,8 +917,8 @@ func (sp *sheetPlan) zoomFor(ctx context.Context, a Range) (int, error) {
 // prints, counted in full. [sheetPlan.emit] makes the pages. ctx's error
 // stops it, and margins the caller asks for that leave no room.
 //
-// A fit the caller asks for shrinks each print range of a Calc sheet on its
-// own, as Calc prints them. Excel states one scale a sheet (ECMA-376 Part 1,
+// A sheet fitted to pages shrinks each of its print ranges on its own under
+// Calc's rules, as Calc prints them. Excel states one scale a sheet (ECMA-376 Part 1,
 // 18.3.1.63 scale), so its print ranges share the smallest.
 //
 // # Corpus evidence
@@ -954,7 +941,7 @@ func (sp *sheetPlan) plan(ctx context.Context) error {
 		areas = []Range{u}
 	}
 	shared := 0
-	if sp.fitted && g.doc.ExcelRules && len(areas) > 1 {
+	if g.doc.ExcelRules && len(areas) > 1 {
 		for _, a := range areas {
 			zoom, err := sp.zoomFor(ctx, a)
 			if err != nil {
@@ -985,13 +972,7 @@ func (sp *sheetPlan) plan(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		c := cut{a: a, rows: rows, cols: cols, hidden: hidden}
-		if sp.fitted {
-			// TODO: a fit the file states draws the pages of every print
-			// range at the zoom of the last one, where Calc prints each
-			// range at its own.
-			c.zoom = sp.zoom
-		}
+		c := cut{a: a, rows: rows, cols: cols, zoom: sp.zoom, hidden: hidden}
 		if g.doc.ExcelRules {
 			if c.lastR, c.lastC, err = sp.lastPrinted(ctx, a, rows, cols); err != nil {
 				return err
@@ -1022,7 +1003,7 @@ func (sp *sheetPlan) unfit() bool {
 type cut struct {
 	a          Range
 	rows, cols []band
-	// zoom is the zoom its pages print at, 0 for the sheet's.
+	// zoom is the zoom its pages print at.
 	zoom float64
 	// hidden flags, under Calc's rules, the pages of each row band that
 	// hold nothing, which Calc leaves out.

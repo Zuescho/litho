@@ -151,3 +151,44 @@ func TestHFBand_Need(t *testing.T) {
 		}
 	}
 }
+
+// TestFitToPages_OfTheFile checks a sheet its file fits to pages: a manual
+// break adds no page in the direction fitted, and each print range prints at
+// its own scale under Calc's rules, all at the smallest under Excel's.
+//
+// # Corpus evidence
+//
+//   - probe, ods: four columns by 60 rows with manual breaks before rows
+//     11, 21 and 31, set to one page down in LibreOffice, print on one page.
+//   - probe, ods: print ranges of 20 columns by 10 rows and of 2 columns by
+//     11, set to one page across in LibreOffice, print the first at 38% and
+//     the second at 100%.
+func TestFitToPages_OfTheFile(t *testing.T) {
+	for _, excel := range []bool{false, true} {
+		rules := func(sh *Sheet) *Document {
+			if excel {
+				return excelDoc(sh)
+			}
+			return newDoc(sh)
+		}
+		broken := grid150(a4())
+		broken.Page.Scale, broken.Page.FitHeight, broken.Page.RowBreaks = 0, 1, []int{10, 20, 30}
+		doc := rules(broken)
+		if sp := newBuilder(context.Background(), doc, pinnedFonts(t), office.Options{}).planOf(t, 0, broken); len(sp.cuts) != 1 || len(sp.cuts[0].rows) != 1 {
+			t.Errorf("Excel's rules %t: a sheet fitted to one page down with breaks is cut into %d row bands, want 1", excel, len(sp.cuts[0].rows))
+		}
+
+		ranges := grid150(a4())
+		ranges.Page.Scale, ranges.Page.FitWidth = 0, 1
+		ranges.Page.PrintAreas = []Range{{LastRow: 9, LastColumn: 30}, {LastRow: 9, LastColumn: 0}}
+		doc = rules(ranges)
+		sp := newBuilder(context.Background(), doc, pinnedFonts(t), office.Options{}).planOf(t, 0, ranges)
+		if len(sp.pages) < 2 {
+			t.Fatalf("Excel's rules %t: %d pages, want one a print range at least", excel, len(sp.pages))
+		}
+		first, last := sp.pages[0].zoom(), sp.pages[len(sp.pages)-1].zoom()
+		if first >= 1 || (last == 1) == excel || excel && first != last {
+			t.Errorf("Excel's rules %t: print ranges at %v and %v", excel, first, last)
+		}
+	}
+}
