@@ -3,6 +3,7 @@ package compliance
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -26,24 +27,6 @@ var mimeTypePattern = regexp.MustCompile(`^[-\w+.]+/[-\w+.]+$`)
 // parameter.
 func IsValidMIMEType(s string) bool {
 	return mimeTypePattern.MatchString(s)
-}
-
-// validAFRelationships lists the valid values for /AFRelationship (ISO 32000-2,
-// 7.11.3).
-var validAFRelationships = map[ast.PdfName]bool{
-	"Source":           true,
-	"Data":             true,
-	"Alternative":      true,
-	"Supplement":       true,
-	"EncryptedPayload": true,
-	"FormData":         true,
-	"Schema":           true,
-	"Unspecified":      true,
-	// "Undefined" is not an ISO 32000-2 §14.13 value (the spec value is
-	// "Unspecified"). This relaxes §14.13: real PDF/A-3 producers emit
-	// "Undefined" as a synonym for "Unspecified", so accepting it avoids
-	// false positives on otherwise conformant files.
-	"Undefined": true,
 }
 
 // checkEmbeddedGroup validates embedded file compliance rules for PDF/A.
@@ -124,7 +107,7 @@ func checkEmbeddedGroup(ctx context.Context, vctx *validationCtx) []Violation {
 		// specification dictionary; PDF/A-4 §6.9 t4 stays scoped to
 		// embedded ones.
 		if part == 3 || fs.hasEF {
-			results = append(results, checkAFRelationship(ctx, doc, fs, part, profile)...)
+			results = append(results, checkAFRelationship(ctx, doc, fs, part)...)
 		}
 
 		// §6.8 t1 (PDF/A-3): embedded file stream /Subtype must be a valid MIME type.
@@ -514,32 +497,34 @@ func checkFileSpecFUF(_ context.Context, _ *document.Document, fs fileSpecEntry,
 	return failf(rule, "%s: file specification missing F=%v UF=%v", fs.label(), hasF, hasUF)
 }
 
-// checkAFRelationship validates that a file specification dict has a valid
-// /AFRelationship key. Required for parts 3+ and part 4.
-func checkAFRelationship(ctx context.Context, doc *document.Document, fs fileSpecEntry, part int, _ string) []Violation {
-	// Parts 2 does not require /AFRelationship.
+// checkAFRelationship validates that a file specification dictionary carries an
+// /AFRelationship name (ISO 19005-3, 6.8 t3; ISO 19005-4, 6.9 t4).
+//
+// Any name passes. ISO 32000-2, 7.11.3 defines standard values without closing
+// the set, and producers write names of their own. A null entry, or a reference
+// to an undefined object, is an absent one (ISO 32000-1, 7.3.7 and 7.3.10).
+//
+// # Corpus evidence
+//
+//   - probe, pdf: at PDF/A-3 and PDF/A-4, veraPDF passes a standard, a custom
+//     and an empty name, written directly or by reference, and fails a missing,
+//     a null and a non-name entry.
+func checkAFRelationship(ctx context.Context, doc *document.Document, fs fileSpecEntry, part int) []Violation {
+	// Part 2 does not require /AFRelationship.
 	if part < 3 {
 		return nil
 	}
 
-	afObj, hasAF := fs.dict["AFRelationship"]
-	if !hasAF {
-		rule := afRelationshipRule(part)
-		return failf(rule, "%s: file specification missing AFRelationship key", fs.label())
-	}
-
-	// Validate the value of /AFRelationship.
-	afName, err := document.ResolveName(ctx, doc, afObj)
-	if err != nil || afName == "" {
-		doc.Logger.Debug("compliance.embedded: /AFRelationship is not a valid name",
+	resolved, err := document.ResolveObject(ctx, doc, fs.dict["AFRelationship"])
+	if err != nil {
+		doc.Logger.Debug("compliance.embedded: cannot resolve /AFRelationship",
 			"filespec", fs.label(), "error", err)
-		rule := afRelationshipRule(part)
-		return failf(rule, "%s: AFRelationship is not a valid name", fs.label())
 	}
-
-	if !validAFRelationships[afName] {
-		rule := afRelationshipRule(part)
-		return failf(rule, "%s: AFRelationship value %q is not valid", fs.label(), string(afName))
+	if errors.Is(err, document.ErrObjectNotFound) || err == nil && isNullObject(resolved) {
+		return failf(afRelationshipRule(part), "%s: file specification missing AFRelationship key", fs.label())
+	}
+	if _, isName := resolved.(ast.PdfName); err != nil || !isName {
+		return failf(afRelationshipRule(part), "%s: AFRelationship is not a name", fs.label())
 	}
 
 	return nil
