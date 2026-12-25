@@ -228,6 +228,8 @@ func TestReduceImages_WhoQualifiesForJPEG(t *testing.T) {
 		{"Indexed", rawImage(64, 64, indexed, noisyPhoto(64, 64, 1), nil), keptIndexed},
 		{"colour-key mask", rawImage(64, 64, ast.PdfName("DeviceRGB"), photo, ast.PdfDict{"Mask": ast.PdfArray{ast.PdfInt(0), ast.PdfInt(0), ast.PdfInt(0), ast.PdfInt(0), ast.PdfInt(0), ast.PdfInt(0)}}), keptColourKey},
 		{"one bit", rawImage(64, 64, ast.PdfName("DeviceGray"), bytes.Repeat([]byte{0x55}, 8*64), ast.PdfDict{"BitsPerComponent": ast.PdfInt(1)}), keptDepth},
+		{"black and white at 8 bits", rawImage(64, 64, ast.PdfName("DeviceGray"), twoTone(64, 64, 1), nil), keptFewColours},
+		{"two colours in RGB", rawImage(64, 64, ast.PdfName("DeviceRGB"), twoTone(64, 64, 3), nil), keptFewColours},
 		{"stencil", ast.NewStream(ast.PdfDict{"Subtype": ast.PdfName("Image"), "Width": ast.PdfInt(64), "Height": ast.PdfInt(64), "ImageMask": ast.PdfBool(true)}, bytes.Repeat([]byte{0x55}, 8*64)), keptStencil},
 		{"Lab", rawImage(64, 64, lab, photo, nil), keptNoJPEGSpace},
 		{"malformed Decode", rawImage(64, 64, ast.PdfName("DeviceRGB"), photo, ast.PdfDict{"Decode": ast.PdfArray{ast.PdfInt(0), ast.PdfInt(1)}}), keptDecode},
@@ -255,6 +257,83 @@ func TestReduceImages_WhoQualifiesForJPEG(t *testing.T) {
 				t.Fatalf("stats = %+v, want one kept for %q", stats, tc.kept)
 			}
 		})
+	}
+}
+
+// twoTone returns w x h pixels of c components, each pixel black or white
+// with no pattern, which FlateDecode holds in more bytes than a coarse JPEG.
+func twoTone(w, h, c int) []byte {
+	out := make([]byte, 0, w*h*c)
+	seed := uint32(1)
+	for range w * h {
+		seed = seed*1664525 + 1013904223
+		out = append(out, bytes.Repeat([]byte{byte(int32(seed) >> 31)}, c)...)
+	}
+	return out
+}
+
+// TestReduceImages_FewColoursKeepTheirPixels: a scanned page stored at 8 bits
+// is not averaged into greys and not written as JPEG, whether it is read whole
+// or by rows, while its soft mask follows the resolution asked.
+func TestReduceImages_FewColoursKeepTheirPixels(t *testing.T) {
+	t.Parallel()
+	const side = 300
+	img := rawImage(side, side, ast.PdfName("DeviceGray"), twoTone(side, side, 1), ast.PdfDict{"SMask": ast.PdfIndirectRef{ObjectNum: 11}})
+	mask := rawImage(side, side, ast.PdfName("DeviceGray"), twoTone(side, side, 1), nil)
+	for _, lim := range []models.Limits{{}, {MaxImagePixels: 100 * 100}} {
+		alloc, trailer := reduceDoc("q 72 0 0 72 0 0 cm /Im10 Do Q", xobjects(map[string]int{"Im10": 10}), map[int]ast.PdfObject{10: img, 11: mask})
+		stats, err := ReduceImages(context.Background(), alloc, trailer, ImageReduction{Quality: 10, MaxDPI: 72, Limits: lim})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if stats.Kept[keptFewColours] != 1 || streamAt(t, alloc, 10).Dict["Width"] != ast.PdfInt(side) {
+			t.Errorf("limits %+v: stats = %+v, want the picture kept", lim, stats)
+		}
+		if w := streamAt(t, alloc, 11).Dict["Width"]; w != ast.PdfInt(72) {
+			t.Errorf("limits %+v: the soft mask is %v pixels wide, want 72", lim, w)
+		}
+	}
+}
+
+// TestReduceImages_JPEGMustSaveAnEighth: samples whose JPEG is only a little
+// smaller than their lossless encoding stay lossless. The picture is a patch
+// of photograph beside scattered dots, which JPEG holds badly, and the patch
+// grows until the two encodings come close.
+func TestReduceImages_JPEGMustSaveAnEighth(t *testing.T) {
+	t.Parallel()
+	const side = 64
+	photo := noisyPhoto(side, side, 3)
+	layout := &predictorLayout{colors: 3, bpc: 8, columns: side}
+	tried := false
+	for rows := 1; rows < side && !tried; rows++ {
+		s := bytes.Repeat([]byte{255}, len(photo))
+		copy(s, photo[:rows*side*3])
+		for i := rows * side * 3; i < len(s); i += 3 * 37 {
+			copy(s[i:i+3], photo[i:])
+		}
+		jpeg, err := encodeJPEG(t.Context(), s, side, side, 3, 75)
+		if err != nil {
+			t.Fatal(err)
+		}
+		flate, _, _, err := encodeLossless(s, layout, -1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(flate) <= len(jpeg) || len(flate) > len(jpeg)+len(jpeg)/(jpegMargin-1) {
+			continue
+		}
+		tried = true
+		alloc, trailer := reduceDoc("", ast.PdfDict{}, map[int]ast.PdfObject{10: rawImage(side, side, ast.PdfName("DeviceRGB"), s, nil)})
+		stats, err := ReduceImages(t.Context(), alloc, trailer, ImageReduction{Quality: 75})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if stats.Lossless != 1 {
+			t.Errorf("%d bytes lossless, %d as JPEG: stats = %+v, want lossless", len(flate), len(jpeg), stats)
+		}
+	}
+	if !tried {
+		t.Fatal("no picture has the two encodings close to each other")
 	}
 }
 

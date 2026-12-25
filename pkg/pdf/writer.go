@@ -503,14 +503,18 @@ func WithImageRecompression() WriteOption {
 // or four components (ISO 32000-1, 8.9.5.1 and 7.4.8). It becomes a baseline
 // JPEG, its chroma at half resolution below quality 90. Its /Decode,
 // /Intent, /Interpolate, colour space and ICC profile, soft mask, alternate
-// text and structure stay as they were. When the samples encode losslessly
-// with FlateDecode in no more bytes, that encoding is kept instead.
+// text and structure stay as they were. When the JPEG is not smaller by an
+// eighth than the same samples encoded losslessly with FlateDecode, that
+// encoding is kept instead.
 //
 // These images are left as they are:
 //
 //   - stencil masks and images of 1, 2, 4 or 16 bits a component;
 //   - Indexed, Lab, Separation and DeviceN images, and images with a
 //     colour-key /Mask, which a changed colour would miss;
+//   - images of few colours, a scanned page of black on white, a drawing or
+//     a logo stored at 8 bits a component: at most 16 levels of grey, or 256
+//     colours in RGB, unless they are JPEGs already;
 //   - soft masks, which stay lossless;
 //   - JPEG 2000, JBIG2 and CCITT images, and images whose filter a plugin
 //     claims ([WithFilterPlugin]);
@@ -526,8 +530,8 @@ func WithImageRecompression() WriteOption {
 // What it costs a picture: at 75 a photograph looks as it did at a normal
 // viewing distance, with faint blocks in smooth skies and gradients when
 // enlarged; a screenshot or a scanned page of text gains a haze of ringing
-// around its strokes and loses crispness in coloured text, which is why its
-// lossless encoding often stays the smaller and is kept. At 50 the blocks and
+// around its strokes and loses crispness in coloured text, though its
+// lossless encoding is often as small and is then kept. At 50 the blocks and
 // the ringing show at 100 per cent zoom. An image drawn larger than its
 // pixels, a small picture enlarged across a page, shows its blocks enlarged
 // with it, and sharp coloured edges, in a diagram or a picture of few
@@ -575,8 +579,8 @@ func WithImageQuality(q int) WriteOption {
 //
 // A reduced image is written as JPEG at the quality [WithImageQuality] gives
 // when it qualifies there, and a JPEG at the lower of its own quality and
-// that one, or its own quality without the option; otherwise, and whenever
-// it is no larger, it is written with FlateDecode. A reduced image is kept
+// that one, or its own quality without the option; otherwise, and unless the
+// JPEG is smaller by an eighth, it is written with FlateDecode. A reduced image is kept
 // only when it is smaller than what it replaces.
 //
 // The images [WithImageQuality] leaves alone keep their pixels too, but for

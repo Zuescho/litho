@@ -74,6 +74,16 @@ const downsampleThreshold = 1.5
 // colour edges 4:2:0 softens.
 const subsampleChromaBelow = 90
 
+// maxFlatGrays is how many grey levels an 8-bit grey image may hold and still
+// be a drawing or a scanned page rather than a photograph: those a sample of
+// 4 bits holds, a depth [ReduceImages] leaves alone. Not a resource cap.
+const maxFlatGrays = 16
+
+// jpegMargin is the share, one part in jpegMargin, a JPEG must save over the
+// lossless encoding of the same samples to be kept: under it the loss buys
+// next to nothing, and [RecompressImages] compresses the lossless one further.
+const jpegMargin = 8
+
 // jpegWorkPerSample is how many bytes the JPEG encoder holds for each sample
 // it encodes, beside the samples: a byte of the sample's component plane and
 // two of its quantized coefficient ([dct.Encode]). An image is encoded as
@@ -90,6 +100,7 @@ const (
 	keptStencil       = "stencil mask"
 	keptDepth         = "not 8 bits a component"
 	keptIndexed       = "Indexed colour space"
+	keptFewColours    = "few colours"
 	keptColourKey     = "colour-key mask"
 	keptColourSpace   = "colour space unknown"
 	keptDecode        = "Decode array malformed"
@@ -136,12 +147,15 @@ const (
 // own quality, read from its luminance table ([dct.Quality]), is above
 // cfg.Quality, since a second generation of quantization loses detail at
 // any quality; a downsampled JPEG is encoded at the lower of the two. The
-// lossless encoding of the same samples is kept instead when it is no larger.
+// lossless encoding of the same samples is kept instead unless the JPEG is
+// smaller by one part in [jpegMargin].
 //
 // An image is left alone, counted by reason in [ReduceStats.Kept], when it
 // has external data, a stencil mask or 1, 2, 4 or 16 bits a component, an
 // Indexed colour space (an average of indices is no colour of the palette),
-// a colour-key /Mask (a colour that moves misses its key), a /Decode that is
+// a colour-key /Mask (a colour that moves misses its key), so few colours that
+// its samples are those of such an image written at 8 bits ([flatSamples]:
+// a scanned page, a drawing, a logo), a /Decode that is
 // not two numbers a component, a filter other than the lossless ones of
 // [RecompressImages] and DCTDecode alone (JPEG 2000, JBIG2 and CCITT data
 // are formats of their own), a filter a plugin claims, samples past the image
@@ -462,9 +476,16 @@ func planReduction(ctx context.Context, in reduceInput) (reducePlan, string, err
 		source: source, width: w, height: h, comps: space.comps,
 		targetWidth: tw, targetHeight: th, streamed: streamed,
 	}
-	samples, ok, err := plan.samples(ctx, s.Bytes, in.cfg.Decoder)
+	var flat *flatSamples
+	if !dctSource && !in.softMask {
+		flat = newFlatSamples(space.comps)
+	}
+	samples, ok, err := plan.samples(ctx, s.Bytes, in.cfg.Decoder, flat)
 	if err != nil || !ok {
 		return reducePlan{}, keptDamaged, err
+	}
+	if flat.holds() {
+		return reducePlan{}, keptFewColours, nil
 	}
 	before, err := serializedSize(ctx, s)
 	if err != nil {
@@ -561,6 +582,61 @@ func scaledSide(n int, scale float64) int {
 	return int(t) // fits int: below n, checked above
 }
 
+// flatSamples tells an image of few colours from its samples, given a part at
+// a time, each part whole pixels: an 8-bit RGB image of at most
+// [maxIndexedColors] colours, which [RecompressImages] may write as an Indexed
+// one, or a grey one of at most [maxFlatGrays] levels. JPEG rings around the
+// edges such an image is made of, and an average blurs them, for a saving
+// lossless compression makes already. A nil flatSamples holds nothing.
+type flatSamples struct {
+	grey   bool
+	levels [256]bool
+	count  int
+	colors *colorSet
+	many   bool
+}
+
+// newFlatSamples returns a [flatSamples] for images of comps components, nil
+// when only their colour space can tell, which is any but grey and RGB.
+func newFlatSamples(comps int) *flatSamples {
+	switch comps {
+	case 1:
+		return &flatSamples{grey: true}
+	case rgbComponents:
+		return &flatSamples{colors: newColorSet()}
+	}
+	return nil
+}
+
+// add adds the colours of samples. It reads none past the colour that is one
+// too many.
+func (f *flatSamples) add(samples []byte) {
+	if f == nil || f.many {
+		return
+	}
+	if !f.grey {
+		f.many = !f.colors.add(samples)
+		return
+	}
+	for _, v := range samples {
+		if f.levels[v] {
+			continue
+		}
+		f.levels[v] = true
+		f.count++
+		if f.count > maxFlatGrays {
+			f.many = true
+			return
+		}
+	}
+}
+
+// holds reports whether the samples added are those of an image of few
+// colours.
+func (f *flatSamples) holds() bool {
+	return f != nil && !f.many
+}
+
 // decodeArrayFits reports whether a /Decode entry is absent or an array of
 // two numbers a component (ISO 32000-1, 8.9.5.2, Table 90), which a JPEG and
 // a resampling keep: both leave each sample a value of its component, and a
@@ -607,10 +683,11 @@ func pluginClaims(f ast.PdfObject, dec *filter.Decoder) bool {
 // samples decodes the image's source and returns its samples resampled to
 // the plan's size, false when the source does not decode whole to the
 // samples its dictionary declares. Data past the declared samples is
-// dropped, as readers ignore it (ISO 32000-1, 8.9.5.1).
-func (p reducePlan) samples(ctx context.Context, raw func(context.Context) ([]byte, error), dec *filter.Decoder) ([]byte, bool, error) {
+// dropped, as readers ignore it (ISO 32000-1, 8.9.5.1). flat, when not nil,
+// is given the samples of the source.
+func (p reducePlan) samples(ctx context.Context, raw func(context.Context) ([]byte, error), dec *filter.Decoder, flat *flatSamples) ([]byte, bool, error) {
 	if p.streamed {
-		return p.streamSamples(ctx, raw, dec)
+		return p.streamSamples(ctx, raw, dec, flat)
 	}
 	decoded, ok, err := DecodeWhole(ctx, dec, ast.NewLazyStream(p.source, raw))
 	if err != nil || !ok {
@@ -621,6 +698,7 @@ func (p reducePlan) samples(ctx context.Context, raw func(context.Context) ([]by
 		return nil, false, nil
 	}
 	decoded = decoded[:want]
+	flat.add(decoded)
 	if !p.downsampled() {
 		return decoded, true, nil
 	}
@@ -642,7 +720,7 @@ func (p reducePlan) samples(ctx context.Context, raw func(context.Context) ([]by
 // [DecodeWhole] decodes it, from a reader that fails on salvaged data as
 // DecodeWhole refuses it: a stream that ends short, fails to decode, or
 // decodes only by salvage leaves the image as it is.
-func (p reducePlan) streamSamples(ctx context.Context, raw func(context.Context) ([]byte, error), dec *filter.Decoder) ([]byte, bool, error) {
+func (p reducePlan) streamSamples(ctx context.Context, raw func(context.Context) ([]byte, error), dec *filter.Decoder, flat *flatSamples) ([]byte, bool, error) {
 	if dec == nil {
 		dec = filter.NewDecoder(nil, models.Limits{})
 	}
@@ -656,6 +734,9 @@ func (p reducePlan) streamSamples(ctx context.Context, raw func(context.Context)
 	row := make([]byte, p.width*p.comps) // at most MaxStreamBytes, checked by the plan (fits int: width*comps <= w*h*comps <= MaxStreamBytes, checked by planReduction)
 	out, err := resampleRows(ctx, p.width, p.height, p.comps, p.targetWidth, p.targetHeight, func() ([]byte, error) {
 		_, err := io.ReadFull(rc, row)
+		if err == nil {
+			flat.add(row)
+		}
 		return row, err
 	})
 	if err == nil {
@@ -674,9 +755,9 @@ func (p reducePlan) streamSamples(ctx context.Context, raw func(context.Context)
 }
 
 // choose encodes samples, the plan's target size, as JPEG at quality when
-// quality is above 0, and losslessly unless onlyJPEG; it keeps the smaller,
-// the lossless one when they tie, and leaves the plan's encoding nil when
-// neither encodes. dict is the image's dictionary.
+// quality is above 0, and losslessly unless onlyJPEG; it keeps the JPEG when
+// it is smaller by one part in [jpegMargin], and leaves the plan's encoding
+// nil when neither encodes. dict is the image's dictionary.
 func (p *reducePlan) choose(ctx context.Context, samples []byte, dict ast.PdfDict, quality int, onlyJPEG bool) error {
 	var jpeg []byte
 	if quality > 0 {
@@ -689,7 +770,7 @@ func (p *reducePlan) choose(ctx context.Context, samples []byte, dict ast.PdfDic
 	if !onlyJPEG {
 		limit := -1
 		if jpeg != nil {
-			limit = len(jpeg)
+			limit = len(jpeg) + len(jpeg)/(jpegMargin-1)
 		}
 		encoded, layout, ok, err := encodeLossless(samples, &predictorLayout{colors: p.comps, bpc: 8, columns: p.targetWidth}, limit)
 		if err != nil {
@@ -786,7 +867,7 @@ func encodeLossless(samples []byte, layout *predictorLayout, limit int) ([]byte,
 func (p reducePlan) redo(raw func(context.Context) ([]byte, error), dec *filter.Decoder) func(context.Context) ([]byte, error) {
 	want := len(p.encoded)
 	return func(ctx context.Context) ([]byte, error) {
-		samples, ok, err := p.samples(ctx, raw, dec)
+		samples, ok, err := p.samples(ctx, raw, dec, nil)
 		if err != nil {
 			return nil, fmt.Errorf("decoding a reduced image's source: %w", err)
 		}
