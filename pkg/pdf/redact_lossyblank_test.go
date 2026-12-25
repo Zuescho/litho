@@ -305,7 +305,7 @@ func TestWriterRedactAgainOverALossyBlanking(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer r.Close()
-		img, err := r.RenderPage(ctx, 1, WithRenderDPI(72))
+		img, err := drawPage(ctx, r, 1, WithRenderDPI(72))
 		if err != nil {
 			t.Fatal(err)
 		}

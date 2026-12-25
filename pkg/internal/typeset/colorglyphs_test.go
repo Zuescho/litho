@@ -69,10 +69,10 @@ func TestColourGlyphs_BitmapsAsType3Images(t *testing.T) {
 	bitmaps, _ := colourFaces(t)
 	txt := run(t, bitmaps, 72, typeset.Point{X: 72, Y: 144}, "ABAB")
 	out := write(t, &typeset.Document{Pages: []*typeset.Page{letter(txt)}})
-	if n := bytes.Count(out, []byte("/Subtype /Type3")); n != 1 {
+	if n := bytes.Count(objects(t, out), []byte("/Subtype /Type3")); n != 1 {
 		t.Errorf("%d Type 3 fonts, want 1", n)
 	}
-	if n := bytes.Count(out, []byte("/Subtype /Image")); n != 2 {
+	if n := bytes.Count(objects(t, out), []byte("/Subtype /Image")); n != 2 {
 		t.Errorf("%d image XObjects, want 2: each bitmap stored once", n)
 	}
 	content := inflated(t, out)
@@ -126,10 +126,10 @@ func TestColourGlyphs_FontDescriptorByVersion(t *testing.T) {
 			doc.Structure = &typeset.StructElem{Role: "Document", Lang: "en-US", Kids: []*typeset.StructElem{p}}
 		}
 		out := writeVersion(t, doc, tc.version)
-		if n := bytes.Count(out, []byte("/Subtype /Type3")); n != 1 {
+		if n := bytes.Count(objects(t, out), []byte("/Subtype /Type3")); n != 1 {
 			t.Fatalf("%s: %d Type 3 fonts, want 1", tc.name, n)
 		}
-		if n := bytes.Count(out, []byte("/Type /FontDescriptor")); n != tc.want {
+		if n := bytes.Count(objects(t, out), []byte("/Type /FontDescriptor")); n != tc.want {
 			t.Errorf("%s: %d font descriptors, want %d", tc.name, n, tc.want)
 		}
 	}
@@ -168,10 +168,10 @@ func TestColourGlyphs_LayersInPaletteAndTextColour(t *testing.T) {
 	repainted := run(t, layers, 72, typeset.Point{X: 72, Y: 288}, "D")
 	repainted.Palette = []typeset.Color{{B: 1, A: 1}}
 	out := write(t, &typeset.Document{Pages: []*typeset.Page{letter(plain, repainted)}})
-	if !bytes.Contains(out, []byte("/Subtype /Type0")) {
+	if !bytes.Contains(objects(t, out), []byte("/Subtype /Type0")) {
 		t.Error("the glyph without layers is not drawn through the Type 0 font")
 	}
-	if n := bytes.Count(out, []byte("/Subtype /Type3")); n != 2 {
+	if n := bytes.Count(objects(t, out), []byte("/Subtype /Type3")); n != 2 {
 		t.Errorf("%d Type 3 fonts, want 2: one a palette", n)
 	}
 	img := render(t, open(t, out), 1)
@@ -196,7 +196,7 @@ func TestColourGlyphs_InvisibleRunDrawsNothing(t *testing.T) {
 	txt := run(t, bitmaps, 72, typeset.Point{X: 72, Y: 144}, "AB")
 	txt.Invisible = true
 	out := write(t, &typeset.Document{Pages: []*typeset.Page{letter(txt)}})
-	if bytes.Contains(out, []byte("/Subtype /Image")) {
+	if bytes.Contains(objects(t, out), []byte("/Subtype /Image")) {
 		t.Error("an invisible run wrote its bitmaps")
 	}
 	got, err := open(t, out).ExtractText(context.Background(), 1, pdf.WithInvisibleText())
@@ -220,10 +220,10 @@ func TestColourGlyphs_PlainRunTakesNoColourData(t *testing.T) {
 	plainBitmaps := run(t, bitmaps, 72, typeset.Point{X: 72, Y: 288}, "AB")
 	plainBitmaps.Plain = true
 	out := write(t, &typeset.Document{Pages: []*typeset.Page{letter(plainLayers, plainBitmaps)}})
-	if bytes.Contains(out, []byte("/Subtype /Image")) {
+	if bytes.Contains(objects(t, out), []byte("/Subtype /Image")) {
 		t.Error("a plain run wrote a glyph image")
 	}
-	if !bytes.Contains(out, []byte("/Subtype /Type0")) {
+	if !bytes.Contains(objects(t, out), []byte("/Subtype /Type0")) {
 		t.Error("the plain run of the layered face is not drawn through the Type 0 font")
 	}
 	if content := inflated(t, out); regexp.MustCompile(`0 1 0 rg`).Match(content) {
@@ -249,7 +249,7 @@ func TestColourGlyphs_PlainRunTakesNoColourData(t *testing.T) {
 
 	mixed := run(t, bitmaps, 72, typeset.Point{X: 72, Y: 432}, "AB")
 	out = write(t, &typeset.Document{Pages: []*typeset.Page{letter(plainBitmaps, mixed)}})
-	if n := bytes.Count(out, []byte("/Subtype /Image")); n == 0 {
+	if n := bytes.Count(objects(t, out), []byte("/Subtype /Image")); n == 0 {
 		t.Error("the run that is not plain lost its glyph images beside a plain run of its face")
 	}
 	img = render(t, open(t, out), 1)

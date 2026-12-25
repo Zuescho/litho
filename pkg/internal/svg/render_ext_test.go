@@ -19,7 +19,11 @@ func init() {
 			return nil, fmt.Errorf("opening: %w", err)
 		}
 		defer r.Close()
-		img, err := r.RenderPage(context.Background(), 1, pdf.WithRenderDPI(96))
+		var img image.Image
+		err = r.RenderPage(context.Background(), 1, func(drawn image.Image) error {
+			img = drawn
+			return nil
+		}, pdf.WithRenderDPI(96))
 		if err != nil {
 			return nil, fmt.Errorf("rendering: %w", err)
 		}

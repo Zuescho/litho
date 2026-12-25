@@ -92,7 +92,7 @@ func (l *layouter) textBox(s string, st *Style) *box {
 		if len(run.Glyphs) > 0 {
 			only, onlyKey = run.Glyphs[0].GID, run.Face.Key
 		}
-		g := l.s.program(run.Face)
+		g := l.s.program(l.mem, run.Face)
 		if g == nil {
 			continue
 		}

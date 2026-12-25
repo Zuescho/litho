@@ -288,7 +288,7 @@ func renderedGray(t *testing.T, pdf []byte, page int, at [2]float64) uint8 {
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
-	img, err := r.RenderPage(ctx, page, WithRenderDPI(72))
+	img, err := drawPage(ctx, r, page, WithRenderDPI(72))
 	if err != nil {
 		t.Fatalf("RenderPage %d: %v", page, err)
 	}

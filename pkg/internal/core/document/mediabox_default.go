@@ -184,6 +184,9 @@ type MediaBoxDefault struct {
 	// Docs are the documents whose pages give the sizes: the one the write
 	// reads, then those it takes pages from.
 	Docs []*Document
+	// Sizes gives the candidates in place of Docs, for writes that share one
+	// reading of them. Nil reads Docs.
+	Sizes func(ctx context.Context) ([]ast.PdfArray, error)
 	// Fallback is the size tried after those of Docs, the caller's, nil for
 	// none.
 	Fallback ast.PdfArray
@@ -203,12 +206,16 @@ func (m *MediaBoxDefault) Resolve(ctx context.Context, extent ContentExtent) (as
 		return LetterMediaBox(), nil
 	}
 	if !m.read {
-		candidates, err := MediaBoxCandidates(ctx, m.Docs)
+		sizes := m.Sizes
+		if sizes == nil {
+			sizes = func(ctx context.Context) ([]ast.PdfArray, error) { return MediaBoxCandidates(ctx, m.Docs) }
+		}
+		candidates, err := sizes(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("reading the page sizes of the document: %w", err)
 		}
 		if m.Fallback != nil && !m.DerivedOnly {
-			candidates = append(candidates, m.Fallback)
+			candidates = append(slices.Clip(candidates), m.Fallback)
 		}
 		m.candidates, m.read = candidates, true
 	}

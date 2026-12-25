@@ -37,18 +37,21 @@ func TestMeasurer_KeepsTheLatestWidths(t *testing.T) {
 // TestMeasurer_GivesBackWhatItShapes checks that measuring a cell's text,
 // whose script changes at every character, keeps no charge for the
 // paragraphs it shapes and drops: its width, its printed width and its
-// line height.
+// line height. The fonts it draws with stay charged, once.
 func TestMeasurer_GivesBackWhatItShapes(t *testing.T) {
 	fonts := pinnedFonts(t)
 	ctx, mem, done := limits.WithBudget(context.Background(), models.Limits{})
 	defer done()
 	m := newMeasurer(ctx, fonts, "")
 	f := font{families: []string{"Liberation Sans"}, size: 10}
-	s := strings.Repeat("a中1あ", 200)
-	m.width(f, s)
-	m.printedWidth(f, s+"b")
-	m.textLineHeight(f, s+"c")
-	if held := mem.Held(); held != 0 {
-		t.Errorf("measuring the text left %d bytes charged", held)
+	measure := func(s string) int64 {
+		m.width(f, s)
+		m.printedWidth(f, s+"b")
+		m.textLineHeight(f, s+"c")
+		return mem.Held()
+	}
+	faces := measure("a中1あ")
+	if held := measure(strings.Repeat("a中1あ", 200)); held != faces {
+		t.Errorf("measuring the text left %d bytes charged past the fonts' %d", held-faces, faces)
 	}
 }

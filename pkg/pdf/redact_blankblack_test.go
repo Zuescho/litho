@@ -68,7 +68,7 @@ func TestRedact_BlanksImagesToTheirBlack(t *testing.T) {
 				t.Fatalf("Open output: %v", err)
 			}
 			defer after.Close()
-			img, err := after.RenderPage(ctx, 1, WithRenderDPI(72))
+			img, err := drawPage(ctx, after, 1, WithRenderDPI(72))
 			if err != nil {
 				t.Fatalf("RenderPage: %v", err)
 			}

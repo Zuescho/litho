@@ -52,17 +52,20 @@ func TestIndexListsNamedInstances(t *testing.T) {
 		if fc.axes == nil {
 			t.Errorf("%q: no design space", fc.fullName)
 		}
-		if fc.base != nil || fc.typesetFace != nil {
-			t.Errorf("%q: indexing instanced or read the program", fc.fullName)
+		if fc.base != nil {
+			t.Errorf("%q: indexing instanced the program", fc.fullName)
 		}
+	}
+	if n := fonts.loadedFaces(); n != 0 {
+		t.Errorf("indexing read %d programs", n)
 	}
 	if want := "/400 LithoVar Light/300 LithoVar Bold/733"; strings.Join(got, " ") != want {
 		t.Errorf("LithoVar faces %q, want %q", strings.Join(got, " "), want)
 	}
-	if _, err := fonts.LocalFace("LithoVar Light", FaceDescriptor{Family: "X"}); err != nil {
+	if _, err := fonts.LocalFace(t.Context(), "LithoVar Light", FaceDescriptor{Family: "X"}); err != nil {
 		t.Errorf("local(LithoVar Light): %v", err)
 	}
-	if _, err := fonts.LocalFace("LithoVar-BoldInstance", FaceDescriptor{Family: "X"}); !errors.Is(err, ErrNoLocalFace) {
+	if _, err := fonts.LocalFace(t.Context(), "LithoVar-BoldInstance", FaceDescriptor{Family: "X"}); !errors.Is(err, ErrNoLocalFace) {
 		t.Errorf("local(LithoVar-BoldInstance) = %v, want ErrNoLocalFace", err)
 	}
 }

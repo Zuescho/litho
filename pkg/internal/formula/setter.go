@@ -1,7 +1,6 @@
 package formula
 
 import (
-	"bytes"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -9,6 +8,7 @@ import (
 	"log/slog"
 
 	gofont "github.com/go-text/typesetting/font"
+	"github.com/go-text/typesetting/font/opentype"
 
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/text"
@@ -210,7 +210,7 @@ func (l *layouter) loadFace(tf *text.Face) *face {
 		l.fail(err)
 		return nil
 	}
-	g := l.s.program(ts)
+	g := l.s.program(l.mem, ts)
 	if g == nil {
 		return nil
 	}
@@ -253,17 +253,17 @@ func (l *layouter) loadFace(tf *text.Face) *face {
 // program returns the parsed program of ts, nil when it does not parse:
 // the font the index keeps parsed for the face of that key, else the
 // program parsed here.
-func (s *Setter) program(ts *typeset.Face) *gofont.Face {
+func (s *Setter) program(mem *limits.Budget, ts *typeset.Face) *gofont.Face {
 	if g, ok := s.programs[ts.Key]; ok {
 		return g
 	}
 	if fc := s.fonts.FaceByKey(ts.Key); fc != nil {
-		if g := fc.GlyphFace(); g != nil {
+		if g := fc.GlyphFace(mem); g != nil {
 			s.programs[ts.Key] = g
 			return g
 		}
 	}
-	g, err := gofont.ParseTTF(bytes.NewReader(ts.Program))
+	g, err := gofont.ParseTTF(opentype.NewSlicedResource(ts.Program))
 	if err != nil {
 		// The text stack loaded this program, so it parses; one that does
 		// not draws no glyph of its own.

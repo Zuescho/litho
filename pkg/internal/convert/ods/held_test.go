@@ -61,15 +61,15 @@ func TestConvert_ShapeTextHeldByThePagesItShows(t *testing.T) {
 		}
 		return mem.Held() - read, opts.Sink.(*pageSink).pages
 	}
-	empty, _ := held(0)
+	line, _ := held(1)
 	got, pages := held(200)
 	if pages < 4 {
 		t.Fatalf("%d pages, want the box across 4 or more", pages)
 	}
-	// The text keeps one structure element on each page until the document
-	// is written, a charge under a kibibyte; the glyph runs of one line
-	// alone are charged more.
-	if extra := got - empty; extra%int64(pages) != 0 || extra/int64(pages) > 1<<10 {
-		t.Errorf("the pages add %d bytes held after the conversion, %d without the box's text: more than a structure element on each of %d pages", got, empty, pages)
+	// The text keeps its font, which one line loads whole, and one structure
+	// element on each page until the document is written, a charge under a
+	// kibibyte; the glyph runs of one line alone are charged more.
+	if extra := got - line; extra < 0 || extra/int64(pages) > 1<<10 {
+		t.Errorf("the pages add %d bytes held after the conversion, %d with one line in the box: more than a structure element on each of %d pages", got, line, pages)
 	}
 }

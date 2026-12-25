@@ -568,13 +568,27 @@ func (s *Stream) writeFile(ctx context.Context, tail *Document, dst io.Writer, d
 	if err != nil {
 		return err
 	}
+	// Object streams and the cross-reference stream they need are PDF 1.5
+	// constructs (ISO 32000-1, 7.5.7 and 7.5.8).
+	packs := w.version != Version14
+	var packed []writer.PackedObject
+	if packs {
+		// Packing compresses with the allocator's own compressor, which takes
+		// the place, and the charge, of the one the streams went through.
+		w.deflate = writer.Deflater{}
+		if packed, err = writer.Compact(ctx, alloc, trailer, writer.CompactConfig{PackObjectStreams: true}); err != nil {
+			return err
+		}
+	}
 	// The serializer writes through a buffer of its own, so the bound
 	// counts writes of many objects each.
 	if err := writer.WriteRewrite(ctx, w.mem.LimitOutput(dst), writer.RewriteConfig{
-		Version:   string(w.version),
-		Allocator: alloc,
-		Trailer:   trailer,
-		Made:      w.made,
+		Version:       string(w.version),
+		Allocator:     alloc,
+		Trailer:       trailer,
+		UseXRefStream: packs,
+		Packed:        packed,
+		Made:          w.made,
 	}); err != nil {
 		return err
 	}

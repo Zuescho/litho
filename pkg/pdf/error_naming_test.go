@@ -27,8 +27,8 @@ func TestPerPageMethodsNameThePageOnce(t *testing.T) {
 	ctx := context.Background()
 	const want = "page 9: page number out of bounds: the document has 3 pages"
 	for name, call := range map[string]func() error{
-		"RenderPage":          func() error { _, err := r.RenderPage(ctx, 9); return err },
-		"RenderPageReport":    func() error { _, _, err := r.RenderPageReport(ctx, 9); return err },
+		"RenderPage":          func() error { _, err := drawPage(ctx, r, 9); return err },
+		"RenderPageReport":    func() error { _, _, err := drawPageReport(ctx, r, 9); return err },
 		"ExtractText":         func() error { _, err := r.ExtractText(ctx, 9); return err },
 		"ExtractTables":       func() error { _, err := r.ExtractTables(ctx, 9); return err },
 		"ExtractAnnotations":  func() error { _, err := r.ExtractAnnotations(ctx, 9); return err },
@@ -71,7 +71,7 @@ func TestRenderTooLargeNamesItsFailureOnce(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = r.Close() })
 
-	_, err = r.RenderPage(context.Background(), 1)
+	_, err = drawPage(context.Background(), r, 1)
 	if !errors.Is(err, ErrRenderTooLarge) || !IsInvalidInput(err) {
 		t.Fatalf("error = %v, want an invalid input wrapping ErrRenderTooLarge", err)
 	}

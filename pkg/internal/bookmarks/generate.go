@@ -3,6 +3,7 @@ package bookmarks
 import (
 	"context"
 	"fmt"
+	"iter"
 	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
@@ -18,8 +19,10 @@ type Input struct {
 	Doc *document.Document
 	// PageRefToNum maps page indirect refs to 1-based page numbers.
 	PageRefToNum map[ast.PdfIndirectRef]int
-	// Pages contains the text elements for each page (in page order).
-	Pages []PageTextElements
+	// Pages yields the text elements of each page, in page order. It is run
+	// once, and what it yields is not kept: a page's glyphs outweigh its text
+	// a hundred times, so a caller extracts each page as it yields it.
+	Pages iter.Seq[PageTextElements]
 }
 
 // PageTextElements pairs a page number with its extracted text elements.
@@ -37,18 +40,18 @@ type PageTextElements = pageTextElements
 func Generate(ctx context.Context, input Input, opts Options) ([]models.Bookmark, error) {
 	opts.applyDefaults()
 
+	read := readPages(ctx, input.Pages, opts)
 	var out []models.Bookmark
 	// Try the structure tree source first if requested.
 	if opts.PreferStructureTree {
-		mcidTextByPage := buildMCIDTextIndex(input.Pages)
-		bookmarks, err := GenerateFromStructTree(ctx, input.Doc, input.PageRefToNum, mcidTextByPage, opts)
+		bookmarks, err := GenerateFromStructTree(ctx, input.Doc, input.PageRefToNum, read.mcids, opts)
 		if err == nil && len(bookmarks) > 0 {
 			out = bookmarks
 		}
 	}
 	// Fall back to font-size heuristic.
 	if out == nil {
-		out = GenerateFromFontSize(ctx, input.Pages, opts)
+		out = generateFromFontSize(ctx, read, opts)
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("generating bookmarks: %w", err)
@@ -56,32 +59,69 @@ func Generate(ctx context.Context, input Input, opts Options) ([]models.Bookmark
 	return out, nil
 }
 
-// buildMCIDTextIndex groups text elements by (pageNum, MCID) and reconstructs
-// the text for each marked content section.
-func buildMCIDTextIndex(pages []pageTextElements) map[int]map[int]string {
-	result := make(map[int]map[int]string, len(pages))
-	for _, p := range pages {
-		pageMap := make(map[int]string)
-		// Group elements by MCID.
-		groups := make(map[int][]models.TextElement)
+// reading is what the sources of bookmarks read of the pages.
+type reading struct {
+	// pages is how many there are.
+	pages int
+	// sizes weighs the font sizes of the visible text, and sample holds its
+	// first characters, to tell the script.
+	sizes  sizeHistogram
+	sample strings.Builder
+	// lines are the lines that may be a heading.
+	lines []headingCandidate
+	// mcids is the text of each marked-content sequence, by page number and
+	// identifier, nil when the structure tree is not read.
+	mcids map[int]map[int]string
+}
+
+// readPages reads pages, holding one of them at a time.
+func readPages(ctx context.Context, pages iter.Seq[PageTextElements], opts Options) *reading {
+	r := &reading{sizes: make(sizeHistogram)}
+	if opts.PreferStructureTree {
+		r.mcids = make(map[int]map[int]string)
+	}
+	for p := range pages {
+		if ctx.Err() != nil {
+			break
+		}
+		r.pages++
 		for _, el := range p.Elements {
-			if el.MCID < 0 {
+			if strings.TrimSpace(el.Text) == "" || el.Hidden || el.Invisible {
 				continue
 			}
-			groups[el.MCID] = append(groups[el.MCID], el)
-		}
-		// Concatenate text per MCID in content-stream order.
-		for mcid, elems := range groups {
-			var text strings.Builder
-			for i, el := range elems {
-				if i > 0 {
-					text.WriteString(" ")
-				}
-				text.WriteString(el.Text)
+			r.sizes.add(el)
+			if r.sample.Len() <= maxScriptSample {
+				r.sample.WriteString(el.Text)
 			}
-			pageMap[mcid] = text.String()
 		}
-		result[p.PageNum] = pageMap
+		if r.mcids != nil {
+			r.mcids[p.PageNum] = mcidTexts(p.Elements)
+		}
+		r.lines = append(r.lines, extractPageHeadings(ctx, p, opts.MaxTitleLength, opts.SkipHeaderFooter)...)
 	}
-	return result
+	return r
+}
+
+// mcidTexts returns the text of each marked-content sequence of a page, by
+// identifier, in content-stream order.
+func mcidTexts(elements []models.TextElement) map[int]string {
+	texts := make(map[int]*strings.Builder)
+	for _, el := range elements {
+		if el.MCID < 0 {
+			continue
+		}
+		text, met := texts[el.MCID]
+		if !met {
+			text = new(strings.Builder)
+			texts[el.MCID] = text
+		} else {
+			text.WriteString(" ")
+		}
+		text.WriteString(el.Text)
+	}
+	out := make(map[int]string, len(texts))
+	for mcid, text := range texts {
+		out[mcid] = text.String()
+	}
+	return out
 }

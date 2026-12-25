@@ -564,3 +564,44 @@ func TestLoadWritesCFF2AsCFF(t *testing.T) {
 		}
 	}
 }
+
+// TestLoadShared_WholeProgramLeavesOtherFacesOut pins what a program that
+// also holds tables of other faces embeds whole: the program of its face
+// alone, as extracted from the collection, where [Load] keeps its bytes.
+func TestLoadShared_WholeProgramLeavesOtherFacesOut(t *testing.T) {
+	t.Parallel()
+	other := fontbuild.TrueType{
+		PostScriptName: "Other", Family: "Other", Subfamily: "Regular",
+		UnitsPerEm: 2000, Glyphs: testGlyphs(), NotdefAdvance: 400,
+	}.Build()
+	ttc := fontbuild.Collection(testTrueType(), other)
+	r, size := bytes.NewReader(ttc), int64(len(ttc))
+	dirs, err := truetype.Faces(r, size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shared, starts, err := truetype.ExtractShared(r, size, dirs, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, at := range starts {
+		want, err := truetype.ExtractFace(r, size, dirs[i], 1<<20)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f, err := LoadShared(t.Context(), shared[at:])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := f.whole(); err != nil || !bytes.Equal(got, want) {
+			t.Errorf("face %d: embeds %d bytes whole, want the %d of its face (%v)", i, len(got), len(want), err)
+		}
+	}
+	f, err := Load(t.Context(), testTrueType())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := f.whole(); err != nil || !bytes.Equal(got, testTrueType()) {
+		t.Errorf("a program of its own embeds other bytes whole (%v)", err)
+	}
+}

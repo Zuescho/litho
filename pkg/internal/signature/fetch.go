@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"net/url"
 	"time"
+
+	"github.com/gotenberg/litho/pkg/internal/limits"
 )
 
 // fetchTimeout bounds one HTTP exchange with a timestamp authority, an OCSP
@@ -92,6 +94,7 @@ func redacted(rawURL string) string {
 // do sends req and reads its answer (see [post]). The answer's content type
 // is not checked: its DER is, by whoever reads it.
 func do(req *http.Request, limit int64) ([]byte, error) {
+	defer limits.Outside(req.Context())()
 	resp, err := clientFor(req.Context()).Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("reaching %s: %w", req.URL.Redacted(), err)

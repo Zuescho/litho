@@ -63,7 +63,7 @@ func TestRenderPageContent(t *testing.T) {
 		models.RenderAllContent, models.RenderText, models.RenderPaths, models.RenderImages, models.RenderShadings, models.RenderAnnotations,
 		models.RenderImages | models.RenderText, 0,
 	} {
-		img, err := r.RenderPage(ctx, 1, WithRenderDPI(72), WithRenderContent(sel))
+		img, err := drawPage(ctx, r, 1, WithRenderDPI(72), WithRenderContent(sel))
 		if err != nil {
 			t.Fatalf("content %#x: %v", uint8(sel), err)
 		}
@@ -81,7 +81,7 @@ func TestRenderPageContent(t *testing.T) {
 			t.Errorf("content %#x: the clipped half of the image paints %v", uint8(sel), got)
 		}
 	}
-	if _, err := r.RenderPage(ctx, 1, WithRenderContent(models.RenderAllContent+1)); !errors.Is(err, ErrInvalidRenderOptions) {
+	if _, err := drawPage(ctx, r, 1, WithRenderContent(models.RenderAllContent+1)); !errors.Is(err, ErrInvalidRenderOptions) {
 		t.Errorf("content %#x: %v, want ErrInvalidRenderOptions", uint8(models.RenderAllContent+1), err)
 	}
 }

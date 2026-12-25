@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"maps"
+	"sync"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
@@ -28,28 +29,11 @@ const maxOutlineDepth = 64
 // ample room while bounding a reference cycle.
 const maxDestChainDepth = 8
 
-// removedPageSet returns the object numbers of the pages a rebuild drops.
-//
-// A page kept at one index and dropped at another is not removed: a split may
-// repeat a page, and the object still belongs to the output.
-func removedPageSet(allPages []*document.Page, keptIndices []int) map[int]bool {
-	keptNums := make(map[int]bool, len(keptIndices))
-	for _, idx := range keptIndices {
-		keptNums[allPages[idx].Ref.ObjectNum] = true
-	}
-	removed := make(map[int]bool)
-	for _, page := range allPages {
-		if keptNums[page.Ref.ObjectNum] {
-			continue
-		}
-		removed[page.Ref.ObjectNum] = true
-	}
-	return removed
-}
-
 // unselectedPages returns the object numbers of the source pages an operation
-// does not take, the shape [removedPageSet] gives when the selection is a slice
-// of pages rather than a slice of indices.
+// does not take.
+//
+// A page selected at one place of allPages and not at another is taken: the
+// object still belongs to the output.
 func unselectedPages(allPages, selected []*document.Page) map[int]bool {
 	keptNums := make(map[int]bool, len(selected))
 	for _, page := range selected {
@@ -64,6 +48,11 @@ func unselectedPages(allPages, selected []*document.Page) map[int]bool {
 	return removed
 }
 
+// numbersIn returns what tells the object numbers nums holds.
+func numbersIn(nums map[int]bool) func(int) bool {
+	return func(num int) bool { return nums[num] }
+}
+
 // destTargetsRemoved reports whether dest is an explicit destination whose page
 // reference names a page the rebuild dropped.
 //
@@ -75,7 +64,7 @@ func unselectedPages(allPages, selected []*document.Page) map[int]bool {
 //
 //   - All corpora, 5163 files: one file uses the integer page-number form of
 //     an explicit destination, which is why it is left alone.
-func destTargetsRemoved(ctx context.Context, doc *document.Document, dest ast.PdfObject, removed map[int]bool, depth int) bool {
+func destTargetsRemoved(ctx context.Context, doc *document.Document, dest ast.PdfObject, removed func(int) bool, depth int) bool {
 	if depth > maxDestChainDepth || dest == nil {
 		return false
 	}
@@ -105,14 +94,14 @@ func destTargetsRemoved(ctx context.Context, doc *document.Document, dest ast.Pd
 		// still a page; remapping the index would need the original page order
 		// threaded through every caller of this pass.
 		ref, isRef := d[0].(ast.PdfIndirectRef)
-		return isRef && removed[ref.ObjectNum]
+		return isRef && removed(ref.ObjectNum)
 	}
 	return false
 }
 
 // annotTargetsRemoved reports whether an annotation's destination, given either
 // directly as /Dest or through a /GoTo action, names a removed page.
-func annotTargetsRemoved(ctx context.Context, doc *document.Document, annot ast.PdfDict, removed map[int]bool) bool {
+func annotTargetsRemoved(ctx context.Context, doc *document.Document, annot ast.PdfDict, removed func(int) bool) bool {
 	if destTargetsRemoved(ctx, doc, annot["Dest"], removed, 0) {
 		return true
 	}
@@ -153,7 +142,7 @@ func pruneLinkAnnots(ctx context.Context, alloc *writer.ObjAllocator, doc *docum
 	changed := false
 	for _, entry := range arr {
 		annot, resolveErr := document.ResolveDict(ctx, doc, entry)
-		if resolveErr != nil || annot == nil || !annotTargetsRemoved(ctx, doc, annot, removed) {
+		if resolveErr != nil || annot == nil || !annotTargetsRemoved(ctx, doc, annot, numbersIn(removed)) {
 			kept = append(kept, entry)
 			continue
 		}
@@ -404,8 +393,8 @@ func pruneFieldKidsAt(
 // two of them use (see [rebuildDestinations]), so a link naming it could open
 // the other source's page. A name that cannot be resolved is left as it is.
 //
-// removed holds the object numbers of the pages of doc the output leaves out,
-// nil when it keeps them all. It adds to overrides rather than replacing it,
+// removed tells the object numbers of the pages of doc the output leaves out.
+// names answers the names of doc. It adds to overrides rather than replacing it,
 // so a page already patched there (by [pageCopyOverrides]) keeps that edit.
 //
 // # Corpus evidence
@@ -413,8 +402,7 @@ func pruneFieldKidsAt(
 //   - govdocs/pdf thread_100_100852.pdf: extracting nine pages carried seventeen
 //     unextracted ones along, and the text of page 26 was recoverable from a
 //     file that was supposed to hold pages 2 to 10.
-func pageDestOverrides(ctx context.Context, doc *document.Document, keptPages []*document.Page, removed map[int]bool, overrides map[int]ast.PdfObject) {
-	named := make(map[string]ast.PdfArray)
+func pageDestOverrides(ctx context.Context, doc *document.Document, keptPages []*document.Page, removed func(int) bool, names *destNames, overrides map[int]ast.PdfObject) {
 	for _, page := range keptPages {
 		pageDict := page.Dict
 		if patched, alreadyPatched := overrides[page.Ref.ObjectNum].(ast.PdfDict); alreadyPatched {
@@ -438,7 +426,7 @@ func pageDestOverrides(ctx context.Context, doc *document.Document, keptPages []
 				kept = append(kept, entry)
 				continue
 			}
-			explicit, rewritten := explicitAnnotDest(ctx, doc, annot, named)
+			explicit, rewritten := explicitAnnotDest(ctx, doc, annot, names)
 			if !annotTargetsRemoved(ctx, doc, explicit, removed) {
 				if !rewritten {
 					kept = append(kept, entry)
@@ -493,8 +481,8 @@ func overrideAnnot(overrides map[int]ast.PdfObject, entry ast.PdfObject, annot a
 //
 // The action is written into the copy directly: an indirect action can be
 // shared with an annotation of a page the copy leaves alone.
-func explicitAnnotDest(ctx context.Context, doc *document.Document, annot ast.PdfDict, named map[string]ast.PdfArray) (ast.PdfDict, bool) {
-	if dest, ok := explicitDest(ctx, doc, annot["Dest"], named); ok {
+func explicitAnnotDest(ctx context.Context, doc *document.Document, annot ast.PdfDict, names *destNames) (ast.PdfDict, bool) {
+	if dest, ok := explicitDest(ctx, doc, annot["Dest"], names); ok {
 		out := maps.Clone(annot)
 		out["Dest"] = dest
 		return out, true
@@ -506,7 +494,7 @@ func explicitAnnotDest(ctx context.Context, doc *document.Document, annot ast.Pd
 	if subtype, _ := action["S"].(ast.PdfName); subtype != "GoTo" {
 		return annot, false
 	}
-	dest, ok := explicitDest(ctx, doc, action["D"], named)
+	dest, ok := explicitDest(ctx, doc, action["D"], names)
 	if !ok {
 		return annot, false
 	}
@@ -518,10 +506,9 @@ func explicitAnnotDest(ctx context.Context, doc *document.Document, annot ast.Pd
 }
 
 // explicitDest returns the explicit destination a named destination maps to,
-// looked up as [document.ResolveNamedDest] does, and false when dest is no name
-// or byte string or names nothing. named memoises the lookups of one copy, a
-// miss included: a table of contents names each heading from several links.
-func explicitDest(ctx context.Context, doc *document.Document, dest ast.PdfObject, named map[string]ast.PdfArray) (ast.PdfArray, bool) {
+// looked up in names, and false when dest is no name or byte string or names
+// nothing.
+func explicitDest(ctx context.Context, doc *document.Document, dest ast.PdfObject, names *destNames) (ast.PdfArray, bool) {
 	if dest == nil {
 		return nil, false
 	}
@@ -538,16 +525,45 @@ func explicitDest(ctx context.Context, doc *document.Document, dest ast.PdfObjec
 	default:
 		return nil, false
 	}
-	arr, seen := named[name]
-	if !seen {
-		arr, err = document.ResolveNamedDest(ctx, doc, name)
-		if err != nil {
-			doc.Logger.Debug("mutations: resolving a named destination", slog.String("name", name), slog.Any("err", err))
-			arr = nil
-		}
-		named[name] = arr
-	}
+	arr := names.lookup(ctx, name)
 	return arr, len(arr) > 0
+}
+
+// destNames answers the destination names of a document as
+// [document.ResolveNamedDest] does. It keeps each answer, a miss included: a
+// table of contents names each heading from several links, and splits of one
+// document name the same ones. It is safe for concurrent use.
+type destNames struct {
+	doc   *document.Document
+	mu    sync.Mutex
+	found map[string]ast.PdfArray
+}
+
+// newDestNames returns the lookup of doc's destination names.
+func newDestNames(doc *document.Document) *destNames {
+	return &destNames{doc: doc, found: make(map[string]ast.PdfArray)}
+}
+
+// lookup returns the explicit destination name maps to, nil when it maps to
+// none.
+func (n *destNames) lookup(ctx context.Context, name string) ast.PdfArray {
+	n.mu.Lock()
+	arr, seen := n.found[name]
+	n.mu.Unlock()
+	if seen {
+		return arr
+	}
+	arr, err := document.ResolveNamedDest(ctx, n.doc, name)
+	if err != nil {
+		n.doc.Logger.Debug("mutations: resolving a named destination", slog.String("name", name), slog.Any("err", err))
+		arr = nil
+	}
+	if ctx.Err() == nil {
+		n.mu.Lock()
+		n.found[name] = arr
+		n.mu.Unlock()
+	}
+	return arr
 }
 
 // pruneOutlineDestinations strips the destinations of outline items that name a
@@ -630,7 +646,7 @@ func pruneOutlineItems(
 // either as /Dest or through a /GoTo action read from alloc first, names a
 // removed page.
 func outlineTargetsRemoved(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, item ast.PdfDict, removed map[int]bool) bool {
-	if destTargetsRemoved(ctx, doc, item["Dest"], removed, 0) {
+	if destTargetsRemoved(ctx, doc, item["Dest"], numbersIn(removed), 0) {
 		return true
 	}
 	action, err := resolveDictAllocFirst(ctx, alloc, doc, item["A"])
@@ -640,7 +656,7 @@ func outlineTargetsRemoved(ctx context.Context, alloc *writer.ObjAllocator, doc 
 	if subtype, _ := action["S"].(ast.PdfName); subtype != "GoTo" {
 		return false
 	}
-	return destTargetsRemoved(ctx, doc, action["D"], removed, 0)
+	return destTargetsRemoved(ctx, doc, action["D"], numbersIn(removed), 0)
 }
 
 // pruneDestsDict filters the catalog's /Dests dictionary, the PDF 1.1 form of
@@ -648,7 +664,7 @@ func outlineTargetsRemoved(ctx context.Context, alloc *writer.ObjAllocator, doc 
 func pruneDestsDict(ctx context.Context, doc *document.Document, dests ast.PdfDict, removed map[int]bool) (ast.PdfDict, bool) {
 	kept := make(ast.PdfDict, len(dests))
 	for name, dest := range dests {
-		if destTargetsRemoved(ctx, doc, dest, removed, 0) {
+		if destTargetsRemoved(ctx, doc, dest, numbersIn(removed), 0) {
 			continue
 		}
 		kept[name] = dest
@@ -819,11 +835,11 @@ func pruneCatalogDestinations(
 	// page it opens the file on a page that is not there, and the reference keeps
 	// that page in the output.
 	if openAction, hasOpen := catalogDict["OpenAction"]; hasOpen {
-		targets := destTargetsRemoved(ctx, doc, openAction, removed, 0)
+		targets := destTargetsRemoved(ctx, doc, openAction, numbersIn(removed), 0)
 		if !targets {
 			if action, err := resolveDictAllocFirst(ctx, alloc, doc, openAction); err == nil && action != nil {
 				if subtype, _ := action["S"].(ast.PdfName); subtype == "GoTo" {
-					targets = destTargetsRemoved(ctx, doc, action["D"], removed, 0)
+					targets = destTargetsRemoved(ctx, doc, action["D"], numbersIn(removed), 0)
 				}
 			}
 		}
@@ -851,7 +867,7 @@ func pruneCatalogDestinations(
 			if destsRoot, hasDestsRoot := names["Dests"]; hasDestsRoot {
 				newRoot, dropped, destsTruncated := pruneDestNameTree(ctx, alloc, doc, destsRoot,
 					dropWhen(func(value ast.PdfObject) bool {
-						return destTargetsRemoved(ctx, doc, value, removed, 0)
+						return destTargetsRemoved(ctx, doc, value, numbersIn(removed), 0)
 					}))
 				if destsTruncated {
 					truncated = true

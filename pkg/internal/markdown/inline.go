@@ -1,11 +1,8 @@
 package markdown
 
 import (
-	"math"
 	"sort"
 	"strings"
-
-	"github.com/gotenberg/litho/pkg/internal/detmath"
 )
 
 // mark is the Markdown delimiter pair of an inline role.
@@ -27,63 +24,6 @@ type span struct {
 type interval struct {
 	start, end int
 	mark       mark
-}
-
-// inline renders the content of n as one line of Markdown, and returns the
-// page of its first glyph, -1 when it reads as no text.
-func (w *writer) inline(n *node) (string, int) {
-	var refs []glyphRef
-	var spans []span
-	var walk func(n *node)
-	walk = func(n *node) {
-		from := len(refs)
-		for _, g := range n.glyphs {
-			if !w.used[g.page][g.index] {
-				w.used[g.page][g.index] = true
-				refs = append(refs, g)
-			}
-		}
-		for _, kid := range n.kids {
-			walk(kid)
-		}
-		if m, ok := inlineMarks[n.role]; ok && len(refs) > from {
-			spans = append(spans, span{from: from, to: len(refs), mark: m})
-		}
-	}
-	walk(n)
-	if len(refs) == 0 {
-		return "", -1
-	}
-	spans = append(spans, w.linkSpans(refs)...)
-
-	text := w.text(refs)
-	if text == "" {
-		return "", -1
-	}
-	sort.SliceStable(spans, func(a, b int) bool {
-		if spans[a].from != spans[b].from {
-			return spans[a].from < spans[b].from
-		}
-		return spans[a].to > spans[b].to
-	})
-	var placed []interval
-	cursor := 0
-	for _, s := range spans {
-		part := w.text(refs[s.from:s.to])
-		if part == "" {
-			continue
-		}
-		at := strings.Index(text[cursor:], part)
-		if at < 0 {
-			continue
-		}
-		iv := interval{start: cursor + at, end: cursor + at + len(part), mark: s.mark}
-		cursor = iv.start
-		if nests(placed, iv) {
-			placed = append(placed, iv)
-		}
-	}
-	return render(text, placed), refs[0].page
 }
 
 // nests reports whether iv either holds or sits within each interval of
@@ -161,67 +101,6 @@ func render(text string, placed []interval) string {
 	}
 	write(len(text))
 	return sb.String()
-}
-
-// text assembles refs, in order, into one line: the glyphs of each page
-// assembled as text extraction assembles them, line breaks read as spaces.
-func (w *writer) text(refs []glyphRef) string {
-	var parts []string
-	for i := 0; i < len(refs); {
-		j := i
-		var indices []int
-		for ; j < len(refs) && refs[j].page == refs[i].page; j++ {
-			indices = append(indices, refs[j].index)
-		}
-		if t := collapse(w.pages[refs[i].page].Shown.TextOf(w.ctx, indices)); t != "" {
-			parts = append(parts, t)
-		}
-		i = j
-	}
-	return strings.Join(parts, " ")
-}
-
-// linkSpans returns the runs of refs whose glyphs sit inside a link to a URI.
-func (w *writer) linkSpans(refs []glyphRef) []span {
-	var spans []span
-	for i := 0; i < len(refs); {
-		link, ok := w.linkAt(refs[i])
-		if !ok {
-			i++
-			continue
-		}
-		j := i + 1
-		for j < len(refs) {
-			next, ok := w.linkAt(refs[j])
-			if !ok || next != link {
-				break
-			}
-			j++
-		}
-		spans = append(spans, span{from: i, to: j, mark: mark{open: "[", close: "](" + linkDestination(link.URI) + ")"}})
-		i = j
-	}
-	return spans
-}
-
-// linkAt returns the link whose rectangle holds the middle of the glyph g.
-func (w *writer) linkAt(g glyphRef) (Link, bool) {
-	page := w.pages[g.page]
-	if len(page.Links) == 0 {
-		return Link{}, false
-	}
-	el := page.Shown.Elements[g.index]
-	x := el.X + float64(detmath.Cos(el.Angle)*el.Width/2)
-	y := el.Y + float64(detmath.Sin(el.Angle)*el.Width/2) + float64(math.Abs(el.FontSize)*0.3)
-	for _, link := range page.Links {
-		r := link.Rect
-		x0, x1 := min(r[0], r[2]), max(r[0], r[2])
-		y0, y1 := min(r[1], r[3]), max(r[1], r[3])
-		if x >= x0 && x <= x1 && y >= y0 && y <= y1 {
-			return link, true
-		}
-	}
-	return Link{}, false
 }
 
 // linkDestination writes uri as a link destination (CommonMark, 6.3): in

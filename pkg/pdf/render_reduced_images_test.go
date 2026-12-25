@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/internal/imagetest"
@@ -44,14 +45,14 @@ func TestRenderPage_DrawsAnImagePastTheImageBudgetReduced(t *testing.T) {
 	from := fmt.Sprintf("q %d 0 0 %d 0 0 cm", side, side)
 	data = bytes.Replace(data, []byte(from), []byte(fmt.Sprintf("%-*s", len(from), "q 72 0 0 72 0 720 cm")), 1)
 
-	whole, wholeRep, err := openRecompressSource(t, data).RenderPageReport(ctx, 1)
+	whole, wholeRep, err := drawPageReport(ctx, openRecompressSource(t, data), 1)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if wholeRep != (models.RenderReport{}) {
 		t.Fatalf("default limits: report %+v, want none", wholeRep)
 	}
-	reduced, rep, err := openRecompressSource(t, data, WithLimits(models.Limits{MaxImagePixels: 100 * 100})).RenderPageReport(ctx, 1)
+	reduced, rep, err := drawPageReport(ctx, openRecompressSource(t, data, WithLimits(models.Limits{MaxImagePixels: 100 * 100})), 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +93,7 @@ func TestRenderPage_DrawsAnImagePastTheImageBudgetReduced(t *testing.T) {
 // JPEG past a lowered MaxImagePixels. A baseline one is read by rows and looks
 // as it does under the default limits, counted in ReducedImages. A
 // progressive one, which codes no row whole, is left out and counted in
-// Skipped.
+// ImagesOverBudget.
 func TestRenderPage_DrawsAJPEGPastTheImageBudgetReduced(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -128,15 +129,15 @@ func TestRenderPage_DrawsAJPEGPastTheImageBudgetReduced(t *testing.T) {
 					imagetest.JPEG(img, imagetest.JPEGOptions{Components: tc.components, Progressive: tc.prog})),
 				streamObj("", fmt.Appendf(nil, "q %d 0 0 %d 0 0 cm /Im0 Do Q", tc.points, tc.points)),
 			)
-			whole, _, err := openLimited(t, data, models.Limits{}).RenderPageReport(ctx, 1)
+			whole, _, err := drawPageReport(ctx, openLimited(t, data, models.Limits{}), 1)
 			if err != nil {
 				t.Fatal(err)
 			}
-			got, rep, err := openLimited(t, data, models.Limits{MaxImagePixels: side * side / 4}).RenderPageReport(ctx, 1)
+			got, rep, err := drawPageReport(ctx, openLimited(t, data, models.Limits{MaxImagePixels: side * side / 4}), 1)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if want := (models.RenderReport{ReducedImages: tc.reduced, Skipped: 1 - tc.reduced}); rep != want {
+			if want := (models.RenderReport{ReducedImages: tc.reduced, ImagesOverBudget: 1 - tc.reduced}); rep != want {
 				t.Fatalf("report %+v, want %+v", rep, want)
 			}
 			if tc.reduced == 0 {
@@ -153,6 +154,53 @@ func TestRenderPage_DrawsAJPEGPastTheImageBudgetReduced(t *testing.T) {
 						}
 					}
 				}
+			}
+		})
+	}
+}
+
+// TestRenderPageReport_TellsAnImageOverBudgetFromADamagedOne counts an image
+// a limit leaves out of the page in ImagesOverBudget and one that does not
+// decode in Skipped, so that a caller refuses a sound file its limits are too
+// low for and shows a damaged one as a viewer does.
+func TestRenderPageReport_TellsAnImageOverBudgetFromADamagedOne(t *testing.T) {
+	t.Parallel()
+	const side = 400
+	progressive := imagetest.JPEG(image.NewGray(image.Rect(0, 0, side, side)), imagetest.JPEGOptions{Components: 1, Progressive: true})
+	softMasked := "/Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray /SMask 6 0 R"
+	jpeg := fmt.Sprintf("/Width %d /Height %d /BitsPerComponent 8 /ColorSpace /DeviceGray /Filter /DCTDecode", side, side)
+	lossless := strings.Replace(jpeg, "DCTDecode", "FlateDecode", 1)
+	for _, tc := range []struct {
+		name, dict string
+		data       []byte
+		mask       []byte
+		limits     models.Limits
+		want       models.RenderReport
+	}{
+		{"within the limits", jpeg, progressive, nil, models.Limits{}, models.RenderReport{}},
+		{"past the pixels", jpeg, progressive, nil, models.Limits{MaxImagePixels: 1000}, models.RenderReport{ImagesOverBudget: 1}},
+		{"lossless within the limits", lossless, deflated(t, make([]byte, side*side)), nil, models.Limits{}, models.RenderReport{}},
+		{"lossless past the stream bytes", lossless, deflated(t, make([]byte, side*side)), nil, models.Limits{MaxStreamBytes: side * side / 2}, models.RenderReport{ImagesOverBudget: 1}},
+		{"with a mask past the pixels", softMasked, []byte{0}, progressive, models.Limits{MaxImagePixels: 1000}, models.RenderReport{ImagesOverBudget: 1}},
+		{"damaged", jpeg, []byte("no JPEG"), nil, models.Limits{}, models.RenderReport{Skipped: 1}},
+		{"damaged under low limits", jpeg, []byte("no JPEG"), nil, models.Limits{MaxStreamBytes: side * side / 2}, models.RenderReport{Skipped: 1}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			data := limitsPDF(
+				"<< /Type /Catalog /Pages 2 0 R >>",
+				"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+				"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>",
+				streamObj("/Type /XObject /Subtype /Image "+tc.dict, tc.data),
+				streamObj("", []byte("q 50 0 0 50 0 0 cm /Im0 Do Q")),
+				streamObj("/Type /XObject /Subtype /Image "+jpeg, tc.mask),
+			)
+			_, got, err := drawPageReport(context.Background(), openLimited(t, data, tc.limits), 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != tc.want {
+				t.Errorf("report %+v, want %+v", got, tc.want)
 			}
 		})
 	}

@@ -15,12 +15,14 @@ import (
 // and the logger it swaps in never reach the Document other goroutines read.
 //
 // The fork starts from the index d holds when Fork runs, the entries a raw-byte
-// augmentation added or moved included, and with empty caches: an object
-// resolved through d and then edited in place by a writer would otherwise be
-// edited in d as well. Each trailer dictionary is copied, keeping the aliasing
-// between them, so a trailer that is both [xref.Index] Trailer and LastTrailer
-// in d is one dictionary in the fork too. The copy is shallow: code editing a
-// trailer replaces an entry, never an object an entry holds.
+// augmentation added or moved included. That augmentation is all that writes
+// the entries once d is open, so a fork of a document it completed on shares
+// them. The caches start empty: an object resolved through d and then edited in
+// place by a writer would otherwise be edited in d as well. Each trailer
+// dictionary is copied, keeping the aliasing between them, so a trailer that is
+// both [xref.Index] Trailer and LastTrailer in d is one dictionary in the fork
+// too. The copy is shallow: code editing a trailer replaces an entry, never an
+// object an entry holds.
 //
 // What d fixed at construction and only reads afterwards is shared: the
 // underlying [io.ReaderAt], the security handler, which authentication
@@ -71,8 +73,10 @@ func (d *Document) Fork() *Document {
 	// augmentation again, which finds nothing left to add or move.
 	done := d.xrefAugment.done.Load()
 	d.mu.RLock()
-	f.xrefEntries = maps.Clone(d.xrefEntries)
-	f.xrefAdded = maps.Clone(d.xrefAdded)
+	f.xrefEntries, f.xrefAdded = d.xrefEntries, d.xrefAdded
+	if !done {
+		f.xrefEntries, f.xrefAdded = maps.Clone(d.xrefEntries), maps.Clone(d.xrefAdded)
+	}
 	f.xrefAugmented = d.xrefAugmented
 	d.mu.RUnlock()
 	if f.xrefEntries == nil {
@@ -80,6 +84,7 @@ func (d *Document) Fork() *Document {
 	}
 	if done {
 		f.xrefAugment.done.Store(true)
+		f.objectStreams.Store(d.objectStreams.Load())
 	}
 	// The fork reads the page tree d reads, promoted kids included. The map
 	// is never modified once stored, so both documents share it.

@@ -100,10 +100,11 @@ type AutoTagReport struct {
 	// why AutoTag left the document as it was, and wraps one of
 	// [github.com/gotenberg/litho/pkg/pdf.ErrAutoTagAlreadyTagged],
 	// [github.com/gotenberg/litho/pkg/pdf.ErrAutoTagMarkedContent],
-	// [github.com/gotenberg/litho/pkg/pdf.ErrAutoTagUnreadableContent] and
-	// [github.com/gotenberg/litho/pkg/pdf.ErrAutoTagNothingToTag]: test it
-	// with [errors.Is]. A skip fails nothing, and the output is written
-	// without a new tree.
+	// [github.com/gotenberg/litho/pkg/pdf.ErrAutoTagUnreadableContent],
+	// [github.com/gotenberg/litho/pkg/pdf.ErrAutoTagNothingToTag] and
+	// [github.com/gotenberg/litho/pkg/pdf.ErrAutoTagTooManyElements]: test it
+	// with [errors.Is]. A skip fails nothing, and the output is written without
+	// a new tree.
 	// JSON leaves it out: an error has no JSON form.
 	Skipped error `json:"-"`
 	// Page is the 1-based page Skipped concerns, counted among the pages the

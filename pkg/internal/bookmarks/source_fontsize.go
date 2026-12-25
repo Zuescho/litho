@@ -32,39 +32,19 @@ type pageTextElements struct {
 	Elements []models.TextElement
 }
 
-// GenerateFromFontSize analyzes font sizes across pages and returns a
+// maxScriptSample is about how many bytes of text the script is told from.
+const maxScriptSample = 4000
+
+// generateFromFontSize analyzes the font sizes of the pages read and returns a
 // hierarchical bookmark tree for headings that stand out from body text.
-func GenerateFromFontSize(ctx context.Context, pages []PageTextElements, opts Options) []models.Bookmark {
-	opts.applyDefaults()
-
-	// Collect all non-trivial text elements across all pages.
-	var allElements []models.TextElement
-	for _, p := range pages {
-		for _, el := range p.Elements {
-			if strings.TrimSpace(el.Text) == "" {
-				continue
-			}
-			if el.Hidden || el.Invisible {
-				continue
-			}
-			allElements = append(allElements, el)
-		}
-	}
-
-	bodySize := detectBodyFontSize(allElements)
+func generateFromFontSize(ctx context.Context, read *reading, opts Options) []models.Bookmark {
+	bodySize := read.sizes.bodySize()
 	if bodySize <= 0 {
 		return nil
 	}
 
 	// Detect dominant script and adjust the font-size threshold accordingly.
-	var sampleText strings.Builder
-	for _, el := range allElements {
-		if sampleText.Len() > 4000 {
-			break
-		}
-		sampleText.WriteString(el.Text)
-	}
-	script := detectScript(sampleText.String())
+	script := detectScript(read.sample.String())
 	ratio := opts.MinFontSizeRatio
 	if scriptRatio := scriptFontSizeRatio(script); scriptRatio > 0 && scriptRatio < ratio {
 		ratio = scriptRatio
@@ -73,7 +53,7 @@ func GenerateFromFontSize(ctx context.Context, pages []PageTextElements, opts Op
 	// Find sizes that qualify as headings (strictly larger than body * ratio).
 	threshold := bodySize * ratio
 	var candidateSizes []float64
-	for _, s := range collectDistinctSizes(allElements) {
+	for _, s := range read.sizes.sizes() {
 		if s > threshold {
 			candidateSizes = append(candidateSizes, s)
 		}
@@ -84,19 +64,13 @@ func GenerateFromFontSize(ctx context.Context, pages []PageTextElements, opts Op
 	// Cluster sizes into heading levels.
 	levels := clusterSizesToLevels(candidateSizes, 0.10, opts.MaxDepth)
 
-	// Build heading candidates by grouping adjacent elements into lines
-	// (per page). The qualifying-size filter is removed; the scorer decides.
-	var candidates []headingCandidate
-	for _, p := range pages {
-		if err := ctx.Err(); err != nil {
-			return nil
-		}
-		candidates = append(candidates, extractPageHeadings(ctx, p, opts.MaxTitleLength, opts.SkipHeaderFooter)...)
+	if ctx.Err() != nil {
+		return nil
 	}
 
 	// Score each candidate. Filter out TOC entries and low-score lines.
-	scored := candidates[:0]
-	for _, c := range candidates {
+	var candidates []headingCandidate
+	for _, c := range read.lines {
 		if looksLikeTOCEntry(c.text) {
 			continue
 		}
@@ -129,12 +103,11 @@ func GenerateFromFontSize(ctx context.Context, pages []PageTextElements, opts Op
 		if c.score < opts.ScoreThreshold {
 			continue
 		}
-		scored = append(scored, c)
+		candidates = append(candidates, c)
 	}
-	candidates = scored
 
 	if opts.SkipHeaderFooter {
-		candidates = filterHeaderFooter(candidates, pages)
+		candidates = filterHeaderFooter(candidates, read.pages)
 	}
 
 	if len(candidates) == 0 {
@@ -263,8 +236,8 @@ func normalizeTitle(s string, maxLength int) string {
 // Every occurrence counts, repeats on one page included, so each candidate is
 // given a page of its own: a label a form repeats down one page ("Yes No") is
 // no heading either.
-func filterHeaderFooter(candidates []headingCandidate, pages []pageTextElements) []headingCandidate {
-	if len(pages) < 4 {
+func filterHeaderFooter(candidates []headingCandidate, pages int) []headingCandidate {
+	if pages < 4 {
 		return candidates
 	}
 
@@ -273,7 +246,7 @@ func filterHeaderFooter(candidates []headingCandidate, pages []pageTextElements)
 		lines[i] = heuristics.Line{Page: i, Text: c.text}
 	}
 	running := heuristics.RunningLines(lines, heuristics.RunningOptions{
-		MinPages: max(len(pages)*3/10, 2) + 1,
+		MinPages: max(pages*3/10, 2) + 1,
 		FoldCase: true,
 	})
 

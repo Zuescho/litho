@@ -112,6 +112,11 @@ func (k convertKind) name() string {
 // with no content, an empty text, HTML or Markdown file, writes one blank
 // page.
 //
+// The file packs its objects into object streams, as [WithObjectStreams]
+// does, but at [WithConvertVersion] "1.4", which defines none (ISO 32000-1,
+// 7.5.7). A later stage that rewrites the file keeps them where its output
+// can hold them.
+//
 // A document that needs more than 1,000,000 structure elements, such as a
 // CSV file of 950,000 fields, is written without tags. So is a spreadsheet
 // that [models.Limits.MaxConvertMemoryBytes] holds only without its
@@ -284,10 +289,11 @@ func (k convertKind) name() string {
 //
 // # Ownership and concurrency
 //
-// A Conversion reads its source once, to its end, and never closes it: it
-// runs once, and a second run fails with [ErrConversionReused]. It is not
-// safe for concurrent use. Distinct Conversions run concurrently: they
-// share only the read-only font index.
+// A Conversion reads its source once, to its end, and never closes it. Under
+// a [MemoryPool] it may read a source that is an [io.Seeker] again, from
+// where it stood. It runs once, and a second run fails with
+// [ErrConversionReused]. It is not safe for concurrent use. Distinct
+// Conversions run concurrently: they share only the read-only font index.
 type Conversion struct {
 	kind convertKind
 	src  io.Reader
@@ -761,6 +767,8 @@ func FromImage(src io.Reader, opts ...ImageOption) *Conversion {
 // WriteTo runs the conversion and writes the PDF to dst.
 //
 // It reads the source to its end and writes dst; it closes neither.
+// Under a [MemoryPool] it may wait for memory, and start again from the
+// source's current position when the source is an [io.Seeker].
 // Nothing reaches dst until the whole file is laid out, so a failure before
 // then leaves dst as it was. The file is then copied to dst, and a failure
 // during that copy, dst's own error, ctx ending, the file passing
@@ -840,6 +848,54 @@ func (c *Conversion) run(ctx context.Context, dst io.Writer, env convertEnv) (_ 
 		return nil, fmt.Errorf("converting %s: %w", name, ErrConversionReused)
 	}
 
+	pool := limits.PoolFrom(ctx)
+	if pool == nil {
+		return c.convert(ctx, dst, o, version, nil, false)
+	}
+	lease := pool.Conversion(ctx)
+	defer lease.End()
+	src, again := c.src.(io.Seeker)
+	var at int64
+	if again {
+		at, err = src.Seek(0, io.SeekCurrent)
+		again = err == nil // a pipe has the method and does not seek
+	}
+	for {
+		report, err := c.convert(ctx, committingWriter{dst, lease}, o, version, lease, again)
+		if stopped := lease.End(); err == nil || !stopped {
+			return report, err
+		}
+		if err := ctx.Err(); err != nil {
+			return nil, fmt.Errorf("converting %s: %w", name, err)
+		}
+		if o.logger != nil {
+			o.logger.Debug("convert: stopped for an older one, starting again")
+		}
+		if _, err := src.Seek(at, io.SeekStart); err != nil {
+			return nil, fmt.Errorf("converting %s: reading the source again: %w", name, err)
+		}
+	}
+}
+
+// committingWriter keeps the pool from stopping a conversion once its file
+// starts to go out.
+type committingWriter struct {
+	io.Writer
+	lease *limits.Lease
+}
+
+func (w committingWriter) Write(p []byte) (int, error) {
+	if err := w.lease.Commit(); err != nil {
+		return 0, err
+	}
+	return w.Writer.Write(p)
+}
+
+// convert is one attempt of [Conversion.run] at the conversion, o its
+// configuration. lease is what it holds of the pool, nil without one, and
+// again whether the pool may stop it, as its source can be read again.
+func (c *Conversion) convert(ctx context.Context, dst io.Writer, o convertConfig, version typeset.Version, lease *limits.Lease, again bool) (_ *models.ConvertReport, err error) {
+	name := c.kind.name()
 	budget := limits.WithDefaults(o.limits)
 	ctx, mem, endBudget := limits.WithBudget(ctx, budget)
 	defer endBudget()
@@ -850,6 +906,11 @@ func (c *Conversion) run(ctx context.Context, dst io.Writer, env convertEnv) (_ 
 		o.budgetHook(mem)
 	}
 	defer func() { err = convertBudgetError(o.logger, name, mem, err) }()
+	if lease != nil {
+		if ctx, err = mem.Lease(ctx, lease, again); err != nil {
+			return nil, fmt.Errorf("converting %s: waiting for memory: %w", name, err)
+		}
+	}
 	src := &chargedReader{r: c.src, b: mem}
 	// The pictures of a large document wait for the file in a temp file of
 	// their own, removed on every path once the file is written.

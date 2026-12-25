@@ -473,5 +473,5 @@ func composedReading(ctx context.Context, doc *document.Document, contents ast.P
 	if set == nil || !ok {
 		return composeParts(ctx, readParts(ctx, doc, parts))
 	}
-	return set.readings.reading(key, func([]byte) partContent { return composeParts(ctx, readParts(ctx, doc, parts)) })
+	return set.readings.reading(ctx, key, func([]byte) partContent { return composeParts(ctx, readParts(ctx, doc, parts)) })
 }

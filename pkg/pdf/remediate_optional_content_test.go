@@ -95,11 +95,11 @@ func TestRemediatePDFA1LeavesOutHiddenOptionalContent(t *testing.T) {
 		t.Error("the output keeps /OCProperties")
 	}
 	for page := 1; page <= 2; page++ {
-		before, err := src.RenderPage(ctx, page, WithRenderDPI(72))
+		before, err := drawPage(ctx, src, page, WithRenderDPI(72))
 		if err != nil {
 			t.Fatalf("RenderPage source %d: %v", page, err)
 		}
-		after, err := out.RenderPage(ctx, page, WithRenderDPI(72))
+		after, err := drawPage(ctx, out, page, WithRenderDPI(72))
 		if err != nil {
 			t.Fatalf("RenderPage output %d: %v", page, err)
 		}

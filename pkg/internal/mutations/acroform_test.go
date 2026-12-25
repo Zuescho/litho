@@ -144,7 +144,7 @@ func TestSplitMerge_KeepAcroForm(t *testing.T) {
 	}
 
 	var split bytes.Buffer
-	if err := Split(ctx, doc, pages, []int{1}, &split, "", false, CompactOptions{}, DefaultSplitBookmarkConfig(), nil, nil); err != nil {
+	if err := Split(ctx, doc, NewSplitSource(doc, pages), []int{1}, &split, "", false, CompactOptions{}, DefaultSplitBookmarkConfig(), nil, nil); err != nil {
 		t.Fatalf("Split: %v", err)
 	}
 	if n, hasDA := acroFormOf(t, split.Bytes()); n != 1 || !hasDA {

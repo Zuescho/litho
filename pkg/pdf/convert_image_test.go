@@ -61,7 +61,7 @@ func overWhite(img image.Image) *image.NRGBA {
 // renderedPage renders page n of r at dpi.
 func renderedPage(t *testing.T, r *Reader, n int, dpi float64) image.Image {
 	t.Helper()
-	img, err := r.RenderPage(context.Background(), n, WithRenderDPI(dpi))
+	img, err := drawPage(context.Background(), r, n, WithRenderDPI(dpi))
 	if err != nil {
 		t.Fatal(err)
 	}

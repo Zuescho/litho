@@ -22,7 +22,7 @@ import (
 // A page of the Reader is read as the Reader holds it, as
 // [Reader.GenerateBookmarks] reads it. A page an insertion staged exists only
 // in alloc, so it is written to a document of its own and read from there
-// (see [Writer.insertedPageElements]). A heading the Reader's structure tree
+// (see [Writer.insertedPages]). A heading the Reader's structure tree
 // places on a page a deletion removed is dropped with that page: its title
 // would quote the page, and its destination would bring it back.
 //
@@ -54,35 +54,43 @@ func (w *Writer) stagedHeadings(
 		return w.reader.GenerateBookmarks(ctx, opts)
 	}
 
-	insertedElements, err := w.insertedPageElements(ctx, alloc, doc, inserted)
+	insertedReader, release, err := w.insertedPages(ctx, alloc, doc, inserted)
 	if err != nil {
 		return nil, err
 	}
+	defer release()
 
 	input := bookmarks.Input{
 		Doc:          w.reader.doc,
 		PageRefToNum: make(map[ast.PdfIndirectRef]int, len(readerPages)),
-		Pages:        make([]bookmarks.PageTextElements, 0, len(staged)),
+		Pages: func(yield func(bookmarks.PageTextElements) bool) {
+			next := 0
+			for i, page := range staged {
+				r, num := w.reader, readerNum[page]
+				if num == 0 {
+					next++
+					r, num = insertedReader, next
+				}
+				elements, err := r.ExtractTextElements(ctx, num)
+				if err != nil || elements == nil {
+					// A page that fails to extract costs its headings, not
+					// the outline, as it does in [Reader.GenerateBookmarks].
+					w.reader.logger().Debug("writer: extracting a page's text for bookmarks failed",
+						slog.Int("page", i+1), slog.Any("err", err))
+					continue
+				}
+				if !yield(bookmarks.PageTextElements{PageNum: i + 1, Elements: elements}) {
+					return
+				}
+			}
+		},
 	}
 	kept := make(map[*document.Page]bool, len(staged))
-	next := 0
 	for i, page := range staged {
-		num := i + 1
-		var elements []models.TextElement
-		if rn, held := readerNum[page]; held {
+		if _, held := readerNum[page]; held {
 			kept[page] = true
-			input.PageRefToNum[page.Ref] = num
-			elements, err = w.reader.ExtractTextElements(ctx, rn)
-		} else {
-			elements, err = insertedElements[next], nil
-			next++
+			input.PageRefToNum[page.Ref] = i + 1
 		}
-		if err != nil || elements == nil {
-			// A page that fails to extract costs its headings, not the
-			// outline, as it does in [Reader.GenerateBookmarks].
-			continue
-		}
-		input.Pages = append(input.Pages, bookmarks.PageTextElements{PageNum: num, Elements: elements})
 	}
 	// A deleted page keeps a number past the last page, so the headings the
 	// structure tree places on it can be told apart and dropped.
@@ -148,24 +156,37 @@ func renumberBookmarks(bms []models.Bookmark, readerPages, staged []*document.Pa
 	return renumber(bms)
 }
 
-// insertedPageElements returns the text elements of each of pages, pages an
-// insertion staged in alloc, in order, nil for a page that fails to extract.
+// insertedPages returns a Reader of pages, pages an insertion staged in alloc,
+// in order, and the function that releases it, a nil Reader when there are none.
 //
 // The objects such a page names are copies in alloc, at numbers doc does not
 // define, so the Reader cannot read them. The pages are written to a document
 // of their own in a temp file (see [mutations.WriteStagedPages]) and read back
 // from it, with the reading configuration of the Reader.
-func (w *Writer) insertedPageElements(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, pages []*document.Page) ([][]models.TextElement, error) {
+func (w *Writer) insertedPages(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, pages []*document.Page) (_ *Reader, _ func(), err error) {
 	if len(pages) == 0 {
-		return nil, nil
+		return nil, func() {}, nil
 	}
 	f, err := w.createTemp("litho-inserted-*.pdf")
 	if err != nil {
-		return nil, fmt.Errorf("creating a temp file for the inserted pages: %w", err)
+		return nil, nil, fmt.Errorf("creating a temp file for the inserted pages: %w", err)
 	}
 	path := f.Name()
 	logger := w.reader.doc.Logger
-	defer removeTempFile(logger, path)
+	var r *Reader
+	release := func() {
+		if r != nil {
+			if closeErr := r.Close(); closeErr != nil {
+				logger.Debug("writer: closing the inserted pages failed", slog.Any("err", closeErr))
+			}
+		}
+		removeTempFile(logger, path)
+	}
+	defer func() {
+		if err != nil {
+			release()
+		}
+	}()
 	buffered := bufio.NewWriterSize(f, writeBufferSize)
 	writeErr := mutations.WriteStagedPages(ctx, buffered, alloc, doc, pages)
 	if writeErr == nil {
@@ -175,34 +196,19 @@ func (w *Writer) insertedPageElements(ctx context.Context, alloc *writer.ObjAllo
 		writeErr = closeErr
 	}
 	if writeErr != nil {
-		return nil, fmt.Errorf("writing the inserted pages to read them: %w", writeErr)
+		return nil, nil, fmt.Errorf("writing the inserted pages to read them: %w", writeErr)
 	}
 
-	r, err := w.reader.reopenFile(ctx, path)
+	r, err = w.reader.reopenFile(ctx, path)
 	if err != nil {
-		return nil, fmt.Errorf("reopening the inserted pages: %w", err)
+		return nil, nil, fmt.Errorf("reopening the inserted pages: %w", err)
 	}
-	defer func() {
-		if closeErr := r.Close(); closeErr != nil {
-			logger.Debug("writer: closing the inserted pages failed", slog.Any("err", closeErr))
-		}
-	}()
 	n, err := r.PageCount(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("counting the inserted pages: %w", err)
+		return nil, nil, fmt.Errorf("counting the inserted pages: %w", err)
 	}
 	if n != len(pages) {
-		return nil, fmt.Errorf("the %d inserted pages read back as %d", len(pages), n)
+		return nil, nil, fmt.Errorf("the %d inserted pages read back as %d", len(pages), n)
 	}
-	out := make([][]models.TextElement, len(pages))
-	for i := range pages {
-		elements, err := r.ExtractTextElements(ctx, i+1)
-		if err != nil {
-			logger.Debug("writer: extracting an inserted page's text failed",
-				slog.Int("page", i+1), slog.Any("err", err))
-			continue
-		}
-		out[i] = elements
-	}
-	return out, nil
+	return r, release, nil
 }

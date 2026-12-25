@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/gotenberg/litho/internal/imagetest"
 	"github.com/gotenberg/litho/pkg/models"
 )
 
@@ -92,19 +93,40 @@ func TestExtractText_OCRHandsOverTheImageOrThePage(t *testing.T) {
 }
 
 // TestExtractText_OCRFailsOnAPageMissingAnImage pins that a page drawn for
-// the OCR engine without one of its images, a JPEG that does not decode,
-// fails with ErrOCRFailed rather than hand the engine part of the page.
+// the OCR engine without one of its images, a JPEG that does not decode or
+// a progressive one past the image budget, fails with ErrOCRFailed rather
+// than hand the engine part of the page.
 func TestExtractText_OCRFailsOnAPageMissingAnImage(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	data := bytes.Replace(scanPDF(2, 40), []byte("/BitsPerComponent 8 /Length 1600"), []byte("/BitsPerComponent 8 /Filter /DCTDecode /Length 1600"), 1)
-	engine := &sizeOCR{}
-	r, err := Open(ctx, bytes.NewReader(data), int64(len(data)), WithOCREngine(engine))
-	if err != nil {
-		t.Fatalf("Open: %v", err)
+	stored := append([]byte("/BitsPerComponent 8 /Length 1600 >>\nstream\n"), bytes.Repeat([]byte{40}, 1600)...)
+	progressive := imagetest.JPEG(image.NewGray(image.Rect(0, 0, 40, 40)), imagetest.JPEGOptions{Components: 1, Progressive: true})
+	jpeg := func(data []byte) []byte {
+		return fmt.Appendf(nil, "/BitsPerComponent 8 /Filter /DCTDecode /Length %d >>\nstream\n%s", len(data), data)
 	}
-	defer r.Close()
-	if _, err := r.ExtractText(ctx, 1); !errors.Is(err, ErrOCRFailed) || len(engine.sizes) != 0 {
-		t.Errorf("err %v after %d engine calls, want ErrOCRFailed and none", err, len(engine.sizes))
+	for _, tc := range []struct {
+		name   string
+		image  []byte
+		limits models.Limits
+		calls  int
+	}{
+		{"damaged", jpeg(bytes.Repeat([]byte{40}, 1600)), models.Limits{}, 0},
+		{"past the image budget", jpeg(progressive), models.Limits{MaxImagePixels: 100}, 0},
+		{"within the image budget", jpeg(progressive), models.Limits{}, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			data := bytes.Replace(scanPDF(2, 40), stored, tc.image, 1)
+			engine := &sizeOCR{}
+			r, err := Open(ctx, bytes.NewReader(data), int64(len(data)), WithOCREngine(engine), WithLimits(tc.limits))
+			if err != nil {
+				t.Fatalf("Open: %v", err)
+			}
+			defer r.Close()
+			_, err = r.ExtractText(ctx, 1)
+			if failed := errors.Is(err, ErrOCRFailed); failed != (tc.calls == 0) || len(engine.sizes) != tc.calls {
+				t.Errorf("err %v after %d engine calls, want %d", err, len(engine.sizes), tc.calls)
+			}
+		})
 	}
 }

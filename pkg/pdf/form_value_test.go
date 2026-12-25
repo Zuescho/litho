@@ -183,7 +183,7 @@ func TestRadioValueShowsOneButton(t *testing.T) {
 
 	r := openBytes(t, out)
 	defer r.Close()
-	img, err := r.RenderPage(context.Background(), 1, WithRenderDPI(72))
+	img, err := drawPage(context.Background(), r, 1, WithRenderDPI(72))
 	if err != nil {
 		t.Fatalf("RenderPage: %v", err)
 	}

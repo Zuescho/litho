@@ -38,7 +38,7 @@ func TestRenderPage(t *testing.T) {
 	r := openLimited(t, renderPDF(), models.Limits{})
 	ctx := context.Background()
 
-	img, err := r.RenderPage(ctx, 1, WithRenderDPI(72))
+	img, err := drawPage(ctx, r, 1, WithRenderDPI(72))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +59,7 @@ func TestRenderPage(t *testing.T) {
 	}
 
 	// The default resolution is DefaultRenderDPI.
-	img, err = r.RenderPage(ctx, 1)
+	img, err = drawPage(ctx, r, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +68,7 @@ func TestRenderPage(t *testing.T) {
 	}
 
 	// A transparent background leaves unpainted pixels transparent.
-	img, err = r.RenderPage(ctx, 1, WithRenderDPI(72), WithRenderBackground(color.Transparent))
+	img, err = drawPage(ctx, r, 1, WithRenderDPI(72), WithRenderBackground(color.Transparent))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,20 +84,20 @@ func TestRenderPageErrors(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	r := openLimited(t, renderPDF(), models.Limits{})
-	if _, err := r.RenderPage(ctx, 2); !errors.Is(err, ErrInvalidPageNumber) {
+	if _, err := drawPage(ctx, r, 2); !errors.Is(err, ErrInvalidPageNumber) {
 		t.Errorf("page 2: %v, want ErrInvalidPageNumber", err)
 	}
-	if _, err := r.RenderPage(ctx, 1, WithRenderDPI(0)); !errors.Is(err, ErrInvalidRenderOptions) {
+	if _, err := drawPage(ctx, r, 1, WithRenderDPI(0)); !errors.Is(err, ErrInvalidRenderOptions) {
 		t.Errorf("0 dpi: %v, want ErrInvalidRenderOptions", err)
 	}
 
 	// The render budget, lowered through the public API, refuses a page past
 	// it and draws one within it.
 	small := openLimited(t, renderPDF(), models.Limits{MaxRenderPixels: 5_000})
-	if _, err := small.RenderPage(ctx, 1, WithRenderDPI(73)); !errors.Is(err, ErrRenderTooLarge) {
+	if _, err := drawPage(ctx, small, 1, WithRenderDPI(73)); !errors.Is(err, ErrRenderTooLarge) {
 		t.Errorf("past MaxRenderPixels: %v, want ErrRenderTooLarge", err)
 	}
-	if _, err := small.RenderPage(ctx, 1, WithRenderDPI(72)); err != nil {
+	if _, err := drawPage(ctx, small, 1, WithRenderDPI(72)); err != nil {
 		t.Errorf("within MaxRenderPixels: %v", err)
 	}
 }
@@ -106,7 +106,7 @@ func TestRenderPageConcurrent(t *testing.T) {
 	t.Parallel()
 	r := openLimited(t, renderPDF(), models.Limits{})
 	ctx := context.Background()
-	want, err := r.RenderPage(ctx, 1, WithRenderDPI(72))
+	want, err := drawPage(ctx, r, 1, WithRenderDPI(72))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,21 +114,20 @@ func TestRenderPageConcurrent(t *testing.T) {
 	errs := make(chan error, 16)
 	for range 8 {
 		wg.Go(func() {
-			got, err := r.RenderPage(ctx, 1, WithRenderDPI(72))
+			same := func(got image.Image) error {
+				if string(got.(*image.NRGBA).Pix) != string(want.(*image.NRGBA).Pix) {
+					return errors.New("a concurrent render differs")
+				}
+				return nil
+			}
+			if err := r.RenderPage(ctx, 1, same, WithRenderDPI(72)); err != nil {
+				errs <- err
+			}
+			rep, err := r.RenderPageReport(ctx, 1, same, WithRenderDPI(72))
 			if err != nil {
 				errs <- err
-				return
-			}
-			if string(got.(*image.NRGBA).Pix) != string(want.(*image.NRGBA).Pix) {
-				errs <- errors.New("a concurrent render differs")
-			}
-			got, rep, err := r.RenderPageReport(ctx, 1, WithRenderDPI(72))
-			if err != nil {
-				errs <- err
-				return
-			}
-			if string(got.(*image.NRGBA).Pix) != string(want.(*image.NRGBA).Pix) || rep != (models.RenderReport{}) {
-				errs <- errors.New("a concurrent render with its report differs")
+			} else if rep != (models.RenderReport{}) {
+				errs <- errors.New("a concurrent render reports what a serial one does not")
 			}
 		})
 	}

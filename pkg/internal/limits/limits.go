@@ -240,8 +240,9 @@ const DefaultMaxConvertOutputBytes = 1 << 30
 const MaxConvertPictures = 4096
 
 // MaxLoadedFontBytes caps the font programs held loaded at once: 128 MiB.
-// It bounds the parsed faces a font index keeps cached, and the programs
-// one conversion loads from its own sources (CSS @font-face rules). It is
+// It bounds the programs one conversion loads from its own sources (CSS
+// @font-face rules), and a font index keeps the programs of the machine's
+// fonts and their parsed forms cached within twice as much. It is
 // an anti-DoS guard, not spec-mandated: a program a small file admits can
 // decompress to far more, and a face stays in memory while it is used. A
 // Latin face weighs well under 1 MiB and a pan-CJK one about 20 MiB, so

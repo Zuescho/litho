@@ -548,7 +548,7 @@ func TestParagraph_ManyRunsCostTheirOwnWork(t *testing.T) {
 
 // TestShape_ChargesItemsPastTheFreeOnes charges the items and shaping
 // pieces of a paragraph whose script changes at every character, past
-// those its characters pay for, and nothing for a paragraph of one
+// those its characters pay for, and its face alone for a paragraph of one
 // script: a paragraph of an item a character fails a budget its plain
 // twin of the same length fits in.
 func TestShape_ChargesItemsPastTheFreeOnes(t *testing.T) {
@@ -562,8 +562,9 @@ func TestShape_ChargesItemsPastTheFreeOnes(t *testing.T) {
 	if _, _, err := f.Shape(ctx, []ParagraphRun{{Text: plain, Style: style()}}, ParagraphOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	if held := mem.Held(); held != 0 {
-		t.Errorf("a paragraph of one script holds %d bytes of the budget, want 0", held)
+	face := faceCharge(f.Match(style()))
+	if held := mem.Held(); held != face {
+		t.Errorf("a paragraph of one script holds %d bytes of the budget, want the %d of its face", held, face)
 	}
 	p, _, err := f.Shape(ctx, []ParagraphRun{{Text: mixed, Style: style()}}, ParagraphOptions{})
 	if err != nil {
@@ -573,7 +574,7 @@ func TestShape_ChargesItemsPastTheFreeOnes(t *testing.T) {
 	if extra <= 0 {
 		t.Fatalf("%d items for %d characters, at most %d free", len(p.items), n, p.freeItems)
 	}
-	if got, want := mem.Held(), extra*itemCost; got != want {
+	if got, want := mem.Held(), extra*itemCost+face; got != want {
 		t.Errorf("held %d bytes, want %d for the %d items past the free ones", got, want, extra)
 	}
 	small, _, done2 := limits.WithBudget(context.Background(), models.Limits{MaxConvertMemoryBytes: extra * itemCost / 2})

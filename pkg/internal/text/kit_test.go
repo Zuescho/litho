@@ -19,7 +19,7 @@ func TestShapingKit_PlansBounded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	k := &shapingKit{faces: map[*Face]*font.Face{}}
+	k := &shapingKit{faces: map[*Face]kitFace{}}
 	runes := []rune("abc")
 	for i := range 3 * maxKitPlans {
 		in := shaping.Input{

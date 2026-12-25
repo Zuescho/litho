@@ -42,7 +42,7 @@ func TestWriteRandomDocumentsOpen(t *testing.T) {
 					t.Errorf("ExtractText(%d): %v", i+1, err)
 				}
 			}
-			if _, err := r.RenderPage(ctx, 1, pdf.WithRenderDPI(36)); err != nil {
+			if err := r.RenderPage(ctx, 1, func(image.Image) error { return nil }, pdf.WithRenderDPI(36)); err != nil {
 				t.Errorf("RenderPage: %v", err)
 			}
 			if !bytes.Equal(out, write(t, doc)) {

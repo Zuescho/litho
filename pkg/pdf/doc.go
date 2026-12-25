@@ -189,6 +189,7 @@
 //     [WithRenderSystemFonts], [WithRenderTarget], [WithRenderContent],
 //     [WithRenderBox], [WithRenderColorModel], [WithRenderCMYKProfile],
 //     [WithOverprintSimulation], [WithRenderRedactionReading].
+//   - [NewMemoryPool] takes [MemoryPoolOption]: [WithMaxConversions].
 //   - [Reader.CheckTextContrast] takes [ContrastOption]:
 //     [WithEnhancedContrast].
 //   - [Reader.ValidatePDFA], [Reader.ValidatePDFAReport],
@@ -338,6 +339,14 @@
 // A budget below zero or past its ceiling makes [Open] fail with
 // [ErrInvalidLimits], and [ValidateLimits] reports it before any document
 // opens, for budgets read from configuration.
+//
+// Those bound one document. A process that works on several at once bounds
+// what they hold together with a [MemoryPool]:
+//
+//	pool := pdf.NewMemoryPool(0) // from GOMEMLIMIT
+//	ctx = pdf.ContextWithMemoryPool(ctx, pool)
+//
+// Work then waits for its turn rather than run the process out of memory.
 //
 // # Embedding files
 //

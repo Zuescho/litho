@@ -84,7 +84,7 @@ func TestSplitMerge_KeepDocumentLevelEntries(t *testing.T) {
 	}
 
 	var split bytes.Buffer
-	if err := Split(ctx, doc, pages, []int{1}, &split, "", false, CompactOptions{},
+	if err := Split(ctx, doc, NewSplitSource(doc, pages), []int{1}, &split, "", false, CompactOptions{},
 		DefaultSplitBookmarkConfig(), nil, nil); err != nil {
 		t.Fatalf("Split: %v", err)
 	}
@@ -121,7 +121,7 @@ func TestSplitMerge_StillRefusePageKeyedEntries(t *testing.T) {
 	}
 
 	var split bytes.Buffer
-	if err := Split(ctx, doc, pages, []int{1}, &split, "", false, CompactOptions{},
+	if err := Split(ctx, doc, NewSplitSource(doc, pages), []int{1}, &split, "", false, CompactOptions{},
 		DefaultSplitBookmarkConfig(), nil, nil); err != nil {
 		t.Fatalf("Split: %v", err)
 	}

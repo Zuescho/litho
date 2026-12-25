@@ -333,7 +333,7 @@ func renderPDF(ctx context.Context, data []byte, dpi float64, maxPages int) ([]i
 	}
 	pages := make([]image.Image, 0, last)
 	for p := 1; p <= last; p++ {
-		img, err := r.RenderPage(ctx, p, pdf.WithRenderDPI(dpi))
+		img, err := drawPage(ctx, r, p, pdf.WithRenderDPI(dpi))
 		if err != nil {
 			return nil, 0, fmt.Errorf("render page %d: %w", p, err)
 		}

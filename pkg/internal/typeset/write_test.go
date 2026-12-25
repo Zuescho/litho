@@ -59,7 +59,7 @@ func TestWriteTwoFacesOnAPage(t *testing.T) {
 		run(t, serif, 14, typeset.Point{X: 20, Y: 80}, "Serif text"),
 	)}}
 	out := write(t, doc)
-	if n := bytes.Count(out, []byte("/FontFile2")); n != 2 {
+	if n := bytes.Count(objects(t, out), []byte("/FontFile2")); n != 2 {
 		t.Errorf("%d font programs, want 2", n)
 	}
 	text, err := open(t, out).ExtractText(context.Background(), 1)
@@ -78,7 +78,7 @@ func TestWriteSharesAFaceAcrossPages(t *testing.T) {
 		letter(run(t, sans, 12, typeset.Point{X: 20, Y: 40}, "Page two")),
 	}}
 	out := write(t, doc)
-	if n := bytes.Count(out, []byte("/FontFile2")); n != 1 {
+	if n := bytes.Count(objects(t, out), []byte("/FontFile2")); n != 1 {
 		t.Errorf("%d font programs, want 1", n)
 	}
 	r := open(t, out)
@@ -202,7 +202,7 @@ func TestWriteImageWithAlpha(t *testing.T) {
 		&typeset.Image{Rect: typeset.Rect{X: 140, Y: 10, Width: 20, Height: 20}, Source: src},
 	}}
 	out := write(t, &typeset.Document{Pages: []*typeset.Page{page}})
-	if n := bytes.Count(out, []byte("/SMask")); n != 1 {
+	if n := bytes.Count(objects(t, out), []byte("/SMask")); n != 1 {
 		t.Errorf("%d soft masks, want 1 for a source placed twice", n)
 	}
 	img := render(t, open(t, out), 1)
@@ -250,7 +250,7 @@ func TestWriteJPEGPassesThrough(t *testing.T) {
 	if !bytes.HasPrefix(body, jpg.Bytes()) {
 		t.Error("the DCT stream does not hold the JPEG bytes unchanged")
 	}
-	if !bytes.Contains(out, []byte("/Width 16")) || !bytes.Contains(out, []byte("/DeviceRGB")) {
+	if !bytes.Contains(objects(t, out), []byte("/Width 16")) || !bytes.Contains(objects(t, out), []byte("/DeviceRGB")) {
 		t.Error("the image dictionary does not carry the JPEG's size and colour space")
 	}
 	img := render(t, open(t, out), 1)
@@ -366,7 +366,7 @@ func TestWriteLinks(t *testing.T) {
 		t.Errorf("Dest link = %+v", a)
 	}
 	// The destination's y is flipped against page 2's height.
-	if !bytes.Contains(out, []byte("/XYZ 0 500 null")) {
+	if !bytes.Contains(objects(t, out), []byte("/XYZ 0 500 null")) {
 		t.Error("destination not written as [page /XYZ 0 500 null]")
 	}
 }
@@ -414,14 +414,15 @@ func TestWriteOutline_Closed(t *testing.T) {
 			{Title: "Chapter 2", Dest: typeset.Dest{Page: 2}},
 		},
 	}
-	data := string(write(t, doc))
+	out := write(t, doc)
+	data := string(objects(t, out))
 	if !strings.Contains(data, "/Count -2") {
 		t.Errorf("no /Count -2 for the closed entry")
 	}
 	if !strings.Contains(data, "/Count 2") {
 		t.Errorf("the root does not count the two entries shown")
 	}
-	got, err := open(t, []byte(data)).Bookmarks(context.Background())
+	got, err := open(t, out).Bookmarks(context.Background())
 	if err != nil || len(got) != 2 || len(got[0].Children) != 2 {
 		t.Errorf("Bookmarks = %+v, %v", got, err)
 	}
@@ -505,7 +506,7 @@ func TestWriteStructureTree(t *testing.T) {
 	// P owns MCID 1 of page 1 and, through a marked-content reference,
 	// MCID 0 of page 2.
 	for _, want := range []string{"/MCR", "/OBJR", "/Artifact BMC", "/StructParent 2", "/Tabs /S", "/Marked true"} {
-		if !bytes.Contains(out, []byte(want)) && !bytes.Contains(inflated(t, out), []byte(want)) {
+		if !bytes.Contains(objects(t, out), []byte(want)) && !bytes.Contains(inflated(t, out), []byte(want)) {
 			t.Errorf("output lacks %s", want)
 		}
 	}
@@ -593,10 +594,10 @@ func TestWriteInfo(t *testing.T) {
 	if !bytes.HasPrefix(buf.Bytes(), []byte("%PDF-1.7")) {
 		t.Error("header is not PDF 1.7")
 	}
-	if !bytes.Contains(buf.Bytes(), []byte("/Lang (fr-FR)")) {
+	if !bytes.Contains(objects(t, buf.Bytes()), []byte("/Lang (fr-FR)")) {
 		t.Error("catalog lacks /Lang")
 	}
-	if bytes.Contains(buf.Bytes(), []byte("/CreationDate")) || bytes.Contains(buf.Bytes(), []byte("/ModDate")) {
+	if bytes.Contains(objects(t, buf.Bytes()), []byte("/CreationDate")) || bytes.Contains(objects(t, buf.Bytes()), []byte("/ModDate")) {
 		t.Error("Info carries a date")
 	}
 }
@@ -662,11 +663,11 @@ func TestWriteUprightRun(t *testing.T) {
 	if !bytes.Contains(content, []byte("0 -40 -40 0 64.8 90 Tm")) || bytes.Count(content, []byte(" Tm")) != 1 {
 		t.Errorf("content does not set the column once at its vertical origin:\n%s", content)
 	}
-	if !bytes.Contains(out, []byte("/Identity-V")) || !bytes.Contains(out, []byte("/Identity-H")) {
+	if !bytes.Contains(objects(t, out), []byte("/Identity-V")) || !bytes.Contains(objects(t, out), []byte("/Identity-H")) {
 		t.Error("the face is not written in both writing modes")
 	}
 	combinedOut, combinedContent := column(true)
-	if bytes.Contains(combinedOut, []byte("/Identity-V")) || bytes.Count(combinedContent, []byte(" Tm")) != 2 {
+	if bytes.Contains(objects(t, combinedOut), []byte("/Identity-V")) || bytes.Count(combinedContent, []byte(" Tm")) != 2 {
 		t.Errorf("combined run not written a glyph a matrix in the horizontal mode:\n%s", combinedContent)
 	}
 	img, combinedImg := render(t, open(t, out), 1), render(t, open(t, combinedOut), 1)
@@ -733,7 +734,7 @@ func TestWriteStackedColumn(t *testing.T) {
 	if !bytes.Contains(content, []byte("[<00010002> <00010002>] TJ")) && !bytes.Contains(content, []byte("[<0001000200010002>] TJ")) {
 		t.Errorf("content adjusts the stacked column:\n%s", content)
 	}
-	if !bytes.Contains(out, []byte("/W2 [1 [-1420 250 880] 2 [-1420 275 880]]")) {
+	if !bytes.Contains(objects(t, out), []byte("/W2 [1 [-1420 250 880] 2 [-1420 275 880]]")) {
 		t.Errorf("no W2 entry of 1.42 em for each code")
 	}
 	text, err := open(t, out).ExtractText(context.Background(), 1)
@@ -780,7 +781,7 @@ func TestWriteColumnsShareAdvances(t *testing.T) {
 		if !bytes.Contains(content, []byte(adj)) || bytes.Count(content, []byte(" Tm")) != 2 {
 			t.Errorf("stacked first %v: the second column does not move its glyph by the difference (%s):\n%s", stackedFirst, adj, content)
 		}
-		if w2 := bytes.Contains(out, []byte("/W2")); w2 != stackedFirst {
+		if w2 := bytes.Contains(objects(t, out), []byte("/W2")); w2 != stackedFirst {
 			t.Errorf("stacked first %v: W2 written %v, want only when the stacked column sets the codes", stackedFirst, w2)
 		}
 	}

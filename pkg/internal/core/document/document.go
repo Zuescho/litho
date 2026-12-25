@@ -60,6 +60,9 @@ type Document struct {
 	fontCache        map[int]any
 	cmapCache        map[int]any         // parsed CMap by ToUnicode stream object number
 	objStmCache      map[int]*objStmData // parsed object streams by ObjStm object number
+	resident         *limits.Resident    // what a memory pool counts the document for, nil without one, see [Document.CountIn]
+	keptValues       atomic.Int64        // the part of resident that is no stream's data
+	keptStreams      atomic.Int64        // stream data read and kept, under resident
 	objStmCacheBytes int                 // decoded bytes held in objStmCache, bounded by limits.MaxObjStmCacheBytes
 	fontProgCache    map[int][]byte      // decoded font programs by FontFile stream object number
 	fontProgBytes    int                 // decoded bytes held in fontProgCache, bounded by limits.MaxFontProgCacheBytes
@@ -249,6 +252,10 @@ type Document struct {
 	// undefinedRefs caches [Document.UndefinedReferences] once a walk ran
 	// to the end; nil until then. The value is never modified once stored.
 	undefinedRefs atomic.Pointer[UndefinedReferences]
+
+	// objectStreams caches [Document.StoresObjectStreams] once the
+	// augmentation completed, which nothing writes the index after.
+	objectStreams atomic.Pointer[bool]
 }
 
 // ComplianceMode reports whether parser-level format violation
@@ -1490,6 +1497,10 @@ func (d *Document) ClearCaches() {
 	d.cmapCache = make(map[int]any)
 	d.objStmCache = nil
 	d.objStmCacheBytes = 0
+	if d.resident != nil {
+		d.keptStreams.Store(0)
+		d.countKeptLocked()
+	}
 	d.fontProgCache = nil
 	d.fontProgBytes = 0
 	d.colorCache = nil

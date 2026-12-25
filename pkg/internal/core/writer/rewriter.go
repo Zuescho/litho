@@ -3,6 +3,7 @@ package writer
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"sort"
@@ -40,6 +41,13 @@ type RewriteConfig struct {
 	// make many objects on demand never holds them all. Their numbers are
 	// not pending in Allocator, and they hold no stream, which
 	// [HoistDirectStreams] does not see.
+	//
+	// When the output uses a cross-reference stream, they are packed into
+	// object streams as [PackObjectStreams] packs the pending ones, a batch
+	// of at most maxObjStmObjects objects and maxObjStmPayload bytes held at
+	// a time. An object past that many bytes on its own is written directly.
+	// Encryption runs over the pending objects, before the made ones exist:
+	// a caller that encrypts gives none.
 	Made []MadeRange
 }
 
@@ -185,7 +193,8 @@ const BufferSize = 64 << 10
 
 // WriteRewrite emits a complete PDF file to dst from the objects in the
 // allocator. Objects are written in ascending object-number order with
-// sequential byte offsets. The compaction passes run before it, through
+// sequential byte offsets, the made ones it packs ([RewriteConfig.Made])
+// where their object stream is. The compaction passes run before it, through
 // [Compact], and before any encryption of the pending objects. It writes
 // dst through a buffer of [BufferSize] bytes and flushes it before it
 // returns, so dst needs none of its own.
@@ -285,15 +294,75 @@ func WriteRewrite(ctx context.Context, dst io.Writer, cfg RewriteConfig) error {
 		{ObjNum: 0, Offset: 0, Generation: 65535, Free: true},
 	}
 
+	write := func(objNum int, obj ast.PdfObject) error {
+		records = append(records, XRefRecord{ObjNum: objNum, Offset: offset})
+		written, err := SerializeIndirect(ctx, out, objNum, 0, obj)
+		offset += written
+		if err != nil {
+			return fmt.Errorf("serializing object %d: %w", objNum, err)
+		}
+		return nil
+	}
+
+	var batch objStmBatch
+	if len(objNums) > 0 {
+		// The object streams written below take numbers past every object's,
+		// the made ones included, which the allocator does not know.
+		cfg.Allocator.Reserve(objNums[len(objNums)-1])
+	}
+	// flush writes the batch, as an object stream where that shrinks it.
+	flush := func() error {
+		if len(batch.nums) == 0 {
+			return nil
+		}
+		defer batch.reset()
+		stream, ok, err := batch.stream(&cfg.Allocator.deflate)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			for i, objNum := range batch.nums {
+				records = append(records, XRefRecord{ObjNum: objNum, Offset: offset})
+				n, err := fmt.Fprintf(out, "%d 0 obj\n%s\nendobj\n", objNum, batch.body(i))
+				offset += int64(n)
+				if err != nil {
+					return fmt.Errorf("writing object %d: %w", objNum, err)
+				}
+			}
+			return nil
+		}
+		num := cfg.Allocator.freeNumber()
+		cfg.Allocator.Reserve(num)
+		for i, objNum := range batch.nums {
+			records = append(records, XRefRecord{ObjNum: objNum, Compressed: true, ObjStmNum: num, ObjStmIndex: i})
+		}
+		return write(num, stream)
+	}
+	// pack adds obj to the batch, and writes the batch once it is full.
+	pack := func(objNum int, obj ast.PdfObject) error {
+		err := batch.add(ctx, objNum, obj, maxObjStmPayload)
+		if errors.Is(err, errObjStmFull) {
+			if err := flush(); err != nil {
+				return err
+			}
+			err = batch.add(ctx, objNum, obj, maxObjStmPayload)
+		}
+		if errors.Is(err, errObjStmFull) {
+			return write(objNum, obj)
+		}
+		if err != nil {
+			return err
+		}
+		if len(batch.nums) == maxObjStmObjects {
+			return flush()
+		}
+		return nil
+	}
+
 	for _, objNum := range objNums {
 		if err := ctx.Err(); err != nil {
 			return fmt.Errorf("rewrite canceled: %w", err)
 		}
-
-		records = append(records, XRefRecord{
-			ObjNum: objNum,
-			Offset: offset,
-		})
 
 		obj, ok := pending[objNum]
 		if !ok {
@@ -302,11 +371,18 @@ func WriteRewrite(ctx context.Context, dst io.Writer, cfg RewriteConfig) error {
 				return fmt.Errorf("making object %d: %w", objNum, err)
 			}
 		}
-		written, err := SerializeIndirect(ctx, out, objNum, 0, obj)
-		if err != nil {
-			return fmt.Errorf("serializing object %d: %w", objNum, err)
+		if ok || !useXRefStream {
+			if err := write(objNum, obj); err != nil {
+				return err
+			}
+			continue
 		}
-		offset += written
+		if err := pack(objNum, obj); err != nil {
+			return err
+		}
+	}
+	if err := flush(); err != nil {
+		return err
 	}
 
 	// Objects living inside an object stream are named by a type-2 entry

@@ -220,12 +220,12 @@ func TestDeletePagesLeavesCleanDocumentsAlone(t *testing.T) {
 	}
 }
 
-// TestRemovedPageSetKeepsRepeatedPages pins that a page kept at one index and
+// TestUnselectedPagesKeepsRepeatedPages pins that a page kept at one index and
 // dropped at another is not treated as removed.
 //
 // A split may repeat a page, and the object still belongs to the output, so
 // pruning its destinations would break links that are perfectly good.
-func TestRemovedPageSetKeepsRepeatedPages(t *testing.T) {
+func TestUnselectedPagesKeepsRepeatedPages(t *testing.T) {
 	t.Parallel()
 
 	pages := []*document.Page{
@@ -233,7 +233,7 @@ func TestRemovedPageSetKeepsRepeatedPages(t *testing.T) {
 		{Ref: ast.PdfIndirectRef{ObjectNum: 4}},
 		{Ref: ast.PdfIndirectRef{ObjectNum: 3}},
 	}
-	removed := removedPageSet(pages, []int{0})
+	removed := unselectedPages(pages, pages[:1])
 	if removed[3] {
 		t.Error("object 3 counted as removed, but index 0 keeps it")
 	}

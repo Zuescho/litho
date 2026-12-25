@@ -81,12 +81,27 @@ type structSource struct {
 // the copy cannot carry whole: a /ParentTree it cannot read, or a tree deeper
 // than [maxStructTreeDepth]. The output then holds the pages' content without
 // its structure.
-func newStructSource(ctx context.Context, doc *document.Document, overrides map[int]ast.PdfObject, pages []*document.Page) (*structSource, map[int]ast.PdfObject, error) {
+//
+// index is doc's structure tree when it is read already, nil otherwise. The
+// elements it says go are then left out of the overrides, and the copy asks
+// [structSource.passedOver] for them.
+func newStructSource(ctx context.Context, doc *document.Document, overrides map[int]ast.PdfObject, pages []*document.Page, index *structIndex) (*structSource, map[int]ast.PdfObject, error) {
+	if index != nil && !index.holds(overrides) {
+		index = nil
+	}
+	if index != nil && index.absent {
+		return nil, overrides, nil
+	}
 	catalogRef, ok := CatalogRef(ctx, doc)
 	if !ok {
 		return nil, overrides, nil
 	}
-	view := writer.NewDocumentAllocator(ctx, doc)
+	var view *writer.ObjAllocator
+	if index != nil {
+		view = writer.NewObjAllocator(index.highest)
+	} else {
+		view = writer.NewDocumentAllocator(ctx, doc)
+	}
 	// A done ctx can stop the raw-byte augmentation short, and the allocator
 	// then starts below objects the file defines.
 	if err := ctx.Err(); err != nil {
@@ -99,17 +114,10 @@ func newStructSource(ctx context.Context, doc *document.Document, overrides map[
 	if err != nil {
 		return nil, overrides, nil //nolint:nilerr // An unreadable catalog carries no structure tree to copy.
 	}
-	rootObj, has := catalog["StructTreeRoot"]
-	if !has {
-		return nil, overrides, nil
+	if index == nil {
+		index = readStructTree(ctx, view, doc, catalog)
 	}
-	root, err := resolveDictAllocFirst(ctx, view, doc, rootObj)
-	if err != nil || root == nil {
-		return nil, overrides, nil //nolint:nilerr // An unresolvable /StructTreeRoot is null (ISO 32000-1, 7.3.10): no structure tree to copy.
-	}
-	entries, maxKey, ok := readStructParentTree(ctx, view, doc, root["ParentTree"])
-	if !ok {
-		doc.Logger.Debug("structure copy: the /ParentTree cannot be read whole, copying the pages without their structure")
+	if index.absent {
 		return nil, overrides, nil
 	}
 
@@ -123,38 +131,28 @@ func newStructSource(ctx context.Context, doc *document.Document, overrides map[
 	}
 	p := newStructPrune(view, doc, func(ref ast.PdfIndirectRef) bool { return !kept[ref.ObjectNum] },
 		pageAnnotations(ctx, view, doc, refs), true)
-	s := &structSource{doc: doc, view: view, prune: p, root: root, parentTree: entries}
-	if ref, isRef := rootObj.(ast.PdfIndirectRef); isRef {
-		s.rootRef = ref
+	if index.regular {
+		p.index, p.pages = index, kept
 	}
-
-	s.document = rootDocument(ctx, view, doc, root)
+	s := &structSource{
+		doc: doc, view: view, prune: p,
+		rootRef: index.rootRef, root: index.root, document: index.document,
+		parentTree: index.parentTree, nextKey: index.nextKey,
+	}
 	if s.document.ObjectNum != 0 {
 		p.keepAlways = map[int]bool{s.document.ObjectNum: true}
 	}
 
-	top := p.kids(ctx, root["K"], false, 0)
+	top := p.kids(ctx, s.rootRef.ObjectNum, s.root["K"], false, 0)
 	if top.Value != nil {
 		s.top = structKidList(ctx, view, doc, top.Value)
 	}
 
-	for _, key := range slices.Sorted(maps.Keys(entries)) {
+	for _, elem := range index.namedElements(ctx, view, doc, kept) {
 		if err := ctx.Err(); err != nil {
 			return nil, nil, fmt.Errorf("reading the structure tree: %w", err)
 		}
-		for _, elem := range structKidList(ctx, view, doc, entries[key]) {
-			p.subtree(ctx, elem)
-		}
-	}
-	ids, idsOK := readNameTree(ctx, view, doc, root["IDTree"])
-	if !idsOK {
-		doc.Logger.Debug("structure copy: the /IDTree cannot be read whole, leaving the identifiers out")
-	}
-	s.ids = make(map[string]ast.PdfObject, len(ids))
-	for _, key := range slices.Sorted(maps.Keys(ids)) {
-		if p.subtree(ctx, ids[key]) {
-			s.ids[key] = ids[key]
-		}
+		p.subtree(ctx, elem)
 	}
 	// Each pass can reach elements whose own /Ref and /P reach further.
 	for range maxStructTreeDepth {
@@ -183,10 +181,7 @@ func newStructSource(ctx context.Context, doc *document.Document, overrides map[
 		}
 	}
 
-	s.nextKey = maxKey + 1
-	if next, ok := intEntry(ctx, doc, root["ParentTreeNextKey"]); ok && next > s.nextKey {
-		s.nextKey = next
-	}
+	s.ids = index.keptIDs(ctx, p)
 	s.langString, s.lang = catalogLang(ctx, view, doc, catalog)
 	s.names = p.keptNames(ctx)
 	return s, view.Pending(), nil
@@ -261,14 +256,20 @@ func (p *structPrune) repointParents(ctx context.Context, root ast.PdfIndirectRe
 		if !isRef || parent.ObjectNum == root.ObjectNum || p.kept(parent.ObjectNum) {
 			continue
 		}
-		updated := maps.Clone(elem)
-		if root.ObjectNum != 0 {
-			updated["P"] = root
-		} else {
-			delete(updated, "P")
-		}
-		p.alloc.AllocAt(num, updated)
+		p.alloc.AllocAt(num, rootedElement(elem, root))
 	}
+}
+
+// rootedElement returns elem with the tree root as its parent, or none when
+// the root has no object number to name.
+func rootedElement(elem ast.PdfDict, root ast.PdfIndirectRef) ast.PdfDict {
+	updated := maps.Clone(elem)
+	if root.ObjectNum != 0 {
+		updated["P"] = root
+	} else {
+		delete(updated, "P")
+	}
+	return updated
 }
 
 // structNames are the names the elements of a tree use that another tree's
@@ -334,10 +335,17 @@ func (p *structPrune) keptNames(ctx context.Context) structNames {
 }
 
 // kept reports whether the prune decided to keep the indirect element num. An
-// element it never reached has no verdict and is not kept.
+// element it never reached has no verdict and is not kept, unless the index
+// says it stays whatever pages go.
 func (p *structPrune) kept(num int) bool {
-	v, decided := p.memo[num]
-	return decided && !v.drop
+	if v, decided := p.memo[num]; decided {
+		return !v.drop
+	}
+	if p.index == nil {
+		return false
+	}
+	node := p.index.nodes[num]
+	return node != nil && node.fate == structStays
 }
 
 // emptyDocument reports whether kid is the Document element of s and the prune

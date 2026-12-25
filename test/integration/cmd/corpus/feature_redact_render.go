@@ -955,7 +955,7 @@ func (f *redactRenderFeature) redactOnce(ctx context.Context, src *pdf.Reader, r
 func lithoCheck(ctx context.Context, src, after *pdf.Reader, page int, sets *redactPixelSets, before map[int]*redactSource, opts []pdf.RenderOption, fallback bool) (*redactRenderCheck, []uint8) {
 	check := &redactRenderCheck{}
 	render := func(r *pdf.Reader, extra ...pdf.RenderOption) ([]uint8, error) {
-		img, err := r.RenderPage(ctx, page, append(append([]pdf.RenderOption{pdf.WithRenderDPI(renderDPI)}, opts...), extra...)...)
+		img, err := drawPage(ctx, r, page, append(append([]pdf.RenderOption{pdf.WithRenderDPI(renderDPI)}, opts...), extra...)...)
 		if err != nil {
 			return nil, err
 		}

@@ -12,7 +12,6 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/detmath"
 	"github.com/gotenberg/litho/pkg/internal/graphics"
-	"github.com/gotenberg/litho/pkg/internal/graphics/content"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/render/annot"
 	"github.com/gotenberg/litho/pkg/internal/render/geom"
@@ -81,10 +80,11 @@ type textScene struct {
 // readScene reads the glyphs of pg and the boxes of what else it paints,
 // without drawing it. It fails when the page cannot be parsed.
 func (r *Reader) readScene(ctx context.Context, pg *document.Page) (*textScene, error) {
-	ops, err := content.ParsePageContent(ctx, r.doc, pg.Dict, content.SplitGluedOperators())
+	ctx, ops, release, err := r.readPage(ctx, pg)
 	if err != nil {
 		return nil, fmt.Errorf("parsing page content: %w", err)
 	}
+	defer release()
 	machine := graphics.NewMachine(boxToRect(pg.CropBox))
 	machine.IgnoreOCVisibility = true
 	machine.RecordWhiteFills = true
@@ -204,15 +204,15 @@ func (s *textScene) render(ctx context.Context, r *Reader, pg *document.Page, bo
 	opts.Background = [4]float32{1, 1, 1, 1}
 	opts.Annotations = annot.View
 	opts.Box = box
-	img, _, err := renderImage(ctx, r.doc, pg, models.RenderRGB, opts)
-	if err != nil {
-		return nil, err
-	}
-	nrgba, ok := img.(*image.NRGBA)
-	if !ok {
-		return nil, fmt.Errorf("page drawn as %T", img)
-	}
-	return nrgba, nil
+	var out *image.NRGBA
+	_, err := renderImage(ctx, r.doc, pg, models.RenderRGB, opts, func(img image.Image) error {
+		var ok bool
+		if out, ok = img.(*image.NRGBA); !ok {
+			return fmt.Errorf("page drawn as %T", img)
+		}
+		return nil
+	})
+	return out, err
 }
 
 // countCover fills rects and cover with the glyphs counted selects, the

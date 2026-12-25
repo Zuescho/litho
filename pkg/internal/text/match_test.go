@@ -456,11 +456,6 @@ func TestFonts_LoadsFacesLazily(t *testing.T) {
 	if n := f.loadedFaces(); n != 0 {
 		t.Fatalf("NewFonts loaded %d fonts", n)
 	}
-	for _, fc := range f.faces {
-		if fc.font != nil {
-			t.Fatalf("face %s holds a parsed font", fc.Key())
-		}
-	}
 	if m := f.Match(style()).Metrics(10); m.Ascent <= 0 || f.loadedFaces() != 0 {
 		t.Errorf("Metrics %+v loaded %d fonts", m, f.loadedFaces())
 	}
@@ -488,10 +483,7 @@ func TestFonts_EvictsPastTheCountCap(t *testing.T) {
 		t.Fatalf("cache holds %d fonts, cap 2", n)
 	}
 	regular := f.Match(style())
-	f.mu.Lock()
-	evicted := regular.font == nil
-	f.mu.Unlock()
-	if !evicted {
+	if cachedImage(t, regular) {
 		t.Error("the least recently used font stayed loaded")
 	}
 	// A face that left the cache loads again and lays out the same.

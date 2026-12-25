@@ -4,9 +4,13 @@ import (
 	"bytes"
 	"compress/zlib"
 	"context"
+	"fmt"
 	"image"
 	"image/color"
 	"io"
+	"regexp"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/typeset"
@@ -88,8 +92,11 @@ func open(t *testing.T, data []byte) *pdf.Reader {
 // model point (x, y).
 func render(t *testing.T, r *pdf.Reader, n int) image.Image {
 	t.Helper()
-	img, err := r.RenderPage(context.Background(), n, pdf.WithRenderDPI(72))
-	if err != nil {
+	var img image.Image
+	if err := r.RenderPage(context.Background(), n, func(drawn image.Image) error {
+		img = drawn
+		return nil
+	}, pdf.WithRenderDPI(72)); err != nil {
 		t.Fatalf("RenderPage: %v", err)
 	}
 	return img
@@ -131,28 +138,84 @@ func rect(x, y, w, h float64) []typeset.PathOp {
 	}
 }
 
-// inflated returns the decoded bytes of every Flate stream of out, one
-// after the other, so a test can search content streams.
-func inflated(t *testing.T, out []byte) []byte {
-	t.Helper()
-	var all bytes.Buffer
+// pdfStream is one stream of a written file: its dictionary as the file
+// spells it, and its bytes, decoded when they are Flate.
+type pdfStream struct {
+	dict string
+	data []byte
+}
+
+// streamsOf returns the streams of out in file order.
+func streamsOf(out []byte) []pdfStream {
+	var all []pdfStream
 	rest := out
 	for {
 		i := bytes.Index(rest, []byte("stream\r\n"))
 		if i < 0 {
-			return all.Bytes()
+			return all
 		}
+		s := pdfStream{dict: string(rest[bytes.LastIndex(rest[:i], []byte(" obj\n"))+1 : i])}
 		rest = rest[i+len("stream\r\n"):]
 		j := bytes.Index(rest, []byte("\r\nendstream"))
 		if j < 0 {
-			return all.Bytes()
+			return all
 		}
+		s.data = rest[:j]
 		if zr, err := zlib.NewReader(bytes.NewReader(rest[:j])); err == nil {
-			_, _ = io.Copy(&all, zr) // a stream that is not Flate is skipped
-			all.WriteByte('\n')
+			s.data, _ = io.ReadAll(zr)
 		}
+		all = append(all, s)
 		rest = rest[j:]
 	}
+}
+
+// inflated returns the decoded bytes of every stream of out the document
+// draws from, one after the other, so a test can search content streams: the
+// object streams and the cross-reference stream are left out.
+func inflated(t *testing.T, out []byte) []byte {
+	t.Helper()
+	var all bytes.Buffer
+	for _, s := range streamsOf(out) {
+		if strings.Contains(s.dict, "/Type /ObjStm") || strings.Contains(s.dict, "/Type /XRef") || !strings.Contains(s.dict, "/FlateDecode") {
+			continue
+		}
+		all.Write(s.data)
+		all.WriteByte('\n')
+	}
+	return all.Bytes()
+}
+
+// objects returns out with the objects its object streams hold spelled as
+// objects of their own after it, and the dictionaries of those streams taken
+// out, so a test can search every dictionary of the file for what it holds and
+// for what it lacks.
+func objects(t *testing.T, out []byte) []byte {
+	t.Helper()
+	all := bytes.Clone(out)
+	for _, s := range streamsOf(out) {
+		if !strings.Contains(s.dict, "/Type /ObjStm") {
+			continue
+		}
+		m := regexp.MustCompile(`/First (\d+) .*/N (\d+) `).FindStringSubmatch(s.dict)
+		if m == nil {
+			t.Fatalf("an object stream without /First or /N: %s", s.dict)
+		}
+		all = bytes.Replace(all, []byte(s.dict), nil, 1)
+		first, _ := strconv.Atoi(m[1])
+		header := strings.Fields(string(s.data[:first]))
+		if want, _ := strconv.Atoi(m[2]); len(header) != 2*want {
+			t.Fatalf("%d header fields in an object stream of %d objects", len(header), want)
+		}
+		for i := 0; i < len(header); i += 2 {
+			start, _ := strconv.Atoi(header[i+1])
+			end := len(s.data) - first
+			if i+3 < len(header) {
+				end, _ = strconv.Atoi(header[i+3])
+			}
+			all = fmt.Appendf(all, "%s 0 obj\n%s\nendobj\n", header[i], bytes.TrimSpace(s.data[first+start:first+end]))
+		}
+	}
+	return all
 }
 
 // encode returns img as an image source, failing t when it does not

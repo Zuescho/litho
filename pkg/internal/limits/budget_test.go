@@ -253,3 +253,32 @@ func TestBudget_TakesTheTagsBeforeItRefuses(t *testing.T) {
 		}
 	})
 }
+
+// TestBudget_ChargeOnce pins the charge of memory a conversion shares: once
+// a key, whole for each conversion, and refused as any charge is.
+func TestBudget_ChargeOnce(t *testing.T) {
+	t.Parallel()
+	key := new(int)
+	for range 2 {
+		_, b, done := limits.WithBudget(context.Background(), models.Limits{MaxConvertMemoryBytes: 100})
+		defer done()
+		for range 3 {
+			if err := b.ChargeOnce(key, 60, "installed fonts"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if b.Held() != 60 {
+			t.Errorf("held %d bytes, want the 60 of the key", b.Held())
+		}
+		if err := b.ChargeOnce(new(int), 60, "installed fonts"); !errors.Is(err, limits.ErrMemoryBudget) || !strings.Contains(err.Error(), "installed fonts") {
+			t.Errorf("a second key past the limit: %v", err)
+		}
+		if err := b.ChargeOnce(key, 60, "installed fonts"); !errors.Is(err, limits.ErrMemoryBudget) {
+			t.Errorf("a charged key after a refusal: %v, want the refusal", err)
+		}
+	}
+	var none *limits.Budget
+	if err := none.ChargeOnce(key, 1<<40, "installed fonts"); err != nil {
+		t.Errorf("a nil budget: %v", err)
+	}
+}

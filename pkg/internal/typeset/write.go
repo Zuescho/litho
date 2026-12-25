@@ -73,8 +73,10 @@ const defaultSpool = 4 << 20
 //
 // # Output
 //
-//   - A classic cross-reference table, no object streams. Every content
-//     stream and lossless image is Flate-compressed.
+//   - The objects packed into object streams, under a cross-reference
+//     stream, but in a PDF 1.4 file (see Versions). A batch an object stream
+//     does not shrink is written object by object. Every content stream and
+//     lossless image is Flate-compressed.
 //   - One content stream per page in paint order, under a flip to the
 //     model's top-left origin.
 //   - One Type0 font per distinct [Face.Key], subset to the glyphs drawn and
@@ -110,6 +112,9 @@ const defaultSpool = 4 << 20
 // written as the nearest thing the version has, so a reader of that
 // version reads the whole file.
 //
+//   - Before PDF 1.5, the file has a cross-reference table and each object
+//     is written on its own (ISO 32000-1, 7.5.7 and 7.5.8), which PDF/A-1
+//     requires too (ISO 19005-1, 6.1.4).
 //   - Before PDF 1.5, a page has no /Tabs entry (ISO 32000-1, Table 30),
 //     and a structure type PDF 1.5 added, a table row group among them
 //     (Table 337), is mapped by the structure tree's /RoleMap to a type
@@ -512,9 +517,11 @@ func (w *docWriter) finish(ctx context.Context, tail *Document, producer string,
 // [finalCheck] objects.
 func (w *docWriter) final(ctx context.Context, trailer ast.PdfDict) (*writer.ObjAllocator, ast.PdfDict, error) {
 	number := w.finalNumber
+	// The objects made as the file is written are not in out, but their
+	// numbers are taken: a new one goes past every number given.
+	out := writer.NewObjAllocator(number(w.alloc.NextObjNum() - 1))
 	// Each object leaves the writer's maps as its renumbered copy is made,
 	// so the two sets are never held whole together.
-	out := writer.NewObjAllocator(0)
 	done := 0
 	for _, objs := range []map[int]ast.PdfObject{w.reserved, w.alloc.Pending()} {
 		for num, obj := range objs {

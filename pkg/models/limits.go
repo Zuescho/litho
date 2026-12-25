@@ -234,9 +234,15 @@ type Limits struct {
 	// from them, the HTML tree, the boxes of the layout and the computed style
 	// each holds, the shaped lines, the cells of a sheet, the shapes of a
 	// slide, the decoded pictures and effect bitmaps while they live, the font
-	// programs an HTML source's @font-face rules load, and the pages and
-	// streams it writes. The index of the installed fonts, and the faces it
-	// keeps parsed, are shared by the process and charged to no conversion:
+	// programs an HTML source's @font-face rules load, the installed fonts it
+	// draws with, and the pages and streams it writes. An installed font
+	// costs its file, once for the faces of a collection that share their
+	// outlines, and its parsed form: 1 to 4 MiB for a Latin face, and 25 to
+	// 40 MiB for the first face of a pan-CJK file and 10 MiB for each other.
+	// Conversions share the fonts they hold, and each is charged for them
+	// whole, so what one is refused never depends on what runs beside it.
+	// The index of the installed fonts, and the fonts it keeps between
+	// conversions, are charged to none:
 	// [github.com/gotenberg/litho/pkg/pdf.WithConvertFontDirs] says what they
 	// hold. Each is charged before it is taken, so a conversion past the
 	// budget fails with

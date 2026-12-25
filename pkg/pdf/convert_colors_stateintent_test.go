@@ -45,11 +45,11 @@ func TestConvertColors_FollowsStateIntent(t *testing.T) {
 		}
 		converted := openColorPDF(t, out.Bytes())
 		for page := 1; page <= tc.pages; page++ {
-			before, err := src.RenderPage(ctx, page, WithRenderDPI(36))
+			before, err := drawPage(ctx, src, page, WithRenderDPI(36))
 			if err != nil {
 				t.Fatalf("RenderPage: %v", err)
 			}
-			after, err := converted.RenderPage(ctx, page, WithRenderDPI(36))
+			after, err := drawPage(ctx, converted, page, WithRenderDPI(36))
 			if err != nil {
 				t.Fatalf("RenderPage: %v", err)
 			}

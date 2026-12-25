@@ -14,6 +14,15 @@ func PresetNames() []string {
 	return names
 }
 
+// built returns the geometry table holds under name, nil when it has none.
+func built(table map[string]func() *Custom, name string) *Custom {
+	build, ok := table[name]
+	if !ok {
+		return nil
+	}
+	return build()
+}
+
 // lit is a literal operand of the generated table.
 func lit(v float64) Arg { return Arg{Kind: ArgConst, Value: v} }
 
@@ -53,8 +62,8 @@ var angleAdjusts = map[string][]bool{
 // is an angle. Both are nil for a preset the engine does not draw or one
 // without adjust values.
 func AdjustGuides(preset string) ([]string, []bool) {
-	c, ok := presetTable[preset]
-	if !ok || len(c.Adjust) == 0 {
+	c := built(presetTable, preset)
+	if c == nil || len(c.Adjust) == 0 {
 		return nil, nil
 	}
 	names := make([]string, len(c.Adjust))

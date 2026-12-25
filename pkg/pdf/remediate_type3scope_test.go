@@ -20,8 +20,11 @@ func renderFirstPage(t *testing.T, data []byte) image.Image {
 		t.Fatalf("Open: %v", err)
 	}
 	defer r.Close()
-	img, err := r.RenderPage(ctx, 1, pdf.WithRenderDPI(72))
-	if err != nil {
+	var img image.Image
+	if err := r.RenderPage(ctx, 1, func(drawn image.Image) error {
+		img = drawn
+		return nil
+	}, pdf.WithRenderDPI(72)); err != nil {
 		t.Fatalf("RenderPage: %v", err)
 	}
 	return img

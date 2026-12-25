@@ -33,7 +33,7 @@ func FuzzRenderPage(f *testing.F) {
 		if mode >= 64 {
 			opts = append(opts, WithRenderColorModel(models.RenderCMYK))
 		}
-		if _, err := r.RenderPage(ctx, 1, opts...); errors.Is(err, ErrInternalPanic) {
+		if _, err := drawPage(ctx, r, 1, opts...); errors.Is(err, ErrInternalPanic) {
 			t.Fatalf("RenderPage panicked: %v", err)
 		}
 	})

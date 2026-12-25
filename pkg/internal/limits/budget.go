@@ -55,6 +55,9 @@ type Budget struct {
 	tags                int64
 	noTags, tagsRefused bool
 
+	// once holds the keys [Budget.ChargeOnce] charged.
+	once map[any]struct{}
+
 	// trace, nil unless [Budget.Trace] turned it on, follows the account
 	// by what it holds.
 	trace *Trace
@@ -62,6 +65,15 @@ type Budget struct {
 	// strict, set by [Budget.SetStrict] before the conversion starts,
 	// fails a document past a limit instead of lowering what it writes.
 	strict bool
+
+	// lease, nil outside a [Pool], is what the conversion holds of it, set
+	// by [Budget.Lease] before the conversion starts: leased bytes for what
+	// is held, and shared for what [Budget.ChargeOnce] charged. A budget
+	// with a lease is charged by one goroutine at a time.
+	lease          *Lease
+	leased, shared int64
+	// ctx is the conversion's, which ends a wait for the pool.
+	ctx context.Context //nolint:containedctx // set for the one conversion the budget serves: Charge has none to take
 }
 
 // budgetKey addresses the Budget [WithBudget] installs on a context.
@@ -79,6 +91,53 @@ func WithBudget(ctx context.Context, l models.Limits) (context.Context, *Budget,
 	b := &Budget{limits: l, limit: l.MaxConvertMemoryBytes, outLimit: l.MaxConvertOutputBytes, cancel: cancel}
 	ctx = context.WithValue(ctx, budgetKey{}, b)
 	return ctx, b, func() { cancel(nil) }
+}
+
+// Lease makes what b holds count in the pool of l too, a new lease or one
+// that ended, and returns once the pool lets the conversion start, with the
+// context to convert under. again is whether the source can be read again,
+// without which the pool never stops the conversion. It fails when ctx ends
+// first. A charge may then wait for the pool, and fails for a conversion the
+// pool stopped, or refuses because it does not hold it alone; both stick as
+// a refusal does.
+func (b *Budget) Lease(ctx context.Context, l *Lease, again bool) (context.Context, error) {
+	var stop func()
+	if again {
+		stop = func() { _ = b.refuse(errStopped) } // the conversion returns it
+	}
+	b.lease, b.ctx = l, ctx
+	if err := l.start(ctx, stop); err != nil {
+		return nil, b.refuse(err)
+	}
+	return context.WithValue(ctx, leaseKey{}, l), nil
+}
+
+// settle makes the lease of b follow held, what b holds after a charge of n
+// bytes, shared under key when it is not nil, or a release.
+func (b *Budget) settle(held, n int64, key any) error {
+	if b.lease == nil {
+		return nil
+	}
+	if key != nil {
+		if err := b.lease.take(b.ctx, n, key); err != nil {
+			return err
+		}
+		b.shared += n
+		return nil
+	}
+	switch own := held - b.shared; {
+	case own > b.leased:
+		more := max(own-b.leased, poolGrain)
+		if err := b.lease.take(b.ctx, more, nil); err != nil {
+			return err
+		}
+		b.leased += more
+	case b.leased-own > 4*poolGrain:
+		less := b.leased - own - poolGrain
+		b.leased -= less
+		b.lease.give(less)
+	}
+	return nil
 }
 
 // BudgetFrom returns the Budget ctx carries, nil when it carries none.
@@ -122,7 +181,7 @@ func (b *Budget) Strict() bool {
 // decoded one is charged by [Budget.ChargePicture].
 //
 // Under [Budget.SetStrict] the error past the cap wraps [ErrPictureLimit]
-// too, which stops the conversion ([Stops]), and the refusal sticks as a
+// instead, which stops the conversion ([Stops]), and the refusal sticks as a
 // refused charge does: a site that leaves the picture out still fails the
 // conversion.
 func (b *Budget) CheckPicture(w, h int) error {
@@ -131,7 +190,7 @@ func (b *Budget) CheckPicture(w, h int) error {
 	}
 	if capPx := b.Limits().MaxImagePixels; int64(w)*int64(h) > capPx {
 		if b.Strict() {
-			return b.refuse(fmt.Errorf("%w: %w: a %d by %d picture, past the limit of %d pixels", ErrPictureLimit, ErrPictureTooLarge, w, h, capPx))
+			return b.refuse(fmt.Errorf("%w: a %d by %d picture, past the limit of %d pixels", ErrPictureLimit, w, h, capPx))
 		}
 		return fmt.Errorf("%w: a %d by %d picture, past %d pixels", ErrPictureTooLarge, w, h, capPx)
 	}
@@ -194,6 +253,12 @@ func (b *Budget) ChargePicture(w, h int, m color.Model) (int64, error) {
 // A charge that would pass the limit first takes what [Budget.ChargeTags]
 // accounted, and is refused only when it does not fit without it.
 func (b *Budget) Charge(n int64, what string) error {
+	return b.charge(n, what, nil)
+}
+
+// charge is [Budget.Charge] for memory other conversions share under key,
+// when it is not nil.
+func (b *Budget) charge(n int64, what string, key any) error {
 	if b == nil {
 		return nil
 	}
@@ -210,6 +275,10 @@ func (b *Budget) Charge(n int64, what string) error {
 	if held > b.limit || held < 0 {
 		b.held.Add(-n)
 		return b.refuse(fmt.Errorf("%w: holding %d more bytes of %s would pass the limit of %d bytes", ErrMemoryBudget, n, what, b.limit))
+	}
+	if err := b.settle(held, n, key); err != nil {
+		b.held.Add(-n)
+		return b.refuse(err)
 	}
 	if b.trace != nil {
 		b.trace.add(what, n, held)
@@ -232,6 +301,35 @@ func (b *Budget) ChargeUnits(count, cost int64, what string) error {
 		return b.Charge(b.limit+1, what)
 	}
 	return b.Charge(count*cost, what)
+}
+
+// ChargeOnce is [Budget.Charge] for memory the conversion shares: n bytes
+// are charged the first time it is called with key, and nothing after. The
+// budget keeps key reachable as long as it is itself, so a key that points
+// at the memory it is charged for is held as long as the account says.
+//
+// Several conversions may share the memory of one key: each is charged for
+// all of it, whether another holds it or a cache does. What a conversion is
+// refused then depends on its document and its limits alone, and the
+// accounts of the conversions running together never sum to less than what
+// they hold.
+func (b *Budget) ChargeOnce(key any, n int64, what string) error {
+	if b == nil {
+		return nil
+	}
+	b.mu.Lock()
+	_, charged := b.once[key]
+	if !charged {
+		if b.once == nil {
+			b.once = make(map[any]struct{})
+		}
+		b.once[key] = struct{}{}
+	}
+	b.mu.Unlock()
+	if charged {
+		return b.Err()
+	}
+	return b.charge(n, what, key)
 }
 
 // ChargeTags charges count structure elements of cost bytes each, the part
@@ -316,7 +414,7 @@ func (b *Budget) Release(n int64) {
 	if b == nil || n <= 0 {
 		return
 	}
-	b.held.Add(-n)
+	_ = b.settle(b.held.Add(-n), -n, nil) // giving back never fails
 	if b.trace != nil {
 		b.trace.release(n)
 	}

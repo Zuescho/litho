@@ -14,11 +14,13 @@ import (
 
 // destSource is one source whose named destinations a split or a merge
 // carries: its document, the copier that carried its pages, and the object
-// numbers of those pages.
+// numbers of those pages. tables are its named destinations, nil when they are
+// yet to be read.
 type destSource struct {
 	doc    *document.Document
 	copier *writer.Copier
 	pages  map[int]bool
+	tables *destTables
 }
 
 // pageObjectNums returns the object numbers of pages.
@@ -67,41 +69,27 @@ func rebuildDestinations(ctx context.Context, alloc *writer.ObjAllocator, source
 		if src.copier == nil {
 			continue
 		}
-		catalog, err := document.ResolveCatalog(ctx, src.doc)
-		if err != nil || catalog == nil {
-			continue
+		tables := src.tables
+		if tables == nil {
+			tables = readDestTables(ctx, src.doc)
 		}
-
-		if dict, err := document.ResolveDict(ctx, src.doc, catalog.Dict["Dests"]); err == nil && dict != nil {
-			for _, name := range slices.Sorted(maps.Keys(dict)) {
-				if _, taken := dests[name]; taken {
-					continue
-				}
-				if dest, ok := carriedDest(ctx, src, dict[name]); ok {
-					dests[name] = dest
-				}
+		for _, named := range tables.dict.on(src.pages) {
+			name := ast.PdfName(named.name)
+			if _, taken := dests[name]; taken {
+				continue
+			}
+			if dest, ok := carriedDest(ctx, src, named); ok {
+				dests[name] = dest
 			}
 		}
-
-		names, err := document.ResolveDict(ctx, src.doc, catalog.Dict["Names"])
-		if err != nil || names == nil {
-			continue
-		}
-		root, ok := names["Dests"]
-		if !ok {
-			continue
-		}
-		walkErr := document.WalkNameTree(ctx, src.doc, root, func(key string, value ast.PdfObject) {
-			if key == "" || inTree[key] {
-				return
+		for _, named := range tables.tree.on(src.pages) {
+			if inTree[named.name] {
+				continue
 			}
-			if dest, ok := carriedDest(ctx, src, value); ok {
-				inTree[key] = true
-				tree = append(tree, destEntry{key: key, dest: dest})
+			if dest, ok := carriedDest(ctx, src, named); ok {
+				inTree[named.name] = true
+				tree = append(tree, destEntry{key: named.name, dest: dest})
 			}
-		})
-		if walkErr != nil {
-			src.doc.Logger.Debug("reading the named destinations of a source failed", slog.Any("err", walkErr))
 		}
 	}
 
@@ -126,19 +114,104 @@ type destEntry struct {
 	dest ast.PdfObject
 }
 
-// carriedDest returns the copy of the explicit destination a named destination
-// value maps to, and false when it names no page of src the output holds or
-// cannot be copied.
-func carriedDest(ctx context.Context, src destSource, value ast.PdfObject) (ast.PdfObject, bool) {
-	arr, err := document.ResolveDestValue(ctx, src.doc, value)
+// destTables are the named destinations of a document that name a page by
+// reference: those of the catalog's /Dests dictionary, by name, and those of
+// the /Dests tree of its /Names dictionary, in the tree's order.
+type destTables struct {
+	dict, tree destTable
+}
+
+// destTable is one of the [destTables].
+type destTable struct {
+	dests []namedDest
+	// index says which destinations name each page, nil until
+	// [destTables.indexPages] runs.
+	index *pageIndex
+}
+
+// namedDest is a name and the explicit destination it maps to, on the page of
+// object number page.
+type namedDest struct {
+	name string
+	dest ast.PdfArray
+	page int
+}
+
+// readDestTables returns the named destinations of doc.
+func readDestTables(ctx context.Context, doc *document.Document) *destTables {
+	tables := &destTables{}
+	catalog, err := document.ResolveCatalog(ctx, doc)
+	if err != nil || catalog == nil {
+		return tables
+	}
+	if dict, err := document.ResolveDict(ctx, doc, catalog.Dict["Dests"]); err == nil && dict != nil {
+		for _, name := range slices.Sorted(maps.Keys(dict)) {
+			tables.dict.add(ctx, doc, string(name), dict[name])
+		}
+	}
+	names, err := document.ResolveDict(ctx, doc, catalog.Dict["Names"])
+	if err != nil || names == nil {
+		return tables
+	}
+	root, ok := names["Dests"]
+	if !ok {
+		return tables
+	}
+	walkErr := document.WalkNameTree(ctx, doc, root, func(key string, value ast.PdfObject) {
+		if key != "" {
+			tables.tree.add(ctx, doc, key, value)
+		}
+	})
+	if walkErr != nil {
+		doc.Logger.Debug("reading the named destinations of a source failed", slog.Any("err", walkErr))
+	}
+	return tables
+}
+
+// add records the destination name maps to, unless it names no page by
+// reference.
+func (t *destTable) add(ctx context.Context, doc *document.Document, name string, value ast.PdfObject) {
+	arr, err := document.ResolveDestValue(ctx, doc, value)
 	if err != nil || len(arr) == 0 {
-		return nil, false
+		return
 	}
-	page, ok := arr[0].(ast.PdfIndirectRef)
-	if !ok || !src.pages[page.ObjectNum] {
-		return nil, false
+	if page, ok := arr[0].(ast.PdfIndirectRef); ok {
+		t.dests = append(t.dests, namedDest{name: name, dest: arr, page: page.ObjectNum})
 	}
-	copied, err := src.copier.CopyObject(ctx, arr)
+}
+
+// indexPages indexes both tables by page, for a document whose destinations
+// are read for a few pages at a time.
+func (t *destTables) indexPages() {
+	for _, table := range []*destTable{&t.dict, &t.tree} {
+		table.index = &pageIndex{}
+		for i, named := range table.dests {
+			table.index.add(i, []int{named.page}, false)
+		}
+	}
+}
+
+// on returns the destinations on pages, in the table's order.
+func (t *destTable) on(pages map[int]bool) []namedDest {
+	var out []namedDest
+	if t.index != nil {
+		for _, at := range t.index.positions(pages) {
+			out = append(out, t.dests[at])
+		}
+		return out
+	}
+	for _, named := range t.dests {
+		if pages[named.page] {
+			out = append(out, named)
+		}
+	}
+	return out
+}
+
+// carriedDest returns the copy of named's destination, and false when it
+// cannot be copied.
+func carriedDest(ctx context.Context, src destSource, named namedDest) (ast.PdfObject, bool) {
+	copied, err := src.copier.CopyObject(ctx, named.dest)
 	if err != nil {
 		src.doc.Logger.Debug("copying a named destination failed", slog.Any("err", err))
 		return nil, false

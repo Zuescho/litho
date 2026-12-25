@@ -88,7 +88,7 @@ func TestTextBearingXObjects_CycleIndependentOfOrder(t *testing.T) {
 	// up in most of them, so 200 runs cannot all miss them.
 	const runs = 200
 	for i := range runs {
-		got := textBearingXObjects(ctx, nil, doc, pages[0])
+		got := newFormReader(nil, doc).textBearingXObjects(ctx, pages[0])
 		if !got["X1"] || !got["X2"] || len(got) != 2 {
 			t.Fatalf("run %d: text-bearing forms %v, want X1 and X2: both reach C's text, "+
 				"and the answer must not depend on the order the resources are walked in", i, got)

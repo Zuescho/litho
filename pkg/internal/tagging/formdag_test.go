@@ -140,7 +140,7 @@ func TestTextBearingXObjects_SharedFormsDecodedOnce(t *testing.T) {
 
 	// Scan the page's forms the way textBearingXObjects does and count the
 	// forms it read.
-	g := scanForms(ctx, nil, doc, top)
+	g := newFormReader(nil, doc).scan(ctx, top)
 	const forms = 10 * 4
 	if len(g.nodes) != forms {
 		t.Errorf("the scan read %d forms for %d distinct forms: a shared subtree is re-read once per path, "+
@@ -152,7 +152,7 @@ func TestTextBearingXObjects_SharedFormsDecodedOnce(t *testing.T) {
 		}
 	}
 
-	if got := textBearingXObjects(ctx, nil, doc, pages[0]); len(got) != 0 {
+	if got := newFormReader(nil, doc).textBearingXObjects(ctx, pages[0]); len(got) != 0 {
 		t.Errorf("no form in the graph shows text, got %v", got)
 	}
 }
@@ -237,7 +237,7 @@ func TestTextBearingXObjects_ShortestChainDecides(t *testing.T) {
 		// Each run draws a fresh map order, so an answer that depends on the
 		// path a form was first met on shows up as a run that differs.
 		for run := range 50 {
-			got := textBearingXObjects(ctx, nil, doc, pages[0])
+			got := newFormReader(nil, doc).textBearingXObjects(ctx, pages[0])
 			if len(got) != len(tc.want) || got["X0"] != tc.want["X0"] || got["P"] != tc.want["P"] {
 				t.Fatalf("budget %d, run %d: text-bearing forms %v, want %v", tc.budget, run, got, tc.want)
 			}

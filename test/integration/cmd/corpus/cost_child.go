@@ -357,7 +357,7 @@ var costOps = map[string]costOp{
 			return 0, err
 		}
 		defer r.Close()
-		img, err := r.RenderPage(ctx, 1, pdf.WithRenderDPI(costRenderDPI))
+		img, err := drawPage(ctx, r, 1, pdf.WithRenderDPI(costRenderDPI))
 		if err != nil {
 			return 0, err
 		}

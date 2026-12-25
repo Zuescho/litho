@@ -768,7 +768,7 @@ func (s *splitStage) apply(ctx context.Context, ex *executor) error {
 			return err
 		}
 		ex.outputFrom = []*Reader{ex.cur}
-		ex.recordRestructured(ctx, ex.cur)
+		ex.recordDropped(ex.cur.droppedBySplit(ctx).list...)
 		ex.dstWritten = true
 		ex.recordStage(s.name(), true, 0)
 		return nil
@@ -780,7 +780,7 @@ func (s *splitStage) apply(ctx context.Context, ex *executor) error {
 	if err := Split(ctx, ex.cur, s.pages, f, opts...); err != nil {
 		return err
 	}
-	ex.recordRestructured(ctx, ex.cur)
+	ex.recordDropped(ex.cur.droppedBySplit(ctx).list...)
 	stageCfg := writeOpts{}
 	for _, o := range s.opts {
 		o(&stageCfg)

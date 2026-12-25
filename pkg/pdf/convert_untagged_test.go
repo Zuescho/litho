@@ -80,7 +80,7 @@ func untaggedViewOf(t *testing.T, data []byte) untaggedView {
 		t.Fatal(err)
 	}
 	for p := 1; p <= n; p++ {
-		img, err := r.RenderPage(ctx, p)
+		img, err := drawPage(ctx, r, p)
 		if err != nil {
 			t.Fatal(err)
 		}

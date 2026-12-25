@@ -753,6 +753,11 @@ func (f *flattener) compositeAt(ctx context.Context, pg *document.Page, a *Analy
 	if rows < g.Height {
 		out.bands = (g.Height + rows - 1) / rows
 	}
+	ctx, release, err := limits.HoldPage(ctx, int64(g.Width), rasters*int64(rows), 0)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	for y0 := 0; y0 < g.Height; y0 += rows {
 		if err := ctx.Err(); err != nil {
 			return nil, err

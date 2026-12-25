@@ -83,7 +83,7 @@ func TestResolveSplitBookmarks_Reconstruct(t *testing.T) {
 	}
 
 	// Keep source page 2 only, so it becomes page 1 of the output.
-	got, err := resolveSplitBookmarks(context.Background(), reconstructDoc(), pages, []int{2}, cfg)
+	got, err := resolveSplitBookmarks(context.Background(), reconstructDoc(), NewSplitSource(reconstructDoc(), pages), []int{2}, cfg)
 	if err != nil {
 		t.Fatalf("resolveSplitBookmarks: %v", err)
 	}
@@ -119,7 +119,7 @@ func TestResolveSplitBookmarks_ReconstructSkipsOutOfRange(t *testing.T) {
 	}
 
 	// Page 5 does not exist in a one-page source, and 0 is below the range.
-	got, err := resolveSplitBookmarks(context.Background(), reconstructDoc(), pages, []int{1, 5, 0}, cfg)
+	got, err := resolveSplitBookmarks(context.Background(), reconstructDoc(), NewSplitSource(reconstructDoc(), pages), []int{1, 5, 0}, cfg)
 	if err != nil {
 		t.Fatalf("resolveSplitBookmarks: %v", err)
 	}
@@ -138,7 +138,7 @@ func TestResolveSplitBookmarks_ReconstructSkipsOutOfRange(t *testing.T) {
 func TestResolveSplitBookmarks_ReconstructWithoutProvider(t *testing.T) {
 	pages := []*document.Page{{Ref: ast.PdfIndirectRef{ObjectNum: 1}}}
 
-	got, err := resolveSplitBookmarks(context.Background(), reconstructDoc(), pages, []int{1}, BookmarkConfig{
+	got, err := resolveSplitBookmarks(context.Background(), reconstructDoc(), NewSplitSource(reconstructDoc(), pages), []int{1}, BookmarkConfig{
 		Handling:   models.BookmarkReconstruct,
 		Generation: reconstructOptions(),
 	})

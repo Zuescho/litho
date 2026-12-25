@@ -15,7 +15,7 @@ func TestFaceByKey_FindsTheParsedFont(t *testing.T) {
 	if got != b {
 		t.Fatalf("FaceByKey(%q) = %v, want the Beta face", b.Key(), got)
 	}
-	if got.GlyphFace() == nil {
+	if got.GlyphFace(nil) == nil {
 		t.Fatal("no parsed font")
 	}
 	if f.FaceByKey("nowhere#0") != nil {

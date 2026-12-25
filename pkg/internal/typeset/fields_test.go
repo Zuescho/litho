@@ -118,7 +118,7 @@ func TestWriteFieldsReadBack(t *testing.T) {
 	if a := annots[0]; a.Subtype != "Widget" || a.Rect != [4]float64{100, 728, 250, 744} {
 		t.Errorf("first widget = %+v", a)
 	}
-	if bytes.Contains(out, []byte("NeedAppearances")) {
+	if bytes.Contains(objects(t, out), []byte("NeedAppearances")) {
 		t.Error("the form asks the reader for appearances")
 	}
 }

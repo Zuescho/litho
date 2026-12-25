@@ -41,26 +41,23 @@ const maxTagDepth = 64
 // content repair, a stamp) is built on rather than overwritten. Emit mutates
 // alloc and is not safe for concurrent use.
 func Emit(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, root *Element) ([]string, error) {
-	return emit(ctx, alloc, doc, root, nil)
-}
-
-// emit is [Emit] with the marked content of the pages planned while they were
-// classified ([pagePlan]), by page index; a nil plans reads every page when
-// it is marked.
-func emit(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, root *Element, plans []pagePlan) ([]string, error) {
-	if root == nil || root.Role != RoleDocument {
-		return nil, fmt.Errorf("tagging: root element must have role Document")
-	}
-
 	pages, err := stagedPages(ctx, alloc, doc)
 	if err != nil {
 		return nil, err
 	}
-	if plans != nil && len(plans) != len(pages) {
-		plans = nil
+	return emit(ctx, newMarker(ctx, alloc, doc, pages), root, nil)
+}
+
+// emit is [Emit] for the pages of m, with the marked content of the pages
+// planned while they were classified ([pagePlan]), by page index; a nil plans
+// reads every page when it is marked. It takes plans over, and with them the
+// elements of root, which it lets go of page by page as it queues them.
+func emit(ctx context.Context, m *marker, root *Element, plans []pagePlan) ([]string, error) {
+	if root == nil || root.Role != RoleDocument {
+		return nil, fmt.Errorf("tagging: root element must have role Document")
 	}
 
-	e := &emitter{alloc: alloc, doc: doc, pages: pages, perPage: make(map[int][]leafEntry), furniture: make(map[int][]markSpan), plans: plans, written: make(map[int]bool)}
+	e := &emitter{marker: m, perPage: make(map[int][]leafEntry), furniture: make(map[int][]markSpan), plans: plans, written: make(map[int]bool)}
 
 	// Reserve the StructTreeRoot object so child elements can name it as
 	// their ancestor /P, then build the element subtree.
@@ -70,6 +67,7 @@ func emit(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Documen
 		return nil, err
 	}
 
+	tagged := len(e.perPage)
 	parentNums, err := e.applyMarks(ctx)
 	if err != nil {
 		return nil, err
@@ -85,13 +83,13 @@ func emit(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Documen
 	if e.maxParentKey >= 0 {
 		stDict["ParentTreeNextKey"] = ast.PdfInt(e.maxParentKey + 1)
 	}
-	alloc.AllocAt(stRef.ObjectNum, stDict)
+	e.alloc.AllocAt(stRef.ObjectNum, stDict)
 
 	if err := e.wireCatalog(ctx, stRef); err != nil {
 		return nil, err
 	}
 
-	desc := fmt.Sprintf("synthesized structure tree: %d element(s) across %d page(s)", e.elemCount, len(e.perPage))
+	desc := fmt.Sprintf("synthesized structure tree: %d element(s) across %d page(s)", e.elemCount, tagged)
 	if e.furnitureCount > 0 {
 		desc += fmt.Sprintf(", %d running header or footer line(s) marked as pagination artifacts", e.furnitureCount)
 	}
@@ -106,9 +104,7 @@ type leafEntry struct {
 }
 
 type emitter struct {
-	alloc        *writer.ObjAllocator
-	doc          *document.Document
-	pages        []*document.Page
+	*marker
 	perPage      map[int][]leafEntry // page index -> leaves in MCID order
 	elemCount    int
 	maxParentKey int // highest StructParents key written, or -1
@@ -221,7 +217,7 @@ func (e *emitter) build(ctx context.Context, node *Element, parentRef ast.PdfInd
 		}
 	default:
 		kids := make(ast.PdfArray, 0, len(node.Kids))
-		for _, child := range node.Kids {
+		for i, child := range node.Kids {
 			if child.Pagination != "" {
 				if err := e.paginate(child); err != nil {
 					return ast.PdfIndirectRef{}, err
@@ -233,6 +229,9 @@ func (e *emitter) build(ctx context.Context, node *Element, parentRef ast.PdfInd
 				return ast.PdfIndirectRef{}, err
 			}
 			kids = append(kids, childRef)
+			if e.plans != nil {
+				node.Kids[i] = nil // queued: the tree goes as its objects come
+			}
 		}
 		dict["K"] = kids
 	}
@@ -254,12 +253,10 @@ func (e *emitter) build(ctx context.Context, node *Element, parentRef ast.PdfInd
 //   - litho/pdf sharedtag_ua1.pdf: a marked stream for each page of two sharing one
 //     /Contents stream gave the marked form it draws a second reference, and
 //     remediation at PDF/UA-1 added ISO 14289-1, 7.20 t2 on both litho and
-//     veraPDF.
+//     veraPDF ([sharedContents]).
 func (e *emitter) applyMarks(ctx context.Context) (ast.PdfArray, error) {
 	var nums ast.PdfArray
 	e.maxParentKey = -1
-	marks := make(map[int]markedContents)
-
 	for pi := 0; pi < len(e.pages); pi++ {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -275,7 +272,7 @@ func (e *emitter) applyMarks(ctx context.Context) (ast.PdfArray, error) {
 		if plan.markErr != nil {
 			return nil, fmt.Errorf("tagging: page %d: %w", pi, plan.markErr)
 		}
-		if !plan.marked {
+		if len(plan.marked) == 0 {
 			continue // no content, or no paintable content to mark
 		}
 
@@ -292,29 +289,23 @@ func (e *emitter) applyMarks(ctx context.Context) (ast.PdfArray, error) {
 		// queued at this object number (a remediation fixer injecting a
 		// /DefaultRGB colour space, say) is preserved rather than overwritten.
 		baseDict := stagedPageDict(e.alloc, page)
-		// Pages sharing one /Contents object share its marked stream when they
-		// mark it alike. Each page's MCIDs resolve through its own
-		// /StructParents (ISO 32000-1, 14.7.4.4), so one stream serves both,
-		// and a form the shared content draws keeps the single reference the
-		// shared stream made: veraPDF parses a content stream once for the
-		// document, which ISO 14289-1, 7.20 t2 counts, so a stream of its own
-		// for each page gave every marked form it draws a second reference.
-		// The marked streams are compared compressed: the compression of one
-		// content is always the same bytes, and two compressed streams that
-		// are the same bytes inflate to the same content.
-		contentsRef, sharable := baseDict["Contents"].(ast.PdfIndirectRef)
-		var streamRef ast.PdfIndirectRef
-		if prior, done := marks[contentsRef.ObjectNum]; sharable && done && bytes.Equal(prior.data, plan.deflated) {
-			streamRef = prior.ref
-		} else {
-			streamRef = e.queue(plan.stream)
-			if sharable && !done {
-				marks[contentsRef.ObjectNum] = markedContents{data: plan.deflated, ref: streamRef}
+		contents := make(ast.PdfArray, len(plan.marked))
+		for i, part := range plan.marked {
+			ref, done := e.shared.refs[part.shared]
+			if !done {
+				ref = e.queue(part.stream)
+				if part.shared.num > 0 {
+					e.shared.refs[part.shared] = ref
+				}
 			}
+			contents[i] = ref
 		}
 		newPage := make(ast.PdfDict, len(baseDict)+2)
 		maps.Copy(newPage, baseDict)
-		newPage["Contents"] = streamRef
+		newPage["Contents"] = contents
+		if len(contents) == 1 {
+			newPage["Contents"] = contents[0]
+		}
 		if structLeaves > 0 {
 			newPage["StructParents"] = ast.PdfInt(pi)
 			nums = append(nums, ast.PdfInt(pi), elemRefs)
@@ -333,16 +324,13 @@ func (e *emitter) applyMarks(ctx context.Context) (ast.PdfArray, error) {
 				slog.Int("page", pi+1),
 			)
 		}
+		// The page's part in the marking is done.
+		delete(e.perPage, pi)
+		if e.plans != nil {
+			e.plans[pi] = pagePlan{}
+		}
 	}
 	return nums, nil
-}
-
-// markedContents is the marked stream [emitter.applyMarks] wrote for the
-// content of a /Contents object, compressed, kept so another page naming that
-// object shares it when it marks the content alike.
-type markedContents struct {
-	data []byte
-	ref  ast.PdfIndirectRef
 }
 
 // pageSpans builds the marked-content spans for one page: the structure leaves,
@@ -478,19 +466,19 @@ func nestsWhole(tokens []textToken) bool {
 // textBearingXObjects returns the page's Form XObject resource names whose
 // content paints text. Their invocations must not be swept into an /Artifact.
 // It reads the resources alloc stages (see [stagedResources]).
-func textBearingXObjects(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, page *document.Page) map[string]bool {
+func (f *formReader) textBearingXObjects(ctx context.Context, page *document.Page) map[string]bool {
 	if page == nil {
 		return nil
 	}
-	resources := stagedResources(ctx, alloc, doc, page)
+	resources := stagedResources(ctx, f.alloc, f.doc, page)
 	if resources == nil {
 		return nil
 	}
-	xobjs, err := stagedDict(ctx, alloc, doc, resources["XObject"])
+	xobjs, err := stagedDict(ctx, f.alloc, f.doc, resources["XObject"])
 	if err != nil || xobjs == nil {
 		return nil
 	}
-	g := scanForms(ctx, alloc, doc, xobjs)
+	g := f.scan(ctx, xobjs)
 	names := make(map[string]bool)
 	for name, node := range g.entries {
 		if g.paintsText(node) {
@@ -561,7 +549,7 @@ type formNode struct {
 	children []int
 }
 
-// scanForms reads the forms the page's XObjects xobjs reach, breadth first so
+// scan reads the forms the page's XObjects xobjs reach, breadth first so
 // each form is read at its shortest distance from the page, and follows a
 // form's children only while that distance leaves them within the form budget.
 // The page's XObjects sit at distance 1, and the budget is at least 1
@@ -570,8 +558,8 @@ type formNode struct {
 //
 // A scan that ctx stops leaves the forms it did not read showing no text, and
 // the caller's next check of ctx ends the tagging run.
-func scanForms(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, xobjs ast.PdfDict) *formGraph {
-	g := &formGraph{entries: make(map[ast.PdfName]int, len(xobjs)), budget: doc.Limits().MaxFormDepth}
+func (f *formReader) scan(ctx context.Context, xobjs ast.PdfDict) *formGraph {
+	g := &formGraph{entries: make(map[ast.PdfName]int, len(xobjs)), budget: f.doc.Limits().MaxFormDepth}
 	type pending struct {
 		node  int
 		entry ast.PdfObject
@@ -601,7 +589,7 @@ func scanForms(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Do
 			break
 		}
 		p := queue[head]
-		shows, inner := readForm(ctx, alloc, doc, p.entry)
+		shows, inner := f.read(ctx, p.entry)
 		g.nodes[p.node].showsText = shows
 		if shows || p.level == g.budget {
 			continue
@@ -654,6 +642,42 @@ func shortestTextChains(nodes []formNode) []int {
 // extraction read.
 func (g *formGraph) paintsText(node int) bool {
 	return g.chain[node] > 0 && g.chain[node] <= g.budget
+}
+
+// formReader reads the Form XObjects of a document as alloc stages them, each
+// once: producers often hand every page one resource dictionary that lists
+// the forms of all of them, and reading each form for each page takes time in
+// the square of the pages. No form may be staged while it is in use.
+type formReader struct {
+	alloc *writer.ObjAllocator
+	doc   *document.Document
+	// done holds what each form read gave, by its object number.
+	done map[int]formContent
+}
+
+// formContent is what [readForm] returns of a form.
+type formContent struct {
+	shows bool
+	inner ast.PdfDict
+}
+
+func newFormReader(alloc *writer.ObjAllocator, doc *document.Document) *formReader {
+	return &formReader{alloc: alloc, doc: doc, done: make(map[int]formContent)}
+}
+
+// read is [readForm] for an entry it may have read before.
+func (f *formReader) read(ctx context.Context, entry ast.PdfObject) (shows bool, inner ast.PdfDict) {
+	ref, isRef := entry.(ast.PdfIndirectRef)
+	if isRef {
+		if c, done := f.done[ref.ObjectNum]; done {
+			return c.shows, c.inner
+		}
+	}
+	shows, inner = readForm(ctx, f.alloc, f.doc, entry)
+	if isRef && ctx.Err() == nil {
+		f.done[ref.ObjectNum] = formContent{shows: shows, inner: inner}
+	}
+	return shows, inner
 }
 
 // readForm reports whether the Form XObject entry shows text of its own and,
@@ -779,34 +803,47 @@ func PageContent(ctx context.Context, doc *document.Document, page *document.Pag
 //   - pdfjs issue21089.pdf: page 1 decodes to 27.51 MB, within 16% of the
 //     stale 32 MB bound.
 func pageContentBytes(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, page *document.Page) ([]byte, error) {
+	data, _, err := pageContentParts(ctx, alloc, doc, page)
+	return data, err
+}
+
+// pageContentParts is [pageContentBytes] with the streams the content comes
+// from, in order.
+func pageContentParts(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, page *document.Page) ([]byte, []contentPart, error) {
 	contentsObj, ok := stagedPageDict(alloc, page)["Contents"]
 	if !ok {
-		return nil, nil
+		return nil, nil, nil
 	}
 	resolved, err := stagedObject(ctx, alloc, doc, contentsObj)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	var streams []ast.PdfStream
+	var nums []int
+	add := func(obj ast.PdfObject, s ast.PdfStream) {
+		ref, _ := obj.(ast.PdfIndirectRef)
+		streams, nums = append(streams, s), append(nums, ref.ObjectNum)
+	}
 	switch v := resolved.(type) {
 	case ast.PdfStream:
-		streams = append(streams, v)
+		add(contentsObj, v)
 	case ast.PdfArray:
 		for _, item := range v {
 			s, err := stagedStream(ctx, alloc, doc, item)
 			if err != nil || s.Dict == nil {
 				continue
 			}
-			streams = append(streams, s)
+			add(item, s)
 		}
 	default:
-		return nil, fmt.Errorf("unexpected /Contents type %T", resolved)
+		return nil, nil, fmt.Errorf("unexpected /Contents type %T", resolved)
 	}
 
 	limit := limits.MaxPageContentBytes(doc.Limits())
 	var all []byte
-	for _, s := range streams {
+	var parts []contentPart
+	for i, s := range streams {
 		data, err := doc.DecodeStream(ctx, s)
 		if err != nil {
 			// A page may split content across streams and leave one
@@ -819,8 +856,9 @@ func pageContentBytes(ctx context.Context, alloc *writer.ObjAllocator, doc *docu
 		all = append(all, data...)
 		all = append(all, '\n')
 		if int64(len(all)) > limit {
-			return nil, fmt.Errorf("%w of %d bytes", limits.ErrPageContentTooLarge, limit)
+			return nil, nil, fmt.Errorf("%w of %d bytes", limits.ErrPageContentTooLarge, limit)
 		}
+		parts = append(parts, contentPart{num: nums[i], end: len(all)})
 	}
-	return all, nil
+	return all, parts, nil
 }

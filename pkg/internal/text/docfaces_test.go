@@ -233,7 +233,7 @@ func TestLocalFace_ByName(t *testing.T) {
 	t.Parallel()
 	base := newTestFonts(t, append(sansFamily(), repoFont(t, "ahem.ttf", ahemPath))...)
 	for _, name := range []string{"TestSans-Bold", "testsans-bold", "Ahem"} {
-		fc, err := base.LocalFace(name, FaceDescriptor{Family: "Local"})
+		fc, err := base.LocalFace(t.Context(), name, FaceDescriptor{Family: "Local"})
 		if err != nil {
 			t.Fatalf("LocalFace(%q): %v", name, err)
 		}
@@ -241,10 +241,10 @@ func TestLocalFace_ByName(t *testing.T) {
 			t.Errorf("LocalFace(%q) = %s", name, fc.Key())
 		}
 	}
-	if _, err := base.LocalFace("Test Sans", FaceDescriptor{}); !errors.Is(err, ErrNoLocalFace) {
+	if _, err := base.LocalFace(t.Context(), "Test Sans", FaceDescriptor{}); !errors.Is(err, ErrNoLocalFace) {
 		t.Errorf("a family name answered local(): %v", err)
 	}
-	if _, err := base.LocalFace(" ", FaceDescriptor{}); !errors.Is(err, ErrNoLocalFace) {
+	if _, err := base.LocalFace(t.Context(), " ", FaceDescriptor{}); !errors.Is(err, ErrNoLocalFace) {
 		t.Errorf("an empty name answered local(): %v", err)
 	}
 	if base.Len() != 4 {

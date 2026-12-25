@@ -129,7 +129,7 @@ func TestWarpLanes_EveryPreset(t *testing.T) {
 	}
 	for name := range textWarpTable {
 		w := &TextWarp{Preset: name}
-		if err := Check(&Geometry{Custom: textWarpTable[name]}); err != nil {
+		if err := Check(&Geometry{Custom: textWarpTable[name]()}); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
 		got := WarpLanes(w, r)

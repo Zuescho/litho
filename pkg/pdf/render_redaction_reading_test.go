@@ -18,7 +18,7 @@ func TestRenderPage_RedactionReading(t *testing.T) {
 	render := func(samples string, opts ...RenderOption) color.NRGBA {
 		t.Helper()
 		r := openPixelCheck(t, transferPDF(samples))
-		img, err := r.RenderPage(ctx, 1, append([]RenderOption{
+		img, err := drawPage(ctx, r, 1, append([]RenderOption{
 			WithRenderDPI(72), WithRenderContent(models.RenderImages), WithRenderBackground(color.Black),
 		}, opts...)...)
 		if err != nil {

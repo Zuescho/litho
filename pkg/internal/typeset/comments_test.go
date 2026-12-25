@@ -104,11 +104,11 @@ func TestWriteCommentsReadBack(t *testing.T) {
 		t.Errorf("page 2 annotations = %+v", have)
 	}
 	for _, key := range []string{"/IRT", "/StateModel (Review)", "/State (Completed)", "/T (Ada Lovelace)", "/M (D:20260102100000Z00'00')", "/CreationDate (D:20260103093000)", "/Name /Comment", "/F 4"} {
-		if !bytes.Contains(out, []byte(key)) {
+		if !bytes.Contains(objects(t, out), []byte(key)) {
 			t.Errorf("the file holds no %s", key)
 		}
 	}
-	if n := bytes.Count(out, []byte("/StructParent ")); n != 6 {
+	if n := bytes.Count(objects(t, out), []byte("/StructParent ")); n != 6 {
 		t.Errorf("%d annotations joined the structure tree, want 6", n)
 	}
 }
@@ -187,7 +187,7 @@ func TestWriteCommentsInPDF14(t *testing.T) {
 	}
 	out := buf.Bytes()
 	for _, key := range []string{"/IRT", "/State", "/CreationDate"} {
-		if bytes.Contains(out, []byte(key)) {
+		if bytes.Contains(objects(t, out), []byte(key)) {
 			t.Errorf("a PDF 1.4 file holds %s", key)
 		}
 	}

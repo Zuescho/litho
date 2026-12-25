@@ -625,6 +625,11 @@ func (w *Writer) Redact(ctx context.Context, regions []models.RedactRegion, opts
 		return nil, fmt.Errorf("%w: JPEG quality %d, outside 1 to 100", ErrInvalidRedactOptions, o.jpegQuality)
 	}
 
+	ctx, release, err := w.hold(ctx, rewriteCost)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	if !o.raster {
 		return w.redact(ctx, regions, o)
 	}

@@ -167,6 +167,8 @@ type streamReads struct {
 	// unkept returns what open returns and keeps nothing new, nil when open
 	// keeps nothing itself; see [PdfStream.UnkeptLoader].
 	unkept func(context.Context) ([]byte, error)
+	// kept reports whether open keeps the bytes by now, nil with unkept.
+	kept func() bool
 	// reader returns a reader of the size bytes open returns, nil for a
 	// stream read whole; see [PdfStream.Reader].
 	reader func() io.Reader
@@ -199,9 +201,9 @@ func NewLazyStreamSized(dict PdfDict, size int64, loader func(context.Context) (
 // NewLazyStreamKept is [NewLazyStreamSized] for a loader that keeps the bytes
 // it reads, as the parser's does, and unkept, which returns the same bytes
 // and keeps none it has not kept already: what [PdfStream.UnkeptLoader]
-// returns.
-func NewLazyStreamKept(dict PdfDict, size int64, loader, unkept func(context.Context) ([]byte, error)) PdfStream {
-	return PdfStream{Dict: dict, open: loader, size: size, more: &streamReads{unkept: unkept}}
+// returns. kept reports whether loader keeps them by now ([PdfStream.Kept]).
+func NewLazyStreamKept(dict PdfDict, size int64, loader, unkept func(context.Context) ([]byte, error), kept func() bool) PdfStream {
+	return PdfStream{Dict: dict, open: loader, size: size, more: &streamReads{unkept: unkept, kept: kept}}
 }
 
 // NewLazyStreamReader is [NewLazyStreamSized] for bytes that can also be
@@ -233,6 +235,12 @@ func (s PdfStream) UnkeptLoader() func(context.Context) ([]byte, error) {
 		return s.more.unkept
 	}
 	return s.Bytes
+}
+
+// Kept reports whether the loader of a stream made by [NewLazyStreamKept] keeps
+// the stream's raw bytes by now, having read them. It is false for any other.
+func (s PdfStream) Kept() bool {
+	return s.more != nil && s.more.kept != nil && s.more.kept()
 }
 
 // DataSize returns how many raw bytes the stream holds once read: the length
