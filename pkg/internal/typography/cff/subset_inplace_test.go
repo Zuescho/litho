@@ -20,11 +20,11 @@ import (
 func checkInPlace(t *testing.T, src, out []byte, kept map[int]bool) {
 	t.Helper()
 	ctx := context.Background()
-	before, err := readInPlaceSource(ctx, src, ErrSubsetUnsupported)
+	before, err := readInPlaceSource(src)
 	if err != nil {
 		t.Fatalf("reading the source: %v", err)
 	}
-	after, err := readInPlaceSource(ctx, out, ErrSubsetUnsupported)
+	after, err := readInPlaceSource(out)
 	if err != nil {
 		t.Fatalf("reading the subset: %v", err)
 	}
@@ -133,7 +133,7 @@ func TestSubsetInPlace_RealPrograms(t *testing.T) {
 			if len(out) >= len(src) {
 				t.Errorf("subset of %d bytes, source %d", len(out), len(src))
 			}
-			parsed, err := readInPlaceSource(ctx, src, ErrSubsetUnsupported)
+			parsed, err := readInPlaceSource(src)
 			if err != nil {
 				t.Fatalf("reading the source: %v", err)
 			}

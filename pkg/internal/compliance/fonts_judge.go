@@ -8,7 +8,6 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/graphics/content"
-	"github.com/gotenberg/litho/pkg/internal/typography/cmap"
 	"github.com/gotenberg/litho/pkg/internal/typography/encodings"
 	"github.com/gotenberg/litho/pkg/models"
 )
@@ -171,27 +170,6 @@ func tableNames(table *[256]string) map[byte]string {
 // be decoded or selects nothing.
 func Type0ShownCIDs(ctx context.Context, doc *document.Document, font ast.PdfDict, shown []ast.PdfString) map[uint16]bool {
 	return type0UsedCIDs(ctx, doc, font, &fontUsageInfo{visible: true, rawStrings: shown})
-}
-
-// DecodeType0CIDs decodes rawStrings shown through fontDict's /Encoding into
-// the CIDs they reference, matching the decoding the .notdef check uses
-// (Identity-H/V, predefined CMaps, and embedded CMap streams; ISO 32000-1,
-// 9.7.5.2 and 9.7.6.3).
-//
-// Unlike [Type0ShownCIDs], which collapses undecodable encodings, decode-level
-// .notdef errors, and empty results to nil, DecodeType0CIDs distinguishes all
-// three:
-//   - ok is false when the encoding cannot be decoded.
-//   - notdef is true when decoding itself produced a .notdef (an odd-length
-//     Identity tail or a CID beyond 65535); cids is nil in that case.
-func DecodeType0CIDs(ctx context.Context, doc *document.Document, fontDict ast.PdfDict, rawStrings []ast.PdfString) (cids map[uint16]bool, notdef, ok bool) {
-	encName, _ := document.ResolveName(ctx, doc, fontDict["Encoding"])
-	var embedded *cmap.CIDMap
-	if encName == "" {
-		embedded = embeddedEncodingCIDMap(ctx, doc, fontDict["Encoding"])
-	}
-	cids, notdef, _, ok = collectType0CIDs(string(encName), embedded, &fontUsageInfo{rawStrings: rawStrings})
-	return cids, notdef, ok
 }
 
 // DeclaredCIDWidth returns the width a CIDFont dictionary declares for cid,

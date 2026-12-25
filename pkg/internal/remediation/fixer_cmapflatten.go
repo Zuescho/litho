@@ -234,7 +234,13 @@ func inlineNamedBases(ctx context.Context, alloc *writer.ObjAllocator, doc *docu
 // now written out in full. Everything that names the CMap stays, so the font
 // still declares the collection it did.
 func flattenedCMapDict(old ast.PdfDict) ast.PdfDict {
-	return stripStreamStorageKeys(old, "UseCMap")
+	dict := make(ast.PdfDict, len(old))
+	maps.Copy(dict, old)
+	delete(dict, "UseCMap")
+	for _, k := range []ast.PdfName{"Length", "Filter", "DecodeParms", "DL", "F", "FFilter", "FDecodeParms"} {
+		delete(dict, k)
+	}
+	return dict
 }
 
 // dropUnresolvableUseCMap removes a /UseCMap whose value is a name that can

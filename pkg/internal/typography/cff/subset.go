@@ -11,7 +11,7 @@ import (
 )
 
 // DICT operators the subsetter rewrites or drops (Adobe Technical Note #5176,
-// Tables 9, 10 and 23).
+// Tables 9 and 23).
 const (
 	opUniqueID       = 13
 	opXUID           = 14
@@ -24,10 +24,6 @@ const (
 	opFDArray        = 1236
 	opFDSelect       = 1237
 )
-
-// defaultCIDCount is the CIDCount a CID-keyed Top DICT takes when it omits the
-// operator (Adobe Technical Note #5176, Table 10).
-const defaultCIDCount = 8720
 
 // Type 2 charstring operators the glyph walk reads (Adobe Technical Note
 // #5177, Appendix A).

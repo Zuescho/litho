@@ -2,10 +2,8 @@ package remediation
 
 import (
 	"context"
-	"fmt"
 	"iter"
 	"log/slog"
-	"maps"
 	"strings"
 	"unicode/utf8"
 
@@ -35,11 +33,6 @@ const (
 	// are the fixers the writer rolls back when a regression is detected.
 	safetyContent
 )
-
-// maxIndirectHops caps chained indirect references followed by
-// [resolveLiveObject] so a cycle across pending and document objects fails
-// closed instead of looping indefinitely.
-const maxIndirectHops = 16
 
 // String returns a short label for log output.
 func (s safety) String() string {
@@ -196,7 +189,7 @@ var registry = []fixer{
 	{name: "hex-string", safety: safetyContent, matches: matchHexString, apply: fixHexString},
 	{name: "unknown-ops", safety: safetyContent, matches: matchUnknownOps, apply: fixUnknownOps},
 	{name: "content-limits", safety: safetyContent, matches: matchContentLimits, apply: fixContentLimits},
-	{name: "text-control", safety: safetyContent, matches: matchNotdef, apply: fixTextControl},
+	{name: "text-control", safety: safetyContent, matches: matchTextControl, apply: fixTextControl},
 	{name: "fonts", safety: safetyContent, matches: matchFontFixes, apply: fixFontIssues},
 	{name: "font-widths", safety: safetyContent, matches: matchFontWidth, apply: fixFontWidth},
 	{name: "tt-encoding", safety: safetyContent, matches: matchTrueTypeEncoding, apply: fixTrueTypeEncoding},
@@ -204,11 +197,9 @@ var registry = []fixer{
 	// Inlining a usecmap chain maps every code exactly as the chain did, so
 	// the glyph a content byte selects does not change.
 	{name: "cmap-flatten", safety: safetyContent, matches: matchCMapFlatten, apply: fixCMapFlatten},
-	// Synthesizing empty glyphs inside invisible-only CIDFontType0 CFF
-	// programs runs after fonts, cid-sysinfo, and cmap-flatten so /Encoding
-	// and /CIDSet reflect their repairs, and before font-embed so an
-	// unembedded font is never confused with an embedded stub.
-	{name: "invisible-cff-notdef", safety: safetyContent, matches: matchNotdef, apply: fixInvisibleCFFNotdef},
+	// A blank glyph takes the place of a .notdef that draws nothing, so the
+	// glyphs that render do not change.
+	{name: "blank-notdef", safety: safetyContent, matches: matchBlankNotdef, apply: fixBlankNotdefStub},
 	// font-embed runs after every other font fixer, and reads the fonts
 	// through the allocator, so the font it embeds a program in carries
 	// their repairs. Embedding changes the glyphs that render, so it sits in
@@ -481,62 +472,6 @@ func liveStream(ctx context.Context, alloc *writer.ObjAllocator, doc *document.D
 	}
 	s, ok := obj.(ast.PdfStream)
 	return s, ok && s.Dict != nil
-}
-
-// resolveLiveObject resolves obj alloc-first, chasing chained indirect
-// references up to [maxIndirectHops] and reading pending writes from alloc
-// before falling back to doc.
-func resolveLiveObject(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, obj ast.PdfObject) (ast.PdfObject, error) {
-	cur := obj
-	for range maxIndirectHops {
-		ref, ok := cur.(ast.PdfIndirectRef)
-		if !ok {
-			return cur, nil
-		}
-		if ref.ObjectNum <= 0 {
-			return nil, nil
-		}
-		if pending, ok := alloc.Pending()[ref.ObjectNum]; ok {
-			cur = pending
-			continue
-		}
-		resolved, err := doc.Resolve(ctx, ref)
-		if err != nil {
-			return nil, err
-		}
-		cur = resolved
-	}
-	if _, stillRef := cur.(ast.PdfIndirectRef); stillRef {
-		return nil, fmt.Errorf("indirect reference chain exceeds %d hops", maxIndirectHops)
-	}
-	return cur, nil
-}
-
-// liveStreamObject resolves an indirect reference or direct stream alloc-first.
-func liveStreamObject(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, obj ast.PdfObject) (ast.PdfStream, bool) {
-	if ref, ok := obj.(ast.PdfIndirectRef); ok {
-		if ref.ObjectNum <= 0 {
-			return ast.PdfStream{}, false
-		}
-		return liveStream(ctx, alloc, doc, ref)
-	}
-	s, ok := obj.(ast.PdfStream)
-	return s, ok && s.Dict != nil
-}
-
-// stripStreamStorageKeys returns a copy of src with stream-storage entries
-// superseded by re-encoding removed (ISO 32000-1, Table 5), plus any extra
-// keys the caller names.
-func stripStreamStorageKeys(src ast.PdfDict, extra ...ast.PdfName) ast.PdfDict {
-	dict := make(ast.PdfDict, len(src))
-	maps.Copy(dict, src)
-	for _, k := range []ast.PdfName{"Length", "Filter", "DecodeParms", "DL", "F", "FFilter", "FDecodeParms"} {
-		delete(dict, k)
-	}
-	for _, k := range extra {
-		delete(dict, k)
-	}
-	return dict
 }
 
 // clausePrefix checks if a violation's rule clause starts with any of the given prefixes.

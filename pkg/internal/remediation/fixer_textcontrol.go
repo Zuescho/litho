@@ -15,10 +15,11 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/typography"
 )
 
-// matchNotdef matches the five .notdef glyph-reference rules across PDF/A and
-// PDF/UA: ISO 19005-2 and 19005-3 §6.2.11.8, ISO 19005-4 §6.2.10.9, ISO
-// 14289-1 §7.21.8, and ISO 14289-2 §8.4.5.9.
-func matchNotdef(v compliance.Violation) bool {
+// matchTextControl matches ISO 19005-2 §6.2.11.8 and ISO 19005-4
+// §6.2.10.9 violations: text-showing operators render the .notdef
+// glyph because the character code resolves to a missing or undefined
+// entry in the font's charset.
+func matchTextControl(v compliance.Violation) bool {
 	if !clausePrefix(v, "6.2.10.9", "6.2.11.8", "8.4.5.9", "7.21.8") {
 		return false
 	}

@@ -12,11 +12,6 @@ var (
 	// ErrSubsetUnsupported indicates a program [Subset] does not cut down:
 	// a CID-keyed one, or one whose charstrings are not Type 2.
 	ErrSubsetUnsupported = errors.New("cff: program cannot be subset")
-	// ErrUnsupported indicates a CFF program that a rewriting operation such as
-	// [AddEmptyCIDGlyphs] does not support: a name-keyed program, a multi-font
-	// FontSet, a synthetic font, non-Type 2 charstrings, or a glyph count past
-	// the Card16 limit.
-	ErrUnsupported = errors.New("cff: unsupported font program")
 	// ErrInvalidCharstring indicates a Type 2 charstring that cannot be
 	// interpreted to an outline.
 	ErrInvalidCharstring = errors.New("cff: invalid charstring")
