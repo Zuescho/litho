@@ -518,7 +518,7 @@ type pixelCounts struct {
 }
 
 func newPixelCounts(w, h int) *pixelCounts {
-	return &pixelCounts{w: w, h: h, d: make([]int32, (w+1)*(h+1))}
+	return &pixelCounts{w: w, h: h, d: make([]int32, (w+1)*(h+1))} // fits int: w x h is a raster within MaxRenderPixels
 }
 
 // addBox counts the box [x0 y0 x1 y1), clamped to the raster.
@@ -566,7 +566,7 @@ type pixelSums struct {
 
 func newPixelSums(m *surface.Mask) *pixelSums {
 	row := m.Width + 1
-	sums := &pixelSums{w: m.Width, h: m.Height, s: make([]int32, row*(m.Height+1))}
+	sums := &pixelSums{w: m.Width, h: m.Height, s: make([]int32, row*(m.Height+1))} // fits int: a mask is within MaxRenderPixels
 	for y := range m.Height {
 		var run int32
 		for x := range m.Width {
