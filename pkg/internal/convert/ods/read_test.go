@@ -121,7 +121,7 @@ func TestRead_ColumnsRows(t *testing.T) {
 	if got := sh.Page.RowBreaks; len(got) != 1 || got[0] != 4 {
 		t.Errorf("row breaks = %v", got)
 	}
-	if !near(sh.DefaultRowHeight, 12.8) || !near(sh.DefaultColumnWidth, 72) {
+	if !near(sh.DefaultRowHeight, 12.8) || !near(sh.DefaultColumnWidth, defaultColumnWidth) {
 		t.Errorf("defaults = %v, %v", sh.DefaultRowHeight, sh.DefaultColumnWidth)
 	}
 }
@@ -1105,5 +1105,20 @@ func TestRead_Traces(t *testing.T) {
 	}
 	if got := doc.Sheets[0].Traces; !slices.Equal(got, want) {
 		t.Errorf("traces %+v, want %+v", got, want)
+	}
+}
+
+// TestRead_ColumnsPastTheDefined checks that the columns a sheet does not
+// define take Calc's standard width, not that of the last one defined.
+func TestRead_ColumnsPastTheDefined(t *testing.T) {
+	f := flat{
+		styles: `<style:style style:name="wide" style:family="table-column"><style:table-column-properties style:column-width="40cm"/></style:style>`,
+		body: table("S", `<table:table-column table:style-name="wide"/>`+
+			`<table:table-row><table:table-cell table:number-columns-repeated="3" office:value-type="string"><text:p>x</text:p></table:table-cell></table:table-row>`),
+	}
+	doc, _ := read(t, f.bytes())
+	sh := doc.Sheets[0]
+	if len(sh.Columns) != 1 || !near(sh.Columns[0].Width, 40*72/2.54) || sh.DefaultColumnWidth != defaultColumnWidth {
+		t.Errorf("columns %+v, the others %v wide, want one of 40 cm and %v", sh.Columns, sh.DefaultColumnWidth, defaultColumnWidth)
 	}
 }

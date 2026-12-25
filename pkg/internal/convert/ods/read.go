@@ -431,8 +431,6 @@ type tableState struct {
 	// sheet's default row height (Calc writes the rest of the sheet as a
 	// final repeated row).
 	lastRowHeight float64
-	// lastColumnWidth alike, from the final repeated column.
-	lastColumnWidth float64
 	// pending is a run of rows without cells whose height, hidden flag or
 	// break is their own: listed once a later row needs their index.
 	pending []pendingRows
@@ -665,9 +663,6 @@ func (r *reader) table(el *odf.Element) *sheet.Sheet {
 		sh.Traces = append(sh.Traces, t.Trace)
 	}
 	columnStylesEnd(sh, ts.row)
-	if ts.lastColumnWidth > 0 {
-		sh.DefaultColumnWidth = ts.lastColumnWidth
-	}
 	if ts.lastRowHeight > 0 {
 		sh.DefaultRowHeight = ts.lastRowHeight
 	}
@@ -772,9 +767,6 @@ func (r *reader) column(ts *tableState, el *odf.Element, hidden, header bool) {
 	}
 	if header {
 		ts.headerCols = extend(ts.headerCols, first, first+n-1, false)
-	}
-	if width > 0 {
-		ts.lastColumnWidth = width
 	}
 	w := width
 	if w == 0 {
