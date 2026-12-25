@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-22T11:13:03Z",
+  "captured_at": "2026-12-25T11:39:54Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -75601,12 +75601,12 @@
           }
         },
         "mutate-autotag": {
-          "matched": 3363,
-          "mismatched": 4,
+          "matched": 3366,
+          "mismatched": 1,
           "skipped": 0,
           "metrics": {
             "pages_wrong": 0,
-            "promise_broken": 3,
+            "promise_broken": 0,
             "qpdf_failed": 0,
             "reopen_failed": 0,
             "ruleset_changed": 1,
@@ -75759,39 +75759,39 @@
           }
         },
         "remediation": {
-          "matched": 1566,
-          "mismatched": 1801,
+          "matched": 1567,
+          "mismatched": 1800,
           "skipped": 0,
           "metrics": {
             "disagreement": 11,
-            "fully_fixed": 1566,
-            "fully_fixed_stated": 213,
-            "litho_fixed": 16354,
-            "litho_post": 3506,
+            "fully_fixed": 1567,
+            "fully_fixed_stated": 214,
+            "litho_fixed": 16356,
+            "litho_post": 3504,
             "litho_pre": 19860,
             "litho_regressed": 0,
             "parse_failed": 0,
-            "verapdf_fixed": 16335,
-            "verapdf_post": 3495,
+            "verapdf_fixed": 16337,
+            "verapdf_post": 3493,
             "verapdf_pre": 19830,
             "verapdf_regressed": 0
           }
         },
         "remediation-aggressive": {
-          "matched": 1665,
-          "mismatched": 1702,
+          "matched": 1666,
+          "mismatched": 1701,
           "skipped": 0,
           "metrics": {
             "disagreement": 11,
-            "fully_fixed": 1665,
-            "fully_fixed_stated": 219,
-            "litho_fixed": 16840,
-            "litho_post": 3020,
+            "fully_fixed": 1666,
+            "fully_fixed_stated": 220,
+            "litho_fixed": 16842,
+            "litho_post": 3018,
             "litho_pre": 19860,
             "litho_regressed": 0,
             "parse_failed": 0,
-            "verapdf_fixed": 16821,
-            "verapdf_post": 3009,
+            "verapdf_fixed": 16823,
+            "verapdf_post": 3007,
             "verapdf_pre": 19830,
             "verapdf_regressed": 0
           }
