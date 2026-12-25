@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-25T12:34:09Z",
+  "captured_at": "2026-12-25T19:57:46Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -24194,12 +24194,12 @@
               "text_f1": 1
             },
             "chart2/PivotChartRoundTrip.ods": {
-              "layout": 0.8836,
+              "layout": 0.9903,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.9722
+              "text_f1": 1
             },
             "chart2/PivotTableExample.ods": {
               "layout": 0.9932,
@@ -24234,7 +24234,7 @@
               "text_f1": 1
             },
             "chart2/chartWithDotInSheetName.ods": {
-              "layout": 0.9128,
+              "layout": 0.9141,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -24898,7 +24898,7 @@
               "text_f1": 1
             },
             "sc/fdo67682-2.ods": {
-              "layout": 0.943,
+              "layout": 0.9566,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -26117,12 +26117,12 @@
               "text_f1": 1
             },
             "sc/tdf141914.ods": {
-              "layout": 0.9078,
+              "layout": 0.9112,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 0.7143,
-              "text_f1": 0.9925
+              "text_f1": 0.9965
             },
             "sc/tdf142231.ods": {
               "layout": 0.9977,
