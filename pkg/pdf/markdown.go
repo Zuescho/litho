@@ -24,7 +24,9 @@ import (
 // The document's structure tree gives the structure when it reaches the
 // text (ISO 32000-1, 14.7), as in a tagged PDF. Otherwise it is read from
 // the layout, as auto-tagging reads it: larger text is a heading, and lines
-// set as a list, a table or a running header or footer are read as one.
+// set as a list, a table or a running header or footer are read as one. The
+// running headers and footers of a document that shows nothing else are its
+// text.
 //
 // Headings, paragraphs, lists, tables, block quotes, strong and emphasized
 // text and code carry over, and so do links to a URI. A figure is written as

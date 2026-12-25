@@ -589,7 +589,9 @@ var (
 	// [github.com/gotenberg/litho/pkg/models.AutoTagReport.Skipped] wraps when
 	// [Writer.AutoTag] left the document alone because no page draws text or
 	// an image it places in a structure element. Text drawn only inside form
-	// XObjects counts as none: AutoTag does not descend into them.
+	// XObjects counts as none: AutoTag does not descend into them. Running
+	// headers and footers count as none beside such text, and as the document's
+	// content when it shows nothing else.
 	ErrAutoTagNothingToTag = tagging.ErrNothingToTag
 
 	// ErrAttachmentTreeIncomplete is returned by [Writer.WriteTo],

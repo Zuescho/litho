@@ -248,3 +248,27 @@ func TestReader_ExtractMarkdownHoldsOnePage(t *testing.T) {
 		t.Errorf("20 pages held %d bytes, one page %d, want about the same", twenty, one)
 	}
 }
+
+// TestReader_ExtractMarkdownReadsFurnitureAlone pins that the line a document
+// repeats at the foot of its pages is its text when it shows nothing else.
+func TestReader_ExtractMarkdownReadsFurnitureAlone(t *testing.T) {
+	t.Parallel()
+	const foot = "BT /F1 9 Tf 60 20 Td (Confidential draft) Tj ET"
+	page := "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 5 0 R /Resources << /Font << /F1 6 0 R >> >> >>"
+	src := buildPDF([]string{
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		"<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+		page, page,
+		fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(foot), foot),
+		"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+	})
+	r, err := Open(t.Context(), bytes.NewReader(src), int64(len(src)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	got, err := r.ExtractMarkdown(t.Context(), nil)
+	if want := "Confidential draft\n\nConfidential draft\n"; err != nil || got != want {
+		t.Errorf("ExtractMarkdown = %q, %v; want %q", got, err, want)
+	}
+}

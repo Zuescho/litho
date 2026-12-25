@@ -66,9 +66,10 @@ type Reader func(ctx context.Context, i int) (Content, error)
 // A page's glyphs outweigh its text a hundred times, so Write holds those of
 // one page at a time: it settles from the structure which content makes up each
 // block, then reads the pages in order, each once wherever the structure places
-// its content, and keeps their text alone ([passage]). Only when the structure
-// tree marks content but reaches no glyph are the pages read a second time, for
-// the layout. An error of read is returned as it is.
+// its content, and keeps their text alone ([passage]). The pages are read again
+// only when nothing comes of that: for the layout, when the structure tree marks
+// content but reaches no glyph, and for the page furniture, when the layout
+// gives no other text. An error of read is returned as it is.
 func Write(ctx context.Context, doc *document.Document, pages []Page, read Reader, opts Options) (string, error) {
 	pageIndex := make(map[ast.PdfIndirectRef]int, len(pages))
 	for i, p := range pages {
@@ -107,14 +108,30 @@ func writeTree(ctx context.Context, pages int, root *node, read Reader, opts Opt
 	return text, reached, nil
 }
 
-// writeLayout renders the structure the layout of pages gives, which no element
-// of reaches over two pages: each is classified, read and written before the
-// next.
+// writeLayout renders the structure the layout of pages gives. The running
+// heads and feet of a document that shows nothing else are its content.
 func writeLayout(ctx context.Context, doc *document.Document, pages []Page, read Reader, opts Options) (string, error) {
 	layout, err := tagging.ReadLayout(ctx, nil, doc)
 	if err != nil {
 		return "", fmt.Errorf("reading the layout: %w", err)
 	}
+	text, err := writeElements(ctx, layout, pages, read, opts)
+	if err != nil || text != "" {
+		return text, err
+	}
+	kept, err := layout.KeepFurniture(ctx)
+	if err != nil {
+		return "", fmt.Errorf("reading the layout: %w", err)
+	}
+	if !kept {
+		return "", nil
+	}
+	return writeElements(ctx, layout, pages, read, opts)
+}
+
+// writeElements renders the elements of layout. None reaches over two pages, so
+// each page is classified, read and written before the next.
+func writeElements(ctx context.Context, layout *tagging.Layout, pages []Page, read Reader, opts Options) (string, error) {
 	w := newWriter(ctx, len(pages), opts)
 	var body []block
 	for i, p := range pages {

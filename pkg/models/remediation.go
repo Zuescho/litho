@@ -102,8 +102,9 @@ type AutoTagReport struct {
 	// [github.com/gotenberg/litho/pkg/pdf.ErrAutoTagMarkedContent],
 	// [github.com/gotenberg/litho/pkg/pdf.ErrAutoTagUnreadableContent] and
 	// [github.com/gotenberg/litho/pkg/pdf.ErrAutoTagNothingToTag]: test it
-	// with [errors.Is]. A skip fails nothing, and the output is written
-	// without a new tree.
+	// with [errors.Is]. A document that would take more than 524,288 structure
+	// elements is left as it was too, for a reason that wraps none of them. A
+	// skip fails nothing, and the output is written without a new tree.
 	// JSON leaves it out: an error has no JSON form.
 	Skipped error `json:"-"`
 	// Page is the 1-based page Skipped concerns, counted among the pages the
