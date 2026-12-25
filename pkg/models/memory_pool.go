@@ -11,8 +11,9 @@ import "time"
 //     reason.
 //   - A refusal is a document too large for the pool: no retry helps it.
 type MemoryPoolStats struct {
-	// Held is the memory held now, in bytes. It can pass the size of the pool:
-	// a page or a picture larger than the pool runs alone.
+	// Held is the memory held now, in bytes, open documents included. It can
+	// pass the size of the pool: a document, a page or a picture larger than
+	// the pool runs alone.
 	Held int64 `json:"held"`
 	// Waits counts the times work waited for memory, or for its turn among
 	// the conversions that run at once. A wait counts once it ends.

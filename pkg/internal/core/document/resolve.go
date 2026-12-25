@@ -1837,6 +1837,9 @@ func (d *Document) resolveWith(ctx context.Context, ref ast.PdfIndirectRef, visi
 	// Past maxCacheSize objects the cache replaces one (see [objectCache]),
 	// so a file of millions of objects holds no more than the bound.
 	d.objectCache.insert(ref.ObjectNum, obj, cachedBytes(obj, held), d.maxCacheSize, limits.MaxObjectCacheBytes(d.Limits()))
+	if d.resident != nil {
+		d.countKeptLocked()
+	}
 	d.mu.Unlock()
 
 	return obj, nil
@@ -1900,6 +1903,9 @@ func (d *Document) parseNormalObject(ctx context.Context, ref ast.PdfIndirectRef
 
 	lex := lexer.NewLexer(ioat.NewReader(d.r, d.size, entry.Offset))
 	p := parser.NewParser(lex).WithObjectLimit(d.objectLimit()).WithObjectEnd(d.objectEnd(entry.Offset))
+	if d.resident != nil {
+		p.WithStreamsKept(d.streamKept)
+	}
 	if d.Crypto != nil {
 		// Key the per-object cipher on the generation the cross-reference
 		// gives the object, not the one the caller put in the reference.

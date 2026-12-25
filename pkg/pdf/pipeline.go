@@ -12,7 +12,6 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/crypto"
-	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/models"
 )
 
@@ -351,8 +350,6 @@ func (p *Pipeline) WriteTo(ctx context.Context, dst io.Writer, opts ...WriteOpti
 // ex.finalDst unless the last one wrote it. A failure is a
 // [PipelineStageError] naming the stage.
 func (ex *executor) run(ctx context.Context, stages []stage) error {
-	// The stages take one turn in a memory pool together.
-	ctx = limits.ContextWithPlace(ctx, new(limits.Place))
 	for i, s := range stages {
 		if err := ctx.Err(); err != nil {
 			return &PipelineStageError{Index: i, Name: s.name(), Label: stageLabel(s), Err: err}

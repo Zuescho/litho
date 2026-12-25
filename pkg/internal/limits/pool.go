@@ -10,6 +10,7 @@ import (
 	"runtime/debug"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gotenberg/litho/pkg/models"
@@ -21,11 +22,13 @@ import (
 //
 // Work takes a [Lease]. A conversion's lease grows with its account
 // ([Budget.Charge]); a decoded picture or a drawn page takes its bytes at
-// once ([HoldImage], [HoldPage]). Leases are ordered by the arrival of the
-// work, and of the document it is for ([Place]), and four rules hold:
+// once ([HoldImage], [HoldPage]); an operation on PDF documents takes what
+// their objects need before it starts ([HoldDocuments]), and more as it goes
+// ([HoldMore], [HoldContent]). Leases are ordered by the arrival of the work,
+// and of the request it is for ([Place]), and four rules hold:
 //
 //   - A lease starts only when what it needs fits beside what is held, or
-//     when nothing is held.
+//     when no other lease holds memory.
 //   - A lease that holds memory grows when that fits. Otherwise it waits,
 //     unless it is the oldest that holds memory.
 //   - When the oldest does not fit, newer conversions are stopped, and it
@@ -47,9 +50,21 @@ import (
 // the next one is the oldest. Leases that hold nothing wait for the others
 // to end. This asks of the code that holds a lease that it never waits for
 // another lease: a goroutine holds one lease at a time, and no lock two
-// documents share is held as it asks for more.
+// documents share is held as it asks for more. The pages and pictures of an
+// operation on documents are the exception: several goroutines may work on
+// them at once, each under a lease of its own that names the operation's
+// ([Lease.parent]). They take the operation's turn, and it counts as waiting
+// while one of them does.
 //
 // # What it counts
+//
+// An open document counts for what it keeps, its index and the objects
+// parsed so far ([Resident]), but as no lease: nothing waits for it, so one
+// nobody closes blocks nothing. Opening one waits instead ([HoldOpening]),
+// since a request holds the documents it opened while it opens the next.
+// Open documents take at most half the pool while others work, and where they
+// leave no room, the request that opened the first of them goes on alone, past
+// the pool if it must, until it has given them back.
 //
 // The fonts several conversions draw with are counted once, though each
 // conversion's own account is charged for all of them ([Budget.ChargeOnce]):
@@ -67,7 +82,7 @@ type Pool struct {
 	slots       int
 	trimCaches  TrimFunc
 	mu          sync.Mutex
-	held        int64           // the bytes of every lease and of shared
+	held        int64           // the bytes of every lease, of shared and of resident
 	shared      map[any]*shared // by the key of [Budget.ChargeOnce]
 	sharedBytes int64           // the part of held in shared
 	conversions int             // those that hold memory
@@ -77,6 +92,12 @@ type Pool struct {
 	passer      *Lease                 // the lease that passed the pool, until it ends
 	stats       models.MemoryPoolStats // but Held, which held is
 	peak        int64                  // the most held was
+
+	resident int64     // the part of held open documents keep
+	small    int64     // the part of resident of small ones
+	owners   []*Place  // the places with open documents, the first to open one first
+	ended    time.Time // when a lease last ended
+	timed    bool      // a timer is to look at the waiting leases again
 }
 
 // shared is memory several conversions hold together.
@@ -91,9 +112,8 @@ type TrimFunc func(room int64, used func(key any) bool)
 
 const (
 	// limitShare is the part of the Go memory limit, in eighths, a pool sized
-	// from it holds. The rest is for what no account counts: the parsed
-	// structure of a PDF file, buffers, and what the collector has yet to
-	// free.
+	// from it holds. The rest is for what no account counts: buffers, and
+	// what the collector has yet to free.
 	limitShare = 7
 
 	// smallShare is the part of the pool, one in so many, a raster takes at
@@ -148,9 +168,10 @@ type (
 	placeKey struct{}
 )
 
-// ContextWithPool returns a copy of ctx whose work shares p.
+// ContextWithPool returns a copy of ctx whose work shares p and takes its turn
+// there at a new [Place].
 func ContextWithPool(ctx context.Context, p *Pool) context.Context {
-	return context.WithValue(ctx, poolKey{}, p)
+	return context.WithValue(context.WithValue(ctx, poolKey{}, p), placeKey{}, new(Place))
 }
 
 // PoolFrom returns the pool of ctx, nil when it has none.
@@ -175,16 +196,19 @@ func (p *Pool) Peak() int64 {
 	return p.peak
 }
 
-// Place is the turn of a document among those that share a pool. A document
+// Place is the turn of a request among those that share a pool. A request
 // that has waited may work for as long as it waited before it queues as new
-// work again: its pages, or its pictures, then do not each queue behind all
+// work again: its operations and its pages then do not each queue behind all
 // the others, and however many it has, it lets the others go in between.
-// The zero value is the place of a document that has not waited. It is safe
+// The zero value is the place of a request that has not waited. It is safe
 // for concurrent use.
 type Place struct {
-	// parked is a lease the document's next page takes over, guarded by the
+	// parked is a lease the request's next page takes over, guarded by the
 	// mutex of its pool.
 	parked *Lease
+	// documents is how many documents of the place are open, guarded by the
+	// mutex of their pool.
+	documents int
 
 	mu               sync.Mutex
 	waiting, holding int // its leases
@@ -222,29 +246,32 @@ func (pl *Place) settle() {
 	pl.since = now
 }
 
-// ContextWithPlace returns a copy of ctx whose work takes its turn at pl. It
-// returns ctx when it has a place already, that of the operation this one is
-// part of, or no pool.
-func ContextWithPlace(ctx context.Context, pl *Place) context.Context {
-	if PoolFrom(ctx) == nil || ctx.Value(placeKey{}) != nil {
-		return ctx
-	}
-	return context.WithValue(ctx, placeKey{}, pl)
-}
-
-// Lease is what one conversion, or one page or picture and what is drawn
-// inside it, holds of a [Pool]. One goroutine at a time uses it.
+// Lease is what one conversion, one operation on documents, or one page or
+// picture and what is drawn inside it, holds of a [Pool]. One goroutine at a
+// time uses it, but for that of an operation, whose goroutines ask for more
+// in turn.
 type Lease struct {
 	pool       *Pool
 	place      *Place
 	rank       time.Time
 	seq        uint64 // orders leases of one rank
 	conversion bool
-	spare      int64 // the part of held no picture inside the page uses yet
+	opening    bool   // reads the index of a document
+	document   bool   // an operation on documents
+	parent     *Lease // the operation a page or a picture is part of
+	spare      int64  // the part of held no picture inside the page uses yet
+
+	// turn is held by the goroutine of an operation on documents that asks for
+	// more memory, and guards asked, what the operation asked for in all but
+	// for [HoldMore] and [HoldContent], and the changes of content, what it
+	// asked the latter for.
+	turn    chan struct{}
+	asked   int64
+	content atomic.Int64
 
 	// The fields below are guarded by pool.mu.
 
-	small     bool  // a raster that counts as small
+	small     bool  // a raster, an operation or a document that counts as small
 	held      int64 // of its own, beside keys
 	keys      []any // what it shares, sharing bytes together
 	sharing   int64
@@ -256,6 +283,7 @@ type Lease struct {
 	stop      func() // stops the conversion; nil when it cannot start again
 	stopped   bool
 	after     *Lease // what it was stopped for, which it waits for
+	covers    []*Resident
 
 	// What it waits for: need bytes, those of key when it is not nil.
 	need  int64
@@ -265,16 +293,21 @@ type Lease struct {
 
 // lease returns a lease that holds nothing, at the place of ctx.
 func (p *Pool) lease(ctx context.Context, conversion bool) *Lease {
-	pl, ok := ctx.Value(placeKey{}).(*Place)
-	if !ok {
-		pl = &Place{}
-	}
+	pl := placeOf(ctx)
 	l := &Lease{pool: p, place: pl, rank: pl.rank(), conversion: conversion}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.seq++
 	l.seq = p.seq
 	return l
+}
+
+// placeOf returns the place of ctx, a new one when it has none.
+func placeOf(ctx context.Context) *Place {
+	if pl, ok := ctx.Value(placeKey{}).(*Place); ok {
+		return pl
+	}
+	return &Place{}
 }
 
 // Conversion returns the lease of a conversion run under ctx.
@@ -320,7 +353,7 @@ func (l *Lease) Commit() error {
 }
 
 // park ends l, a page or a picture, but for a moment keeps what it holds
-// when others wait and its document may still go before them.
+// when others wait and its request may still go before them.
 func (l *Lease) park() {
 	p, pl := l.pool, l.place
 	p.mu.Lock()
@@ -340,7 +373,7 @@ func (l *Lease) park() {
 	})
 }
 
-// unpark gives n bytes to the next page of the document of ctx from what
+// unpark gives n bytes to the next page of the request of ctx from what
 // the last one left, and returns its lease, nil when that is not enough.
 func (p *Pool) unpark(ctx context.Context, n int64) *Lease {
 	pl, ok := ctx.Value(placeKey{}).(*Place)
@@ -394,6 +427,8 @@ func (l *Lease) end() (stopped bool) {
 	}
 	l.keys, l.sharing = nil, 0
 	p.add(l, -l.held)
+	l.uncover()
+	p.ended = time.Now()
 	l.place.count(0, -1)
 	p.serve()
 	return l.stopped
@@ -516,10 +551,14 @@ func (p *Pool) share(l *Lease, key any, n int64) {
 	p.count(l, n)
 }
 
-// count records n bytes more held, some of them l's, and has the caches give
-// way.
+// count records n bytes more held, some of them l's.
 func (p *Pool) count(l *Lease, n int64) {
 	l.peak = max(l.peak, l.held+l.sharing)
+	p.hold(n)
+}
+
+// hold records n bytes more held, and has the caches give way.
+func (p *Pool) hold(n int64) {
 	p.held += n
 	p.peak = max(p.peak, p.held)
 	if n > 0 && p.trimCaches != nil {
@@ -564,8 +603,9 @@ func (p *Pool) serve() {
 // queue is what the leases older than the one [Pool.may] looks at wait for.
 type queue struct {
 	oldest      bool  // nothing older waits
-	small       bool  // a small raster waits
+	small       bool  // a small raster or operation waits
 	large       int64 // the bytes of the first large one
+	opening     bool  // work with no document open waits to open one
 	conversions int
 	first       bool // a conversion older than all that is held waits
 }
@@ -578,13 +618,17 @@ type queue struct {
 func (p *Pool) may(l *Lease, q *queue) bool {
 	need := p.missing(l)
 	fits := p.held+need <= p.size
-	if len(p.holders) == 0 || l.started && fits {
+	switch {
+	case len(p.holders) == 0:
+		return p.mayStartAlone(l)
+	case fits && (l.started || l.parent != nil):
 		return true
 	}
 	converting := p.sharedBytes
 	var large, small int64
 	for _, h := range p.holders {
 		switch {
+		case h.opening:
 		case h.conversion:
 			converting += h.held
 		case h.small:
@@ -595,8 +639,17 @@ func (p *Pool) may(l *Lease, q *queue) bool {
 	}
 	lane := small+need <= p.size/smallShare
 	switch {
-	case l.started:
-		return l.small && lane || p.mayPass(l, need)
+	case l.started || l.parent != nil:
+		if l.small && lane || p.mayPass(l, need) {
+			return true
+		}
+		if !l.conversion {
+			// Nothing large starts in the room it waits for.
+			q.large = max(q.large, need)
+		}
+		return false
+	case l.opening:
+		return p.mayOpen(l, q, large)
 	case l.conversion:
 		return p.mayConvert(l, q, converting, large)
 	case l.small:
@@ -622,9 +675,9 @@ func (p *Pool) mayConvert(l *Lease, q *queue, converting, large int64) bool {
 	if p.conversions >= p.slots || q.first || l.after != nil && l.after.started {
 		return false
 	}
-	room := p.size - large
+	room := p.size - p.resident - large
 	if q.large > 0 {
-		room = p.size - max(large, q.large) - p.size/smallShare
+		room = p.size - p.resident - max(large, q.large) - p.size/smallShare
 	}
 	if p.held+l.need <= p.size && converting+max(l.need, room/100*startPercent) <= room {
 		return true
@@ -637,16 +690,19 @@ func (p *Pool) mayConvert(l *Lease, q *queue, converting, large int64) bool {
 // mayPass reports whether l, which holds memory, may hold need bytes more
 // though they do not fit, after stopping the conversions that let them.
 func (p *Pool) mayPass(l *Lease, need int64) bool {
-	if p.passer != nil && p.passer != l && !l.committed {
+	// A page or a picture has the turn of the operation it is part of, and an
+	// operation that of the others on its documents, which may wait for it.
+	own := func(h *Lease) bool { return h != nil && (h == l || h == l.parent || h.reads(l)) }
+	if p.passer != nil && !own(p.passer) && !l.committed {
 		return false // one at a time
 	}
 	// The oldest that may ask for memory.
-	at := slices.IndexFunc(p.holders, func(h *Lease) bool { return h == l || !h.outside && !h.committed })
-	last := p.passer == l || l.committed
-	if p.holders[at] != l && !last {
+	at := slices.IndexFunc(p.holders, func(h *Lease) bool { return own(h) || !h.outside && !h.committed })
+	last := own(p.passer) || l.committed
+	if !own(p.holders[at]) && !last {
 		return false
 	}
-	behind := p.holders[0] != l && !last // an older one that asks for nothing
+	behind := !own(p.holders[0]) && !last // an older one that asks for nothing
 	if behind {
 		// Stopping others is for nothing when it still does not fit.
 		over := p.held + need - p.leaving() - p.size
@@ -671,18 +727,29 @@ func (p *Pool) mayPass(l *Lease, need int64) bool {
 	if p.leaving() > 0 || behind {
 		return false // until they have given back, or the older one ends
 	}
-	// Nothing is left to stop. The rasters at work, and the conversions that
-	// cannot start again, end by themselves or come to wait.
+	// Nothing is left to stop. The rasters and operations at work, and the
+	// conversions that cannot start again, end by themselves or come to wait.
 	for _, h := range p.holders {
-		idle := h.conversion && (h.outside || h.committed)
-		if h != l && !idle && !slices.Contains(p.waiting, h) {
+		idle := (h.conversion || h.document) && (h.outside || h.committed)
+		if !own(h) && !idle && !p.waits(h) {
 			return false
 		}
 	}
-	if !l.committed {
+	if !l.committed && p.passer == nil {
 		p.passer = l
 	}
 	return true
+}
+
+// reads reports whether l and o are operations that read a document in common.
+func (l *Lease) reads(o *Lease) bool {
+	return slices.ContainsFunc(l.covers, func(r *Resident) bool { return slices.Contains(o.covers, r) })
+}
+
+// waits reports whether l waits for memory, or a page or picture that is part
+// of it does.
+func (p *Pool) waits(l *Lease) bool {
+	return slices.ContainsFunc(p.waiting, func(w *Lease) bool { return w == l || w.parent == l })
 }
 
 // victim returns the conversion among holders to stop, nil for none: the one

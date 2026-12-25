@@ -12,7 +12,6 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/detmath"
 	"github.com/gotenberg/litho/pkg/internal/graphics"
-	"github.com/gotenberg/litho/pkg/internal/graphics/content"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/render/annot"
 	"github.com/gotenberg/litho/pkg/internal/render/geom"
@@ -81,10 +80,11 @@ type textScene struct {
 // readScene reads the glyphs of pg and the boxes of what else it paints,
 // without drawing it. It fails when the page cannot be parsed.
 func (r *Reader) readScene(ctx context.Context, pg *document.Page) (*textScene, error) {
-	ops, err := content.ParsePageContent(ctx, r.doc, pg.Dict, content.SplitGluedOperators())
+	ctx, ops, release, err := r.readPage(ctx, pg)
 	if err != nil {
 		return nil, fmt.Errorf("parsing page content: %w", err)
 	}
+	defer release()
 	machine := graphics.NewMachine(boxToRect(pg.CropBox))
 	machine.IgnoreOCVisibility = true
 	machine.RecordWhiteFills = true

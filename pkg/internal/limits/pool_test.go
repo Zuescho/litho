@@ -67,7 +67,7 @@ func grow(ctx context.Context, l *limits.Lease, size, font int, key any, again b
 // drawPages draws pages that hold pictures that hold masks, one page after
 // the other.
 func drawPages(ctx context.Context, r *rand.Rand) {
-	ctx = limits.ContextWithPlace(ctx, new(limits.Place))
+	ctx = limits.ContextWithPool(ctx, limits.PoolFrom(ctx))
 	for range 1 + r.IntN(4) {
 		page, release, err := limits.HoldPage(ctx, 1<<10, 1+r.Int64N(1<<10), r.Int64N(1<<20))
 		if err != nil {
@@ -251,7 +251,7 @@ func TestPool_SharedOnce(t *testing.T) {
 	})
 }
 
-// TestPool_PlaceKept pins that the pages of a document that waited go on
+// TestPool_PlaceKept pins that the pages of a request that waited go on
 // before work that came after it, and only for as long as it waited.
 func TestPool_PlaceKept(t *testing.T) {
 	t.Parallel()
@@ -276,7 +276,7 @@ func TestPool_PlaceKept(t *testing.T) {
 		wg.Go(func() { draw(pooled, "first", 5*time.Second) })
 		time.Sleep(time.Second)
 		wg.Go(func() {
-			ctx := limits.ContextWithPlace(pooled, new(limits.Place))
+			ctx := limits.ContextWithPool(pooled, p)
 			for range 5 {
 				draw(ctx, "page", 1500*time.Millisecond) // the first waits 4 s, for three pages
 			}

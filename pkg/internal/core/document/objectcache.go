@@ -53,6 +53,9 @@ type objectCache struct {
 	// held is what the cached objects hold, the sum of the slots' sizes
 	// ([cachedBytes]).
 	held int64
+	// data is the part of held that is the data of streams, read or not, and
+	// read what those evicted had read of it.
+	data, read int64
 	// refused holds, by object number, the error of each object whose
 	// parse passed the bound on what one object holds: every resolution of
 	// it fails the same way, and parsing it again up to the bound each time
@@ -131,6 +134,7 @@ func (c *objectCache) insert(num int, obj ast.PdfObject, size int64, maxObjects 
 	s.read.Store(false)
 	c.index[num] = i
 	c.held += size
+	c.data += streamData(obj)
 }
 
 // evict empties the slot of one cached object, chosen by the clock: the hand
@@ -155,6 +159,10 @@ func (c *objectCache) evict() {
 		}
 		delete(c.index, s.num)
 		c.held -= s.size
+		c.data -= streamData(s.obj)
+		if stream, ok := s.obj.(ast.PdfStream); ok && stream.Kept() {
+			c.read += stream.DataSize()
+		}
 		s.obj, s.size, s.used = nil, 0, false
 		c.free = append(c.free, int32(c.hand-1)) //nolint:gosec // fits int32: a slot index, below MaxCachedObjectsCeiling
 		return
@@ -166,9 +174,14 @@ func (c *objectCache) evict() {
 // and for a stream its data at the length the file gives it, which its loader
 // keeps once read for as long as the stream is cached.
 func cachedBytes(obj ast.PdfObject, held int64) int64 {
-	n := ast.SlotBytes + held
+	return ast.SlotBytes + held + streamData(obj)
+}
+
+// streamData returns the length the file gives the data of obj, 0 when it is
+// no stream.
+func streamData(obj ast.PdfObject) int64 {
 	if s, ok := obj.(ast.PdfStream); ok {
-		n += s.DataSize()
+		return s.DataSize()
 	}
-	return n
+	return 0
 }

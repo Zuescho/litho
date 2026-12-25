@@ -23,7 +23,6 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/core/writer"
 	"github.com/gotenberg/litho/pkg/internal/crypto"
 	"github.com/gotenberg/litho/pkg/internal/graphics/content"
-	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/mutations"
 	"github.com/gotenberg/litho/pkg/internal/remediation"
 	"github.com/gotenberg/litho/pkg/internal/tagging"
@@ -2900,6 +2899,11 @@ func (w *Writer) RemediatePDFA(ctx context.Context, profile models.PDFAProfile, 
 // flattening starts from the document as it was before the drawing, the
 // invisible paint left out.
 func (w *Writer) remediateFlattening(ctx context.Context, target remediationTarget, tol models.RegressionTolerance, revalidate func(context.Context, *Reader) ([]error, error), run remediationRun, bakes bool) (*models.RemediationReport, error) {
+	ctx, release, err := w.hold(ctx, rewriteCost)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	undoDrop, undoBake := func() {}, func() {}
 	var dropLines, bakedLines []string
 	if bakes {
@@ -3934,6 +3938,11 @@ func (w *Writer) remediate(
 	if target.xrefStreamClause != "" && w.defaults.writesXRefStream() {
 		return nil, fmt.Errorf("%w (%s): %s given to NewWriter before Writer.%s", ErrPDFA1ForbidsObjectStreams, target.xrefStreamClause, w.defaults.xrefStreamOption(), target.method)
 	}
+	ctx, release, err := w.hold(ctx, rewriteCost)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	if target.begin != nil {
 		target.begin()
 	}
@@ -4850,8 +4859,6 @@ func (w *Writer) copyFromPreSerialized(ctx context.Context, dst io.Writer) error
 // writes, and leaves the others as the source has them.
 func (w *Writer) WriteTo(ctx context.Context, dst io.Writer, opts ...WriteOption) (err error) {
 	defer recoverToError(w.logger(), "Writer.WriteTo", &err)
-	// The document's pictures take one turn in a memory pool together.
-	ctx = limits.ContextWithPlace(ctx, new(limits.Place))
 	if w.closed {
 		return ErrWriterClosed
 	}
@@ -4952,6 +4959,15 @@ func (w *Writer) WriteTo(ctx context.Context, dst io.Writer, opts ...WriteOption
 		opts = append(slices.Clone(opts), WithFullRewrite())
 		cfg.fullRewrite = true
 	}
+	cost := updateCost
+	if cfg.fullRewrite || w.signsARewrite() || w.rewritesUnderKeptEncryption(cfg) {
+		cost = rewriteCost
+	}
+	ctx, release, err := w.hold(ctx, cost)
+	if err != nil {
+		return err
+	}
+	defer release()
 	steps := w.signingSteps()
 	var first *signingStep
 	if len(steps) > 0 {
@@ -5697,6 +5713,11 @@ func Split(ctx context.Context, src *Reader, pages []int, dst io.Writer, opts ..
 		}
 	}
 
+	ctx, release, err := holdCopies(ctx, src.doc)
+	if err != nil {
+		return err
+	}
+	defer release()
 	// The split reads a copy of src's document, so the logger it swaps in, and
 	// whatever the copy caches, stays out of src, which other goroutines may be
 	// reading. Swapping the logger on src itself raced every one of them.
@@ -5807,6 +5828,15 @@ func Merge(ctx context.Context, sources []*Reader, dst io.Writer, opts ...WriteO
 		}
 	}
 
+	docs := make([]*document.Document, len(sources))
+	for i, src := range sources {
+		docs[i] = src.doc
+	}
+	ctx, release, err := holdCopies(ctx, docs...)
+	if err != nil {
+		return err
+	}
+	defer release()
 	// The merge reads a copy of each source's document, for the reason Split
 	// does. A Reader passed twice is copied twice, and each copy reads it
 	// alone.
@@ -5848,7 +5878,6 @@ func Merge(ctx context.Context, sources []*Reader, dst io.Writer, opts ...WriteO
 	}
 
 	// The new file drops every signature of every source.
-	docs := make([]*document.Document, len(sources))
 	for i, src := range sources {
 		docs[i] = src.doc
 	}

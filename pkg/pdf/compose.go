@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"math"
+	"slices"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
@@ -137,6 +138,17 @@ func Compose(ctx context.Context, width, height float64, placements []Placement,
 		return err
 	}
 
+	var copied []*document.Document
+	for _, pl := range placements {
+		if !slices.Contains(copied, pl.Source.doc) {
+			copied = append(copied, pl.Source.doc)
+		}
+	}
+	ctx, release, err := holdCopies(ctx, copied...)
+	if err != nil {
+		return err
+	}
+	defer release()
 	// One copy of each distinct Reader, in the order placements first name
 	// them, so the copier, and the output's object numbers, follow the
 	// placements alone. A Reader named twice is read through one copy, which

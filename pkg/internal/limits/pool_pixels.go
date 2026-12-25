@@ -40,7 +40,8 @@ func hold(ctx context.Context, n, spare int64) (context.Context, func(), error) 
 	if p == nil || n <= 0 {
 		return ctx, func() {}, nil
 	}
-	if l, ok := ctx.Value(leaseKey{}).(*Lease); ok {
+	outer, inside := ctx.Value(leaseKey{}).(*Lease)
+	if l := outer; inside && !l.document {
 		if n <= l.spare {
 			l.spare -= n
 			return ctx, sync.OnceFunc(func() { l.spare += n }), nil
@@ -58,6 +59,16 @@ func hold(ctx context.Context, n, spare int64) (context.Context, func(), error) 
 	if n > p.size-p.size/smallShare {
 		// What the small ones may hold beside it does not fit: it runs alone.
 		n = p.size
+	}
+	if inside {
+		// The operation works on several at once: each has a lease of its own.
+		l := p.lease(ctx, false)
+		l.parent, l.rank = outer, outer.rank
+		l.small, l.spare = n <= p.size/smallShare, spare
+		if err := l.take(ctx, n, nil); err != nil {
+			return ctx, nil, err
+		}
+		return context.WithValue(ctx, leaseKey{}, l), sync.OnceFunc(func() { l.End() }), nil
 	}
 	l := p.unpark(ctx, n)
 	if l == nil {

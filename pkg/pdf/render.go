@@ -421,7 +421,6 @@ func (r *Reader) renderPage(ctx context.Context, pageNum int, use func(image.Ima
 		providers = append(slices.Clip(providers), o.systemFonts)
 	}
 	var used error
-	ctx = limits.ContextWithPlace(ctx, &r.place)
 	report, err := renderImage(ctx, r.doc, pg, o.model, page.Options{
 		DPI:         o.dpi,
 		Background:  bg,

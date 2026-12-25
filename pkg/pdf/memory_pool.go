@@ -13,6 +13,13 @@ import (
 // process, and pass it to every call with [ContextWithMemoryPool]. It holds
 // no resource to release, and is safe for concurrent use.
 //
+//	ctx := pdf.ContextWithMemoryPool(request.Context(), pool) // once a request
+//	r, err := pdf.OpenFile(ctx, "report.pdf")
+//	if err != nil {
+//		return err
+//	}
+//	defer r.Close() // gives back what the document takes
+//
 // The pool decides when work runs, never what it writes: a call gives the
 // same bytes with and without one, alone and under load. The limits of each
 // document ([models.Limits]) stay what they are.
@@ -20,13 +27,22 @@ import (
 // # What it does
 //
 // Work waits when it does not fit beside what runs, the oldest first, and a
-// small page or picture passes a large one that waits. A call that waits
-// ends with the error of its ctx when that ends first.
+// small document, page or picture passes a large one that waits. A call that
+// waits ends with the error of its ctx when that ends first. The calls under
+// one [ContextWithMemoryPool] take their turn as one, the time of the first.
 //
 //   - A [Conversion] starts when memory is free, and takes more as it grows.
 //     When the oldest does not fit, the pool stops newer ones, which start
 //     again from their source once there is room, without the caller seeing
 //     it but for the time.
+//   - Opening a document ([Open], [OpenFile]) takes what its index needs, and
+//     the document then counts for its index and the objects parsed so far,
+//     until [Reader.Close] or until the Reader is garbage. Nothing waits for
+//     a document to close: one left open only leaves less room.
+//   - An operation on a document (writing, merging, splitting, validating,
+//     remediating, redacting) takes what its objects need before it starts,
+//     by their number, and more for the pages with much content as it reads
+//     them. Reading the text of a page takes what its content needs.
 //   - Drawing a page ([Reader.RenderPage], [WithOCREngine], flattening
 //     transparency) and working on a decoded picture (recompressing,
 //     redacting or converting its colours) take what their pixels need
@@ -53,14 +69,16 @@ import (
 // [ErrConvertMemoryBudget], as one past
 // [models.Limits.MaxConvertMemoryBytes] does. It depends on the document and
 // the size of the pool, not on what else runs. The pool refuses nothing
-// else: a page or a picture larger than the pool runs alone.
+// else: a document, a page or a picture larger than the pool runs alone.
 //
 // # What it does not count
 //
-// The pool counts the memory litho accounts for: that of conversions, pages
-// and decoded pictures. It does not count the file a [Reader] is opened on,
-// its parsed objects, extracted text or what the caller holds. Leave room
-// for them beside it.
+// The pool counts the memory litho accounts for: that of conversions, pages,
+// decoded pictures and documents. A document counts by estimate, from the
+// number of its objects and the size of its contents, most often for more than
+// it takes. It does not count the fonts and the content of a page
+// [Reader.RenderPage] draws, a file the caller holds in memory, extracted text
+// or anything else the caller holds. Leave room for them beside it.
 type MemoryPool struct {
 	pool *limits.Pool
 }
@@ -105,9 +123,14 @@ func (p *MemoryPool) Stats() models.MemoryPoolStats {
 }
 
 // ContextWithMemoryPool returns a copy of ctx whose work shares p: pass it to
-// [Conversion.WriteTo], [Pipeline.WriteTo], [Writer.WriteTo],
+// [Open], [Conversion.WriteTo], [Pipeline.WriteTo], [Writer.WriteTo],
 // [Reader.RenderPage] and the other calls that take a ctx. A nil p returns
 // ctx, whose work waits for nothing.
+//
+// Call it once for each request, and use the context for all the work of that
+// request: the pool then knows which documents one request holds as it opens
+// the next, and lets the requests that came first end first. A document opened
+// under a context without a pool is not counted.
 func ContextWithMemoryPool(ctx context.Context, p *MemoryPool) context.Context {
 	if p == nil {
 		return ctx
