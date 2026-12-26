@@ -463,7 +463,7 @@ func NameKeyedGlyphs(data []byte) (glyphs int, defaultWidthX float64, ok bool) {
 // parseINDEX reads a CFF INDEX structure and returns the end offset and
 // the data entries as byte slices.
 func parseINDEX(data []byte, pos int) (endPos int, entries [][]byte, err error) {
-	if pos < 0 || pos+2 > len(data) {
+	if pos < 0 || len(data)-pos < 2 {
 		return 0, nil, ErrTruncated
 	}
 	return parseINDEXBody(data, pos+2, int(binary.BigEndian.Uint16(data[pos:pos+2])))
@@ -1242,6 +1242,7 @@ type widthScanner struct {
 	local, global [][]byte
 	lbias, gbias  int32
 	stack         []float64
+	budget        int
 	width         *float64
 	done          bool
 	// settled reports a scan that reached the first stack-clearing
@@ -1294,6 +1295,10 @@ func (s *widthScanner) scan(cs []byte, depth int) {
 		return
 	}
 	for i := 0; i < len(cs) && !s.done; {
+		if s.budget--; s.budget < 0 {
+			s.done = true
+			return
+		}
 		b := cs[i]
 		switch {
 		case b == 28:
@@ -1387,6 +1392,7 @@ func charstringWidth(cs []byte, localSubrs, globalSubrs [][]byte) (*float64, boo
 		lbias:  subrBias(len(localSubrs)),
 		gbias:  subrBias(len(globalSubrs)),
 		stack:  make([]float64, 0, 48), // typical charstring stack depth
+		budget: maxCharstringOps,
 	}
 	s.scan(cs, 0)
 	return s.width, s.settled
