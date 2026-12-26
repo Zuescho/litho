@@ -75,7 +75,7 @@ func fixBlankNotdefStub(ctx context.Context, alloc *writer.ObjAllocator, doc *do
 			stub = &blankStub{stream: stream, widths: make(map[uint16]float64)}
 			stubs[ref.ObjectNum] = stub
 		}
-		for cid := range compliance.Type0ShownCIDs(ctx, doc, liveEncodingFont(alloc, font), shown) {
+		for cid := range compliance.Type0ShownCIDs(ctx, doc, liveEncodingFont(ctx, alloc, doc, font), shown) {
 			if cid == 0 {
 				continue
 			}

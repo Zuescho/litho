@@ -323,7 +323,7 @@ func (e *fontEmbedder) embed(ctx context.Context, order int, t fontTarget) error
 		shown = []ast.PdfString{""}
 	}
 	embedRule := compliance.FontEmbeddingRule(e.profile)
-	before := compliance.JudgeFontShowing(ctx, e.doc, font, shown, e.profile)
+	before := compliance.JudgeFontShowing(ctx, e.doc, liveEncodingFont(ctx, e.alloc, e.doc, font), shown, e.profile)
 	if !hasViolationOf(before, embedRule) {
 		return nil
 	}
@@ -778,22 +778,98 @@ func symbolicToUnicode(ctx context.Context, doc *document.Document, font ast.Pdf
 // Unicode ([cmap.AdobeCIDToUnicode]).
 var adobeOrderings = map[string]bool{"Japan1": true, "GB1": true, "CNS1": true, "Korea1": true}
 
-// liveEncodingFont returns font with its /Encoding written in place when that
-// is a reference to a stream an earlier fixer queued, so a reading of the
-// document decodes the font's codes through it: cmap-flatten embeds the CMap
-// a font named ([embedNamedEncoding]) at a new object, which the document
-// does not hold. Any other font comes back unchanged.
-func liveEncodingFont(alloc *writer.ObjAllocator, font ast.PdfDict) ast.PdfDict {
-	ref, isRef := font["Encoding"].(ast.PdfIndirectRef)
-	if !isRef {
+// liveEncodingFont returns font with its /Encoding, and any /UseCMap chain it
+// builds on, written in place where an earlier fixer queued a replacement, so
+// a reading of the document decodes the font's codes through the live CMap:
+// cmap-flatten embeds a CMap a font or its /UseCMap named ([embedNamedEncoding],
+// [embedNamedUseCMap]) at a new object, which the document does not hold. Any
+// other font comes back unchanged.
+func liveEncodingFont(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, font ast.PdfDict) ast.PdfDict {
+	if font == nil || alloc == nil {
 		return font
 	}
-	stream, pending := alloc.Pending()[ref.ObjectNum].(ast.PdfStream)
-	if !pending {
+	pending := alloc.Pending()
+	if len(pending) == 0 {
+		return font
+	}
+	if subtype, ok := font["Subtype"].(ast.PdfName); ok && subtype != "Type0" {
+		return font
+	}
+	var seen map[int]bool
+	var resolve func(obj ast.PdfObject, pendingAbove bool, depth int) (ast.PdfObject, bool)
+	resolve = func(obj ast.PdfObject, pendingAbove bool, depth int) (ast.PdfObject, bool) {
+		var stream ast.PdfStream
+		fromPending := false
+		refNum := 0
+		switch v := obj.(type) {
+		case ast.PdfStream:
+			stream = v
+		case ast.PdfIndirectRef:
+			if v.ObjectNum <= 0 {
+				return obj, false
+			}
+			if seen[v.ObjectNum] {
+				if pendingAbove {
+					return ast.NewLazyStream(ast.PdfDict{}, func(context.Context) ([]byte, error) {
+						return nil, document.ErrCircularRef
+					}), true
+				}
+				return obj, false
+			}
+			if queued, ok := pending[v.ObjectNum]; ok {
+				q, isStream := queued.(ast.PdfStream)
+				if !isStream {
+					return queued, true
+				}
+				stream, fromPending, refNum = q, true, v.ObjectNum
+			} else {
+				// Guard doc.Resolve alone, not pending: inlining a pending leaf at
+				// depth MaxUseCMapChainDepth+1 lets typography.ConformanceEncodingCIDMap
+				// hit its depth cap and mark the base unresolved.
+				if depth > typography.MaxUseCMapChainDepth || doc == nil || ctx.Err() != nil {
+					return obj, false
+				}
+				resolved, err := doc.Resolve(ctx, v)
+				if err != nil {
+					return obj, false
+				}
+				s, ok := resolved.(ast.PdfStream)
+				if !ok {
+					return obj, false
+				}
+				stream, refNum = s, v.ObjectNum
+			}
+		default:
+			return obj, false
+		}
+		if stream.Dict != nil && depth <= typography.MaxUseCMapChainDepth {
+			if use, ok := stream.Dict["UseCMap"]; ok {
+				if refNum > 0 {
+					if seen == nil {
+						seen = make(map[int]bool)
+					}
+					seen[refNum] = true
+				}
+				if liveUse, changed := resolve(use, pendingAbove || fromPending, depth+1); changed {
+					dict := maps.Clone(stream.Dict)
+					dict["UseCMap"] = liveUse
+					// The copy shares the loader, so the data stays where it is.
+					stream.Dict = dict
+					return stream, true
+				}
+			}
+		}
+		if fromPending {
+			return stream, true
+		}
+		return obj, false
+	}
+	live, changed := resolve(font["Encoding"], false, 0)
+	if !changed {
 		return font
 	}
 	out := maps.Clone(font)
-	out["Encoding"] = stream
+	out["Encoding"] = live
 	return out
 }
 
@@ -820,7 +896,8 @@ func (e *fontEmbedder) prepareComposite(ctx context.Context, font ast.PdfDict, s
 		return nil, models.FontRequest{}, fmt.Errorf("%w: the %s-%s character collection maps no CID to a character", ErrFontKind, registry, ordering)
 	}
 	toUnicode := cmap.AdobeCIDToUnicode(ordering)
-	cids := compliance.Type0ShownCIDs(ctx, e.doc, liveEncodingFont(e.alloc, font), shown)
+	live := liveEncodingFont(ctx, e.alloc, e.doc, font)
+	cids := compliance.Type0ShownCIDs(ctx, e.doc, live, shown)
 	if len(cids) == 0 && hasShownBytes(shown) {
 		return nil, models.FontRequest{}, fmt.Errorf("%w: the codes the document shows decode to no CID", ErrFontKind)
 	}
@@ -829,7 +906,7 @@ func (e *fontEmbedder) prepareComposite(ctx context.Context, font ast.PdfDict, s
 		BaseFont: baseFont,
 		Subtype:  nameOf(ctx, e.doc, desc["Subtype"]),
 		Flags:    int(document.Float(resolved(ctx, e.doc, fd["Flags"]))),
-		Encoding: nameOf(ctx, e.doc, font["Encoding"]),
+		Encoding: nameOf(ctx, e.doc, live["Encoding"]),
 		Ordering: registry + "-" + ordering,
 	}
 	sorted := slices.Sorted(maps.Keys(cids))
@@ -937,7 +1014,7 @@ func (e *fontEmbedder) buildComposite(c *compositeFont, prog *suppliedProgram) (
 // judge refuses a plan whose font fails a rule the unembedded font, judged in
 // before, did not fail, or still reads as unembedded.
 func (e *fontEmbedder) judge(ctx context.Context, plan *embedPlan, before []compliance.Violation, shown []ast.PdfString) error {
-	after := compliance.JudgeFontShowing(ctx, e.doc, plan.font, shown, e.profile)
+	after := compliance.JudgeFontShowing(ctx, e.doc, liveEncodingFont(ctx, e.alloc, e.doc, plan.font), shown, e.profile)
 	if hasViolationOf(after, compliance.FontEmbeddingRule(e.profile)) {
 		return fmt.Errorf("%w: validation still reads %s as unembedded", ErrFontRejected, plan.program.psName)
 	}
