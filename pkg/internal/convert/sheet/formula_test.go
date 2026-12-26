@@ -151,6 +151,96 @@ func TestFormula_DateFunctions(t *testing.T) {
 	}
 }
 
+// TestApplyFormulas_BinaryError locks the results whose exact decimal a double
+// misses: Calc's functions absorb the error.
+//
+// # Corpus evidence
+//
+//   - probe, ods: LibreOffice 26.8.4.1 computes the same results.
+func TestApplyFormulas_BinaryError(t *testing.T) {
+	tests := []struct {
+		formula string
+		want    float64
+	}{
+		{"ROUND(1.005,2)", 1.01},
+		{"ROUND(-1.005,2)", -1.01},
+		{"ROUND(2.9*5/100,2)", 0.15},
+		{"ROUND(253*0.075,2)", 18.98},
+		{"ROUND(-2.5,0)", -3},
+		{"ROUND(1.005*100,0)", 101},
+		{"ROUND(-1.005*100,0)", -101},
+		{"ROUND(1234.5,-3)", 1000},
+		{"ROUND(2.5,400)", 2.5},
+		{"ROUND(2.5,-400)", 0},
+		{"ROUND(1234567890123.4565,3)", 1234567890123.457},
+		{"INT(19.99*100)", 1999},
+		{"INT(-0.3/0.1)", -3},
+		{"INT(1234567890123456)", 1234567890123456},
+		{"INT(2199023255551.9995)", 2199023255551},
+		{"MOD(0.3,0.1)", 0},
+		{"MOD(5.5,-1.1)", 0},
+		{"MOD(-7,3)", 2},
+		{"0.1+0.2-0.3", 0},
+		{"-0.1-0.2+0.3", 0},
+		{"0.75-0.5", 0.25},
+		{"123456789012345-123456789012344", 1},
+		{"SUM(0.1,0.2,-0.3)", 0},
+		{"SUM(0.1,0.2,-0.3,0)", 0},
+		{"SUM(0,0)", 0},
+		{"AVERAGE(0.1,0.2,-0.3)", 0},
+		{"AVERAGE(0.1,0.2,-0.3,0)", 0},
+	}
+	formulas := make([]string, len(tests))
+	for i, tt := range tests {
+		formulas[i] = tt.formula
+	}
+	doc := formulaDoc(formulas...)
+	out := newBuilder(context.Background(), doc, nil, office.Options{}).formulasOf(t, doc)
+	for i, c := range out.Sheets[0].Rows[3].Cells {
+		if want := (Value{Kind: Number, Number: tests[i].want}); c.Value != want {
+			t.Errorf("%s: got %+v, want %+v", tests[i].formula, c.Value, want)
+		}
+	}
+}
+
+// TestApplyFormulas_LongSum checks a column of 10,000 amounts whose total is 0:
+// the error of each addition does not add up.
+func TestApplyFormulas_LongSum(t *testing.T) {
+	doc := formulaDoc("SUM(T!A1:A10001)")
+	rows := make([]Row, 10_001)
+	for i := range rows {
+		rows[i] = Row{Index: i, Cells: []Cell{numCell(0, 0.1, nil)}}
+	}
+	rows[10_000].Cells[0].Value.Number = -1000
+	doc.Sheets[1].Rows = rows
+	out := newBuilder(context.Background(), doc, nil, office.Options{}).formulasOf(t, doc)
+	if got := out.Sheets[0].Rows[3].Cells[0].Value; got != (Value{Kind: Number}) {
+		t.Errorf("got %+v, want 0", got)
+	}
+}
+
+func TestApproxEqual(t *testing.T) {
+	tests := []struct {
+		a, b float64
+		want bool
+	}{
+		{0.1 + 0.2, 0.3, true},
+		{1, 0.99999999999999989, true},
+		{1.1, 1.1000000000000045, true},
+		{9.1, 9.100000000000037, false},
+		{1, 1.0000000000001, false},
+		{0, 1e-300, false},
+		{123456789012345, 123456789012344, false},
+		{math.Inf(1), 1, false},
+		{math.NaN(), math.NaN(), false},
+	}
+	for _, tt := range tests {
+		if got := approxEqual(tt.a, tt.b); got != tt.want {
+			t.Errorf("approxEqual(%v, %v) = %v, want %v", tt.a, tt.b, got, tt.want)
+		}
+	}
+}
+
 func TestApplyFormulas_Cycle(t *testing.T) {
 	doc := formulaDoc("B6+1", "A6+1")
 	out := newBuilder(context.Background(), doc, nil, office.Options{}).formulasOf(t, doc)

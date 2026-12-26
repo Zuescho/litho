@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/detmath"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
@@ -746,13 +747,29 @@ func cmpFloat(a, b float64) int {
 	return 1
 }
 
-// approxEqual reports two numbers equal but for their last few bits.
+// approxEqual reports two numbers equal but for their last few bits, which two
+// whole numbers never are: less than 2^-48 of the smaller apart, or than half
+// a unit of its 15th significant digit (rtl::math::approxEqual).
+//
+// # Corpus evidence
+//
+//   - probe, ods: LibreOffice 26.8.4.1 computes FALSE for
+//     =123456789012345=123456789012344.
+//   - probe, ods: LibreOffice 26.8.3.1 computes TRUE for
+//     =1.1=1.1000000000000045, which 2^-48 alone tells apart.
 func approxEqual(a, b float64) bool {
 	if a == b {
 		return true
 	}
-	d := math.Abs(a - b)
-	return d < math.Max(math.Abs(a), math.Abs(b))*(1.0/(1<<44))
+	if a == math.Trunc(a) && b == math.Trunc(b) && max(math.Abs(a), math.Abs(b)) <= 1<<53 {
+		return false
+	}
+	d, low := math.Abs(a-b), min(math.Abs(a), math.Abs(b))
+	if d < low*(1.0/(1<<48)) {
+		return true
+	}
+	// Half a unit of the 15th digit is never more than 5e-15 of the number.
+	return d < low*5e-15 && d < detmath.Pow(10, math.Floor(detmath.Log10(low)))*5e-15
 }
 
 // ranked reports a value among the n largest (top) or smallest of the

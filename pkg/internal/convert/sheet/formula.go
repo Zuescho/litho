@@ -530,7 +530,7 @@ func (p *fparser) additive() (fval, bool) {
 		if !ok || a.rng != nil || b.rng != nil {
 			return b, false
 		}
-		a = arith(op, a, b)
+		a = p.e.arith(op, a, b)
 	}
 }
 
@@ -554,7 +554,7 @@ func (p *fparser) multiplicative() (fval, bool) {
 		if !ok || a.rng != nil || b.rng != nil {
 			return b, false
 		}
-		a = arith(op, a, b)
+		a = p.e.arith(op, a, b)
 	}
 }
 
@@ -569,7 +569,7 @@ func (p *fparser) power() (fval, bool) {
 		if !ok || a.rng != nil || b.rng != nil {
 			return b, false
 		}
-		a = arith('^', a, b)
+		a = p.e.arith('^', a, b)
 	}
 	return a, true
 }
@@ -582,7 +582,7 @@ func (p *fparser) unary() (fval, bool) {
 		if !ok || v.rng != nil {
 			return v, false
 		}
-		return arith('-', fval{v: Value{Kind: Number}}, v), true
+		return p.e.arith('-', fval{v: Value{Kind: Number}}, v), true
 	case p.eat("+"):
 		return p.unary()
 	}
@@ -594,7 +594,7 @@ func (p *fparser) unary() (fval, bool) {
 		if v.rng != nil {
 			return v, false
 		}
-		v = arith('/', v, fval{v: Value{Kind: Number, Number: 100}})
+		v = p.e.arith('/', v, fval{v: Value{Kind: Number, Number: 100}})
 		v.percent = true
 	}
 	return v, true
@@ -1068,17 +1068,12 @@ func (p *fparser) call(fn string) (fval, bool) {
 	out := fval{v: Value{Kind: Number}, format: format}
 	switch fn {
 	case "SUM":
-		for _, n := range nums {
-			out.v.Number += n
-		}
+		out.v.Number = p.e.sum(nums)
 	case "AVERAGE":
 		if len(nums) == 0 {
 			return fval{v: Value{Kind: Error, Text: errDiv0}}, true
 		}
-		for _, n := range nums {
-			out.v.Number += n
-		}
-		out.v.Number /= float64(len(nums))
+		out.v.Number = p.e.sum(nums) / float64(len(nums))
 	case "MIN", "MAX":
 		for i, n := range nums {
 			if i == 0 || (fn == "MIN") == (n < out.v.Number) {
@@ -1270,8 +1265,9 @@ func (e *formulaEval) condition(v Value) (float64, *Value) {
 
 // arith applies the arithmetic operator op to a and b. The result keeps
 // a percent literal's mark and, for a sum or a difference, the first
-// operand's number format.
-func arith(op byte, a, b fval) fval {
+// operand's number format, and is 0, by Calc's rules, where the operands
+// cancel ([approxSum]).
+func (e *formulaEval) arith(op byte, a, b fval) fval {
 	x, errA := number(scalar(a))
 	if errA != nil {
 		return fval{v: *errA}
@@ -1289,10 +1285,13 @@ func arith(op byte, a, b fval) fval {
 	}
 	var r float64
 	switch op {
-	case '+':
-		r = x + y
-	case '-':
-		r = x - y
+	case '+', '-':
+		if op == '-' {
+			y = -y
+		}
+		if r = x + y; !e.whole {
+			r = approxSum(x, y)
+		}
 	case '*':
 		r = x * y
 	case '/':
@@ -1419,6 +1418,106 @@ func excelRound(x, f float64) float64 {
 		return x
 	}
 	return math.Round(excelDigits(n)) / f
+}
+
+// calcRound rounds x to places decimals, a half away from zero, as Calc's ROUND
+// does (rtl::math::round): the scaled number loses its binary error before it
+// is cut, so that 1.005, whose nearest double is lower, rounds to 1.01. A
+// number of 2^52 or more has no decimals to round.
+//
+// # Corpus evidence
+//
+//   - probe, ods: LibreOffice 26.8.4.1 computes 1.01 for =ROUND(1.005;2),
+//     -1.01 for =ROUND(-1.005;2) and 0 for =ROUND(2.5;-400).
+//   - probe, ods: LibreOffice 26.8.3.1 computes 101 for =ROUND(1.005*100;0), a
+//     product just under 100.5.
+func calcRound(x, places float64) float64 {
+	if places >= 0 && x == math.Trunc(x) {
+		return x
+	}
+	p := detmath.Pow(10, math.Abs(places))
+	n := float64(math.Abs(x) * p)
+	if places < 0 {
+		n = math.Abs(x) / p
+	}
+	if !numeric.Finite(n) {
+		return x
+	}
+	r := n
+	if n < 1<<52 {
+		r = approxFloor(n + 0.5)
+	}
+	switch {
+	case r == 0:
+		return 0
+	case places < 0:
+		r = float64(r * p)
+	default:
+		r /= p
+	}
+	return math.Copysign(r, x)
+}
+
+// approxFloor returns the floor of x rounded to 15 significant digits, and of x
+// itself where its fraction takes 11 bits or fewer, as every one does past 2^41
+// (rtl::math::approxFloor).
+//
+// # Corpus evidence
+//
+//   - probe, ods: LibreOffice 26.8.4.1 computes 1999 for =INT(19.99*100), a
+//     product just under it, and 0 for =MOD(0.3;0.1).
+//   - probe, ods: LibreOffice 26.8.3.1 computes 2199023255551 for
+//     =INT(2199023255551.9995).
+func approxFloor(x float64) float64 {
+	if n := float64(x * (1 << 11)); n == math.Trunc(n) {
+		return math.Floor(x)
+	}
+	return math.Floor(excelDigits(x))
+}
+
+// approxSum returns x + y, and 0 where the two cancel but for their last few
+// bits (rtl::math::approxAdd, approxSub).
+//
+// # Corpus evidence
+//
+//   - probe, ods: LibreOffice 26.8.4.1 computes 0 for =0.1+0.2-0.3, and 1 for
+//     =123456789012345-123456789012344.
+func approxSum(x, y float64) float64 {
+	if approxEqual(x, -y) {
+		return 0
+	}
+	return x + y
+}
+
+// sum returns the sum of nums. By Calc's rules it carries what each addition
+// loses, and the last number but the zeros may cancel the others ([approxSum]):
+// a column that balances sums to 0 (KahanSum).
+//
+// # Corpus evidence
+//
+//   - probe, ods: LibreOffice 26.8.3.1 computes 0 for =SUM(0.1;0.2;-0.3;0).
+func (e *formulaEval) sum(nums []float64) float64 {
+	total, lost, last := 0.0, 0.0, 0.0
+	for _, n := range nums {
+		if e.whole {
+			total += n
+			continue
+		}
+		if n == 0 {
+			continue
+		}
+		t := total + last
+		if math.Abs(total) >= math.Abs(last) {
+			lost += (total - t) + last
+		} else {
+			lost += (last - t) + total
+		}
+		total, last = t, n
+	}
+	if numeric.Finite(lost) {
+		total += lost
+	}
+	return approxSum(total, last)
 }
 
 // textOfValue returns the text a value concatenates as: a number in
@@ -1701,6 +1800,9 @@ func (p *fparser) scalarFunction(fn string, args []fval) (fval, bool) {
 		case "ABS":
 			return val(math.Abs(x))
 		case "INT":
+			if !p.e.whole {
+				return val(approxFloor(x))
+			}
 			return val(math.Floor(x))
 		case "ISEVEN":
 			return boolean(math.Mod(math.Trunc(x), 2) == 0)
@@ -1722,13 +1824,15 @@ func (p *fparser) scalarFunction(fn string, args []fval) (fval, bool) {
 			if y == 0 {
 				return fval{v: Value{Kind: Error, Text: errDiv0}}, true
 			}
+			if !p.e.whole {
+				return val(approxSum(x, -float64(y*approxFloor(x/y))))
+			}
 			return val(x - float64(y*math.Floor(x/y)))
 		}
-		f := detmath.Pow(10, math.Trunc(y))
-		if p.e.whole {
-			return val(excelRound(x, f))
+		if !p.e.whole {
+			return val(calcRound(x, math.Trunc(y)))
 		}
-		return val(math.Round(x*f) / f)
+		return val(excelRound(x, detmath.Pow(10, math.Trunc(y))))
 	case "HOUR", "MINUTE", "SECOND":
 		// The time of day, rounded to the second first, as Calc's
 		// time functions read a serial (ScInterpreter::ScGetHour).
