@@ -1,6 +1,7 @@
 package cff
 
 import (
+	"math"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/typography/fontbuild"
@@ -12,10 +13,13 @@ import (
 func FuzzAddBlankGlyphs(f *testing.F) {
 	stub := fontbuild.CIDStub([]byte{csEndchar})
 	f.Add(stub, uint16(65), uint16(9633), 550.0)
+	f.Add(stub, uint16(65), uint16(66), 100.999999)
+	f.Add(stub, uint16(1), uint16(2), 32768.0)
+	f.Add(stub, uint16(0), uint16(1), math.Inf(1))
 	f.Add(stub[:len(stub)/2], uint16(1), uint16(2), 0.0)
 
 	f.Fuzz(func(t *testing.T, data []byte, a, b uint16, width float64) {
-		if len(data) > 1<<20 || a == 0 || b == 0 {
+		if len(data) > 1<<20 {
 			return
 		}
 		out, err := AddBlankGlyphs(data, map[uint16]float64{a: width, b: width})
