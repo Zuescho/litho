@@ -185,3 +185,99 @@ func inspectBlankNotdef(t *testing.T, data []byte, profile string) (blankNotdefS
 	}
 	return s, r
 }
+
+// TestRemediate_BlankNotdefUseCMapPart1 pins that PDF/A-1b remediation adds
+// blank glyphs for both the CIDs an embedded CMap maps directly and those it
+// inherits through a named /UseCMap that cmap-flatten embeds in the same
+// round. Synthesizing only the direct CIDs in round 1 leaves the program with
+// more than one charstring, so round 2 refuses to add the inherited ones.
+func TestRemediate_BlankNotdefUseCMapPart1(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	stream := func(entries string, data []byte) string {
+		return fmt.Sprintf("<< /Length %d %s >>\nstream\n%s\nendstream", len(data), entries, data)
+	}
+	const content = "BT /F1 12 Tf 3 Tr 100 100 Td <00012422> Tj ET BT /F1 12 Tf 0 Tr 20 50 Td <00012422> Tj ET"
+	const outerCMap = `/CIDInit /ProcSet findresource begin
+12 dict begin
+begincmap
+/CIDSystemInfo 3 dict dup begin /Registry (Adobe) def /Ordering (Japan1) def /Supplement 1 def end def
+/CMapName /OuterCMap def
+/CMapType 1 def
+/WMode 0 def
+1 begincodespacerange
+<0001> <0002>
+endcodespacerange
+1 begincidchar
+<0001> 1
+endcidchar
+endcmap
+CMapName currentdict /CMap defineresource pop
+end
+end
+`
+	const toUnicode = `/CIDInit /ProcSet findresource begin
+12 dict begin
+begincmap
+/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def
+/CMapName /TestToUnicode def
+/CMapType 2 def
+1 begincodespacerange
+<0000> <FFFF>
+endcodespacerange
+2 beginbfchar
+<0001> <0041>
+<2422> <3042>
+endbfchar
+endcmap
+CMapName currentdict /CMap defineresource pop
+end
+end
+`
+	data := buildPDF([]string{
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>",
+		stream("", []byte(content)),
+		"<< /Type /Font /Subtype /Type0 /BaseFont /HiddenHorzOCR /Encoding 6 0 R /DescendantFonts [7 0 R] /ToUnicode 10 0 R >>",
+		stream("/Type /CMap /CMapName /OuterCMap /WMode 0 /UseCMap /H /CIDSystemInfo << /Registry (Adobe) /Ordering (Japan1) /Supplement 1 >>", []byte(outerCMap)),
+		"<< /Type /Font /Subtype /CIDFontType0 /BaseFont /HiddenHorzOCR /FontDescriptor 8 0 R /DW 1000 /W [1 [500]] /CIDSystemInfo << /Registry (Adobe) /Ordering (Japan1) /Supplement 1 >> >>",
+		"<< /Type /FontDescriptor /FontName /HiddenHorzOCR /Flags 4 /FontBBox [0 0 1000 1000] /Ascent 800 /Descent -200 /CapHeight 700 /ItalicAngle 0 /StemV 80 /FontFile3 9 0 R >>",
+		stream("/Subtype /CIDFontType0C", fontbuild.CIDStub([]byte{14})),
+		stream("", []byte(toUnicode)),
+	})
+
+	before, r := inspectBlankNotdef(t, data, string(models.PDFA1b))
+	if before.notdef != 2 {
+		t.Fatalf("precondition: %d missing-glyph violations, want 2", before.notdef)
+	}
+
+	w := NewWriter(r)
+	t.Cleanup(func() { _ = w.Close() })
+	report, err := w.RemediatePDFA(ctx, models.PDFA1b)
+	if err != nil {
+		t.Fatalf("RemediatePDFA: %v", err)
+	}
+	if len(report.RolledBack) != 0 {
+		t.Errorf("rolled back: %v", report.RolledBack)
+	}
+	if residuals := report.ResidualViolations(); len(residuals) != 0 {
+		t.Errorf("residual violations: %v", residuals)
+	}
+	var out bytes.Buffer
+	if err := w.WriteTo(ctx, &out); err != nil {
+		t.Fatalf("WriteTo: %v", err)
+	}
+
+	after, _ := inspectBlankNotdef(t, out.Bytes(), string(models.PDFA1b))
+	if after.notdef != 0 {
+		t.Errorf("%d missing-glyph violations left, want 0", after.notdef)
+	}
+	if after.text != before.text {
+		t.Errorf("text = %q, want %q", after.text, before.text)
+	}
+	if !bytes.Equal(after.pixels, before.pixels) {
+		t.Error("the page draws otherwise")
+	}
+}

@@ -129,6 +129,7 @@ func fixFontEmbed(ctx context.Context, alloc *writer.ObjAllocator, doc *document
 	e := &fontEmbedder{
 		alloc:      alloc,
 		doc:        doc,
+		live:       doc.ForkStaged(alloc.Pending()),
 		provider:   opts.Fonts,
 		wholeFonts: opts.WholeFonts,
 		profile:    profile,
@@ -230,8 +231,12 @@ type programShare struct {
 
 // fontEmbedder carries one run of [fixFontEmbed].
 type fontEmbedder struct {
-	alloc    *writer.ObjAllocator
-	doc      *document.Document
+	alloc *writer.ObjAllocator
+	doc   *document.Document
+	// live reads doc with the objects earlier fixers queued, such as the CMaps
+	// cmap-flatten embeds ([embedNamedEncoding], [embedNamedUseCMap]), which
+	// doc does not hold: a font is judged, and its codes decoded, over it.
+	live     *document.Document
 	provider FontProvider
 	// wholeFonts embeds every program whole ([Options.WholeFonts]).
 	wholeFonts bool
@@ -323,7 +328,7 @@ func (e *fontEmbedder) embed(ctx context.Context, order int, t fontTarget) error
 		shown = []ast.PdfString{""}
 	}
 	embedRule := compliance.FontEmbeddingRule(e.profile)
-	before := compliance.JudgeFontShowing(ctx, e.doc, font, shown, e.profile)
+	before := compliance.JudgeFontShowing(ctx, e.live, font, shown, e.profile)
 	if !hasViolationOf(before, embedRule) {
 		return nil
 	}
@@ -778,25 +783,6 @@ func symbolicToUnicode(ctx context.Context, doc *document.Document, font ast.Pdf
 // Unicode ([cmap.AdobeCIDToUnicode]).
 var adobeOrderings = map[string]bool{"Japan1": true, "GB1": true, "CNS1": true, "Korea1": true}
 
-// liveEncodingFont returns font with its /Encoding written in place when that
-// is a reference to a stream an earlier fixer queued, so a reading of the
-// document decodes the font's codes through it: cmap-flatten embeds the CMap
-// a font named ([embedNamedEncoding]) at a new object, which the document
-// does not hold. Any other font comes back unchanged.
-func liveEncodingFont(alloc *writer.ObjAllocator, font ast.PdfDict) ast.PdfDict {
-	ref, isRef := font["Encoding"].(ast.PdfIndirectRef)
-	if !isRef {
-		return font
-	}
-	stream, pending := alloc.Pending()[ref.ObjectNum].(ast.PdfStream)
-	if !pending {
-		return font
-	}
-	out := maps.Clone(font)
-	out["Encoding"] = stream
-	return out
-}
-
 // prepareComposite reads what planning a composite font takes, and the
 // request the provider answers. Its CIDs belong to a
 // character collection, and a program another producer made numbers its
@@ -820,7 +806,7 @@ func (e *fontEmbedder) prepareComposite(ctx context.Context, font ast.PdfDict, s
 		return nil, models.FontRequest{}, fmt.Errorf("%w: the %s-%s character collection maps no CID to a character", ErrFontKind, registry, ordering)
 	}
 	toUnicode := cmap.AdobeCIDToUnicode(ordering)
-	cids := compliance.Type0ShownCIDs(ctx, e.doc, liveEncodingFont(e.alloc, font), shown)
+	cids := compliance.Type0ShownCIDs(ctx, e.live, font, shown)
 	if len(cids) == 0 && hasShownBytes(shown) {
 		return nil, models.FontRequest{}, fmt.Errorf("%w: the codes the document shows decode to no CID", ErrFontKind)
 	}
@@ -829,7 +815,7 @@ func (e *fontEmbedder) prepareComposite(ctx context.Context, font ast.PdfDict, s
 		BaseFont: baseFont,
 		Subtype:  nameOf(ctx, e.doc, desc["Subtype"]),
 		Flags:    int(document.Float(resolved(ctx, e.doc, fd["Flags"]))),
-		Encoding: nameOf(ctx, e.doc, font["Encoding"]),
+		Encoding: nameOf(ctx, e.live, font["Encoding"]),
 		Ordering: registry + "-" + ordering,
 	}
 	sorted := slices.Sorted(maps.Keys(cids))
@@ -937,7 +923,7 @@ func (e *fontEmbedder) buildComposite(c *compositeFont, prog *suppliedProgram) (
 // judge refuses a plan whose font fails a rule the unembedded font, judged in
 // before, did not fail, or still reads as unembedded.
 func (e *fontEmbedder) judge(ctx context.Context, plan *embedPlan, before []compliance.Violation, shown []ast.PdfString) error {
-	after := compliance.JudgeFontShowing(ctx, e.doc, plan.font, shown, e.profile)
+	after := compliance.JudgeFontShowing(ctx, e.live, plan.font, shown, e.profile)
 	if hasViolationOf(after, compliance.FontEmbeddingRule(e.profile)) {
 		return fmt.Errorf("%w: validation still reads %s as unembedded", ErrFontRejected, plan.program.psName)
 	}

@@ -55,6 +55,9 @@ func fixBlankNotdefStub(ctx context.Context, alloc *writer.ObjAllocator, doc *do
 	}
 	uses := collectFontUses(ctx, alloc, doc, pages, pageTreeEntries(ctx, alloc, doc, pages))
 	stubs := make(map[int]*blankStub)
+	// The CMaps cmap-flatten embeds are queued objects, which doc does not
+	// hold.
+	live := doc.ForkStaged(alloc.Pending())
 	// add takes what the document shows with font.
 	add := func(font ast.PdfDict, shown []ast.PdfString) {
 		descendants := liveArray(ctx, alloc, doc, font["DescendantFonts"])
@@ -75,11 +78,11 @@ func fixBlankNotdefStub(ctx context.Context, alloc *writer.ObjAllocator, doc *do
 			stub = &blankStub{stream: stream, widths: make(map[uint16]float64)}
 			stubs[ref.ObjectNum] = stub
 		}
-		for cid := range compliance.Type0ShownCIDs(ctx, doc, liveEncodingFont(alloc, font), shown) {
+		for cid := range compliance.Type0ShownCIDs(ctx, live, font, shown) {
 			if cid == 0 {
 				continue
 			}
-			width := compliance.DeclaredCIDWidth(ctx, doc, cidFont, cid)
+			width := compliance.DeclaredCIDWidth(ctx, live, cidFont, cid)
 			if seen, ok := stub.widths[cid]; ok && seen != width {
 				// Fonts sharing the program declare two advances for one glyph.
 				stub.conflict = true
