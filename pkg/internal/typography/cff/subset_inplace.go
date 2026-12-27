@@ -353,7 +353,7 @@ func readInPlaceSourceCtx(ctx context.Context, data []byte) (*inPlaceSource, err
 	maxFontSID := min(maxSID, len(cffStandardStrings)+len(strs)-1)
 	var charStringsOffset, encodingOffset, fdArrayOffset, fdSelectOffset int
 	var privateSize, privateOffset int
-	var cidKeyed, hasEncoding, hasPrivate, hasFDArray, hasFDSelect bool
+	var cidKeyed, hasPrivate, hasFDArray, hasFDSelect bool
 	for i, e := range src.top {
 		switch e.op {
 		case opROS:
@@ -377,7 +377,6 @@ func readInPlaceSourceCtx(ctx context.Context, data []byte) (*inPlaceSource, err
 			if encodingOffset, ok = singleIntOperand(e); !ok {
 				return nil, fmt.Errorf("%w: Encoding offset out of bounds", ErrInvalidCFF)
 			}
-			hasEncoding = true
 		case opCharStrings:
 			var ok bool
 			if charStringsOffset, ok = singleIntOperand(e); !ok {
@@ -413,11 +412,11 @@ func readInPlaceSourceCtx(ctx context.Context, data []byte) (*inPlaceSource, err
 	if n == 0 || hasNilEntry(src.charStrings) {
 		return nil, fmt.Errorf("%w: an empty or malformed CharStrings INDEX", ErrInvalidCFF)
 	}
-	if src.charset, err = readCharset(data, hdrSize, src.charsetOffset, n, cidKeyed); err != nil {
+	if src.charset, err = readCharset(data, hdrSize, src.charsetOffset, n); err != nil {
 		return nil, err
 	}
 	if cidKeyed {
-		if hasPrivate || hasEncoding {
+		if hasPrivate || encodingOffset > 1 {
 			// Each Font DICT names its own Private DICT, and a CID-keyed
 			// program has no encoding (Adobe Technical Note #5176, section 18).
 			return nil, fmt.Errorf("%w: a CID-keyed Top DICT naming a Private DICT or an encoding", ErrSubsetUnsupported)
@@ -446,16 +445,13 @@ func readInPlaceSourceCtx(ctx context.Context, data []byte) (*inPlaceSource, err
 	return src, nil
 }
 
-// readCharset reads a predefined or custom charset of numGlyphs entries
-// strictly, failing on a predefined charset in a CID-keyed program (aside from
-// a one-glyph font omitting charset, since GID 0 is always .notdef), a
-// predefined charset shorter than numGlyphs, a custom charset cut short, or a
-// range overflowing Card16 (Adobe Technical Note #5176, sections 13 and 18).
-func readCharset(data []byte, hdrSize, offset, numGlyphs int, cidKeyed bool) ([]int, error) {
+// readCharset reads a predefined or custom charset of numGlyphs entries,
+// failing on a predefined charset shorter than numGlyphs, a custom charset cut
+// short, or a range overflowing Card16 (Adobe Technical Note #5176, section
+// 13). A CID-keyed program that names a predefined charset, which section 18
+// forbids, takes its entries as CIDs, as FreeType reads it.
+func readCharset(data []byte, hdrSize, offset, numGlyphs int) ([]int, error) {
 	if offset <= 2 {
-		if cidKeyed && (offset > 0 || numGlyphs > 1) {
-			return nil, fmt.Errorf("%w: predefined charset in a CID-keyed program", ErrInvalidCFF)
-		}
 		switch offset {
 		case 0:
 			if numGlyphs > isoAdobeCharsetLen {
@@ -671,7 +667,13 @@ func encodingEnd(data []byte, hdrSize, pos int) (int, error) {
 // readFDSelect reads and validates the FDSelect at pos, which assigns one of
 // numFDs Font DICTs to each of numGlyphs glyphs: format 0 holds one byte per
 // glyph, format 3 a count of sorted non-empty ranges, three bytes each, and a
-// sentinel glyph ID (Adobe Technical Note #5176, section 19).
+// sentinel glyph ID (Adobe Technical Note #5176, section 19). A glyph outside
+// every range takes Font DICT 0, as FreeType reads it.
+//
+// # Corpus evidence
+//
+//   - pdfjs bug1146106.pdf: the one range of its four-glyph program starts at
+//     glyph 1.
 func readFDSelect(data []byte, hdrSize, pos, numGlyphs, numFDs int) ([]byte, []byte, error) {
 	if pos < hdrSize || pos >= len(data) || numGlyphs <= 0 {
 		return nil, nil, fmt.Errorf("%w: FDSelect offset out of bounds", ErrInvalidCFF)
@@ -702,22 +704,17 @@ func readFDSelect(data []byte, hdrSize, pos, numGlyphs, numFDs int) ([]byte, []b
 			return nil, nil, fmt.Errorf("%w: empty FDSelect format 3", ErrInvalidCFF)
 		}
 		fdForGID := make([]byte, numGlyphs)
-		prev := 0
 		for r := range nRanges {
 			at := pos + 3 + 3*r
 			first := int(binary.BigEndian.Uint16(data[at:]))
 			fd := data[at+2]
 			next := int(binary.BigEndian.Uint16(data[at+3:]))
-			if first != prev || next <= first || next > numGlyphs || int(fd) >= numFDs {
+			if next <= first || int(fd) >= numFDs {
 				return nil, nil, fmt.Errorf("%w: malformed FDSelect format 3", ErrInvalidCFF)
 			}
-			for gid := first; gid < next; gid++ {
+			for gid := first; gid < min(next, numGlyphs); gid++ {
 				fdForGID[gid] = fd
 			}
-			prev = next
-		}
-		if prev != numGlyphs {
-			return nil, nil, fmt.Errorf("%w: FDSelect sentinel %d for %d glyphs", ErrInvalidCFF, prev, numGlyphs)
 		}
 		return data[pos : pos+need], fdForGID, nil
 	default:

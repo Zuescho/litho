@@ -754,14 +754,6 @@ func TestSubsetInPlace_Charsets(t *testing.T) {
 			data: rawCFF{charsetOff: 2, charStrings: nGlyphs(len(expertSubsetCharsetSIDs) + 1), privBuild: defaultNamePriv}.build(),
 			want: ErrInvalidCFF,
 		},
-		"CID multi-glyph predefined ISOAdobe": {
-			data: rawCFF{cid: true, charsetOff: 0, fdSelect: []byte{0, 0, 0}, charStrings: nGlyphs(2), fdBuild: defaultCIDFD}.build(),
-			want: ErrInvalidCFF,
-		},
-		"CID predefined Expert": {
-			data: rawCFF{cid: true, charsetOff: 1, fdSelect: []byte{0, 0}, charStrings: nGlyphs(1), fdBuild: defaultCIDFD}.build(),
-			want: ErrInvalidCFF,
-		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -911,17 +903,6 @@ func TestSubsetInPlace_MalformedDictsAndBounds(t *testing.T) {
 				charStrings: twoGlyphs,
 				fdBuild:     defaultCIDFD,
 				topExtra:    slices.Concat(fiveByteInt(0), fiveByteInt(0), []byte{opPrivate}),
-			}.build(),
-			want: ErrSubsetUnsupported,
-		},
-		"CID Top DICT with predefined Encoding": {
-			data: rawCFF{
-				cid:         true,
-				charset:     cidCharset,
-				fdSelect:    cidFDSelect,
-				charStrings: twoGlyphs,
-				fdBuild:     defaultCIDFD,
-				topExtra:    []byte{139, opEncoding},
 			}.build(),
 			want: ErrSubsetUnsupported,
 		},
@@ -1082,16 +1063,6 @@ func TestSubsetInPlace_MalformedDictsAndBounds(t *testing.T) {
 			}.build(),
 			want: ErrInvalidCFF,
 		},
-		"FDSelect format 3 first range not zero": {
-			data: rawCFF{
-				cid:         true,
-				charset:     cidCharset,
-				fdSelect:    []byte{3, 0, 1, 0, 1, 0, 0, 2},
-				charStrings: twoGlyphs,
-				fdBuild:     defaultCIDFD,
-			}.build(),
-			want: ErrInvalidCFF,
-		},
 		"FDSelect format 3 index past FDArray": {
 			data: rawCFF{
 				cid:         true,
@@ -1132,16 +1103,6 @@ func TestSubsetInPlace_MalformedDictsAndBounds(t *testing.T) {
 			}.build(),
 			want: ErrInvalidCFF,
 		},
-		"FDSelect format 3 wrong sentinel": {
-			data: rawCFF{
-				cid:         true,
-				charset:     cidCharset,
-				fdSelect:    []byte{3, 0, 1, 0, 0, 0, 0, 1},
-				charStrings: twoGlyphs,
-				fdBuild:     defaultCIDFD,
-			}.build(),
-			want: ErrInvalidCFF,
-		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -1176,6 +1137,45 @@ func TestSubsetInPlace_MalformedDictsAndBounds(t *testing.T) {
 			t.Parallel()
 			if _, err := ParseFont(prog); !errors.Is(err, ErrInvalidCFF) {
 				t.Errorf("ParseFont = %v, want ErrInvalidCFF", err)
+			}
+		})
+	}
+}
+
+// TestSubsetInPlace_ToleratedCIDPrograms checks the CID-keyed programs that
+// bend the format where FreeType still reads one meaning: they subset, and
+// each glyph keeps its CID and its Font DICT.
+func TestSubsetInPlace_ToleratedCIDPrograms(t *testing.T) {
+	t.Parallel()
+	twoGlyphs := [][]byte{{csEndchar}, {139 + 40, csEndchar}}
+	for name, tc := range map[string]struct {
+		prog rawCFF
+		fds  []byte
+	}{
+		"ISOAdobe charset":                 {rawCFF{fdSelect: []byte{0, 0, 1}}, []byte{0, 1}},
+		"predefined encoding":              {rawCFF{charset: []byte{0, 0, 1}, fdSelect: []byte{0, 0, 1}, topExtra: []byte{139, opEncoding}}, []byte{0, 1}},
+		"FDSelect from glyph 1":            {rawCFF{charset: []byte{0, 0, 1}, fdSelect: []byte{3, 0, 1, 0, 1, 1, 0, 2}}, []byte{0, 1}},
+		"FDSelect short of the last glyph": {rawCFF{charset: []byte{0, 0, 1}, fdSelect: []byte{3, 0, 1, 0, 0, 1, 0, 1}}, []byte{1, 0}},
+		"FDSelect past the last glyph":     {rawCFF{charset: []byte{0, 0, 1}, fdSelect: []byte{3, 0, 1, 0, 0, 1, 0, 9}}, []byte{1, 1}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			prog := tc.prog
+			prog.cid, prog.charStrings = true, twoGlyphs
+			prog.fdBuild = func(tailAt int) ([][]byte, []byte) {
+				fds, tail := defaultCIDFD(tailAt)
+				return append(fds, fds[0]), tail
+			}
+			out, err := SubsetInPlace(context.Background(), prog.build(), nil)
+			if err != nil {
+				t.Fatalf("SubsetInPlace: %v", err)
+			}
+			src, err := readInPlaceSource(out)
+			if err != nil {
+				t.Fatalf("reading the subset: %v", err)
+			}
+			if !slices.Equal(src.charset, []int{0, 1}) || !bytes.Equal(src.fdForGID, tc.fds) {
+				t.Errorf("CIDs %v, Font DICTs %v; want [0 1], %v", src.charset, src.fdForGID, tc.fds)
 			}
 		})
 	}
